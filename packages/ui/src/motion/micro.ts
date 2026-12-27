@@ -51,6 +51,16 @@ export const CONFETTI_MS = 620;
 export const CONFETTI_COLORS = ["#9CFA05", "#C5FF52", "#E2FF98"] as const;
 export const CONFETTI_PIECES = 10;
 
+const CONFETTI_VECTORS = Array.from({ length: CONFETTI_PIECES }, (_, i) => {
+  const angle = -Math.PI / 2 + ((i / (CONFETTI_PIECES - 1)) * 2 - 1) * 1.15;
+  const speed = 26 + ((i * 37) % 11);
+  return {
+    vx: Math.cos(angle) * speed,
+    vy: Math.sin(angle) * speed,
+    dir: i % 2 ? 220 : -220,
+  };
+});
+
 export function checkDrawn(ms: number): number {
   "worklet";
   if (ms <= 0) return 0;
@@ -66,14 +76,25 @@ export function checkDrawn(ms: number): number {
 export function confettiPiece(i: number, ms: number): { x: number; y: number; rotate: number; opacity: number } {
   "worklet";
   const k = ms <= 0 ? 0 : ms >= CONFETTI_MS ? 1 : ms / CONFETTI_MS;
+  const omk = 1 - k;
+  const out = 1 - omk * omk;
+  const opacity = k < 0.6 ? 1 : 1 - (k - 0.6) / 0.4;
+  const vec = CONFETTI_VECTORS[i];
+  if (vec) {
+    return {
+      x: vec.vx * out,
+      y: vec.vy * out + 18 * k * k,
+      rotate: vec.dir * k,
+      opacity,
+    };
+  }
   const angle = -Math.PI / 2 + ((i / (CONFETTI_PIECES - 1)) * 2 - 1) * 1.15;
   const speed = 26 + ((i * 37) % 11);
-  const out = 1 - (1 - k) ** 2;
   return {
     x: Math.cos(angle) * speed * out,
     y: Math.sin(angle) * speed * out + 18 * k * k,
     rotate: (i % 2 ? 1 : -1) * 220 * k,
-    opacity: k < 0.6 ? 1 : 1 - (k - 0.6) / 0.4,
+    opacity,
   };
 }
 

@@ -100,29 +100,30 @@ export interface DougOutlineProps {
   className?: string;
 }
 
+const DOUG_OUTLINE_SIDE = Math.max(DOUG_OUTLINE_BOX.w, DOUG_OUTLINE_BOX.h);
+// The frame leaves half a line clear on every side, the head centred in it.
+const DOUG_OUTLINE_LINE = DOUG_OUTLINE_SIDE / 7;
+const DOUG_OUTLINE_FRAME = DOUG_OUTLINE_SIDE + DOUG_OUTLINE_LINE;
+const DOUG_OUTLINE_VIEWBOX = `${DOUG_OUTLINE_BOX.x + DOUG_OUTLINE_BOX.w / 2 - DOUG_OUTLINE_FRAME / 2} ${DOUG_OUTLINE_BOX.y + DOUG_OUTLINE_BOX.h / 2 - DOUG_OUTLINE_FRAME / 2} ${DOUG_OUTLINE_FRAME} ${DOUG_OUTLINE_FRAME}`;
+
 /**
  * The Doug's head in outline, still: the working indicator's shape (PixelSpinner) for a mark that doesn't run, as
  * "waiting for you". The line is 1/8 of the box and takes the text color.
  */
 export function DougOutline({ size = 12, label, className }: DougOutlineProps) {
-  const box = DOUG_OUTLINE_BOX;
-  const side = Math.max(box.w, box.h);
-  // The frame leaves half a line clear on every side, the head centred in it.
-  const line = side / 7;
-  const frame = side + line;
   return (
     <svg
       className={cx("ac-dougline", className)}
       width={size}
       height={size}
-      viewBox={`${box.x + box.w / 2 - frame / 2} ${box.y + box.h / 2 - frame / 2} ${frame} ${frame}`}
+      viewBox={DOUG_OUTLINE_VIEWBOX}
       style={{ "--mark-size": `${size}px` } as CSSProperties}
       focusable="false"
       role={label ? "img" : undefined}
       aria-label={label}
       aria-hidden={label ? undefined : true}
     >
-      <path d={DOUG_OUTLINE_PATH} strokeWidth={line} />
+      <path d={DOUG_OUTLINE_PATH} strokeWidth={DOUG_OUTLINE_LINE} />
     </svg>
   );
 }

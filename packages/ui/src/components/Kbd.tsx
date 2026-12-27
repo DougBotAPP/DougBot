@@ -6,9 +6,20 @@ export function Kbd({ className, ...rest }: HTMLAttributes<HTMLElement>) {
   return <kbd className={cx("ac-kbd", className)} {...rest} />;
 }
 
+const APPLE_RE = /Mac|iPhone|iPad/;
+let cachedAgent: string | null = null;
+let cachedApple = false;
+
 /** Apple platforms (macOS, iOS, iPadOS): ⌘ is the shortcut key there, as noVNC also assumes. */
-export const isApple = () =>
-  typeof navigator !== "undefined" && /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent);
+export const isApple = () => {
+  if (typeof navigator === "undefined") return false;
+  const agent = navigator.platform || navigator.userAgent || "";
+  if (agent !== cachedAgent) {
+    cachedAgent = agent;
+    cachedApple = APPLE_RE.test(agent);
+  }
+  return cachedApple;
+};
 
 /** "⌘" on Apple platforms, "Ctrl" elsewhere. */
 export const modKey = () => (isApple() ? "⌘" : "Ctrl");

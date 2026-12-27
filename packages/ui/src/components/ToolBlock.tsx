@@ -81,24 +81,35 @@ export function ToolBlock({
   const id = useId();
   const only = one ? items.find((i) => i.kind === "line") : undefined;
   if (only?.kind === "line") {
-    const notes = items.flatMap((i) => (i.kind === "note" ? [i] : []));
-    const detail =
-      notes.length > 0 ? (
-        <>
-          {notes.map((n) => (
-            <p key={n.key} className="ac-tools__note">
-              {n.node}
-            </p>
-          ))}
-          {only.line.detail}
-        </>
-      ) : (
-        only.line.detail
-      );
+    let notes: Extract<ToolBlockItem, { kind: "note" }>[] | null = null;
+    if (items.length > 1) {
+      for (let i = 0; i < items.length; i++) {
+        const item = items[i];
+        if (item?.kind === "note") {
+          if (!notes) notes = [];
+          notes.push(item);
+        }
+      }
+    }
+    const line = notes
+      ? {
+          ...only.line,
+          detail: (
+            <>
+              {notes.map((n) => (
+                <p key={n.key} className="ac-tools__note">
+                  {n.node}
+                </p>
+              ))}
+              {only.line.detail}
+            </>
+          ),
+        }
+      : only.line;
     return (
       <section className={cx("ac-tools ac-tools--one", className)} aria-label={label}>
         <ol className="ac-tools__lines" aria-live="polite">
-          <Line line={{ ...only.line, detail }} color={color} onToggle={onToggle} />
+          <Line line={line} color={color} onToggle={onToggle} />
         </ol>
       </section>
     );

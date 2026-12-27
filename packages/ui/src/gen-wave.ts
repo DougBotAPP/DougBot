@@ -46,20 +46,20 @@ function fold(u: number, v: number) {
 export function wavePixels(): Uint8ClampedArray<ArrayBuffer> {
   const pixels = new Uint8ClampedArray(WAVE_WIDTH * WAVE_HEIGHT * 4);
   const pitch = 8;
+  const stride = WAVE_WIDTH * 4;
   // A soft reflection under the dots, along the brightest row of the fold.
   for (let x = 0; x < WAVE_WIDTH; x++) {
     const u = x / WAVE_WIDTH;
     const twist = Math.cos(7 * u);
     const mid = fold(u, -0.19 * twist);
     const rim = Math.min(1, u * 10, (1 - u) * 10);
-    for (
-      let y = Math.max(0, Math.floor((mid - 0.21) * WAVE_HEIGHT));
-      y < Math.min(WAVE_HEIGHT, (mid + 0.21) * WAVE_HEIGHT);
-      y++
-    ) {
+    const yStart = Math.max(0, Math.floor((mid - 0.21) * WAVE_HEIGHT));
+    const yEnd = Math.min(WAVE_HEIGHT, (mid + 0.21) * WAVE_HEIGHT);
+    let at = (yStart * WAVE_WIDTH + x) * 4;
+    for (let y = yStart; y < yEnd; y++, at += stride) {
       const t = (y / WAVE_HEIGHT - mid) * 4.8;
-      const at = (y * WAVE_WIDTH + x) * 4;
-      const light = (1 - t * t) ** 3;
+      const omt = 1 - t * t;
+      const light = omt * omt * omt;
       pixels[at] = 179;
       pixels[at + 1] = 219;
       pixels[at + 2] = 218 - 110 * t;
@@ -70,28 +70,48 @@ export function wavePixels(): Uint8ClampedArray<ArrayBuffer> {
     const u = ((i + 0.5) * pitch) / WAVE_WIDTH;
     const twist = Math.cos(7 * u);
     const rim = Math.min(1, u * 10, (1 - u) * 10);
+    const foldBase = 0.5 + 0.12 * Math.sin(u * 7 - 0.8) + 0.05 * Math.sin(u * 13 + 1);
+    const u9 = u * 9;
+    const ux = u * WAVE_WIDTH;
+    const twist19 = 0.19 * twist;
     for (let j = -26; j <= 26; j++) {
       const v = j / 26;
-      const slope = v + 0.19 * twist;
+      const slope = v + twist19;
       const light = Math.exp(-7 * slope * slope);
-      const alpha = (1 - v * v) ** 2 * rim * (0.26 + 0.74 * light);
+      const omv = 1 - v * v;
+      const alpha = omv * omv * rim * (0.26 + 0.74 * light);
       if (alpha < 0.01) continue;
-      const x = u * WAVE_WIDTH + 23 * v * twist;
-      const y = WAVE_HEIGHT * fold(u, v);
+      const x = ux + 23 * v * twist;
+      const y = WAVE_HEIGHT * (foldBase + 0.36 * v + 0.035 * Math.sin(v * 6 + u9));
       const radius = 1.28 + 1.18 * light;
-      const lime = Math.exp(-29 * (slope - 0.22) ** 2);
+      const s22 = slope - 0.22;
+      const lime = Math.exp(-29 * s22 * s22);
       const r = 126 + 113 * light - 83 * lime;
       const g = 176 + 69 * light + 37 * lime;
       const b = 216 + 26 * light - 161 * lime;
+      const maxR = radius + 0.5;
+      const maxR2 = maxR * maxR;
+      const alpha255 = 255 * alpha;
+      const y0 = Math.floor(y);
+      const pyMin = y0 - 3 < 0 ? 0 : y0 - 3;
+      const pyMax = y0 + 3 >= WAVE_HEIGHT ? WAVE_HEIGHT - 1 : y0 + 3;
+      const x0 = Math.floor(x);
+      const pxMin = x0 - 3 < 0 ? 0 : x0 - 3;
+      const pxMax = x0 + 3 >= WAVE_WIDTH ? WAVE_WIDTH - 1 : x0 + 3;
       // One pixel of coverage at the edge for antialiasing, even on a low-density display.
-      for (let py = Math.floor(y) - 3; py <= Math.floor(y) + 3; py++) {
-        if (py < 0 || py >= WAVE_HEIGHT) continue;
-        for (let px = Math.floor(x) - 3; px <= Math.floor(x) + 3; px++) {
-          if (px < 0 || px >= WAVE_WIDTH) continue;
-          const coverage = radius + 0.5 - Math.sqrt((px + 0.5 - x) ** 2 + (py + 0.5 - y) ** 2);
+      for (let py = pyMin; py <= pyMax; py++) {
+        const dy = py + 0.5 - y;
+        const dy2 = dy * dy;
+        if (dy2 >= maxR2) continue;
+        const row = py * WAVE_WIDTH;
+        for (let px = pxMin; px <= pxMax; px++) {
+          const dx = px + 0.5 - x;
+          const d2 = dx * dx + dy2;
+          if (d2 >= maxR2) continue;
+          const coverage = maxR - Math.sqrt(d2);
           if (coverage <= 0) continue;
-          const at = (py * WAVE_WIDTH + px) * 4;
-          const a = 255 * alpha * Math.min(1, coverage);
+          const at = (row + px) * 4;
+          const a = coverage < 1 ? alpha255 * coverage : alpha255;
           if (a < (pixels[at + 3] ?? 0)) continue;
           pixels[at] = r;
           pixels[at + 1] = g;

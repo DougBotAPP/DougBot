@@ -4,7 +4,7 @@ import { type ButtonProps, type ButtonVariant, createButton } from "./ButtonCore
 
 export type { ButtonProps, ButtonVariant };
 
-const LazySpinner = lazy(() => import("./Spinner").then((m) => ({ default: m.Spinner })));
+const LazySpinner = /* @__PURE__ */ lazy(() => import("./Spinner").then((m) => ({ default: m.Spinner })));
 
 function BootSpinner(props: { size?: number; className?: string }) {
   return (
@@ -15,4 +15,4 @@ function BootSpinner(props: { size?: number; className?: string }) {
 }
 
 /** Boot-safe Button using `BootIcon` and lazy `Spinner` so entry bundles avoid pulling the full icon atlas or PixelSpinner. */
-export const BootButton = createButton(BootIcon, BootSpinner);
+export const BootButton = /* @__PURE__ */ createButton(BootIcon, BootSpinner);

@@ -25,10 +25,11 @@ const IMAGE_PX = { xs: 14, chip: 12, sm: 16, tile: 26 } as const;
  * theme, and an image mark sits on the neutral tile. An id without a mark shows its initial on a neutral tile.
  */
 export function ProviderLogo({ id, size = "tile", off = false, label, className }: ProviderLogoProps) {
+  const rawId = useId();
   const key = markOf(id);
   const mark = key ? PROVIDER_MARKS[key] : null;
   const color = mark && "path" in mark ? mark.color : undefined;
-  const gradient = `ac-brand-${useId().replace(/[^\w-]/g, "")}`;
+  const gradient = mark && "path" in mark && mark.gradient ? `ac-brand-${rawId.replace(/[^\w-]/g, "")}` : undefined;
   return (
     <span
       className={cx("ac-brand", `ac-brand--${size}`, !color && "ac-brand--mono", off && "ac-brand--off", className)}
@@ -37,10 +38,10 @@ export function ProviderLogo({ id, size = "tile", off = false, label, className 
       {...(label ? { role: "img", "aria-label": label } : { "aria-hidden": true })}
     >
       {mark && "image" in mark ? (
-        <img src={mark.image} alt="" width={IMAGE_PX[size]} height={IMAGE_PX[size]} />
+        <img src={mark.image} alt="" width={IMAGE_PX[size]} height={IMAGE_PX[size]} decoding="async" />
       ) : mark ? (
         <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-          {mark.gradient && (
+          {mark.gradient && gradient && (
             <defs>
               <linearGradient id={gradient} x1="0" y1="12" x2="24" y2="12" gradientUnits="userSpaceOnUse">
                 <stop offset="0" stopColor={mark.gradient[0]} />
@@ -48,7 +49,7 @@ export function ProviderLogo({ id, size = "tile", off = false, label, className 
               </linearGradient>
             </defs>
           )}
-          <path d={mark.path} fill={mark.gradient && `url(#${gradient})`} />
+          <path d={mark.path} fill={gradient ? `url(#${gradient})` : undefined} />
           {mark.parts?.map((part) => (
             <path
               key={part.path}
