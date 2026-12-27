@@ -2,6 +2,7 @@ import { useAiLimits, useComputerSetup, useHouseAway, useMachineOutages, useServ
 import { setupPending, setupView } from "@dougbot/client/lib/computer";
 import { can } from "@dougbot/client/lib/permissions";
 import { lazy, Suspense, useEffect, useState, useSyncExternalStore } from "react";
+import { createPortal } from "react-dom";
 import { useTranslation } from "react-i18next";
 import { JevCourtesyBanner } from "@/components/ai/JevCourtesyBanner";
 import { Arrival } from "@/components/arrival/Arrival";
@@ -123,9 +124,11 @@ function NoticeIslandGate() {
   useEffect(() => {
     if (snap.items.length > 0) setEver(true);
   }, [snap.items.length]);
-  if (snap.items.length === 0 && !ever) return null;
+  // Persistent live region in <body> so screen readers announce the first notice arrival while keeping NoticeIsland lazy.
+  const emptyLiveRegion = createPortal(<span className="ac-visually-hidden" role="status" />, document.body);
+  if (snap.items.length === 0 && !ever) return emptyLiveRegion;
   return (
-    <Suspense fallback={null}>
+    <Suspense fallback={emptyLiveRegion}>
       <LazyNoticeIsland />
     </Suspense>
   );
