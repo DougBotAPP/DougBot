@@ -27,23 +27,32 @@ export interface WhatsAppSendQueue {
 export function createWhatsAppSendQueue(gapMs: () => number = defaultGapMs): WhatsAppSendQueue {
   /** Each key's last turn: settles, never rejects, after that send and its pause. */
   const lanes = new Map<string, Promise<void>>();
-  let waiting: { key: string; turn: () => Promise<void> }[] = [];
+  /** Keys waiting for an open lane slot, in FIFO order of first arrival. */
+  const waiting = new Map<string, (() => Promise<void>)[]>();
 
   function append(key: string, turn: () => Promise<void>): void {
     const lane = (lanes.get(key) ?? Promise.resolve()).then(turn).then(() => {
       // A later turn took the lane over: it is the one that closes it.
       if (lanes.get(key) !== lane) return;
       lanes.delete(key);
-      const held = waiting;
-      waiting = [];
-      for (const one of held) admit(one.key, one.turn);
+      while (lanes.size < MAX_KEYS && waiting.size > 0) {
+        const next = waiting.entries().next().value;
+        if (!next) break;
+        const [nextKey, turns] = next;
+        waiting.delete(nextKey);
+        for (const t of turns) append(nextKey, t);
+      }
     });
     lanes.set(key, lane);
   }
 
   function admit(key: string, turn: () => Promise<void>): void {
     if (lanes.has(key) || lanes.size < MAX_KEYS) append(key, turn);
-    else waiting.push({ key, turn });
+    else {
+      const queued = waiting.get(key);
+      if (queued) queued.push(turn);
+      else waiting.set(key, [turn]);
+    }
   }
 
   return {

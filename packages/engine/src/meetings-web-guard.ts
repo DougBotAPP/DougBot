@@ -49,16 +49,27 @@ const HTTP_URL_RE = /https?:\/\/[^\s<>)"'`]+/gi;
 const BARE_MEETING_RE =
   /(?:^|[\s("'`])((?:meet\.google\.com|g\.co\/meet|teams\.live\.com\/(?:meet|light-meetings)|teams\.microsoft\.com\/(?:l\/meetup-join|meet|light-meetings)|(?:[a-z0-9-]+\.)?zoom\.us\/(?:j|wc|s|w|my))(?:\/[^\s<>)"'`]*)?)(?=$|[\s.,;:!?)"'`])/gi;
 
+function trimTrailingPunct(s: string): string {
+  let end = s.length;
+  while (end > 0) {
+    const ch = s.charCodeAt(end - 1);
+    // . , ; : ! ?
+    if (ch === 46 || ch === 44 || ch === 59 || ch === 58 || ch === 33 || ch === 63) end--;
+    else break;
+  }
+  return end === s.length ? s : s.slice(0, end);
+}
+
 /** Extracts any live meeting call URLs mentioned in free text (with scheme or bare host/path). */
 export function meetingCallUrlsInText(text: string): string[] {
   if (!text) return [];
   const found: string[] = [];
   for (const m of text.match(HTTP_URL_RE) ?? []) {
-    const cleaned = m.replace(/[.,;:!?]+$/, "");
+    const cleaned = trimTrailingPunct(m);
     if (isMeetingCallUrl(cleaned)) found.push(cleaned);
   }
   for (const m of text.matchAll(BARE_MEETING_RE)) {
-    const raw = (m[1] ?? "").replace(/[.,;:!?]+$/, "");
+    const raw = trimTrailingPunct(m[1] ?? "");
     const candidate = `https://${raw}`;
     if (isMeetingCallUrl(candidate)) found.push(candidate);
   }
@@ -67,7 +78,14 @@ export function meetingCallUrlsInText(text: string): string[] {
 
 /** Whether free text (e.g. a `web_task` or `person_browser_task` prompt) targets a live meeting call URL. */
 export function containsMeetingCallUrl(text: string): boolean {
-  return meetingCallUrlsInText(text).length > 0;
+  if (!text) return false;
+  for (const m of text.matchAll(HTTP_URL_RE)) {
+    if (isMeetingCallUrl(trimTrailingPunct(m[0]))) return true;
+  }
+  for (const m of text.matchAll(BARE_MEETING_RE)) {
+    if (isMeetingCallUrl(`https://${trimTrailingPunct(m[1] ?? "")}`)) return true;
+  }
+  return false;
 }
 
 /**

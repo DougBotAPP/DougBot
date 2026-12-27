@@ -148,13 +148,14 @@ const brand = (key: string) => {
   return { iconUrl: b ? `/${b.own ? "brands" : "connectors"}/${b.file}.svg` : null, brandColor: b?.color ?? null };
 };
 
+const PRESET_IDS = new Set(MCP_PRESETS.map((p) => p.id));
+
 /**
  * Whether this server offers our catalog connector: always, except one a one-click preset stands in for (Linear,
  * Sentry, Google Workspace), which only with its OAuth app.
  */
 export const offersCatalog = (id: string, oauthApps: Record<string, unknown> = {}) =>
-  (!MCP_PRESETS.some((p) => p.id === id) && id !== "google-workspace") ||
-  Boolean(CONNECTOR_CATALOG[id]?.oauth && oauthApps[id]);
+  (!PRESET_IDS.has(id) && id !== "google-workspace") || Boolean(CONNECTOR_CATALOG[id]?.oauth && oauthApps[id]);
 
 /**
  * What this server's "Adicionar conector" can connect: its OAuth apps (`connectorOAuthApps`), its mail paths and
@@ -346,10 +347,15 @@ export async function connectorStates(
   catalog: ServerCatalog,
   tools: { usable: Tools; listed: Tools },
   person: ConnectionPerson = null,
+  preloaded?: {
+    connections?: Awaited<ReturnType<typeof activeConnections>>;
+    mailboxes?: MailAccountRow[];
+    listing?: ConnectorListingEntry[];
+  },
 ): Promise<ConnectorState[]> {
   const [all, mailboxes, [ownNumber]] = await Promise.all([
-    activeConnections(db, orgId),
-    orgMailAccounts(db, orgId),
+    preloaded?.connections ?? activeConnections(db, orgId),
+    preloaded?.mailboxes ?? orgMailAccounts(db, orgId),
     db
       .select({ id: schema.whatsappAccounts.id })
       .from(schema.whatsappAccounts)
@@ -384,7 +390,7 @@ export async function connectorStates(
     services.set(key, found);
     return found;
   };
-  for (const entry of connectorListing(catalog)) {
+  for (const entry of preloaded?.listing ?? connectorListing(catalog)) {
     const s = service(entry.label, entry.description);
     s.names.add(entry.id);
     for (const name of CONNECTOR_NAMES[entry.id] ?? []) s.names.add(name);

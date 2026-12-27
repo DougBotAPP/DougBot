@@ -146,7 +146,8 @@ const requestOf = (args: { request?: unknown } | undefined) =>
 export function geminiSession(setup: GeminiSessionSetup, out: GeminiSessionOut) {
   const own = setup.instructions.slice(0, HOUSE_BASE_INSTRUCTIONS_MAX_CHARS);
   const base = setup.delegate ? `${own}${delegateLine}` : own;
-  let added: string[] = [];
+  const added: string[] = [];
+  let addedChars = 0;
   let started = false;
   /** The model's socket is set up: until then (and while it reconnects) nothing goes to it. */
   let ready = false;
@@ -287,23 +288,24 @@ export function geminiSession(setup: GeminiSessionSetup, out: GeminiSessionOut) 
         case "session.input_audio.unmute":
           muted = false;
           return;
-        case "session.instructions.append":
+        case "session.instructions.append": {
           if (!content) return;
           if (c.delegation_id) {
             // An instruction about work it delegated ("you didn't catch it"): the function's answer.
             answerCall(c.delegation_id, content.slice(0, TURN_CHARS));
             return;
           }
-          added.push(content.slice(0, TURN_CHARS));
-          while (added.join("\n").length > MAX_ADDED_CHARS && added.length > 1) added = added.slice(1);
+          const chunk = content.slice(0, TURN_CHARS);
+          addedChars += (added.length > 0 ? 1 : 0) + chunk.length;
+          added.push(chunk);
+          while (addedChars > MAX_ADDED_CHARS && added.length > 1) {
+            const dropped = added.shift();
+            if (dropped !== undefined) addedChars -= dropped.length + 1;
+          }
           // Instructions are fixed for the session: it hears them as a note, and a resumed socket gets them whole.
-          say(
-            turn(
-              `(A new instruction for the rest of the call. Nothing to say now.) ${content.slice(0, TURN_CHARS)}`,
-              false,
-            ),
-          );
+          say(turn(`(A new instruction for the rest of the call. Nothing to say now.) ${chunk}`, false));
           return;
+        }
         case "session.thinking.append":
           // Quiet context: nothing is said now. A note on work it is waiting for adds nothing (it waits anyway).
           if (!content || (c.delegation_id && calls.has(c.delegation_id))) return;
@@ -327,7 +329,12 @@ export function geminiSession(setup: GeminiSessionSetup, out: GeminiSessionOut) 
     audioIn(pcm: Uint8Array) {
       if (closed || muted || !ready || pcm.byteLength === 0) return;
       out.upstream({
-        realtimeInput: { audio: { mimeType: GEMINI_INPUT_MIME, data: Buffer.from(pcm).toString("base64") } },
+        realtimeInput: {
+          audio: {
+            mimeType: GEMINI_INPUT_MIME,
+            data: Buffer.from(pcm.buffer, pcm.byteOffset, pcm.byteLength).toString("base64"),
+          },
+        },
       });
     },
 

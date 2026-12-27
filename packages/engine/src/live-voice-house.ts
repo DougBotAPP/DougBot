@@ -201,7 +201,8 @@ export function houseSession(
   options: { begun?: boolean } = {},
 ) {
   const base = baseInstructions(setup);
-  let added: string[] = [];
+  const added: string[] = [];
+  let addedChars = 0;
   let started = false;
   let closed = false;
   let muted = false;
@@ -396,7 +397,7 @@ export function houseSession(
         case "session.input_audio.unmute":
           muted = false;
           return;
-        case "session.instructions.append":
+        case "session.instructions.append": {
           if (!content) return;
           if (c.delegation_id) {
             // An instruction about work it delegated ("you didn't catch it"): the function's answer.
@@ -407,10 +408,16 @@ export function houseSession(
             answer();
             return;
           }
-          added.push(content.slice(0, 1800));
-          while (added.join("\n").length > MAX_ADDED_CHARS && added.length > 1) added = added.slice(1);
+          const chunk = content.slice(0, 1800);
+          addedChars += (added.length > 0 ? 1 : 0) + chunk.length;
+          added.push(chunk);
+          while (addedChars > MAX_ADDED_CHARS && added.length > 1) {
+            const dropped = added.shift();
+            if (dropped !== undefined) addedChars -= dropped.length + 1;
+          }
           out.upstream({ type: "session.update", session: { type: "realtime", instructions: instructions() } });
           return;
+        }
         case "session.thinking.append":
           // Quiet context: nothing is said now.
           if (content) message(content.slice(-1800), noteRole);
@@ -437,7 +444,10 @@ export function houseSession(
     /** The app's microphone (PCM16 at 24 kHz): to the model unless muted. */
     audioIn(pcm: Uint8Array) {
       if (closed || muted || !started || pcm.byteLength === 0) return;
-      out.upstream({ type: "input_audio_buffer.append", audio: Buffer.from(pcm).toString("base64") });
+      out.upstream({
+        type: "input_audio_buffer.append",
+        audio: Buffer.from(pcm.buffer, pcm.byteOffset, pcm.byteLength).toString("base64"),
+      });
     },
 
     muted: () => muted,

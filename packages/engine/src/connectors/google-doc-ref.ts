@@ -1,4 +1,4 @@
-import { and, eq, schema } from "@dougbot/db";
+import { and, eq, gte, lte, schema } from "@dougbot/db";
 import { ValidationError } from "../errors";
 import { untrustedBlock } from "../untrusted";
 import type { DocsRun } from "./native/google/docs";
@@ -109,24 +109,63 @@ export function openGoogleFileLine(meta: Record<string, unknown> | null | undefi
   return `\n(open beside the conversation: ${label}, url: ${ref.url}. Unless the message names another file, this is the file the person is looking at.)${titled}`;
 }
 
+const UUID_V7_MIN_MS = 1_577_836_800_000;
+const MESSAGE_PARTITION_PAD_MS = 3_600_000;
+const HEX_12 = /^[0-9a-f]{12}$/i;
+
+/** Millisecond timestamp encoded in a UUIDv7 id, or null for non-v7 / implausible ids. */
+export function uuidV7TimestampMs(id: string): number | null {
+  if (id.length !== 36 || id[14] !== "7") return null;
+  const hex = id.slice(0, 8) + id.slice(9, 13);
+  if (!HEX_12.test(hex)) return null;
+  const ms = Number.parseInt(hex, 16);
+  return Number.isFinite(ms) && ms > UUID_V7_MIN_MS ? ms : null;
+}
+
+/**
+ * Partition-pruning `messages.created_at` range derived from UUIDv7 message ids (±1h absorbs clock skew and
+ * `PLACE_KEPT_MS`). Returns null if any id is not a UUIDv7 so callers fall back to an unbounded lookup.
+ */
+export function messageTimeWindow(ids: readonly string[]): { lo: Date; hi: Date } | null {
+  if (ids.length === 0) return null;
+  let minMs = Number.POSITIVE_INFINITY;
+  let maxMs = Number.NEGATIVE_INFINITY;
+  for (const id of ids) {
+    const ms = uuidV7TimestampMs(id);
+    if (ms === null) return null;
+    if (ms < minMs) minMs = ms;
+    if (ms > maxMs) maxMs = ms;
+  }
+  return {
+    lo: new Date(minMs - MESSAGE_PARTITION_PAD_MS),
+    hi: new Date(maxMs + MESSAGE_PARTITION_PAD_MS),
+  };
+}
+
 /** Bind the tool to the triggering message, never a quoted message, model input or earlier turn in the room. */
 export async function selectionFor(run: DocsRun) {
   const { agentRuns, messages } = schema;
   const { runId, orgId, agentId } = run.ctx;
   if (!runId) return;
+  const [triggered] = await run.db
+    .select({ triggerMessageId: agentRuns.triggerMessageId, channelId: agentRuns.channelId })
+    .from(agentRuns)
+    .where(and(eq(agentRuns.id, runId), eq(agentRuns.orgId, orgId), eq(agentRuns.agentId, agentId)));
+  if (!triggered?.triggerMessageId) return;
+  const bounds = messageTimeWindow([triggered.triggerMessageId]);
   const [row] = await run.db
     .select({ meta: messages.meta })
-    .from(agentRuns)
-    .innerJoin(
-      messages,
+    .from(messages)
+    .where(
       and(
-        eq(messages.id, agentRuns.triggerMessageId),
+        eq(messages.id, triggered.triggerMessageId),
         eq(messages.orgId, orgId),
-        eq(messages.channelId, agentRuns.channelId),
+        eq(messages.channelId, triggered.channelId),
         eq(messages.authorType, "person"),
+        bounds ? gte(messages.createdAt, bounds.lo) : undefined,
+        bounds ? lte(messages.createdAt, bounds.hi) : undefined,
       ),
-    )
-    .where(and(eq(agentRuns.id, runId), eq(agentRuns.orgId, orgId), eq(agentRuns.agentId, agentId)));
+    );
   const ref = row?.meta?.googleDoc as GoogleDocRef | undefined;
   if (ref && ref.agentId !== agentId)
     throw new NativeError("connector.refused", "This request belongs to another agent.");

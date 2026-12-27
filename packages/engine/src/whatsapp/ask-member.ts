@@ -45,11 +45,25 @@ export function memberNamedLike(people: { userId: string; name: string }[], said
   const heard = words(said);
   const first = heard[0];
   if (!first || first.length < 3) return null;
-  const whole = people.filter((p) => words(p.name).join(" ") === heard.join(" "));
-  if (whole.length === 1) return whole[0]?.userId ?? null;
-  if (whole.length > 1) return null;
-  const firsts = people.filter((p) => words(p.name)[0] === first);
-  return firsts.length === 1 ? (firsts[0]?.userId ?? null) : null;
+  const heardFull = heard.join(" ");
+  let wholeMatch: string | null = null;
+  let wholeCount = 0;
+  let firstMatch: string | null = null;
+  let firstCount = 0;
+  for (const p of people) {
+    const pw = words(p.name);
+    if (pw[0] === first) {
+      firstCount++;
+      firstMatch = p.userId;
+      if (pw.length === heard.length && pw.join(" ") === heardFull) {
+        wholeCount++;
+        wholeMatch = p.userId;
+        if (wholeCount > 1) return null;
+      }
+    }
+  }
+  if (wholeCount === 1) return wholeMatch;
+  return firstCount === 1 ? firstMatch : null;
 }
 
 /** Queued by `handleWhatsAppEvent` for a fresh one-to-one message from a contact nobody marked; once per conversation. */
@@ -110,7 +124,8 @@ export async function askWhoThisIs(
     )
     .limit(1);
   if (already) return none;
-  const people = (await listMembers(db, chat.orgId)).filter((m) => account.people.includes(m.userId));
+  const allowedPeople = new Set(account.people);
+  const people = (await listMembers(db, chat.orgId)).filter((m) => allowedPeople.has(m.userId));
   const userId = memberNamedLike(people, chat.name);
   if (!userId) return none;
   // Someone with a WhatsApp of theirs on this number already: a namesake, most likely.

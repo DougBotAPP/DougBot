@@ -772,8 +772,8 @@ async function viewTool(input: Record<string, unknown>, reach: DocsReach): Promi
 }
 
 async function editPreview(input: Record<string, unknown>, reach: DocsReach, run: DocsRun): Promise<NativePreview> {
-  const asked = await withPictures(input, run, null);
-  const { documentId, via, model, changes } = await planEdit(reach, asked, await selectionFor(run));
+  const [asked, selection] = await Promise.all([withPictures(input, run, null), selectionFor(run)]);
+  const { documentId, via, model, changes } = await planEdit(reach, asked, selection);
   return { target: target(via, documentId, model), changes: previewOf(model, changes, model.tabId) };
 }
 
@@ -799,11 +799,12 @@ const editTool = (input: Record<string, unknown>, reach: DocsReach, run: DocsRun
 
 async function editNow(given: Record<string, unknown>, reach: DocsReach, run: DocsRun): Promise<ToolOutput> {
   // The excerpts as the card showed them, found again where they stand now: the same words, so the same changes.
-  const selection = await selectionFor(run);
-  const card = await cardOf(run);
+  const [selection, card] = await Promise.all([selectionFor(run), cardOf(run)]);
   const shown = card?.shown ?? null;
-  const input = await withPictures(given, run, shown);
-  const edits = card ? await editsSince(run.db, run.ctx.orgId, refOf(input).documentId, card.at) : [];
+  const [input, edits] = await Promise.all([
+    withPictures(given, run, shown),
+    card ? editsSince(run.db, run.ctx.orgId, refOf(given).documentId, card.at) : Promise.resolve([]),
+  ]);
   const { documentId, via, model, changes, requests, after, pictureIds } = await writeWhileItMoves(
     () => planEdit(reach, input, selection, { shown, edits }),
     async () => {

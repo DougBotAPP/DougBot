@@ -1,6 +1,7 @@
-import { and, asc, type Executor, eq, gt, isNull, ne, schema, sql } from "@dougbot/db";
+import { and, asc, type Executor, eq, gt, gte, inArray, isNotNull, isNull, lte, ne, schema, sql } from "@dougbot/db";
 import { approverIds } from "../approvals";
 import type { Approval } from "../tools/gateway";
+import { messageTimeWindow } from "./google-doc-ref";
 import { documentIdOf, verbOf } from "./google-doc-shared";
 
 /**
@@ -15,10 +16,11 @@ type Shown = Pick<Approval, "tool" | "params" | "preview">;
 /** Whether a request changes a Google Doc's excerpts and shows them (`docs_edit`), not one that puts an edit back. */
 export const isDocEdit = (a: Shown) => verbOf(a.tool) === "edit" && a.preview?.target.kind === "google_doc";
 
-/** The same people decide both: only then may the two wait on one card. */
-async function samePeople(db: Executor, a: Approval, b: Approval) {
-  const [one, other] = await Promise.all([approverIds(db, a), approverIds(db, b)]);
-  return one.length === other.length && one.every((id) => other.includes(id));
+/** Whether two sets of approver ids contain the same people. */
+function sameApprovers(one: readonly string[], other: readonly string[]): boolean {
+  if (one.length !== other.length) return false;
+  const otherSet = new Set(other);
+  return one.every((id) => otherSet.has(id));
 }
 
 /** What each edit's document is locked by while its card is posted: one order for everyone, whatever each asked first. */
@@ -54,26 +56,47 @@ export async function openDocRound(
 ): Promise<string | null> {
   const documentId = documentIdOf(approval.params);
   if (!documentId) return null;
-  const waiting = await tx
-    .select({ row: approvals })
+  const candidates = await tx
+    .select()
     .from(approvals)
-    .innerJoin(messages, and(eq(messages.orgId, approvals.orgId), eq(messages.id, approvals.messageId)))
     .where(
       and(
         eq(approvals.orgId, approval.orgId),
         eq(approvals.status, "pending"),
         gt(approvals.expiresAt, now),
         ne(approvals.id, approval.id),
-        eq(messages.channelId, at.channelId),
-        at.threadId ? eq(messages.threadId, at.threadId) : isNull(messages.threadId),
-        isNull(messages.deletedAt),
+        isNotNull(approvals.messageId),
         sql`position(${documentId} in coalesce(${approvals.params}->>'document', '')) > 0`,
       ),
     )
     .orderBy(asc(approvals.createdAt));
-  for (const { row } of waiting) {
-    if (isDocEdit(row) && documentIdOf(row.params) === documentId && (await samePeople(tx, approval, row)))
-      return row.messageId;
+  const matching = candidates.filter(
+    (row) => row.messageId && isDocEdit(row) && documentIdOf(row.params) === documentId,
+  );
+  if (matching.length === 0) return null;
+  const messageIds = [...new Set(matching.map((row) => row.messageId as string))];
+  const bounds = messageTimeWindow(messageIds);
+  const liveMessages = await tx
+    .select({ id: messages.id })
+    .from(messages)
+    .where(
+      and(
+        eq(messages.orgId, approval.orgId),
+        inArray(messages.id, messageIds),
+        eq(messages.channelId, at.channelId),
+        at.threadId ? eq(messages.threadId, at.threadId) : isNull(messages.threadId),
+        isNull(messages.deletedAt),
+        bounds ? gte(messages.createdAt, bounds.lo) : undefined,
+        bounds ? lte(messages.createdAt, bounds.hi) : undefined,
+      ),
+    );
+  if (liveMessages.length === 0) return null;
+  const liveIds = new Set(liveMessages.map((m) => m.id));
+  const inPlace = matching.filter((row) => liveIds.has(row.messageId as string));
+  if (inPlace.length === 0) return null;
+  const expected = await approverIds(tx, approval);
+  for (const row of inPlace) {
+    if (sameApprovers(expected, await approverIds(tx, row))) return row.messageId;
   }
   return null;
 }

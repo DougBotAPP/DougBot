@@ -111,13 +111,46 @@ export const CONNECTOR_SITES: Record<string, readonly string[]> = {
   ],
 };
 
-function matches(site: string, host: string, path: string) {
-  const slash = site.indexOf("/");
-  const [siteHost, sitePath] = slash < 0 ? [site, ""] : [site.slice(0, slash), site.slice(slash)];
-  const hostMatches = siteHost.startsWith(".")
-    ? host === siteHost.slice(1) || host.endsWith(siteHost)
-    : host === siteHost || host === `www.${siteHost}`;
-  return hostMatches && (sitePath === "" || path === sitePath || path.startsWith(`${sitePath}/`));
+interface ExactSite {
+  id: string;
+  order: number;
+  path: string;
+  pathSlash: string;
+}
+
+interface SuffixSite {
+  id: string;
+  order: number;
+  bare: string;
+  suffix: string;
+  path: string;
+  pathSlash: string;
+}
+
+const EXACT_HOSTS = new Map<string, ExactSite[]>();
+const SUFFIX_HOSTS: SuffixSite[] = [];
+
+{
+  let order = 0;
+  for (const [id, sites] of Object.entries(CONNECTOR_SITES)) {
+    const idx = order++;
+    for (const site of sites) {
+      const slash = site.indexOf("/");
+      const siteHost = slash < 0 ? site : site.slice(0, slash);
+      const sitePath = slash < 0 ? "" : site.slice(slash);
+      const pathSlash = sitePath ? `${sitePath}/` : "";
+      if (siteHost.startsWith(".")) {
+        SUFFIX_HOSTS.push({ id, order: idx, bare: siteHost.slice(1), suffix: siteHost, path: sitePath, pathSlash });
+      } else {
+        const entry: ExactSite = { id, order: idx, path: sitePath, pathSlash };
+        for (const h of [siteHost, `www.${siteHost}`]) {
+          const list = EXACT_HOSTS.get(h);
+          if (list) list.push(entry);
+          else EXACT_HOSTS.set(h, [entry]);
+        }
+      }
+    }
+  }
 }
 
 /** The connectors whose service a web address is a page of (`https://business.facebook.com/…`: Meta Ads, Facebook). */
@@ -125,8 +158,40 @@ export function connectorsForUrl(raw: string): string[] {
   if (!URL.canParse(raw)) return [];
   const url = new URL(raw);
   if (url.protocol !== "https:" && url.protocol !== "http:") return [];
-  const host = url.hostname.toLowerCase().replace(/\.$/, "");
-  return Object.entries(CONNECTOR_SITES)
-    .filter(([, sites]) => sites.some((site) => matches(site, host, url.pathname)))
-    .map(([id]) => id);
+  const lower = url.hostname.toLowerCase();
+  const host = lower.endsWith(".") ? lower.slice(0, -1) : lower;
+  const pathname = url.pathname;
+  const out: string[] = [];
+  let exactHits = 0;
+  const exact = EXACT_HOSTS.get(host);
+  if (exact) {
+    for (const e of exact) {
+      if (e.path === "" || pathname === e.path || pathname.startsWith(e.pathSlash)) {
+        if (!out.includes(e.id)) {
+          out.push(e.id);
+          exactHits++;
+        }
+      }
+    }
+  }
+  let suffixHits = 0;
+  for (const s of SUFFIX_HOSTS) {
+    if (
+      (host === s.bare || host.endsWith(s.suffix)) &&
+      (s.path === "" || pathname === s.path || pathname.startsWith(s.pathSlash))
+    ) {
+      if (!out.includes(s.id)) {
+        out.push(s.id);
+        suffixHits++;
+      }
+    }
+  }
+  // Preserve CONNECTOR_SITES key order if a URL ever matches both exact and suffix rules.
+  if (exactHits > 0 && suffixHits > 0) {
+    const orderOf = new Map<string, number>();
+    if (exact) for (const e of exact) orderOf.set(e.id, e.order);
+    for (const s of SUFFIX_HOSTS) if (!orderOf.has(s.id)) orderOf.set(s.id, s.order);
+    out.sort((a, b) => (orderOf.get(a) ?? 0) - (orderOf.get(b) ?? 0));
+  }
+  return out;
 }

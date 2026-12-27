@@ -32,6 +32,16 @@ const IMAP_MAILBOXES = new Set(["icloud", "email"]);
 
 const slug = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, "");
 
+const PRESET_BY_ID = new Map(MCP_PRESETS.map((p) => [p.id, p]));
+const PRESET_ID_BY_ALIAS = new Map<string, string>();
+for (const p of MCP_PRESETS) {
+  if (!p.aliases) continue;
+  for (const alias of p.aliases) {
+    const key = slug(alias);
+    if (key && !PRESET_ID_BY_ALIAS.has(key)) PRESET_ID_BY_ALIAS.set(key, p.id);
+  }
+}
+
 /** A Composio action as words: `INSTAGRAM_POST_IG_USER_MEDIA` → "post ig user media". */
 function actionWords(preset: McpPreset, action: string): string {
   const prefix = `${preset.composio?.prefix ?? preset.composio?.toolkit ?? ""}_`.toUpperCase();
@@ -40,7 +50,7 @@ function actionWords(preset: McpPreset, action: string): string {
 }
 
 function capabilities(entry: Pick<ConnectorListingEntry, "id" | "label">): string[] {
-  const preset = MCP_PRESETS.find((p) => p.id === entry.id);
+  const preset = PRESET_BY_ID.get(entry.id);
   if (preset?.composio) return preset.composio.actions.map((a) => actionWords(preset, a));
   const own = CONNECTOR_CATALOG[entry.id];
   if (own) return Object.values(own.scopes).map((s) => s.label);
@@ -75,14 +85,36 @@ export async function appsCatalog(
   person: string | null,
 ): Promise<CatalogApp[]> {
   const [connections, mailboxes] = await Promise.all([activeConnections(db, orgId), orgMailAccounts(db, orgId)]);
+  const listing = connectorListing(catalog);
   // Every connection of the workspace reads as "usable": a state here is the workspace's, not one agent's grants.
   const held = [...connections.map((c) => ({ connectionId: c.id })), ...mailboxes.map((a) => ({ connectionId: a.id }))];
-  const states = await connectorStates(db, orgId, catalog, { usable: held, listed: held }, person);
-  const listing = connectorListing(catalog);
+  const states = await connectorStates(db, orgId, catalog, { usable: held, listed: held }, person, {
+    connections,
+    mailboxes,
+    listing,
+  });
+  const byLabel = new Map<string, ConnectorListingEntry>();
+  const bySlug = new Map<string, { entry: ConnectorListingEntry; idx: number }>();
+  for (let i = 0; i < listing.length; i++) {
+    const e = listing[i];
+    if (!e) continue;
+    const labelKey = e.label.toLowerCase();
+    if (!byLabel.has(labelKey)) byLabel.set(labelKey, e);
+    const slugKey = slug(e.id);
+    if (!bySlug.has(slugKey)) bySlug.set(slugKey, { entry: e, idx: i });
+  }
   return states.map((s) => {
-    const entry =
-      listing.find((e) => e.label.toLowerCase() === s.label.toLowerCase()) ??
-      listing.find((e) => s.names.some((n) => slug(n) === slug(e.id)));
+    let entry = byLabel.get(s.label.toLowerCase());
+    if (!entry) {
+      let bestIdx = Number.POSITIVE_INFINITY;
+      for (const n of s.names) {
+        const hit = bySlug.get(slug(n));
+        if (hit && hit.idx < bestIdx) {
+          bestIdx = hit.idx;
+          entry = hit.entry;
+        }
+      }
+    }
     const ownNumbers = s.state === "own_numbers";
     return {
       id: entry?.id ?? slug(s.label),
@@ -123,27 +155,43 @@ export function describeApp(app: CatalogApp): string {
 
 /** The whole catalog in short: connected first, then what connects in one tap, then the rest, by category. */
 export function catalogSummary(apps: CatalogApp[]): string {
-  const of = (state: AppState) => apps.filter((a) => a.state === state);
   const byCategory = (list: CatalogApp[]) => {
     const groups = new Map<string, string[]>();
-    for (const a of list) groups.set(a.category, [...(groups.get(a.category) ?? []), a.label]);
-    return [...groups].map(([category, labels]) => `  ${category}: ${labels.join(", ")}`).join("\n");
+    for (const a of list) {
+      let bucket = groups.get(a.category);
+      if (!bucket) {
+        bucket = [];
+        groups.set(a.category, bucket);
+      }
+      bucket.push(a.label);
+    }
+    const lines: string[] = [];
+    for (const [category, labels] of groups) lines.push(`  ${category}: ${labels.join(", ")}`);
+    return lines.join("\n");
   };
+  const connected: CatalogApp[] = [];
+  const reconnect: CatalogApp[] = [];
+  const ready: CatalogApp[] = [];
+  const soon: CatalogApp[] = [];
+  const off: CatalogApp[] = [];
+  for (const a of apps) {
+    if (a.state === "connected") connected.push(a);
+    else if (a.state === "needs_reconnect") reconnect.push(a);
+    else if (a.state === "not_connected") ready.push(a);
+    else if (a.state === "soon") soon.push(a);
+    else if (a.state === "unavailable") off.push(a);
+  }
   const parts: string[] = [];
-  const connected = of("connected");
   parts.push(`Connected here: ${connected.length > 0 ? connected.map((a) => a.label).join(", ") : "none yet"}.`);
-  const reconnect = of("needs_reconnect");
   if (reconnect.length > 0) parts.push(`Need reconnecting: ${reconnect.map((a) => a.label).join(", ")}.`);
-  const ready = of("not_connected");
   if (ready.length > 0) {
     parts.push(`Ready to connect in one tap (request_connection with the app's name):\n${byCategory(ready)}`);
   }
-  const soon = of("soon");
   if (soon.length > 0) parts.push(`Not open to DougBot yet: ${soon.map((a) => a.label).join(", ")}.`);
-  const off = of("unavailable");
   if (off.length > 0) {
-    const composio = off.filter((a) => a.viaComposio);
-    const rest = off.filter((a) => !a.viaComposio);
+    const composio: CatalogApp[] = [];
+    const rest: CatalogApp[] = [];
+    for (const a of off) (a.viaComposio ? composio : rest).push(a);
     if (composio.length > 0) {
       parts.push(
         `Unavailable on this installation: ${composio.map((a) => a.label).join(", ")}. They connect through DougBot's connector relay, which this installation turned off (COMPOSIO_RELAY_URL=off), and it has no Composio key of its own (COMPOSIO_API_KEY): whoever runs the server turns either back on (SELF_HOSTING.md); nobody can from the app.`,
@@ -161,7 +209,7 @@ export function findApps(apps: CatalogApp[], name: string): CatalogApp[] {
   if (!key) return [];
   const exact = apps.filter((a) => slug(a.id) === key || slug(a.label) === key);
   if (exact.length > 0) return exact;
-  const alias = MCP_PRESETS.find((p) => p.aliases?.some((x) => slug(x) === key))?.id;
+  const alias = PRESET_ID_BY_ALIAS.get(key);
   if (alias) return apps.filter((a) => a.id === alias);
   return apps.filter((a) => slug(a.label).includes(key) || slug(a.description).includes(key)).slice(0, 5);
 }

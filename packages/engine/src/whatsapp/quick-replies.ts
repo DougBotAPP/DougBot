@@ -1,6 +1,6 @@
-import { and, asc, eq, isNull, or, schema } from "@dougbot/db";
+import { and, asc, eq, isNull, ne, or, schema, sql } from "@dougbot/db";
 import { ConflictError, NotFoundError, ValidationError } from "../errors";
-import { can, requireActiveMembership } from "../organizations";
+import { can, type Membership, requireActiveMembership } from "../organizations";
 import { requireWhatsAppUse, type WhatsAppDeps } from "./accounts";
 
 /**
@@ -59,12 +59,18 @@ const cleanTitle = (raw: string) => raw.replace(/\s+/g, " ").trim().slice(0, WHA
  * Who may read and change them: a number's are its people's; the workspace's, whoever is on a number or manages
  * connectors.
  */
-async function requireAccess(deps: Deps, userId: string, orgId: string, accountId: string | null) {
+async function requireAccess(
+  deps: Deps,
+  userId: string,
+  orgId: string,
+  accountId: string | null,
+  existingMembership?: Membership,
+) {
   if (accountId) {
     await requireWhatsAppUse(deps.db, userId, orgId, accountId);
     return;
   }
-  const membership = await requireActiveMembership(deps.db, userId, orgId);
+  const membership = existingMembership ?? (await requireActiveMembership(deps.db, userId, orgId));
   if (can(membership, "manage_connectors")) return;
   const rows = await deps.db
     .select({ people: schema.whatsappAccounts.people })
@@ -79,14 +85,19 @@ const inPlace = (orgId: string, accountId: string | null) => {
 };
 
 async function requireFree(deps: Deps, orgId: string, accountId: string | null, shortcut: string, except?: string) {
-  const rows = await deps.db
-    .select({ id: schema.whatsappQuickReplies.id, shortcut: schema.whatsappQuickReplies.shortcut })
-    .from(schema.whatsappQuickReplies)
+  const replies = schema.whatsappQuickReplies;
+  const matches = except ? and(eq(replies.shortcut, shortcut), ne(replies.id, except)) : eq(replies.shortcut, shortcut);
+  const [stats] = await deps.db
+    .select({
+      total: sql<number>`count(*)::int`,
+      taken: sql<boolean>`coalesce(bool_or(${matches}), false)`,
+    })
+    .from(replies)
     .where(inPlace(orgId, accountId));
-  if (rows.some((row) => row.shortcut === shortcut && row.id !== except)) {
+  if (stats?.taken) {
     throw new ConflictError("Another quick reply has this shortcut", "whatsapp.shortcut_taken");
   }
-  return rows.length;
+  return stats?.total ?? 0;
 }
 
 /** The workspace's, and with `accountId` that number's too. */
@@ -133,14 +144,14 @@ export async function createWhatsAppQuickReply(
 }
 
 async function requireReply(deps: Deps, userId: string, orgId: string, id: string) {
-  await requireActiveMembership(deps.db, userId, orgId);
+  const membership = await requireActiveMembership(deps.db, userId, orgId);
   const replies = schema.whatsappQuickReplies;
   const [row] = await deps.db
     .select()
     .from(replies)
     .where(and(eq(replies.orgId, orgId), eq(replies.id, id)));
   if (!row) throw new NotFoundError("Quick reply not found");
-  await requireAccess(deps, userId, orgId, row.accountId);
+  await requireAccess(deps, userId, orgId, row.accountId, membership);
   return row;
 }
 

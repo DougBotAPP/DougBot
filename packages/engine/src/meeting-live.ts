@@ -5,7 +5,7 @@ import {
   type MeetingMediaBridge,
   type MeetingSessionState,
 } from "@dougbot/adapters";
-import { and, eq, inArray, notInArray, schema } from "@dougbot/db";
+import { and, eq, notInArray, schema, sql } from "@dougbot/db";
 import { publishMeetingUpdated } from "./events";
 import { type MeetingDeps, sessionRowToView } from "./meetings";
 
@@ -135,29 +135,28 @@ export async function refreshMeetingLive(
   sessionId: string,
   patch: Partial<Pick<MeetingSessionRow, "followUpUntil" | "screenShare">> = {},
 ): Promise<MeetingSessionRow | null> {
-  const [now] = await deps.db.select().from(meetingSessions).where(eq(meetingSessions.id, sessionId));
-  if (!now) return null;
-  const screenShare = "screenShare" in patch ? (patch.screenShare ?? null) : now.screenShare;
-  let assistantState: MeetingSessionRow["assistantState"] = "idle";
-  if (now.interactive && now.status === "live") {
-    const [speaking] = await deps.db
-      .select({ id: meetingUtterances.id })
-      .from(meetingUtterances)
-      .where(and(eq(meetingUtterances.sessionId, sessionId), eq(meetingUtterances.status, "speaking")))
-      .limit(1);
-    const [thinking] = await deps.db
-      .select({ id: meetingTurns.id })
-      .from(meetingTurns)
-      .where(
-        and(
-          eq(meetingTurns.sessionId, sessionId),
-          eq(meetingTurns.status, "running"),
-          inArray(meetingTurns.kind, ["lookup", "share_screen"]),
-        ),
-      )
-      .limit(1);
-    assistantState = speaking ? "speaking" : screenShare ? "sharing" : thinking ? "thinking" : "listening";
-  }
+  const screenShareCheck =
+    "screenShare" in patch
+      ? patch.screenShare
+        ? sql`true`
+        : sql`false`
+      : sql`${meetingSessions.screenShare} is not null`;
+  const assistantState = sql<MeetingSessionRow["assistantState"]>`case
+    when not (${meetingSessions.interactive} and ${meetingSessions.status} = 'live') then 'idle'
+    when exists (
+      select 1 from ${meetingUtterances}
+      where ${meetingUtterances.sessionId} = ${meetingSessions.id}
+        and ${meetingUtterances.status} = 'speaking'
+    ) then 'speaking'
+    when ${screenShareCheck} then 'sharing'
+    when exists (
+      select 1 from ${meetingTurns}
+      where ${meetingTurns.sessionId} = ${meetingSessions.id}
+        and ${meetingTurns.status} = 'running'
+        and ${meetingTurns.kind} in ('lookup', 'share_screen')
+    ) then 'thinking'
+    else 'listening'
+  end`;
   const [row] = await deps.db
     .update(meetingSessions)
     .set({ ...patch, assistantState, updatedAt: new Date() })
