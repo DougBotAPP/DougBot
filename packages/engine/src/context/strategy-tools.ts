@@ -171,7 +171,10 @@ export function createStrategyTools(deps: ContextDeps, rules: StrategyRules): To
           // Words no person wrote or agreed to are kept as data, never as the team's own (ADR 0167).
           for (const line of [facts.headline, ...facts.parts.map((p) => p.value)]) {
             const by = await rules.vouchedText(ctx, person, author.body, line);
-            if (by !== "theirs" && by !== "agreed") trusted = false;
+            if (by !== "theirs" && by !== "agreed") {
+              trusted = false;
+              break;
+            }
           }
           if (!trusted) facts.said = cutText(author.body.replace(/\s+/g, " ").trim(), SAID_CHARS);
         }

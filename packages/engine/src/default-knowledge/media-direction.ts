@@ -29,8 +29,13 @@ export function isMediaBrief(line: string): boolean {
   );
 }
 
+/** Whole-text prefilter covering every positive branch of `isMediaBrief` before splitting lines. */
+const MEDIA_ANY =
+  /\b(?:v[ií]deos?|imagem|imagens|fotos?|artes?|pe[çc]a visual|ilustra[çc][ãa]o|anima[çc][ãa]o|capas?|cartaz|p[oô]sters?|banners?|reels?|shorts|teasers?|promos?|criativos?|an[uú]ncio visual|images?|pictures?|photos?|stills?|commercials?|trailers?|ads?|comercia(?:l|is)|generate_(?:image|video)|packshot|key visual|product (?:shot|photography)|brand film|filme publicit[aá]rio)\b/iu;
+
 export function matchesMediaDirection(text: string): boolean {
-  return text.split("\n").some(isMediaBrief);
+  if (!MEDIA_ANY.test(text)) return false;
+  return text.includes("\n") ? text.split("\n").some(isMediaBrief) : isMediaBrief(text);
 }
 
 const BODY = `# Direção de imagem e vídeo

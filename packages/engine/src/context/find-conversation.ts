@@ -81,20 +81,23 @@ async function byId(ctx: ToolContext, id: string, can: Readable): Promise<Meant>
 
 async function byName(ctx: ToolContext, given: string, can: Readable): Promise<Meant> {
   const name = given.replace(/^#/, "").trim();
-  const open = (await channelsOf(ctx)).filter((c) => can.channels.includes(c.id));
+  const open = await channelsOf(ctx, can.channels);
+  const nameLower = name.toLowerCase();
+  const givenWords = wordsOf(name);
+  const givenJoined = givenWords.join("-");
   // "@ana" is someone, never a channel.
   if (!given.startsWith("@")) {
-    const exact = open.find((c) => c.name === name.toLowerCase());
+    const exact = open.find((c) => c.name === nameLower);
     if (exact) return { channelId: exact.id, threadId: null };
     const number = TASK.exec(given)?.[1];
     const task = number ? await taskTalk(ctx, { number: Number(number) }, can) : null;
     if (task) return task;
-    const same = open.filter((c) => joined(c.name) === joined(name));
+    const same = open.filter((c) => joined(c.name) === givenJoined);
     if (same.length === 1 && same[0]) return { channelId: same[0].id, threadId: null };
   }
   const dm = await dmWith(ctx, name, can);
   if (dm) return { channelId: dm, threadId: null };
-  const near = given.startsWith("@") ? [] : open.filter((c) => oneSlip(c.name, name));
+  const near = given.startsWith("@") ? [] : open.filter((c) => oneSlipWords(c.name, givenWords));
   if (near.length === 1 && near[0]) {
     return {
       channelId: near[0].id,
@@ -102,10 +105,11 @@ async function byName(ctx: ToolContext, given: string, can: Readable): Promise<M
       note: `No #${said(name)} that you can read: this is #${near[0].name}, the nearest name.`,
     };
   }
+  const givenLetters = givenWords.join("").slice(0, 40);
   // A private channel is named only to the one person who reads it (the right hand in their DM); an isolated one never.
   const named = open
     .filter((c) => can.reader !== null || c.id === ctx.channelId || (c.visibility === "public" && !c.isolated))
-    .map((c) => ({ name: c.name, near: nearness(c.name, name) }))
+    .map((c) => ({ name: c.name, near: nearnessWords(c.name, givenWords, givenLetters) }))
     .sort((a, b) => b.near - a.near || a.name.localeCompare(b.name));
   const list = named.slice(0, NAMED).map((c) => `#${c.name}`);
   const more = named.length > NAMED ? ` and ${named.length - NAMED} more` : "";
@@ -119,8 +123,9 @@ async function byName(ctx: ToolContext, given: string, can: Readable): Promise<M
 /** What the call gave, as its answer repeats it: one short line. */
 const said = (given: string) => cutText(given.replace(/\s+/g, " "), 80);
 
-/** The workspace's channels by name, without the rooms that aren't one. */
-async function channelsOf(ctx: ToolContext) {
+/** The workspace's readable channels by name, without the rooms that aren't one. */
+async function channelsOf(ctx: ToolContext, readableIds: readonly string[]) {
+  if (readableIds.length === 0) return [];
   const rows = await ctx.db
     .select({
       id: channels.id,
@@ -130,7 +135,14 @@ async function channelsOf(ctx: ToolContext) {
       dmKey: channels.dmKey,
     })
     .from(channels)
-    .where(and(eq(channels.orgId, ctx.orgId), eq(channels.kind, "channel"), isNull(channels.archivedAt)));
+    .where(
+      and(
+        eq(channels.orgId, ctx.orgId),
+        inArray(channels.id, [...readableIds]),
+        eq(channels.kind, "channel"),
+        isNull(channels.archivedAt),
+      ),
+    );
   return rows.filter((c) => !isRoutineRoomKey(c.dmKey));
 }
 
@@ -181,6 +193,7 @@ async function isTaskRoom(ctx: ToolContext, channelId: string) {
  * the reader's. Two people it could be, both within reach, are nobody.
  */
 async function dmWith(ctx: ToolContext, given: string, can: Readable): Promise<string | null> {
+  if (can.channels.length === 0) return null;
   const want = normalOf(given).replace(DM_WORDS, "").replace(/^@/, "").trim();
   if (want.length < 2) return null;
   const [team, members] = await Promise.all([loadTeam(ctx.db, ctx.orgId), listMembers(ctx.db, ctx.orgId)]);
@@ -202,7 +215,8 @@ async function dmWith(ctx: ToolContext, given: string, can: Readable): Promise<s
     .select({ id: channels.id, dmKey: channels.dmKey })
     .from(channels)
     .where(and(eq(channels.orgId, ctx.orgId), inArray(channels.dmKey, [...keys.keys()]), isNull(channels.archivedAt)));
-  const readable = new Map(dms.filter((dm) => can.channels.includes(dm.id)).map((dm) => [dm.dmKey, dm.id]));
+  const readableIds = new Set(can.channels);
+  const readable = new Map(dms.filter((dm) => readableIds.has(dm.id)).map((dm) => [dm.dmKey, dm.id]));
   // The reader's own with an agent comes before the one the two agents keep.
   const found = new Map<string, string>();
   for (const [key, who] of keys) {
@@ -219,10 +233,8 @@ const wordsOf = (name: string) =>
 /** "Lançamento Acme", "lancamento_acme" and "lancamento-acme" are one name. */
 const joined = (name: string) => wordsOf(name).join("-");
 
-/** The same name but for one slip in one long word: a digit or a short word that differs is another place. */
-export function oneSlip(name: string, given: string): boolean {
+function oneSlipWords(name: string, b: readonly string[]): boolean {
   const a = wordsOf(name);
-  const b = wordsOf(given);
   if (a.length !== b.length) return false;
   const off = a.flatMap((word, i) => (word === b[i] ? [] : [[word, b[i] as string] as const]));
   const [pair] = off;
@@ -233,14 +245,17 @@ export function oneSlip(name: string, given: string): boolean {
   return editDistance(x.slice(0, 40), y.slice(0, 40)) <= (short >= 10 ? 2 : 1);
 }
 
+/** The same name but for one slip in one long word: a digit or a short word that differs is another place. */
+export function oneSlip(name: string, given: string): boolean {
+  return oneSlipWords(name, wordsOf(given));
+}
+
 /** How near a channel's name is to the one given: words in common first, then the letters. */
-function nearness(name: string, given: string): number {
+function nearnessWords(name: string, b: readonly string[], y: string): number {
   const a = wordsOf(name);
-  const b = wordsOf(given);
   const shared = b.filter((w) =>
     a.some((x) => x === w || (Math.min(x.length, w.length) >= 4 && (x.startsWith(w) || w.startsWith(x)))),
   ).length;
   const x = a.join("").slice(0, 40);
-  const y = b.join("").slice(0, 40);
   return shared + 1 - editDistance(x, y) / Math.max(x.length, y.length, 1);
 }

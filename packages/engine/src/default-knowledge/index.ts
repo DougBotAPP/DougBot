@@ -1,5 +1,4 @@
 import type { PromptSkillEntry } from "../context/skill-rules";
-import { skillWords } from "../skill-name";
 import { LOCAL_SCRIPTS_KNOWLEDGE } from "./local-scripts";
 import { MEDIA_DIRECTION_KNOWLEDGE } from "./media-direction";
 import { TRADE_KNOWLEDGE } from "./trades";
@@ -34,21 +33,45 @@ export const DEFAULT_KNOWLEDGE: readonly DefaultKnowledge[] = [
   ...TRADE_KNOWLEDGE,
 ];
 
-export function defaultKnowledgeBySlug(name: string): DefaultKnowledge | null {
-  const words = skillWords(name);
-  return DEFAULT_KNOWLEDGE.find((k) => skillWords(k.slug) === words) ?? null;
+/** Same word-normalization rule as `skill-name.ts`, inlined here so built-in knowledge pulls no DB imports. */
+const skillWords = (name: string) =>
+  name
+    .trim()
+    .toLowerCase()
+    .normalize("NFD")
+    .replace(/\p{M}/gu, "")
+    .replace(/[/\\]*skill\.md$/, "")
+    .replace(/\.md$/, "")
+    .replace(/^.*[:/\\]/s, "")
+    .split(/[^\p{L}\p{N}]+/u)
+    .filter(Boolean)
+    .join(" ");
+
+const BY_SLUG = new Map<string, DefaultKnowledge>();
+for (const k of DEFAULT_KNOWLEDGE) {
+  BY_SLUG.set(k.slug, k);
+  BY_SLUG.set(skillWords(k.slug), k);
 }
 
-/** The built-in names for `load_skill`'s description, whole entries only, within `DEFAULT_KNOWLEDGE_HINT_MAX_CHARS`. */
-export function defaultKnowledgeHint(): string {
+export function defaultKnowledgeBySlug(name: string): DefaultKnowledge | null {
+  return BY_SLUG.get(name) ?? BY_SLUG.get(skillWords(name)) ?? null;
+}
+
+const DEFAULT_KNOWLEDGE_HINT = (() => {
   let out = "";
   // A trade is listed where its workspace stands (doug-0167): naming it to every agent would weigh on every run.
-  for (const k of DEFAULT_KNOWLEDGE.filter((d) => !d.standing)) {
+  for (const k of DEFAULT_KNOWLEDGE) {
+    if (k.standing) continue;
     const next = out ? `${out}, ${k.hint}` : k.hint;
     if (next.length > DEFAULT_KNOWLEDGE_HINT_MAX_CHARS) break;
     out = next;
   }
   return out;
+})();
+
+/** The built-in names for `load_skill`'s description, whole entries only, within `DEFAULT_KNOWLEDGE_HINT_MAX_CHARS`. */
+export function defaultKnowledgeHint(): string {
+  return DEFAULT_KNOWLEDGE_HINT;
 }
 
 /**

@@ -1,5 +1,7 @@
 import { ValidationError } from "../errors";
-import { OFFICE_PART_BYTES } from "../file-reader";
+
+/** Same 40 MB inflated-part bound kept in `file-reader.ts`, inlined here to keep Office limits independent of its imports. */
+const OFFICE_PART_BYTES = 40_000_000;
 
 /**
  * How much of an Office file the server reads (ADR 0198): files up to 25 MB, at most 40 MB inflated out of one (the

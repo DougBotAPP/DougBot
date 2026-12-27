@@ -19,8 +19,7 @@ export const BUSINESSES = [
 export type Business = (typeof BUSINESSES)[number];
 
 /** MARK and the traffic team that answers to him: paid ads come as one group. */
-const TRAFFIC = () =>
-  offeredDougAgents().flatMap((a) => (a.handle === "mark" || a.team === "trafego" ? [a.handle] : []));
+const TRAFFIC = Symbol("traffic");
 
 /** Each business's agents by handle, besides the DOUG, who is always there; `all` is every one. */
 const PICKS: Record<Business, "all" | readonly (string | typeof TRAFFIC)[]> = {
@@ -35,15 +34,34 @@ const PICKS: Record<Business, "all" | readonly (string | typeof TRAFFIC)[]> = {
   creator: ["sony", "social-media", "chess", "nina"],
 };
 
-/** The handles a business's Doug team is made with, the DOUG first, in the material's order. */
-export function dougPicksFor(business: Business): string[] {
-  const all = offeredDougAgents().map((a) => a.handle);
+function trafficHandles(offered: ReturnType<typeof offeredDougAgents>): string[] {
+  return offered.flatMap((a) => (a.handle === "mark" || a.team === "trafego" ? [a.handle] : []));
+}
+
+function pickHandles(business: Business, all: readonly string[], traffic: () => readonly string[]): string[] {
   const pick = PICKS[business];
-  if (pick === "all") return all;
-  const wanted = new Set<string>([DOUG_RIGHT_HAND, ...pick.flatMap((p) => (typeof p === "string" ? [p] : p()))]);
+  if (pick === "all") return [...all];
+  const wanted = new Set<string>([DOUG_RIGHT_HAND]);
+  for (const p of pick) {
+    if (p === TRAFFIC) for (const h of traffic()) wanted.add(h);
+    else wanted.add(p);
+  }
   return all.filter((h) => wanted.has(h));
 }
 
+/** The handles a business's Doug team is made with, the DOUG first, in the material's order. */
+export function dougPicksFor(business: Business): string[] {
+  const offered = offeredDougAgents();
+  const all = offered.map((a) => a.handle);
+  return pickHandles(business, all, () => trafficHandles(offered));
+}
+
 /** Every business's handles, for the apps to check the right agents on the team step. */
-export const dougPicks = (): Record<Business, string[]> =>
-  Object.fromEntries(BUSINESSES.map((b) => [b, dougPicksFor(b)])) as Record<Business, string[]>;
+export function dougPicks(): Record<Business, string[]> {
+  const offered = offeredDougAgents();
+  const all = offered.map((a) => a.handle);
+  const traffic = trafficHandles(offered);
+  const out = {} as Record<Business, string[]>;
+  for (const b of BUSINESSES) out[b] = pickHandles(b, all, () => traffic);
+  return out;
+}

@@ -1,5 +1,5 @@
 import { randomBytes } from "node:crypto";
-import { and, type Database, desc, eq, inArray, lt, schema, sql } from "@dougbot/db";
+import { and, type Database, desc, eq, inArray, lt, rowsOf, schema, sql } from "@dougbot/db";
 import type { ToolOutput } from "../../tools/types";
 import type { ConnectionSecret } from "../connections";
 import {
@@ -289,23 +289,68 @@ const tools: Record<string, NativeTool> = {
       "The chats your Telegram bot is in: private chats with people who wrote to it, groups and channels it was added to, newest first. A bot can't start a chat: a person writes to it first, or adds it to a group (an admin adds it to a channel to post there).",
     input: { properties: {} },
     async run(_input, call) {
-      const rows = await call.db
-        .select({
-          chatId: telegramUpdates.chatId,
-          chatType: sql<string>`(array_agg(${telegramUpdates.chatType} order by ${telegramUpdates.receivedAt} desc))[1]`,
-          title: sql<
-            string | null
-          >`(array_agg(${telegramUpdates.chatTitle} order by ${telegramUpdates.receivedAt} desc) filter (where ${telegramUpdates.chatTitle} is not null))[1]`,
-          status: sql<
-            string | null
-          >`(array_agg(${telegramUpdates.status} order by ${telegramUpdates.receivedAt} desc) filter (where ${telegramUpdates.kind} = 'member'))[1]`,
-          last: sql<string>`max(${telegramUpdates.receivedAt})`,
-        })
-        .from(telegramUpdates)
-        .where(eq(telegramUpdates.connectionId, call.connection.id))
-        .groupBy(telegramUpdates.chatId)
-        .orderBy(desc(sql`max(${telegramUpdates.receivedAt})`))
-        .limit(100);
+      // Loose index skip-scan over (connection_id, chat_id, received_at) avoids sorting/aggregating every update row.
+      const rows = rowsOf<{
+        chatId: string;
+        chatType: string;
+        title: string | null;
+        status: string | null;
+      }>(
+        await call.db.execute(sql`
+          with recursive chats(chat_id) as (
+            (
+              select chat_id
+              from ${telegramUpdates}
+              where connection_id = ${call.connection.id}::uuid
+              order by chat_id asc
+              limit 1
+            )
+            union all
+            select next_chat.chat_id
+            from chats c
+            cross join lateral (
+              select t.chat_id
+              from ${telegramUpdates} t
+              where t.connection_id = ${call.connection.id}::uuid and t.chat_id > c.chat_id
+              order by t.chat_id asc
+              limit 1
+            ) as next_chat
+          ),
+          member_status as (
+            select distinct on (chat_id) chat_id, status
+            from ${telegramUpdates}
+            where connection_id = ${call.connection.id}::uuid and kind = 'member'
+            order by chat_id, received_at desc
+          )
+          select
+            c.chat_id as "chatId",
+            latest.chat_type as "chatType",
+            coalesce(
+              latest.chat_title,
+              (
+                select t2.chat_title
+                from ${telegramUpdates} t2
+                where t2.connection_id = ${call.connection.id}::uuid
+                  and t2.chat_id = c.chat_id
+                  and t2.chat_title is not null
+                order by t2.received_at desc
+                limit 1
+              )
+            ) as title,
+            ms.status as status
+          from chats c
+          cross join lateral (
+            select chat_type, chat_title, received_at
+            from ${telegramUpdates}
+            where connection_id = ${call.connection.id}::uuid and chat_id = c.chat_id
+            order by received_at desc
+            limit 1
+          ) as latest
+          left join member_status ms on ms.chat_id = c.chat_id
+          order by latest.received_at desc
+          limit 100
+        `),
+      );
       const chats = rows
         .filter((r) => r.status !== "left" && r.status !== "kicked")
         .map((r) => ({ chat_id: r.chatId, type: r.chatType, title: r.title, admin: r.status === "administrator" }));
