@@ -12,8 +12,10 @@ import { useOrg } from "@/components/org-context";
 import { DropFile, Progress } from "@/components/video-review/delivery-parts";
 import { useReviewWords } from "@/components/video-review/words";
 
+type ArtifactsClient = ReturnType<typeof useApi>["artifacts"];
+
 async function uploadStudioBatch(
-  artifacts: ReturnType<typeof useApi>["artifacts"],
+  artifacts: ArtifactsClient,
   orgId: string,
   batch: File[],
   sent: WeakMap<File, string>,

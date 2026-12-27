@@ -9,7 +9,7 @@ import { can } from "@dougbot/client/lib/permissions";
 import { Icon, Popover, useHoverCard, useNow } from "@dougbot/ui";
 import { planWindows } from "@dougbot/ui/plan-state";
 import { useNavigate } from "@tanstack/react-router";
-import { lazy, Suspense, useEffect, useState } from "react";
+import { lazy, Suspense, useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useApi } from "@/api/context";
 import { useDirectory } from "@/hooks/useDirectory";
@@ -86,9 +86,8 @@ function RailUsageInner({ side = "left", names = false }: { side?: "top" | "left
     if (hover.open && rows.length > 0) void api.machines.refreshAccountUsage(org.id).catch(() => undefined);
   }, [hover.open]);
 
-  if (rows.length === 0 && apiSummary === null && credits === null) return null;
-
-  const plansLabel = () => {
+  const plansSummary = useMemo(() => {
+    if (rows.length === 0) return "";
     const text = planMeterText(t, i18n.language, new Date(now));
     return t("lab.aiUsageOf", {
       plans: rows
@@ -115,16 +114,18 @@ function RailUsageInner({ side = "left", names = false }: { side?: "top" | "left
         })
         .join(", "),
     });
-  };
+  }, [rows, now, t, i18n.language]);
+
+  if (rows.length === 0 && apiSummary === null && credits === null) return null;
 
   const openDetails = () =>
     void navigate({ to: "/org/$orgId/settings/$section", params: { orgId: org.id, section: "usage" } });
 
   const level = worseLevel(worstRowLevel(rows, now), apiBudgetLevel(apiSummary));
   const label =
-    active && rows.length > 0
-      ? `${t("lab.usage")} · ${plansLabel()}`
-      : apiSummary !== null && rows.length === 0
+    rows.length > 0
+      ? `${t("lab.usage")} · ${plansSummary}`
+      : apiSummary !== null
         ? `${t("lab.usage")} · ${t("usageViews.api.title")}`
         : t("lab.usage");
 

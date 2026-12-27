@@ -162,17 +162,15 @@ function JoinRequestDialogOpen({ request, onClose }: { request: DeviceJoinReques
       closeLabel={t("common.close")}
       width={520}
     >
-      <Suspense fallback={null}>
-        <LazyJoinRequestForm
-          request={request}
-          kind="computer"
-          onJoined={(_id, name) => {
-            toast.show(t("devices.request.joined", { name }));
-            onClose();
-          }}
-          onDenied={onClose}
-        />
-      </Suspense>
+      <JoinRequestForm
+        request={request}
+        kind="computer"
+        onJoined={(_id, name) => {
+          toast.show(t("devices.request.joined", { name }));
+          onClose();
+        }}
+        onDenied={onClose}
+      />
     </Dialog>
   );
 }
