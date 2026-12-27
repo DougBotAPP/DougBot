@@ -8,6 +8,7 @@ import {
 } from "@dougbot/engine";
 import { createRoute, z } from "@hono/zod-openapi";
 import { apiError, errorResponse } from "../../http/errors";
+import { createJsonRouteCache, invalidateAfter } from "../../http/w19-route-cache";
 import {
   type AppDeps,
   createAppRouter,
@@ -54,18 +55,30 @@ export function sectorCardRoutes(deps: AppDeps) {
   const app = createAppRouter(deps);
   const endpoints = sessionRoutes(app, tags);
   app.use("/organizations/*", requireSession(deps.auth));
+  const connectors = routineConnectorDeps(deps);
+  // Agents' cards never read a client's finance (ADR 9001 §21).
+  const portal = deps.adapters.approvalPortal ? portalsWithoutFinance(deps.adapters.approvalPortal) : null;
+  const staticCards: SectorCardDeps | null = deps.extras?.artifacts
+    ? {
+        ...deps.extras.artifacts,
+        pubsub: deps.adapters.pubsub,
+        connectors,
+        portal,
+        judge: deps.extras?.context?.judge,
+      }
+    : null;
   const cards = (): SectorCardDeps => {
-    const a = deps.extras?.artifacts;
-    if (!a) throw new Error("artifacts are not configured on this server");
-    return {
-      ...a,
-      pubsub: deps.adapters.pubsub,
-      connectors: routineConnectorDeps(deps),
-      // Agents' cards never read a client's finance (ADR 9001 §21).
-      portal: deps.adapters.approvalPortal ? portalsWithoutFinance(deps.adapters.approvalPortal) : null,
-      judge: deps.extras?.context?.judge,
-    };
+    if (!staticCards) throw new Error("artifacts are not configured on this server");
+    return staticCards;
   };
+  const cache = createJsonRouteCache({
+    ttlMs: 15_000,
+    maxEntries: 512,
+    etag: false,
+    pubsub: deps.adapters.pubsub,
+    invalidatedBy: { org: true, user: true },
+  });
+  const mutate = <T>(orgId: string, run: () => Promise<T>) => invalidateAfter(run, () => cache.invalidateOrg(orgId));
 
   endpoints.get(
     "/organizations/{orgId}/agents/{agentId}/sector-pills",
@@ -78,7 +91,10 @@ export function sectorCardRoutes(deps: AppDeps) {
     },
     async (c) => {
       const { orgId, agentId } = c.req.valid("param");
-      return c.json({ pills: await sectorPills(cards(), c.get("user").id, orgId, agentId) }, 200);
+      const userId = c.get("user").id;
+      return cache.respond(c, `${orgId}:${userId}:sector-pills:${agentId}`, async () => ({
+        pills: await sectorPills(cards(), userId, orgId, agentId),
+      }));
     },
   );
 
@@ -98,7 +114,7 @@ export function sectorCardRoutes(deps: AppDeps) {
       const user = c.get("user");
       const limit = await deps.adapters.rateLimiter.consume(`sector-card:${user.id}`, { limit: 10, windowMs: 30_000 });
       if (!limit.allowed) return apiError(c, 429, "rate_limited", "Slow down");
-      const message = await showSectorCard(cards(), user.id, orgId, agentId, sector);
+      const message = await mutate(orgId, () => showSectorCard(cards(), user.id, orgId, agentId, sector));
       return c.json({ id: message.id }, 201);
     },
   );
@@ -133,7 +149,7 @@ export function sectorCardRoutes(deps: AppDeps) {
       const user = c.get("user");
       const limit = await deps.adapters.rateLimiter.consume(`post:${user.id}`, { limit: 30, windowMs: 10_000 });
       if (!limit.allowed) return apiError(c, 429, "rate_limited", "Slow down");
-      const done = await runBlockAct(cards(), user.id, orgId, artifactId, act);
+      const done = await mutate(orgId, () => runBlockAct(cards(), user.id, orgId, artifactId, act));
       deps.wakeWorkers?.();
       return c.json(done, 200);
     },

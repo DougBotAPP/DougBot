@@ -16,6 +16,7 @@ import {
   updateCalendarEvent,
 } from "@dougbot/engine";
 import { createRoute, z } from "@hono/zod-openapi";
+import { createJsonRouteCache, invalidateAfter } from "../../http/w19-route-cache";
 import {
   type AppDeps,
   body,
@@ -186,6 +187,13 @@ export function calendarRoutes(deps: AppDeps) {
   const endpoints = sessionRoutes(app, tags);
   app.use("/organizations/*", requireSession(deps.auth));
   const calendar: CalendarDeps = { db, pubsub: adapters.pubsub, publicUrl: config.PUBLIC_URL };
+  const cache = createJsonRouteCache({
+    ttlMs: 10_000,
+    maxEntries: 512,
+    pubsub: adapters.pubsub,
+    invalidatedBy: { org: true, user: true },
+  });
+  const mutate = <T>(orgId: string, run: () => Promise<T>) => invalidateAfter(run, () => cache.invalidateOrg(orgId));
 
   endpoints.get(
     "/organizations/{orgId}/calendar",
@@ -237,7 +245,10 @@ export function calendarRoutes(deps: AppDeps) {
     async (c) => {
       const { orgId } = c.req.valid("param");
       const { from, to } = c.req.valid("query");
-      return c.json(await calendarRange(calendar, c.get("user").id, orgId, from, to), 200);
+      const userId = c.get("user").id;
+      return cache.respond(c, `${orgId}:${userId}:calendar:${from}:${to}`, () =>
+        calendarRange(calendar, userId, orgId, from, to),
+      );
     },
   );
 
@@ -269,11 +280,9 @@ export function calendarRoutes(deps: AppDeps) {
       responses: { 201: json(CalendarEvent, "Created"), ...errors },
     },
     async (c) => {
-      const created = await createCalendarEvent(
-        calendar,
-        c.get("user").id,
-        c.req.valid("param").orgId,
-        c.req.valid("json"),
+      const { orgId } = c.req.valid("param");
+      const created = await mutate(orgId, () =>
+        createCalendarEvent(calendar, c.get("user").id, orgId, c.req.valid("json")),
       );
       return c.json(created, 201);
     },
@@ -303,8 +312,14 @@ export function calendarRoutes(deps: AppDeps) {
       request: { params: OrgParams, query: z.object({ from: z.string(), to: z.string(), lastDay: Day }) },
       responses: { 200: json(Agenda), ...errors },
     }),
-    async (c) =>
-      c.json(await personAgenda(agenda, c.get("user").id, c.req.valid("param").orgId, c.req.valid("query")), 200),
+    async (c) => {
+      const { orgId } = c.req.valid("param");
+      const query = c.req.valid("query");
+      const userId = c.get("user").id;
+      return cache.respond(c, `${orgId}:${userId}:agenda:${query.from}:${query.to}:${query.lastDay}`, () =>
+        personAgenda(agenda, userId, orgId, query),
+      );
+    },
   );
 
   app.openapi(
@@ -334,7 +349,8 @@ export function calendarRoutes(deps: AppDeps) {
       responses: { 204: noContent[204], ...errors },
     }),
     async (c) => {
-      await planTasks(agenda, c.get("user").id, c.req.valid("param").orgId, c.req.valid("json").moves);
+      const { orgId } = c.req.valid("param");
+      await mutate(orgId, () => planTasks(agenda, c.get("user").id, orgId, c.req.valid("json").moves));
       return c.body(null, 204);
     },
   );
@@ -363,7 +379,8 @@ export function calendarRoutes(deps: AppDeps) {
       responses: { 201: json(z.object({ id: z.uuid(), number: z.number() }), "Created"), ...errors },
     }),
     async (c) => {
-      const made = await createAgendaTask(agenda, c.get("user").id, c.req.valid("param").orgId, c.req.valid("json"));
+      const { orgId } = c.req.valid("param");
+      const made = await mutate(orgId, () => createAgendaTask(agenda, c.get("user").id, orgId, c.req.valid("json")));
       return c.json({ id: made.id, number: made.number }, 201);
     },
   );
@@ -380,7 +397,7 @@ export function calendarRoutes(deps: AppDeps) {
     }),
     async (c) => {
       const { orgId, issueId } = c.req.valid("param");
-      await stopRepeating(agenda, c.get("user").id, orgId, issueId);
+      await mutate(orgId, () => stopRepeating(agenda, c.get("user").id, orgId, issueId));
       return c.body(null, 204);
     },
   );
@@ -430,7 +447,10 @@ export function calendarRoutes(deps: AppDeps) {
     },
     async (c) => {
       const { orgId, eventId } = c.req.valid("param");
-      return c.json(await updateCalendarEvent(calendar, c.get("user").id, orgId, eventId, c.req.valid("json")), 200);
+      return c.json(
+        await mutate(orgId, () => updateCalendarEvent(calendar, c.get("user").id, orgId, eventId, c.req.valid("json"))),
+        200,
+      );
     },
   );
 
@@ -446,7 +466,7 @@ export function calendarRoutes(deps: AppDeps) {
     },
     async (c) => {
       const { orgId, eventId } = c.req.valid("param");
-      await deleteCalendarEvent(calendar, c.get("user").id, orgId, eventId, c.req.valid("query"));
+      await mutate(orgId, () => deleteCalendarEvent(calendar, c.get("user").id, orgId, eventId, c.req.valid("query")));
       return c.body(null, 204);
     },
   );
@@ -463,7 +483,12 @@ export function calendarRoutes(deps: AppDeps) {
     },
     async (c) => {
       const { orgId, eventId } = c.req.valid("param");
-      return c.json(await respondToEvent(calendar, c.get("user").id, orgId, eventId, c.req.valid("json").status), 200);
+      return c.json(
+        await mutate(orgId, () =>
+          respondToEvent(calendar, c.get("user").id, orgId, eventId, c.req.valid("json").status),
+        ),
+        200,
+      );
     },
   );
 
@@ -477,7 +502,10 @@ export function calendarRoutes(deps: AppDeps) {
     },
     async (c) => {
       const { orgId, proposalId } = c.req.valid("param");
-      return c.json(await confirmCalendarProposal(calendar, c.get("user").id, orgId, proposalId), 200);
+      return c.json(
+        await mutate(orgId, () => confirmCalendarProposal(calendar, c.get("user").id, orgId, proposalId)),
+        200,
+      );
     },
   );
 
@@ -490,7 +518,7 @@ export function calendarRoutes(deps: AppDeps) {
     },
     async (c) => {
       const { orgId, proposalId } = c.req.valid("param");
-      await dismissCalendarProposal(calendar, c.get("user").id, orgId, proposalId);
+      await mutate(orgId, () => dismissCalendarProposal(calendar, c.get("user").id, orgId, proposalId));
       return c.body(null, 204);
     },
   );

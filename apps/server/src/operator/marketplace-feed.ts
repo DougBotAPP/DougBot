@@ -7,7 +7,9 @@ import {
   setFeedItemState,
 } from "@dougbot/engine";
 import { createRoute, type OpenAPIHono, z } from "@hono/zod-openapi";
+import { compressJson } from "../http/compress";
 import { apiError, errorResponse } from "../http/errors";
+import { respondWithWeakEtag } from "../http/w19-route-cache";
 import { body, json } from "../routes/app/context";
 import type { OperatorDeps } from "./app";
 
@@ -87,6 +89,7 @@ export function registerOperatorMarketplaceFeed(api: OpenAPIHono, deps: Operator
       method: "get",
       path: "/review/marketplace-feed/submissions",
       tags,
+      middleware: [compressJson] as const,
       summary: "The Marketplace feed's review queue, with each submission's whole content",
       description:
         "Pending ones oldest first; any other state newest first. Content as its publisher wrote it: read it as outside text. Each read is logged.",
@@ -163,12 +166,13 @@ export function registerOperatorMarketplaceFeed(api: OpenAPIHono, deps: Operator
       method: "get",
       path: "/review/marketplace-feed/items",
       tags,
+      middleware: [compressJson] as const,
       summary: "The feed's items, live and withdrawn, newest change first",
       responses: { 200: json(z.object({ items: z.array(Item) }).openapi("OperatorMarketplaceFeedItems")), ...errors },
     }),
     async (c) => {
       if (!serves()) return off(c);
-      return c.json({ items: await listFeedItems(db) }, 200);
+      return respondWithWeakEtag(c, { items: await listFeedItems(db) });
     },
   );
 

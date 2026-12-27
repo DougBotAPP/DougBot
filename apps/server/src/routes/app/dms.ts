@@ -9,6 +9,7 @@ import {
   setChannelMuted,
 } from "@dougbot/engine";
 import { createRoute, z } from "@hono/zod-openapi";
+import { createJsonRouteCache, invalidateAfter } from "../../http/w19-route-cache";
 import {
   type AppDeps,
   body,
@@ -106,6 +107,13 @@ export function dmRoutes(deps: AppDeps) {
   const app = createAppRouter(deps);
   const endpoints = sessionRoutes(app, tags);
   app.use("/organizations/*", requireSession(deps.auth));
+  const cache = createJsonRouteCache({
+    ttlMs: 15_000,
+    maxEntries: 1024,
+    etag: false,
+    pubsub: adapters.pubsub,
+    invalidatedBy: { org: true, channel: true },
+  });
 
   endpoints.get(
     "/organizations/{orgId}/dms",
@@ -153,7 +161,13 @@ export function dmRoutes(deps: AppDeps) {
     async (c) => {
       const { orgId, agentId } = c.req.valid("param");
       const surface = surfaceOf(c.req.raw.headers, c.req.valid("query").surface);
-      return c.json({ tabs: await dmTabs(db, c.get("user").id, orgId, agentId, surface) }, 200);
+      const userId = c.get("user").id;
+      return cache.respond(
+        c,
+        `${orgId}:${userId}:dm-tabs:${agentId}:${surface ?? ""}`,
+        async () => ({ tabs: await dmTabs(db, userId, orgId, agentId, surface) }),
+        { ttlMs: 15_000 },
+      );
     },
   );
 
@@ -167,7 +181,11 @@ export function dmRoutes(deps: AppDeps) {
       responses: { 200: json(z.object({ talked: z.array(z.uuid()), recent: z.array(z.uuid()) })), ...errors },
     },
     async (c) => {
-      return c.json(await mostTalkedAgents(db, c.get("user").id, c.req.valid("param").orgId), 200);
+      const { orgId } = c.req.valid("param");
+      const userId = c.get("user").id;
+      return cache.respond(c, `${orgId}:${userId}:most-talked`, () => mostTalkedAgents(db, userId, orgId), {
+        ttlMs: 60_000,
+      });
     },
   );
 
@@ -192,11 +210,15 @@ export function dmRoutes(deps: AppDeps) {
       const userId = c.get("user").id;
       const { orgId } = c.req.valid("param");
       const { surface, tabId, ...target } = { surface: undefined, tabId: undefined, ...c.req.valid("json") };
-      const channel = await openDm(db, userId, orgId, target, {
-        pubsub: adapters.pubsub,
-        surface: surfaceOf(c.req.raw.headers, surface),
-        tabId,
-      });
+      const channel = await invalidateAfter(
+        () =>
+          openDm(db, userId, orgId, target, {
+            pubsub: adapters.pubsub,
+            surface: surfaceOf(c.req.raw.headers, surface),
+            tabId,
+          }),
+        () => cache.invalidateOrg(orgId),
+      );
       const [dm] = await listDms(db, userId, orgId, channel.id);
       return c.json({ channelId: channel.id, ...(dm ? { dm: dmView(dm) } : {}) }, 200);
     },

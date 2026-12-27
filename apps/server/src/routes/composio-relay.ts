@@ -25,12 +25,15 @@ import {
   relayGetAccount,
   relayListTools,
   relayRequestAllowed,
+  sha256,
   ValidationError,
 } from "@dougbot/engine";
 import { type Context, Hono } from "hono";
 import { bodyLimit } from "hono/body-limit";
 import { requestLimitIp } from "../http/client-ip";
+import { compressJson } from "../http/compress";
 import { apiError } from "../http/errors";
+import { createValueCache } from "../http/w19-route-cache";
 import type { Logger } from "../logger";
 
 /** Registrations per address per hour, and in total per hour (an installation registers once). */
@@ -70,6 +73,16 @@ export function composioRelayRoutes(deps: ComposioRelayRouteDeps) {
     monthlyCap: deps.monthlyCap,
   };
 
+  const authCache = createValueCache<RelayInstallation | "unauthorized" | "blocked">({
+    ttlMs: 5_000,
+    maxEntries: 1024,
+  });
+  const toolsCache = createValueCache<{ tools: Awaited<ReturnType<typeof relayListTools>> }>({
+    ttlMs: 15 * 60_000,
+    maxEntries: 256,
+  });
+
+  app.use("*", compressJson);
   app.use(
     "*",
     bodyLimit({
@@ -91,11 +104,15 @@ export function composioRelayRoutes(deps: ComposioRelayRouteDeps) {
   });
 
   app.use("*", async (c, next) => {
-    const who = await authenticateComposioRelay(
-      db,
-      c.req.header("authorization"),
-      c.req.header("x-dougbot-public-url"),
-    );
+    const authorization = c.req.header("authorization");
+    const publicUrl = c.req.header("x-dougbot-public-url");
+    const who = authorization
+      ? await authCache.getOrLoad(
+          `${sha256(authorization)}|${publicUrl ?? ""}`,
+          () => authenticateComposioRelay(db, authorization, publicUrl),
+          { shouldCache: (result) => typeof result !== "string" },
+        )
+      : await authenticateComposioRelay(db, authorization, publicUrl);
     if (who === "unauthorized") return apiError(c, 401, "unauthorized", "Unknown installation or wrong secret");
     if (who === "blocked")
       return apiError(c, 403, "blocked", "This installation is cut off from DougBot's connector relay");
@@ -130,7 +147,12 @@ export function composioRelayRoutes(deps: ComposioRelayRouteDeps) {
     await relayDeleteAccount(relay, i, body);
     return { ok: true };
   });
-  route("/tools/list", async (_i, body) => ({ tools: await relayListTools(relay, body) }));
+  route("/tools/list", async (_i, body) => {
+    const toolkit = typeof body.toolkit === "string" ? body.toolkit.trim().toLowerCase() : "";
+    const version = typeof body.version === "string" ? body.version.trim() : "";
+    if (!toolkit || !version) return { tools: await relayListTools(relay, body) };
+    return toolsCache.getOrLoad(`${toolkit}:${version}`, async () => ({ tools: await relayListTools(relay, body) }));
+  });
   route("/files/upload", (_i, body) => relayCreateUpload(relay, body));
   route("/tools/execute", async (i, body) => ({ data: await relayExecute(relay, i, body) }));
   route("/triggers/mail", (i, body) => relayCreateMailTrigger(relay, i, body));

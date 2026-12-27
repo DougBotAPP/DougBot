@@ -1,6 +1,8 @@
 import { listOperatorEvents, OPERATOR_EVENTS_PAGE_MAX, operatorReview, REVIEW_MAX_BYTES } from "@dougbot/engine";
 import { createRoute, type OpenAPIHono, z } from "@hono/zod-openapi";
+import { compressJson } from "../http/compress";
 import { apiError, errorResponse } from "../http/errors";
+import { respondWithWeakEtag } from "../http/w19-route-cache";
 import { json } from "../routes/app/context";
 import type { OperatorDeps } from "./app";
 
@@ -80,6 +82,7 @@ export function registerOperatorEvents(api: OpenAPIHono, { db, sessions }: Opera
       method: "get",
       path: "/events",
       tags,
+      middleware: [compressJson] as const,
       summary: "What happened on this instance, oldest first, as metadata",
       description:
         "Recorded only while the operator API is on, and kept 90 days. Paging never skips an event: one is served only once its transaction, and every transaction that began before it, has ended.",
@@ -88,7 +91,7 @@ export function registerOperatorEvents(api: OpenAPIHono, { db, sessions }: Opera
     }),
     async (c) => {
       const page = await listOperatorEvents(db, c.req.valid("query"));
-      return c.json({ ...page, events: page.events.map((e) => ({ ...e, at: e.at.toISOString() })) }, 200);
+      return respondWithWeakEtag(c, { ...page, events: page.events.map((e) => ({ ...e, at: e.at.toISOString() })) });
     },
   );
 
@@ -97,6 +100,7 @@ export function registerOperatorEvents(api: OpenAPIHono, { db, sessions }: Opera
       method: "get",
       path: "/review/{kind}/{id}",
       tags,
+      middleware: [compressJson] as const,
       summary: "What one run, task or screened session did, as one redacted text block",
       description:
         "The only content this API gives: the request, the tool calls with their results, the reply (a run), the prompt, command and output (a task), or the text a person in control of an agent's screen had on it (a session of `desktop_control.ended`, on a server with `SESSION_SCREENING`: from memory only, until 10 minutes after the segment ended, then 404). Credentials are masked and workspace text is inside `<external_data>` blocks. Every read is recorded as a `content.viewed` event first.",

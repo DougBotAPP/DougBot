@@ -8,6 +8,7 @@ import {
   undoMessageActions,
 } from "@dougbot/engine";
 import { z } from "@hono/zod-openapi";
+import { createJsonRouteCache, invalidateAfter } from "../../http/w19-route-cache";
 import { type AppDeps, body, createAppRouter, errors, json, OrgParams, requireSession, sessionRoutes } from "./context";
 import { AgentAction } from "./schemas";
 
@@ -96,6 +97,14 @@ export function actionRoutes(deps: AppDeps) {
   app.use("/organizations/*", requireSession(deps.auth));
   const undoDeps = { db, pubsub: deps.adapters.pubsub };
   const ActionParams = OrgParams.extend({ actionId: z.uuid() });
+  const cache = createJsonRouteCache({
+    ttlMs: 15_000,
+    maxEntries: 512,
+    etag: false,
+    pubsub: deps.adapters.pubsub,
+    invalidatedBy: { org: true, channel: true },
+  });
+  const mutate = <T>(orgId: string, run: () => Promise<T>) => invalidateAfter(run, () => cache.invalidateOrg(orgId));
 
   endpoints.post(
     "/organizations/{orgId}/actions/{actionId}/undo",
@@ -106,7 +115,7 @@ export function actionRoutes(deps: AppDeps) {
     },
     async (c) => {
       const { orgId, actionId } = c.req.valid("param");
-      return c.json(await undoAgentAction(undoDeps, c.get("user").id, orgId, actionId), 200);
+      return c.json(await mutate(orgId, () => undoAgentAction(undoDeps, c.get("user").id, orgId, actionId)), 200);
     },
   );
 
@@ -119,7 +128,7 @@ export function actionRoutes(deps: AppDeps) {
     },
     async (c) => {
       const { orgId, actionId } = c.req.valid("param");
-      return c.json(await redoAgentAction(undoDeps, c.get("user").id, orgId, actionId), 200);
+      return c.json(await mutate(orgId, () => redoAgentAction(undoDeps, c.get("user").id, orgId, actionId)), 200);
     },
   );
 
@@ -142,7 +151,7 @@ export function actionRoutes(deps: AppDeps) {
     },
     async (c) => {
       const { orgId, messageId } = c.req.valid("param");
-      return c.json(await undoMessageActions(undoDeps, c.get("user").id, orgId, messageId), 200);
+      return c.json(await mutate(orgId, () => undoMessageActions(undoDeps, c.get("user").id, orgId, messageId)), 200);
     },
   );
 
@@ -219,10 +228,11 @@ export function actionRoutes(deps: AppDeps) {
       const { orgId, messageId, decision } = c.req.valid("param");
       const { knows } = c.req.valid("json");
       const userId = c.get("user").id;
-      const card =
+      const card = await mutate(orgId, () =>
         decision === "ask"
-          ? await askWorkspaceAction(cardDeps, userId, orgId, messageId)
-          : await decideWorkspaceAction(cardDeps, userId, orgId, messageId, decision, knows);
+          ? askWorkspaceAction(cardDeps, userId, orgId, messageId)
+          : decideWorkspaceAction(cardDeps, userId, orgId, messageId, decision, knows),
+      );
       // What an applied card queued (an invitation's email) goes out now, not at the workers' next look.
       if (decision === "apply") deps.wakeWorkers?.();
       return c.json({ card }, 200);
@@ -253,7 +263,10 @@ export function actionRoutes(deps: AppDeps) {
     async (c) => {
       const { orgId, agentId } = c.req.valid("param");
       const { limit } = c.req.valid("query");
-      return c.json(await agentWorkForViewer(db, c.get("user").id, orgId, agentId, { limit }), 200);
+      const userId = c.get("user").id;
+      return cache.respond(c, `${orgId}:${userId}:for-you:${agentId}:${limit ?? ""}`, () =>
+        agentWorkForViewer(db, userId, orgId, agentId, { limit }),
+      );
     },
   );
 

@@ -22,6 +22,7 @@ import {
 import { STAND_IN_ORDER_MAX } from "@dougbot/providers/plans";
 import { z } from "@hono/zod-openapi";
 import { apiError, errorResponse } from "../../http/errors";
+import { createJsonRouteCache, invalidateAfter } from "../../http/w19-route-cache";
 import {
   type AppDeps,
   body,
@@ -149,6 +150,14 @@ export function machineAccountRoutes(deps: AppDeps) {
     if (!hub) throw new ValidationError("Connected computers are not available on this server");
     return { db, pubsub, hub, ...(deps.log ? { log: deps.log } : {}) };
   };
+  const cache = createJsonRouteCache({
+    ttlMs: 15_000,
+    maxEntries: 512,
+    etag: false,
+    pubsub,
+    invalidatedBy: { org: true, user: true },
+  });
+  const mutate = <T>(orgId: string, run: () => Promise<T>) => invalidateAfter(run, () => cache.invalidateOrg(orgId));
 
   endpoints.get(
     "/organizations/{orgId}/machines/{machineId}/accounts",
@@ -174,7 +183,10 @@ export function machineAccountRoutes(deps: AppDeps) {
     },
     async (c) => {
       const { orgId, machineId } = c.req.valid("param");
-      return c.json(await getMachineAccounts({ db }, c.get("user").id, orgId, machineId), 200);
+      const userId = c.get("user").id;
+      return cache.respond(c, `${orgId}:${userId}:machine-accounts:${machineId}`, () =>
+        getMachineAccounts({ db }, userId, orgId, machineId),
+      );
     },
   );
 
@@ -222,7 +234,9 @@ export function machineAccountRoutes(deps: AppDeps) {
         windowMs: 15 * 60_000,
       });
       if (!limit.allowed) return apiError(c, 429, "rate_limited", "Too many sign-ins started. Try again later.");
-      const login = await beginAccountLogin(withHub(), userId, orgId, machineId, kind, accountId, email, provider);
+      const login = await mutate(orgId, () =>
+        beginAccountLogin(withHub(), userId, orgId, machineId, kind, accountId, email, provider),
+      );
       return c.json(login, 201);
     },
   );
@@ -239,7 +253,9 @@ export function machineAccountRoutes(deps: AppDeps) {
     },
     async (c) => {
       const { orgId, machineId, loginId } = c.req.valid("param");
-      await sendAccountLoginCode(withHub(), c.get("user").id, orgId, machineId, loginId, c.req.valid("json").box);
+      await mutate(orgId, () =>
+        sendAccountLoginCode(withHub(), c.get("user").id, orgId, machineId, loginId, c.req.valid("json").box),
+      );
       return c.body(null, 204);
     },
   );
@@ -253,7 +269,9 @@ export function machineAccountRoutes(deps: AppDeps) {
     },
     async (c) => {
       const { orgId, machineId, loginId } = c.req.valid("param");
-      return c.json(await accountLoginStatus(withHub(), c.get("user").id, orgId, machineId, loginId), 200);
+      const status = await accountLoginStatus(withHub(), c.get("user").id, orgId, machineId, loginId);
+      if (status.state === "done") cache.invalidateOrg(orgId);
+      return c.json(status, 200);
     },
   );
 
@@ -266,7 +284,7 @@ export function machineAccountRoutes(deps: AppDeps) {
     },
     async (c) => {
       const { orgId, machineId, loginId } = c.req.valid("param");
-      await cancelAccountLogin(withHub(), c.get("user").id, orgId, machineId, loginId);
+      await mutate(orgId, () => cancelAccountLogin(withHub(), c.get("user").id, orgId, machineId, loginId));
       return c.body(null, 204);
     },
   );
@@ -290,7 +308,11 @@ export function machineAccountRoutes(deps: AppDeps) {
         ...errors,
       },
     },
-    async (c) => c.json(await listAiAccounts({ db }, c.get("user").id, c.req.valid("param").orgId), 200),
+    async (c) => {
+      const { orgId } = c.req.valid("param");
+      const userId = c.get("user").id;
+      return cache.respond(c, `${orgId}:${userId}:ai-accounts`, () => listAiAccounts({ db }, userId, orgId));
+    },
   );
 
   endpoints.post(
@@ -303,7 +325,8 @@ export function machineAccountRoutes(deps: AppDeps) {
       responses: { 202: { description: "Asked" }, ...errors },
     },
     async (c) => {
-      await refreshAiAccounts(withHub(), c.get("user").id, c.req.valid("param").orgId);
+      const { orgId } = c.req.valid("param");
+      await mutate(orgId, () => refreshAiAccounts(withHub(), c.get("user").id, orgId));
       return c.body(null, 202);
     },
   );
@@ -319,7 +342,7 @@ export function machineAccountRoutes(deps: AppDeps) {
     },
     async (c) => {
       const { orgId, accountId } = c.req.valid("param");
-      await recheckAiAccount(withHub(), c.get("user").id, orgId, accountId);
+      await mutate(orgId, () => recheckAiAccount(withHub(), c.get("user").id, orgId, accountId));
       return c.body(null, 202);
     },
   );
@@ -333,13 +356,8 @@ export function machineAccountRoutes(deps: AppDeps) {
     },
     async (c) => {
       const { orgId, machineId, accountId } = c.req.valid("param");
-      const account = await renameMachineAccount(
-        { db, pubsub },
-        c.get("user").id,
-        orgId,
-        machineId,
-        accountId,
-        c.req.valid("json").label,
+      const account = await mutate(orgId, () =>
+        renameMachineAccount({ db, pubsub }, c.get("user").id, orgId, machineId, accountId, c.req.valid("json").label),
       );
       return c.json(account, 200);
     },
@@ -357,7 +375,7 @@ export function machineAccountRoutes(deps: AppDeps) {
     },
     async (c) => {
       const { orgId, machineId, accountId } = c.req.valid("param");
-      await removeMachineAccount(withHub(), c.get("user").id, orgId, machineId, accountId);
+      await mutate(orgId, () => removeMachineAccount(withHub(), c.get("user").id, orgId, machineId, accountId));
       return c.body(null, 204);
     },
   );
@@ -376,12 +394,8 @@ export function machineAccountRoutes(deps: AppDeps) {
     },
     async (c) => {
       const { orgId, accountId } = c.req.valid("param");
-      const result = await takeBackPlan(
-        { db, pubsub },
-        c.get("user").id,
-        orgId,
-        accountId,
-        c.req.valid("json").agentId,
+      const result = await mutate(orgId, () =>
+        takeBackPlan({ db, pubsub }, c.get("user").id, orgId, accountId, c.req.valid("json").agentId),
       );
       if (result.agentIds.length) await publishMachineAgentsChanged(pubsub, orgId);
       return c.json(result, 200);
@@ -405,12 +419,8 @@ export function machineAccountRoutes(deps: AppDeps) {
     },
     async (c) => {
       const { orgId, accountId } = c.req.valid("param");
-      const result = await setAccountServes(
-        { db, pubsub },
-        c.get("user").id,
-        orgId,
-        accountId,
-        c.req.valid("json").serves,
+      const result = await mutate(orgId, () =>
+        setAccountServes({ db, pubsub }, c.get("user").id, orgId, accountId, c.req.valid("json").serves),
       );
       if (result.agentIds.length) await publishMachineAgentsChanged(pubsub, orgId);
       return c.json(result, 200);
@@ -436,14 +446,10 @@ export function machineAccountRoutes(deps: AppDeps) {
       responses: { 200: json(z.object({ accountIds: z.array(z.uuid()) })), ...errors },
     },
     async (c) => {
+      const { orgId } = c.req.valid("param");
       const payload = c.req.valid("json");
-      const result = await setStandInOrder(
-        { db, pubsub },
-        c.get("user").id,
-        c.req.valid("param").orgId,
-        payload.accountIds,
-        payload.efforts,
-        payload.models,
+      const result = await mutate(orgId, () =>
+        setStandInOrder({ db, pubsub }, c.get("user").id, orgId, payload.accountIds, payload.efforts, payload.models),
       );
       return c.json(result, 200);
     },
@@ -471,7 +477,9 @@ export function machineAccountRoutes(deps: AppDeps) {
     },
     async (c) => {
       const { orgId, accountId } = c.req.valid("param");
-      const updated = await setAccountPolicy({ db, pubsub }, c.get("user").id, orgId, accountId, c.req.valid("json"));
+      const updated = await mutate(orgId, () =>
+        setAccountPolicy({ db, pubsub }, c.get("user").id, orgId, accountId, c.req.valid("json")),
+      );
       return c.json(updated, 200);
     },
   );
@@ -486,8 +494,12 @@ export function machineAccountRoutes(deps: AppDeps) {
       responses: { 200: json(z.object({ alerts: z.array(AiLimit) })), ...errors },
     },
     async (c) => {
-      const alerts = await aiLimitAlertsFor({ db, pubsub }, c.get("user").id, c.req.valid("param").orgId);
-      return c.json({ alerts: alerts as z.infer<typeof AiLimit>[] }, 200);
+      const { orgId } = c.req.valid("param");
+      const userId = c.get("user").id;
+      return cache.respond(c, `${orgId}:${userId}:ai-limits`, async () => {
+        const alerts = await aiLimitAlertsFor({ db, pubsub }, userId, orgId);
+        return { alerts: alerts as z.infer<typeof AiLimit>[] };
+      });
     },
   );
 
@@ -502,12 +514,8 @@ export function machineAccountRoutes(deps: AppDeps) {
     },
     async (c) => {
       const { orgId, accountId } = c.req.valid("param");
-      const result = await chooseBackup(
-        { db, pubsub },
-        c.get("user").id,
-        orgId,
-        accountId,
-        c.req.valid("json").backupId,
+      const result = await mutate(orgId, () =>
+        chooseBackup({ db, pubsub }, c.get("user").id, orgId, accountId, c.req.valid("json").backupId),
       );
       return c.json(result, 200);
     },

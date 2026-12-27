@@ -1,8 +1,10 @@
 import { isValidSlug, mintAppSsoCode, ValidationError } from "@dougbot/engine";
 import type { OpenAPIHono } from "@hono/zod-openapi";
 import type { Context } from "hono";
+import { compressJson } from "../http/compress";
 import { pageLocale } from "../http/error-page";
 import { apiError, domainErrorResponse } from "../http/errors";
+import { createValueCache } from "../http/w19-route-cache";
 import type { Logger } from "../logger";
 import { type AppDeps, createAppRouter, requireSession, signInFirst } from "../routes/app/context";
 import { appAddress } from "./address";
@@ -61,7 +63,9 @@ export function localAppsSsoRoutes(deps: AppDeps) {
 export function registerAppsSite(app: OpenAPIHono, deps: AppDeps, webDir: string | undefined, log: Logger | undefined) {
   const { config } = deps;
   const site = createAppsSite({ db: deps.db, config, adapters: deps.adapters, webDir, log });
+  const tlsAskCache = createValueCache<boolean>({ ttlMs: 5_000, maxEntries: 2_000 });
 
+  app.use("/a/:slug/_doug/db/*", compressJson);
   app.all("/a/:slug", (c) => site.fetch(c.req.raw));
   app.all("/a/:slug/*", (c) => site.fetch(c.req.raw));
   app.get(`${APP_LIB_PATH}/*`, (c) => serveAppLibrary(c, c.req.path) ?? c.text("Not found", 404));
@@ -69,7 +73,11 @@ export function registerAppsSite(app: OpenAPIHono, deps: AppDeps, webDir: string
   // What the proxy asks before it has a certificate made (Caddy's `on_demand_tls`): yes only for an app that is open.
   app.get("/_doug/tls-ask", async (c) => {
     c.header("cache-control", "no-store");
-    return (await site.mayCertify(c.req.query("domain"))) ? c.text("ok") : c.text("Not found", 404);
+    const domain = (c.req.query("domain") ?? "").trim().toLowerCase().replace(/\.$/, "");
+    const ok = await tlsAskCache.getOrLoad(domain, () => site.mayCertify(domain || undefined), {
+      ttlMs: (certifiable) => (certifiable ? 5_000 : 30_000),
+    });
+    return ok ? c.text("ok") : c.text("Not found", 404);
   });
 
   app.use("/apps/authorize", async (c, next) =>

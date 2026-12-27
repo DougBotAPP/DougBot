@@ -13,6 +13,7 @@ import {
   ValidationError,
 } from "@dougbot/engine";
 import { z } from "@hono/zod-openapi";
+import { createJsonRouteCache, invalidateAfter } from "../../http/w19-route-cache";
 import { PageTarget, pageTarget } from "./browser";
 import { type AppDeps, body, createAppRouter, errors, json, OrgParams, requireSession, sessionRoutes } from "./context";
 
@@ -53,6 +54,14 @@ export function browserProfileRoutes(deps: AppDeps) {
   const app = createAppRouter(deps);
   const endpoints = sessionRoutes(app, tags);
   app.use("/organizations/*", requireSession(deps.auth));
+  const cache = createJsonRouteCache({
+    ttlMs: 15_000,
+    maxEntries: 512,
+    etag: false,
+    pubsub: adapters.pubsub,
+    invalidatedBy: { org: true },
+  });
+  const mutate = <T>(orgId: string, run: () => Promise<T>) => invalidateAfter(run, () => cache.invalidateOrg(orgId));
 
   endpoints.get(
     "/organizations/{orgId}/browser-profiles",
@@ -64,8 +73,10 @@ export function browserProfileRoutes(deps: AppDeps) {
     async (c) => {
       const { orgId } = c.req.valid("param");
       const { machineId } = c.req.valid("query");
-      const profiles = await listBrowserProfiles(db, c.get("user").id, orgId, machineId ? { machineId } : {});
-      return c.json({ profiles }, 200);
+      const userId = c.get("user").id;
+      return cache.respond(c, `${orgId}:${userId}:profiles:${machineId ?? ""}`, async () => ({
+        profiles: await listBrowserProfiles(db, userId, orgId, machineId ? { machineId } : {}),
+      }));
     },
   );
 
@@ -89,7 +100,10 @@ export function browserProfileRoutes(deps: AppDeps) {
     },
     async (c) => {
       const { orgId } = c.req.valid("param");
-      return c.json(await createBrowserProfile({ db, hub }, c.get("user").id, orgId, c.req.valid("json")), 200);
+      return c.json(
+        await mutate(orgId, () => createBrowserProfile({ db, hub }, c.get("user").id, orgId, c.req.valid("json"))),
+        200,
+      );
     },
   );
 
@@ -110,9 +124,12 @@ export function browserProfileRoutes(deps: AppDeps) {
       const { name, agentIds } = c.req.valid("json");
       const userId = c.get("user").id;
       if (name === undefined && !agentIds) throw new ValidationError("Give a name or the agents");
-      let view = name !== undefined ? await renameBrowserProfile(db, userId, orgId, profileId, name) : null;
-      if (agentIds) view = await setBrowserProfileAgents(db, userId, orgId, profileId, agentIds);
-      return c.json(view ?? (await browserProfileView(db, orgId, profileId)), 200);
+      const result = await mutate(orgId, async () => {
+        let view = name !== undefined ? await renameBrowserProfile(db, userId, orgId, profileId, name) : null;
+        if (agentIds) view = await setBrowserProfileAgents(db, userId, orgId, profileId, agentIds);
+        return view ?? (await browserProfileView(db, orgId, profileId));
+      });
+      return c.json(result, 200);
     },
   );
 
@@ -125,7 +142,7 @@ export function browserProfileRoutes(deps: AppDeps) {
     },
     async (c) => {
       const { orgId, profileId } = c.req.valid("param");
-      await deleteBrowserProfile({ db, hub }, c.get("user").id, orgId, profileId);
+      await mutate(orgId, () => deleteBrowserProfile({ db, hub }, c.get("user").id, orgId, profileId));
       return c.body(null, 204);
     },
   );
@@ -141,7 +158,7 @@ export function browserProfileRoutes(deps: AppDeps) {
     },
     async (c) => {
       const { orgId, profileId } = c.req.valid("param");
-      return c.json(await startProfileControl(control, c.get("user").id, orgId, profileId), 200);
+      return c.json(await mutate(orgId, () => startProfileControl(control, c.get("user").id, orgId, profileId)), 200);
     },
   );
 
@@ -154,7 +171,7 @@ export function browserProfileRoutes(deps: AppDeps) {
     },
     async (c) => {
       const { orgId, profileId } = c.req.valid("param");
-      return c.json(await endProfileControl(control, c.get("user").id, orgId, profileId), 200);
+      return c.json(await mutate(orgId, () => endProfileControl(control, c.get("user").id, orgId, profileId)), 200);
     },
   );
 
@@ -167,7 +184,9 @@ export function browserProfileRoutes(deps: AppDeps) {
     },
     async (c) => {
       const { orgId, profileId } = c.req.valid("param");
-      await openProfilePage(control, c.get("user").id, orgId, profileId, pageTarget(c.req.valid("json")));
+      await mutate(orgId, () =>
+        openProfilePage(control, c.get("user").id, orgId, profileId, pageTarget(c.req.valid("json"))),
+      );
       return c.body(null, 204);
     },
   );
@@ -181,7 +200,9 @@ export function browserProfileRoutes(deps: AppDeps) {
     },
     async (c) => {
       const { orgId, agentId } = c.req.valid("param");
-      await setAgentBrowserProfile(db, c.get("user").id, orgId, agentId, c.req.valid("json").profileId);
+      await mutate(orgId, () =>
+        setAgentBrowserProfile(db, c.get("user").id, orgId, agentId, c.req.valid("json").profileId),
+      );
       return c.body(null, 204);
     },
   );
@@ -195,7 +216,9 @@ export function browserProfileRoutes(deps: AppDeps) {
     },
     async (c) => {
       const { orgId, agentId } = c.req.valid("param");
-      await requestBrowserProfile({ db, pubsub: adapters.pubsub }, c.get("user").id, orgId, agentId);
+      await mutate(orgId, () =>
+        requestBrowserProfile({ db, pubsub: adapters.pubsub }, c.get("user").id, orgId, agentId),
+      );
       return c.body(null, 204);
     },
   );

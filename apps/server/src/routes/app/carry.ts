@@ -16,6 +16,7 @@ import {
   withComposio,
 } from "@dougbot/engine";
 import { z } from "@hono/zod-openapi";
+import { createJsonRouteCache, invalidateAfter } from "../../http/w19-route-cache";
 import { endpointNet } from "./agents";
 import { type AppDeps, body, createAppRouter, errors, json, OrgParams, requireSession, sessionRoutes } from "./context";
 
@@ -146,6 +147,14 @@ export function carryRoutes(deps: AppDeps) {
     mcpConnect: deps.extras?.mcpConnect,
     net: endpointNet(deps),
   });
+  const cache = createJsonRouteCache({
+    ttlMs: 15_000,
+    maxEntries: 512,
+    etag: false,
+    pubsub: adapters.pubsub,
+    invalidatedBy: { org: true, allOnOrg: true },
+  });
+  const mutateAll = <T>(run: () => Promise<T>) => invalidateAfter(run, () => cache.invalidateAll());
 
   endpoints.get(
     "/organizations/{orgId}/carry",
@@ -156,7 +165,13 @@ export function carryRoutes(deps: AppDeps) {
       request: { params: OrgParams },
       responses: { 200: json(z.object({ sources: z.array(Source) })), ...errors },
     },
-    async (c) => c.json({ sources: await carrySources(db, c.get("user").id, c.req.valid("param").orgId) }, 200),
+    async (c) => {
+      const { orgId } = c.req.valid("param");
+      const userId = c.get("user").id;
+      return cache.respond(c, `${orgId}:${userId}:carry`, async () => ({
+        sources: await carrySources(db, userId, orgId),
+      }));
+    },
   );
 
   endpoints.post(
@@ -177,7 +192,11 @@ export function carryRoutes(deps: AppDeps) {
       },
       responses: { 200: json(Result), ...errors },
     },
-    async (c) => c.json(await carryOver(carry, c.get("user").id, c.req.valid("param").orgId, c.req.valid("json")), 200),
+    async (c) =>
+      c.json(
+        await mutateAll(() => carryOver(carry, c.get("user").id, c.req.valid("param").orgId, c.req.valid("json"))),
+        200,
+      ),
   );
 
   const Copy = z
@@ -215,7 +234,8 @@ export function carryRoutes(deps: AppDeps) {
     },
     async (c) => {
       const { orgId, agentId } = c.req.valid("param");
-      return c.json(await agentTwinView(db, c.get("user").id, orgId, agentId), 200);
+      const userId = c.get("user").id;
+      return cache.respond(c, `${orgId}:${userId}:twins:${agentId}`, () => agentTwinView(db, userId, orgId, agentId));
     },
   );
 
@@ -230,7 +250,9 @@ export function carryRoutes(deps: AppDeps) {
     },
     async (c) => {
       const { orgId, agentId } = c.req.valid("param");
-      const view = await joinTwin(twinDeps, c.get("user").id, orgId, agentId, c.req.valid("json").agentId);
+      const view = await mutateAll(() =>
+        joinTwin(twinDeps, c.get("user").id, orgId, agentId, c.req.valid("json").agentId),
+      );
       return c.json(view, 200);
     },
   );
@@ -246,7 +268,7 @@ export function carryRoutes(deps: AppDeps) {
     },
     async (c) => {
       const { orgId, agentId } = c.req.valid("param");
-      return c.json(await leaveTwin(db, c.get("user").id, orgId, agentId), 200);
+      return c.json(await mutateAll(() => leaveTwin(db, c.get("user").id, orgId, agentId)), 200);
     },
   );
 
@@ -299,7 +321,7 @@ export function carryRoutes(deps: AppDeps) {
     },
     async (c) => {
       const { orgId } = c.req.valid("param");
-      return c.json(await setSeparateOperation(db, c.get("user").id, orgId, c.req.valid("json")), 200);
+      return c.json(await mutateAll(() => setSeparateOperation(db, c.get("user").id, orgId, c.req.valid("json"))), 200);
     },
   );
 

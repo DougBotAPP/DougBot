@@ -8,6 +8,7 @@ import {
   setUsageCaps,
 } from "@dougbot/engine";
 import { z } from "@hono/zod-openapi";
+import { createJsonRouteCache, invalidateAfter } from "../../http/w19-route-cache";
 import { type AppDeps, body, createAppRouter, errors, json, OrgParams, requireSession, sessionRoutes } from "./context";
 
 const tags = ["Usage"];
@@ -108,6 +109,14 @@ export function usageCapsRoutes(deps: AppDeps) {
   const app = createAppRouter(deps);
   const endpoints = sessionRoutes(app, tags);
   app.use("/organizations/*", requireSession(deps.auth));
+  const cache = createJsonRouteCache({
+    ttlMs: 15_000,
+    maxEntries: 512,
+    etag: false,
+    pubsub: deps.adapters.pubsub,
+    invalidatedBy: { org: true },
+  });
+  const mutate = <T>(orgId: string, run: () => Promise<T>) => invalidateAfter(run, () => cache.invalidateOrg(orgId));
 
   endpoints.get(
     "/organizations/{orgId}/usage/caps",
@@ -116,7 +125,11 @@ export function usageCapsRoutes(deps: AppDeps) {
       request: { params: OrgParams },
       responses: { 200: json(UsageCapsViewSchema), ...errors },
     },
-    async (c) => c.json(await getUsageCapsView(db, c.get("user").id, c.req.valid("param").orgId), 200),
+    async (c) => {
+      const { orgId } = c.req.valid("param");
+      const userId = c.get("user").id;
+      return cache.respond(c, `${orgId}:${userId}:usage-caps`, () => getUsageCapsView(db, userId, orgId));
+    },
   );
 
   endpoints.put(
@@ -126,7 +139,10 @@ export function usageCapsRoutes(deps: AppDeps) {
       request: { params: OrgParams, body: body(SetUsageCapsBody) },
       responses: { 200: json(UsageCapsViewSchema), ...errors },
     },
-    async (c) => c.json(await setUsageCaps(db, c.get("user").id, c.req.valid("param").orgId, c.req.valid("json")), 200),
+    async (c) => {
+      const { orgId } = c.req.valid("param");
+      return c.json(await mutate(orgId, () => setUsageCaps(db, c.get("user").id, orgId, c.req.valid("json"))), 200);
+    },
   );
 
   endpoints.get(
@@ -138,7 +154,10 @@ export function usageCapsRoutes(deps: AppDeps) {
     },
     async (c) => {
       const { orgId, agentId } = c.req.valid("param");
-      return c.json(await getAgentUsageCapsView(db, c.get("user").id, orgId, agentId), 200);
+      const userId = c.get("user").id;
+      return cache.respond(c, `${orgId}:${userId}:agent-usage-caps:${agentId}`, () =>
+        getAgentUsageCapsView(db, userId, orgId, agentId),
+      );
     },
   );
 
@@ -151,7 +170,10 @@ export function usageCapsRoutes(deps: AppDeps) {
     },
     async (c) => {
       const { orgId, agentId } = c.req.valid("param");
-      return c.json(await setAgentUsageCaps(db, c.get("user").id, orgId, agentId, c.req.valid("json")), 200);
+      return c.json(
+        await mutate(orgId, () => setAgentUsageCaps(db, c.get("user").id, orgId, agentId, c.req.valid("json"))),
+        200,
+      );
     },
   );
 

@@ -15,6 +15,7 @@ import {
 import { type Context, Hono } from "hono";
 import { bodyLimit } from "hono/body-limit";
 import { requestLimitIp } from "../http/client-ip";
+import { compressJson } from "../http/compress";
 import { apiError } from "../http/errors";
 import type { Logger } from "../logger";
 
@@ -51,6 +52,7 @@ export function jevRelayRoutes(deps: JevRelayDeps) {
   const app = new Hono<Vars>();
   const { db, rateLimiter, trustedProxies, log } = deps;
 
+  app.use("*", compressJson);
   app.use(
     "*",
     bodyLimit({

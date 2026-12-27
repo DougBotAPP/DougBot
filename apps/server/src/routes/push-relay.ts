@@ -6,12 +6,15 @@ import {
   RelayRateLimitError,
   registerRelayInstance,
   relaySend,
+  sha256,
   ValidationError,
 } from "@dougbot/engine";
 import { type Context, Hono } from "hono";
 import { bodyLimit } from "hono/body-limit";
 import { requestLimitIp } from "../http/client-ip";
+import { compressJson } from "../http/compress";
 import { apiError } from "../http/errors";
+import { createValueCache } from "../http/w19-route-cache";
 import type { Logger } from "../logger";
 
 /** Registrations per address per hour, and in total per hour (an installation registers once). */
@@ -43,6 +46,12 @@ export function pushRelayRoutes(deps: PushRelayDeps) {
   const app = new Hono<Vars>();
   const { db, sender, rateLimiter, trustedProxies, log } = deps;
 
+  const authCache = createValueCache<RelayInstance | "unauthorized" | "blocked">({
+    ttlMs: 5_000,
+    maxEntries: 1024,
+  });
+
+  app.use("*", compressJson);
   app.use(
     "*",
     bodyLimit({
@@ -68,7 +77,12 @@ export function pushRelayRoutes(deps: PushRelayDeps) {
 
   // Every other path needs an installation's credentials.
   app.use("*", async (c, next) => {
-    const who = await authenticateRelayInstance(db, c.req.header("authorization"));
+    const authorization = c.req.header("authorization");
+    const who = authorization
+      ? await authCache.getOrLoad(sha256(authorization), () => authenticateRelayInstance(db, authorization), {
+          shouldCache: (result) => typeof result !== "string",
+        })
+      : await authenticateRelayInstance(db, authorization);
     if (who === "unauthorized") return apiError(c, 401, "unauthorized", "Unknown installation or wrong secret");
     if (who === "blocked") return apiError(c, 403, "blocked", "This installation is blocked at the push relay");
     c.set("instance", who);
