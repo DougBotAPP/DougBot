@@ -1,5 +1,7 @@
 export {
   activateDevOrca,
+  activateDevT3,
+  answerDevBridgePending,
   assertDevSingleWriter,
   cachedLiveExternalSession,
   clearExternalSessionsCache,

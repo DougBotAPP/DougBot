@@ -2,16 +2,19 @@ import { randomUUID } from "node:crypto";
 import {
   DEV_BRIDGE_LIMITS,
   DEV_BRIDGE_PROTOCOL,
+  DEV_BRIDGE_V2_PROTOCOL,
   type DevBridgeInspectReply,
   type DevBridgeOrcaAgent,
   type DevBridgeOrcaWorktree,
   type DevBridgeReadReply,
   type DevBridgeRequest,
+  type DevBridgeSendMode,
   type DevBridgeSession,
   type DevBridgeStatusReply,
   type DevBridgeT3Project,
   type DevBridgeToolStatus,
   isDevBridgeOrcaAgent,
+  isDevBridgeSendMode,
   parseDevBridgeAction,
   parseDevBridgeInspect,
   parseDevBridgeRead,
@@ -126,7 +129,11 @@ async function agentScopeOf(deps: DevDeps, orgId: string, agentId: string) {
   return { agent, scope: { id: agent.id, handle: agent.handle, name: agent.name } };
 }
 
-async function bridgeFolderState(deps: DevDeps, mission: MissionRow): Promise<Exclude<DevFolderState, "unreadable">> {
+async function bridgeFolderState(
+  deps: DevDeps,
+  mission: MissionRow,
+  minProtocol = DEV_BRIDGE_PROTOCOL,
+): Promise<Exclude<DevFolderState, "unreadable">> {
   if (mission.worktreeState === "removed") return "removed";
   if (mission.worktreeState === "preparing") return "preparing";
   if (mission.worktreeState === "failed") return "failed";
@@ -136,7 +143,7 @@ async function bridgeFolderState(deps: DevDeps, mission: MissionRow): Promise<Ex
   const status = hub && mission.machineId ? await hub.status(mission.machineId).catch(() => null) : null;
   if (!status || status.orgId !== mission.orgId) return "no_computer";
   if (!status.online) return "offline";
-  return status.protocol < DEV_BRIDGE_PROTOCOL ? "outdated" : "ready";
+  return status.protocol < minProtocol ? "outdated" : "ready";
 }
 
 const BRIDGE_STATE_ERRORS: Record<Exclude<DevFolderState, "ready" | "unreadable">, string> = {
@@ -483,6 +490,29 @@ export async function activateDevOrca(
   return { ok: true };
 }
 
+/** `POST …/dev/missions/{missionId}/bridge/t3/activate`: focuses this worktree in the pairer's T3 Desktop app. */
+export async function activateDevT3(
+  deps: DevDeps,
+  userId: string,
+  orgId: string,
+  missionId: string,
+): Promise<{ ok: boolean }> {
+  const { mission } = await devActor(deps, userId, orgId, missionId);
+  requireOpen(mission);
+  await requireComputerDriver(deps.missions.db, userId, orgId, mission.agentId);
+  const state = await bridgeFolderState(deps, mission, DEV_BRIDGE_V2_PROTOCOL);
+  if (state !== "ready") throw new ConflictError(BRIDGE_STATE_ERRORS[state], `dev.${state}`);
+  const { scope } = await agentScopeOf(deps, orgId, mission.agentId);
+  const raw = await callBridge(deps, mission.machineId as string, scope, {
+    action: "activate_t3",
+    path: mission.worktreePath as string,
+  });
+  const parsed = parseDevBridgeAction(raw);
+  if (!parsed?.ok) throw new ConflictError(parsed?.why ?? "Could not open worktree in T3 Code", "dev.bridge");
+  await auditDev(deps.missions.db, mission, userId, "dev.bridge_activated", { tool: "t3" });
+  return { ok: true };
+}
+
 function buildServerPrompt(
   mission: Pick<MissionRow, "title" | "goal" | "branch">,
   userPrompt: string,
@@ -710,7 +740,7 @@ export async function sendDevBridgeSession(
   missionId: string,
   tool: "t3" | "orca",
   sessionId: string,
-  input: { message: string; clientRequestId?: string },
+  input: { message: string; mode?: DevBridgeSendMode; clientRequestId?: string },
 ): Promise<DevBridgeView> {
   const { mission } = await devActor(deps, userId, orgId, missionId);
   requireOpen(mission);
@@ -719,12 +749,17 @@ export async function sendDevBridgeSession(
   }
   const message = input.message.trim();
   if (!message) throw new ValidationError("Write a message to send");
+  if (input.mode !== undefined && !isDevBridgeSendMode(input.mode)) {
+    throw new ValidationError("Choose auto, steer or queue");
+  }
+  const mode = input.mode;
+  const minProtocol = tool === "t3" && mode && mode !== "auto" ? DEV_BRIDGE_V2_PROTOCOL : DEV_BRIDGE_PROTOCOL;
   const [item, turn] = await Promise.all([
     writeItemLive(deps.missions.db, mission.id),
     mainTurnRunning(deps.missions.db, mission),
   ]);
   if (item || turn) throw busyError(null);
-  const state = await bridgeFolderState(deps, mission);
+  const state = await bridgeFolderState(deps, mission, minProtocol);
   if (state !== "ready") throw new ConflictError(BRIDGE_STATE_ERRORS[state], `dev.${state}`);
 
   const { agent, scope } = await agentScopeOf(deps, orgId, mission.agentId);
@@ -740,14 +775,72 @@ export async function sendDevBridgeSession(
     tool,
     sessionId,
     message: message.slice(0, DEV_BRIDGE_LIMITS.message),
+    ...(tool === "t3" && mode ? { mode } : {}),
     ...(input.clientRequestId ? { clientRequestId: input.clientRequestId.slice(0, 120) } : {}),
     ...(accounts ? { accounts } : {}),
   });
   const parsed = parseDevBridgeAction(raw);
   if (!parsed?.ok) throw new ConflictError(parsed?.why ?? "Could not send message to session", "dev.bridge");
   if (parsed.inspect) noteExternalSessions(mission.id, parsed.inspect.sessions);
-  await auditDev(deps.missions.db, mission, userId, "dev.bridge_sent", { tool, sessionId });
+  await auditDev(deps.missions.db, mission, userId, "dev.bridge_sent", {
+    tool,
+    sessionId,
+    ...(tool === "t3" && mode ? { mode } : {}),
+  });
   await recordMissionEvent(deps.missions.db, mission, "dev_session_sent", { by: userId, tool, sessionId });
+  await publishMissionEvent(deps.missions, mission, "code");
+  return getDevBridge(deps, userId, orgId, missionId);
+}
+
+/**
+ * `POST …/dev/missions/{missionId}/bridge/sessions/t3/{sessionId}/answer`: answers a pending user-input question on a
+ * verified T3 Code thread inside this mission's worktree.
+ */
+export async function answerDevBridgePending(
+  deps: DevDeps,
+  userId: string,
+  orgId: string,
+  missionId: string,
+  sessionId: string,
+  input: { requestId: string; answer: string },
+): Promise<DevBridgeView> {
+  const { mission } = await devActor(deps, userId, orgId, missionId);
+  requireOpen(mission);
+  const requestId = input.requestId.trim();
+  const answer = input.answer.trim();
+  if (!requestId || !answer) throw new ValidationError("Write an answer to send");
+  const [item, turn] = await Promise.all([
+    writeItemLive(deps.missions.db, mission.id),
+    mainTurnRunning(deps.missions.db, mission),
+  ]);
+  if (item || turn) throw busyError(null);
+  const state = await bridgeFolderState(deps, mission, DEV_BRIDGE_V2_PROTOCOL);
+  if (state !== "ready") throw new ConflictError(BRIDGE_STATE_ERRORS[state], `dev.${state}`);
+
+  const { agent, scope } = await agentScopeOf(deps, orgId, mission.agentId);
+  const accounts = await accountsForUser(
+    deps.missions.db,
+    orgId,
+    mission.machineId as string,
+    userId,
+    agent.ownerUserId,
+  );
+
+  const raw = await callBridge(deps, mission.machineId as string, scope, {
+    action: "answer_pending",
+    path: mission.worktreePath as string,
+    ...(mission.repoDir ? { repoPath: mission.repoDir } : {}),
+    tool: "t3",
+    sessionId,
+    requestId: requestId.slice(0, DEV_BRIDGE_LIMITS.id),
+    answer: answer.slice(0, DEV_BRIDGE_LIMITS.answer),
+    accounts,
+  });
+  const parsed = parseDevBridgeAction(raw);
+  if (!parsed?.ok) throw new ConflictError(parsed?.why ?? "Could not answer pending question", "dev.bridge");
+  if (parsed.inspect) noteExternalSessions(mission.id, parsed.inspect.sessions);
+  await auditDev(deps.missions.db, mission, userId, "dev.bridge_answered", { tool: "t3", sessionId, requestId });
+  await recordMissionEvent(deps.missions.db, mission, "dev_session_sent", { by: userId, tool: "t3", sessionId });
   await publishMissionEvent(deps.missions, mission, "code");
   return getDevBridge(deps, userId, orgId, missionId);
 }

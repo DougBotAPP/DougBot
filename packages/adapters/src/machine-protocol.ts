@@ -7,7 +7,7 @@ import type { MergeDone } from "./command-policy";
  */
 
 /** Bumped on breaking changes; the server refuses runners older than `MIN_RUNNER_PROTOCOL`. */
-export const MACHINE_PROTOCOL_VERSION = 91;
+export const MACHINE_PROTOCOL_VERSION = 92;
 export const MIN_RUNNER_PROTOCOL = 1;
 /** Protocol 76 (ADR doug-0100): native macOS automation ops (`mac.*`) and macOS ScreenSurface desktop use. */
 export const MAC_AUTOMATION_PROTOCOL = 76;
@@ -1439,14 +1439,21 @@ export const T3_CODE_ALLOWED_TOOLS = [
   "t3_thread_list",
   "t3_thread_read",
   "t3_thread_send",
+  "t3_thread_send_attachments",
   "t3_thread_wait",
   "t3_thread_interrupt",
   "t3_thread_search",
   "t3_thread_configure",
   "t3_thread_transfer",
   "t3_thread_organize",
+  "t3_thread_group",
+  "t3_thread_update",
+  "t3_thread_handoff",
+  "t3_queue",
   "t3_pending_request",
+  "t3_attachment_prepare_upload",
   "t3_worktree_list",
+  "t3_worktree_status",
   "pull_request_read",
   "pull_request_list",
   "pull_request_create",
@@ -2783,21 +2790,30 @@ export interface MissionGitDiff {
  * (MCP) inside the DEV area over one mission's canonical worktree folder.
  */
 export const DEV_BRIDGE_PROTOCOL = 89;
+/** Protocol 92: T3 Desktop handoff (`activate_t3`), send modes (`auto`/`steer`/`queue`), and `answer_pending`. */
+export const DEV_BRIDGE_V2_PROTOCOL = 92;
 
 export const DEV_BRIDGE_ACTIONS = [
   "status",
   "inspect",
   "connect_orca",
   "activate_orca",
+  "activate_t3",
   "start_t3",
   "start_orca",
   "read",
   "send",
+  "answer_pending",
   "stop",
 ] as const;
 export type DevBridgeAction = (typeof DEV_BRIDGE_ACTIONS)[number];
 export const isDevBridgeAction = (v: unknown): v is DevBridgeAction =>
   typeof v === "string" && (DEV_BRIDGE_ACTIONS as readonly string[]).includes(v);
+
+export const DEV_BRIDGE_SEND_MODES = ["auto", "steer", "queue"] as const;
+export type DevBridgeSendMode = (typeof DEV_BRIDGE_SEND_MODES)[number];
+export const isDevBridgeSendMode = (v: unknown): v is DevBridgeSendMode =>
+  typeof v === "string" && (DEV_BRIDGE_SEND_MODES as readonly string[]).includes(v);
 
 export const DEV_BRIDGE_ORCA_AGENTS = ["claude", "codex", "opencode"] as const;
 export type DevBridgeOrcaAgent = (typeof DEV_BRIDGE_ORCA_AGENTS)[number];
@@ -2821,6 +2837,7 @@ export const DEV_BRIDGE_LIMITS = {
   sessions: 40,
   prompt: 16_000,
   message: 8_000,
+  answer: 4_000,
   transcript: 32_000,
   title: 200,
   summary: 1200,
@@ -2849,6 +2866,8 @@ export interface DevBridgeSession {
   canSend: boolean;
   canStop: boolean;
   pendingQuestion?: string;
+  pendingRequestId?: string;
+  parentThreadId?: string;
 }
 
 export interface DevBridgeOrcaWorktree {
@@ -2896,6 +2915,7 @@ export type DevBridgeRequest =
   | { action: "inspect"; path: string; repoPath?: string; accounts?: T3CodeAccountRef[] }
   | { action: "connect_orca"; path: string; repoPath?: string }
   | { action: "activate_orca"; path: string }
+  | { action: "activate_t3"; path: string }
   | {
       action: "start_t3";
       path: string;
@@ -2931,7 +2951,18 @@ export type DevBridgeRequest =
       tool: "t3" | "orca";
       sessionId: string;
       message: string;
+      mode?: DevBridgeSendMode;
       clientRequestId?: string;
+      accounts?: T3CodeAccountRef[];
+    }
+  | {
+      action: "answer_pending";
+      path: string;
+      repoPath?: string;
+      tool: "t3";
+      sessionId: string;
+      requestId: string;
+      answer: string;
       accounts?: T3CodeAccountRef[];
     }
   | {
@@ -5147,6 +5178,12 @@ function parseDevBridgeSession(v: unknown): DevBridgeSession | null {
     ...(isString(v.pendingQuestion) && v.pendingQuestion.trim()
       ? { pendingQuestion: v.pendingQuestion.trim().slice(0, 300) }
       : {}),
+    ...(isString(v.pendingRequestId) && v.pendingRequestId.trim()
+      ? { pendingRequestId: v.pendingRequestId.trim().slice(0, DEV_BRIDGE_LIMITS.id) }
+      : {}),
+    ...(isString(v.parentThreadId) && v.parentThreadId.trim()
+      ? { parentThreadId: v.parentThreadId.trim().slice(0, DEV_BRIDGE_LIMITS.id) }
+      : {}),
     canSend: v.canSend === true,
     canStop: v.canStop === true,
   };
@@ -5891,6 +5928,24 @@ export function parseServerFrame(raw: string): ServerFrame | null {
         return null;
       }
       if (f.action === "send" && (!isString(f.message) || f.message.length > DEV_BRIDGE_LIMITS.message)) {
+        return null;
+      }
+      if (f.action === "send" && f.mode !== undefined && !isDevBridgeSendMode(f.mode)) {
+        return null;
+      }
+      if (
+        f.action === "answer_pending" &&
+        (f.tool !== "t3" ||
+          !isString(f.sessionId) ||
+          !f.sessionId.trim() ||
+          f.sessionId.length > DEV_BRIDGE_LIMITS.id ||
+          !isString(f.requestId) ||
+          !f.requestId.trim() ||
+          f.requestId.length > DEV_BRIDGE_LIMITS.id ||
+          !isString(f.answer) ||
+          !f.answer.trim() ||
+          f.answer.length > DEV_BRIDGE_LIMITS.answer)
+      ) {
         return null;
       }
     }

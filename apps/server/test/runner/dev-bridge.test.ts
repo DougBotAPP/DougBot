@@ -5,12 +5,14 @@ import path from "node:path";
 import {
   DEV_BRIDGE_LIMITS,
   DEV_BRIDGE_PROTOCOL,
+  DEV_BRIDGE_V2_PROTOCOL,
   MACHINE_PROTOCOL_VERSION,
   parseDevBridgeAction,
   parseDevBridgeInspect,
   parseDevBridgeRead,
   parseDevBridgeStatus,
   parseServerFrame,
+  T3_CODE_ALLOWED_TOOLS,
 } from "@dougbot/adapters/machine-protocol";
 import { handleDevBridge } from "../../runner/dev-bridge";
 import { OP_ROUTES } from "../../runner/handlers";
@@ -649,6 +651,326 @@ describe("handleDevBridge containment, passive peek, and T3 MCP flow", () => {
       expect(stopped.action?.ok).toBe(true);
       expect(mcpCalls.some((c) => c.tool === "t3_thread_interrupt" && c.args.threadId === "th_1")).toBe(true);
       expect(stopServerCalls).toBe(0);
+    },
+  );
+});
+
+describe("protocol 92 dev.bridge v2 (activate_t3, send modes, answer_pending, allowlist)", () => {
+  test("protocol 92 constants and T3_CODE_ALLOWED_TOOLS safety boundary", () => {
+    expect(DEV_BRIDGE_PROTOCOL).toBe(89);
+    expect(DEV_BRIDGE_V2_PROTOCOL).toBe(92);
+    expect(MACHINE_PROTOCOL_VERSION).toBeGreaterThanOrEqual(DEV_BRIDGE_V2_PROTOCOL);
+
+    const allowed = new Set<string>(T3_CODE_ALLOWED_TOOLS);
+    for (const tool of [
+      "t3_queue",
+      "t3_thread_group",
+      "t3_thread_update",
+      "t3_thread_handoff",
+      "t3_worktree_status",
+      "t3_attachment_prepare_upload",
+      "t3_thread_send_attachments",
+    ]) {
+      expect(allowed.has(tool)).toBe(true);
+    }
+    for (const denied of [
+      "pull_request_merge",
+      "t3_project_delete",
+      "request_secret",
+      "t3_environment_preferences_update",
+      "t3_theme_set",
+    ]) {
+      expect(allowed.has(denied)).toBe(false);
+    }
+  });
+
+  test("parseServerFrame and parseDevBridgeInspect validate v2 actions and optional metadata", () => {
+    expect(
+      parseServerFrame(JSON.stringify({ type: "request", id: "1", op: "dev.bridge", action: "activate_t3", path: WT })),
+    ).not.toBeNull();
+    expect(
+      parseServerFrame(
+        JSON.stringify({
+          type: "request",
+          id: "1",
+          op: "dev.bridge",
+          action: "send",
+          tool: "t3",
+          sessionId: "th_1",
+          message: "later",
+          mode: "queue",
+          path: WT,
+        }),
+      ),
+    ).not.toBeNull();
+    expect(
+      parseServerFrame(
+        JSON.stringify({
+          type: "request",
+          id: "1",
+          op: "dev.bridge",
+          action: "send",
+          tool: "t3",
+          sessionId: "th_1",
+          message: "bad",
+          mode: "restart",
+          path: WT,
+        }),
+      ),
+    ).toBeNull();
+    expect(
+      parseServerFrame(
+        JSON.stringify({
+          type: "request",
+          id: "1",
+          op: "dev.bridge",
+          action: "answer_pending",
+          tool: "t3",
+          sessionId: "th_1",
+          requestId: "req_1",
+          answer: "Use PostgreSQL",
+          path: WT,
+        }),
+      ),
+    ).not.toBeNull();
+    expect(
+      parseServerFrame(
+        JSON.stringify({
+          type: "request",
+          id: "1",
+          op: "dev.bridge",
+          action: "answer_pending",
+          tool: "orca",
+          sessionId: "o_1",
+          requestId: "req_1",
+          answer: "No",
+          path: WT,
+        }),
+      ),
+    ).toBeNull();
+
+    const parsed = parseDevBridgeInspect({
+      inspect: {
+        orca: { state: "ready" },
+        t3: { state: "ready" },
+        worktree: { linked: false, canActivate: false },
+        project: { linked: true, id: "proj_1" },
+        sessions: [
+          {
+            id: "th_child",
+            tool: "t3",
+            kind: "thread",
+            title: "Child thread",
+            state: "waiting",
+            canSend: true,
+            canStop: true,
+            pendingQuestion: "Which DB?",
+            pendingRequestId: "req_42",
+            parentThreadId: "th_parent",
+          },
+        ],
+      },
+    });
+    expect(parsed?.sessions[0]).toMatchObject({
+      pendingRequestId: "req_42",
+      parentThreadId: "th_parent",
+    });
+  });
+
+  test.skipIf(!canGit)("handleDevBridge runs activate_t3, send with mode queue, and answer_pending", async () => {
+    const { folder, repoAbs, wtAbs } = await makeMissionRepo();
+    const mcpCalls: Array<{ tool: string; args: Record<string, unknown> }> = [];
+    const activated: string[] = [];
+    const fakeT3 = {
+      peek: async () => ({ installed: true, running: true, version: "0.2.0", syncedCount: 1 }),
+      activateWorktree: async (wt: string) => {
+        activated.push(wt);
+        return { ok: true };
+      },
+      callIfRunning: async (_ctx: unknown, req: { tool: string }) => {
+        if (req.tool === "t3_project_list") {
+          return {
+            ok: true,
+            tool: "t3_project_list",
+            data: { projects: [{ id: "proj_1", workspaceRoot: repoAbs, name: "loja" }] },
+            syncedProviders: [],
+          };
+        }
+        return {
+          ok: true,
+          tool: "t3_thread_list",
+          data: {
+            threads: [
+              {
+                id: "th_1",
+                projectId: "proj_1",
+                worktreePath: wtAbs,
+                title: "Sub thread",
+                workState: "waiting",
+                hasPendingQuestion: true,
+                pendingQuestion: "Run migrations?",
+                pendingRequestId: "req_9",
+                parentThreadId: "th_root",
+              },
+            ],
+          },
+          syncedProviders: [],
+        };
+      },
+      call: async (_ctx: unknown, req: { tool: string; arguments?: Record<string, unknown> }) => {
+        mcpCalls.push({ tool: req.tool, args: req.arguments ?? {} });
+        if (req.tool === "t3_pending_request" && req.arguments?.action === "read") {
+          return {
+            ok: true,
+            tool: "t3_pending_request",
+            data: { requestId: "req_9", questions: [{ id: "q_mig", header: "DB", question: "Run migrations?" }] },
+            syncedProviders: [],
+          };
+        }
+        return { ok: true, tool: req.tool, data: { ok: true }, syncedProviders: [] };
+      },
+    } as unknown as T3CodeManager;
+    const fakeOrca = new OrcaBridge({ findBinary: () => null, mode: () => "user" });
+    const ctx = { folder, agentId: AGENT.id, t3Code: fakeT3, orca: fakeOrca };
+
+    const act = await handleDevBridge(ctx, { action: "activate_t3", path: WT });
+    expect(act.action?.ok).toBe(true);
+    expect(activated).toEqual([wtAbs]);
+
+    const sent = await handleDevBridge(ctx, {
+      action: "send",
+      path: WT,
+      repoPath: "repos/loja",
+      tool: "t3",
+      sessionId: "th_1",
+      message: "Follow up later",
+      mode: "queue",
+    });
+    expect(sent.action?.ok).toBe(true);
+    expect(mcpCalls.find((c) => c.tool === "t3_thread_send")?.args).toMatchObject({
+      threadId: "th_1",
+      message: "Follow up later",
+      mode: "queue",
+    });
+
+    const ans = await handleDevBridge(ctx, {
+      action: "answer_pending",
+      path: WT,
+      repoPath: "repos/loja",
+      tool: "t3",
+      sessionId: "th_1",
+      requestId: "req_9",
+      answer: "Yes, run them",
+    });
+    expect(ans.action?.ok).toBe(true);
+    expect(mcpCalls.find((c) => c.tool === "t3_pending_request" && c.args.action === "respond")?.args).toEqual({
+      action: "respond",
+      threadId: "th_1",
+      requestId: "req_9",
+      answers: { q_mig: "Yes, run them" },
+    });
+  });
+
+  test.skipIf(!canGit)(
+    "answer_pending refuses non-user_input, resolved, and empty-question requests; parseT3Session filters pendingRequest",
+    async () => {
+      const { folder, repoAbs, wtAbs } = await makeMissionRepo();
+      const fakeOrca = new OrcaBridge({ findBinary: () => null, mode: () => "user" });
+
+      const cases: Array<{ label: string; readData: Record<string, unknown> }> = [
+        {
+          label: "permission request",
+          readData: {
+            requestId: "req_perm",
+            kind: "permission",
+            status: "pending",
+            questions: [{ id: "q_1", question: "Allow rm?" }],
+          },
+        },
+        {
+          label: "already resolved request",
+          readData: {
+            requestId: "req_done",
+            kind: "user_input",
+            status: "resolved",
+            questions: [{ id: "q_1", question: "Old question?" }],
+          },
+        },
+        {
+          label: "empty questions",
+          readData: {
+            requestId: "req_empty",
+            kind: "user_input",
+            status: "pending",
+            questions: [],
+          },
+        },
+      ];
+
+      for (const tc of cases) {
+        const respondCalls: unknown[] = [];
+        const fakeT3 = {
+          peek: async () => ({ installed: true, running: true, version: "0.2.0", syncedCount: 1 }),
+          callIfRunning: async (_ctx: unknown, req: { tool: string }) => {
+            if (req.tool === "t3_project_list") {
+              return {
+                ok: true,
+                tool: "t3_project_list",
+                data: { projects: [{ id: "proj_1", workspaceRoot: repoAbs, name: "loja" }] },
+                syncedProviders: [],
+              };
+            }
+            return {
+              ok: true,
+              tool: "t3_thread_list",
+              data: {
+                threads: [
+                  {
+                    id: "th_1",
+                    projectId: "proj_1",
+                    worktreePath: wtAbs,
+                    title: tc.label,
+                    workState: "waiting",
+                    pendingRequest: { id: "ignored_perm", kind: "approval", status: "pending", question: "Approve?" },
+                  },
+                  {
+                    id: "th_resolved",
+                    projectId: "proj_1",
+                    worktreePath: wtAbs,
+                    title: "Resolved pending",
+                    workState: "idle",
+                    pendingRequest: { id: "ignored_done", kind: "user_input", status: "resolved", question: "Done?" },
+                  },
+                ],
+              },
+              syncedProviders: [],
+            };
+          },
+          call: async (_ctx: unknown, req: { tool: string; arguments?: Record<string, unknown> }) => {
+            if (req.tool === "t3_pending_request" && req.arguments?.action === "respond") {
+              respondCalls.push(req.arguments);
+            }
+            return { ok: true, tool: req.tool, data: tc.readData, syncedProviders: [] };
+          },
+        } as unknown as T3CodeManager;
+        const ctx = { folder, agentId: AGENT.id, t3Code: fakeT3, orca: fakeOrca };
+
+        const inspected = await handleDevBridge(ctx, { action: "inspect", path: WT, repoPath: "repos/loja" });
+        expect(inspected.inspect?.sessions.find((s) => s.id === "th_1")?.pendingRequestId).toBeUndefined();
+        expect(inspected.inspect?.sessions.find((s) => s.id === "th_resolved")?.pendingRequestId).toBeUndefined();
+
+        const res = await handleDevBridge(ctx, {
+          action: "answer_pending",
+          path: WT,
+          repoPath: "repos/loja",
+          tool: "t3",
+          sessionId: "th_1",
+          requestId: String(tc.readData.requestId),
+          answer: "Yes",
+        });
+        expect(res.action?.ok).toBe(false);
+        expect(respondCalls).toHaveLength(0);
+      }
     },
   );
 });

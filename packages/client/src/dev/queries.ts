@@ -5,7 +5,7 @@ import { useApi } from "../api/context";
 import { ApiError } from "../api/http";
 import { keys } from "../api/keys";
 import { pullSettling } from "./logic";
-import type { DevBridge, DevBridgeOrcaAgent, DevMergeMethod, DevPull, DevValueEdit } from "./types";
+import type { DevBridge, DevBridgeOrcaAgent, DevBridgeSendMode, DevMergeMethod, DevPull, DevValueEdit } from "./types";
 
 /**
  * The DEV area's reads and actions (docs/adr/doug-0217-dev-area.md). They are parts of their mission, so
@@ -135,6 +135,10 @@ export function useDevBridgeActions(orgId: string, missionId: string) {
       meta,
       mutationFn: () => devOf(api).activateOrca(orgId, missionId),
     }),
+    activateT3: useMutation({
+      meta,
+      mutationFn: () => devOf(api).activateT3(orgId, missionId),
+    }),
     startT3: useMutation({
       meta,
       mutationFn: (input: { prompt: string; title?: string; fromOrcaSessionId?: string; clientRequestId?: string }) =>
@@ -151,10 +155,27 @@ export function useDevBridgeActions(orgId: string, missionId: string) {
     }),
     send: useMutation({
       meta,
-      mutationFn: (input: { tool: "t3" | "orca"; sessionId: string; message: string; clientRequestId?: string }) =>
+      mutationFn: (input: {
+        tool: "t3" | "orca";
+        sessionId: string;
+        message: string;
+        mode?: DevBridgeSendMode;
+        clientRequestId?: string;
+      }) =>
         devOf(api).sendSession(orgId, missionId, input.tool, input.sessionId, {
           message: input.message,
+          ...(input.mode ? { mode: input.mode } : {}),
           clientRequestId: input.clientRequestId,
+        }),
+      onSuccess: settle,
+      onError: () => settle(),
+    }),
+    answerPending: useMutation({
+      meta,
+      mutationFn: (input: { sessionId: string; requestId: string; answer: string }) =>
+        devOf(api).answerPending(orgId, missionId, input.sessionId, {
+          requestId: input.requestId,
+          answer: input.answer,
         }),
       onSuccess: settle,
       onError: () => settle(),

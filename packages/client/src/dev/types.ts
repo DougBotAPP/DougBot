@@ -115,6 +115,7 @@ export type DevBridgeToolState =
 
 export type DevBridgeSessionState = "working" | "waiting" | "idle" | "done" | "failed" | "unknown";
 export type DevBridgeOrcaAgent = "claude" | "codex" | "opencode";
+export type DevBridgeSendMode = "auto" | "steer" | "queue";
 
 export interface DevBridgeToolStatus {
   state: DevBridgeToolState;
@@ -137,6 +138,8 @@ export interface DevBridgeSession {
   canSend: boolean;
   canStop: boolean;
   pendingQuestion?: string;
+  pendingRequestId?: string;
+  parentThreadId?: string;
 }
 
 export interface DevComputerTools {
@@ -209,6 +212,7 @@ export interface DevApi {
   bridge(orgId: string, missionId: string): Promise<DevBridge>;
   connectOrca(orgId: string, missionId: string): Promise<DevBridge>;
   activateOrca(orgId: string, missionId: string): Promise<{ ok: boolean }>;
+  activateT3(orgId: string, missionId: string): Promise<{ ok: boolean }>;
   startT3(
     orgId: string,
     missionId: string,
@@ -231,7 +235,13 @@ export interface DevApi {
     missionId: string,
     tool: "t3" | "orca",
     sessionId: string,
-    input: { message: string; clientRequestId?: string },
+    input: { message: string; mode?: DevBridgeSendMode; clientRequestId?: string },
+  ): Promise<DevBridge>;
+  answerPending(
+    orgId: string,
+    missionId: string,
+    sessionId: string,
+    input: { requestId: string; answer: string },
   ): Promise<DevBridge>;
   stopSession(orgId: string, missionId: string, tool: "t3" | "orca", sessionId: string): Promise<DevBridge>;
   postSessionSummary(

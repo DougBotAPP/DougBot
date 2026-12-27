@@ -110,9 +110,30 @@ function parseT3Session(raw: Record<string, unknown>, redactPaths: readonly stri
   );
   const model = asStr(raw.model) ?? asStr(asObj(raw.modelSelection)?.model);
   const summary = asStr(raw.latestSummary) ?? asStr(raw.summary);
+  const rawPendingReqObj = asObj(raw.pendingRequest);
+  const pendingReqKind = asStr(rawPendingReqObj?.kind) ?? asStr(rawPendingReqObj?.type);
+  const pendingReqStatus = asStr(rawPendingReqObj?.status);
+  const pendingReqObj =
+    rawPendingReqObj &&
+    (pendingReqKind === undefined || pendingReqKind === "user_input") &&
+    (pendingReqStatus === undefined || pendingReqStatus === "pending")
+      ? rawPendingReqObj
+      : null;
+  const pendingRuntimeReq = Array.isArray(raw.runtimeRequests)
+    ? raw.runtimeRequests.map(asObj).find((r) => r && r.kind === "user_input" && r.status === "pending" && asStr(r.id))
+    : undefined;
+  const pendingRequestId =
+    asStr(raw.pendingRequestId) ??
+    asStr(pendingReqObj?.id) ??
+    asStr(pendingReqObj?.requestId) ??
+    asStr(pendingRuntimeReq?.id);
+  const parentThreadId = asStr(raw.parentThreadId) ?? asStr(raw.parentId) ?? asStr(asObj(raw.parent)?.id) ?? undefined;
   const pendingQuestion =
-    raw.hasPendingQuestion === true
-      ? scrubOrcaText(asStr(raw.pendingQuestion) ?? "Waiting for input", redactPaths).slice(0, 300)
+    raw.hasPendingQuestion === true || Boolean(pendingRequestId)
+      ? scrubOrcaText(
+          asStr(raw.pendingQuestion) ?? asStr(pendingReqObj?.question) ?? "Waiting for input",
+          redactPaths,
+        ).slice(0, 300)
       : undefined;
   return {
     id,
@@ -124,6 +145,8 @@ function parseT3Session(raw: Record<string, unknown>, redactPaths: readonly stri
     ...(asStr(raw.updatedAt) ? { updatedAt: asStr(raw.updatedAt) } : {}),
     ...(summary ? { summary: scrubOrcaText(summary, redactPaths).slice(0, DEV_BRIDGE_LIMITS.summary) } : {}),
     ...(pendingQuestion ? { pendingQuestion } : {}),
+    ...(pendingRequestId && pendingRequestId.length <= DEV_BRIDGE_LIMITS.id ? { pendingRequestId } : {}),
+    ...(parentThreadId && parentThreadId.length <= DEV_BRIDGE_LIMITS.id ? { parentThreadId } : {}),
     canSend: true,
     canStop: state === "working" || state === "waiting",
   };
@@ -332,6 +355,18 @@ export async function handleDevBridge(
     return { action };
   }
 
+  if (req.action === "activate_t3") {
+    if (!ctx.t3Code) {
+      return { action: { ok: false, why: "T3 Code orchestration is not available on this runner" } };
+    }
+    const res = await ctx.t3Code.activateWorktree(worktree, ctx.signal, ctx.folder);
+    const action: DevBridgeActionReply = {
+      ok: res.ok,
+      ...(res.why ? { why: scrubOrcaText(res.why, redactPaths).slice(0, 300) } : {}),
+    };
+    return { action };
+  }
+
   if (req.action === "start_t3") {
     if (!ctx.t3Code) throw new RunnerError("unsupported", "T3 Code orchestration is not available on this runner");
     const prompt = req.prompt.trim().slice(0, DEV_BRIDGE_LIMITS.prompt);
@@ -449,12 +484,13 @@ export async function handleDevBridge(
       return { action: { ok: res.ok, session: target, inspect, ...(res.why ? { why: res.why } : {}) } };
     }
     if (!ctx.t3Code) throw new RunnerError("unsupported", "T3 Code orchestration is not available on this runner");
+    const mode = req.mode ?? "auto";
     const sent = await ctx.t3Code.call(t3CtxOf(ctx), {
       tool: "t3_thread_send",
       arguments: {
         threadId: target.id,
         message: msg,
-        mode: "auto",
+        mode,
         ...(req.clientRequestId ? { clientRequestId: req.clientRequestId } : {}),
       },
       accounts: req.accounts,
@@ -468,6 +504,92 @@ export async function handleDevBridge(
         ...(sent.ok
           ? {}
           : { why: scrubOrcaText(sent.error ?? "Could not steer T3 thread", redactPaths).slice(0, 300) }),
+      },
+    };
+  }
+
+  if (req.action === "answer_pending") {
+    if (req.tool !== "t3") throw new RunnerError("bad_request", "Pending answers are supported only for T3 threads");
+    if (!ctx.t3Code) throw new RunnerError("unsupported", "T3 Code orchestration is not available on this runner");
+    const requestId = req.requestId.trim().slice(0, DEV_BRIDGE_LIMITS.id);
+    const answer = req.answer.trim().slice(0, DEV_BRIDGE_LIMITS.answer);
+    if (!requestId || !answer) throw new RunnerError("bad_request", "requestId and answer are required");
+
+    // Read the pending question first to map the answer to T3 Code's exact question ID schema (`ProviderUserInputAnswers`).
+    const readPending = await ctx.t3Code.call(t3CtxOf(ctx), {
+      tool: "t3_pending_request",
+      arguments: { action: "read", threadId: target.id, requestId },
+      accounts: req.accounts,
+    });
+    if (!readPending.ok) {
+      return {
+        action: {
+          ok: false,
+          session: target,
+          inspect: fresh,
+          why: scrubOrcaText(readPending.error ?? "Could not read pending T3 question", redactPaths).slice(0, 300),
+        },
+      };
+    }
+    const readObj = asObj(readPending.data);
+    const readKind = asStr(readObj?.kind) ?? asStr(readObj?.type);
+    if (readKind !== undefined && readKind !== "user_input") {
+      return {
+        action: {
+          ok: false,
+          session: target,
+          inspect: fresh,
+          why: "Only pending user questions can be answered from DEV; open T3 Code for permission approvals.",
+        },
+      };
+    }
+    const readStatus = asStr(readObj?.status);
+    if (readStatus !== undefined && readStatus !== "pending") {
+      return {
+        action: {
+          ok: false,
+          session: target,
+          inspect: fresh,
+          why: "This pending question is no longer open.",
+        },
+      };
+    }
+    const questions = extractItems(readPending.data, ["questions"]);
+    const questionId = questions.length === 1 ? asStr(questions[0]?.id) : undefined;
+    if (questions.length !== 1 || !questionId) {
+      return {
+        action: {
+          ok: false,
+          session: target,
+          inspect: fresh,
+          why:
+            questions.length > 1
+              ? "This request has multiple questions; open it in T3 Code to answer each one."
+              : "Could not find a single answerable question in this pending request.",
+        },
+      };
+    }
+    const answered = await ctx.t3Code.call(t3CtxOf(ctx), {
+      tool: "t3_pending_request",
+      arguments: {
+        action: "respond",
+        threadId: target.id,
+        requestId,
+        answers: { [questionId]: answer },
+      },
+      accounts: req.accounts,
+    });
+    const inspect = await doInspect(ctx, worktree, repo, req.accounts);
+    return {
+      action: {
+        ok: answered.ok,
+        session: inspect.sessions.find((s) => s.tool === "t3" && s.id === target.id) ?? target,
+        inspect,
+        ...(answered.ok
+          ? {}
+          : {
+              why: scrubOrcaText(answered.error ?? "Could not answer pending T3 question", redactPaths).slice(0, 300),
+            }),
       },
     };
   }

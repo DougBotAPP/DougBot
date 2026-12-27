@@ -1,6 +1,7 @@
 import {
   type DevBridge,
   type DevBridgeOrcaAgent,
+  type DevBridgeSendMode,
   type DevBridgeSession,
   type DevBridgeToolStatus,
   type Mission,
@@ -39,6 +40,8 @@ export interface DevBridgeUiState {
   reading: BridgeSessionKey | null;
   steering: BridgeSessionKey | null;
   steerDrafts: Partial<Record<BridgeSessionKey, string>>;
+  sendModes: Partial<Record<BridgeSessionKey, DevBridgeSendMode>>;
+  answerDrafts: Partial<Record<BridgeSessionKey, string>>;
   t3Prompt: string;
   orcaPrompt: string;
   orcaAgent: DevBridgeOrcaAgent;
@@ -54,6 +57,8 @@ export function initialDevBridgeUiState(): DevBridgeUiState {
     reading: null,
     steering: null,
     steerDrafts: {},
+    sendModes: {},
+    answerDrafts: {},
     t3Prompt: "",
     orcaPrompt: "",
     orcaAgent: "claude",
@@ -284,11 +289,13 @@ export function DevBridgePanel({
     const key = sessionKeyOf(session.tool, session.id);
     const text = (ui.steerDrafts[key] ?? "").trim();
     if (!text || actions.send.isPending) return;
+    const mode = session.tool === "t3" ? (ui.sendModes[key] ?? "auto") : undefined;
     try {
       await actions.send.mutateAsync({
         tool: session.tool,
         sessionId: session.id,
         message: text,
+        ...(mode && mode !== "auto" ? { mode } : {}),
         clientRequestId: newClientId(),
       });
       onUiChange((prev) => {
@@ -297,6 +304,28 @@ export function DevBridgePanel({
         return { ...prev, steering: null, steerDrafts: nextDrafts };
       });
       toast.show(t("devArea.bridge.sent"));
+    } catch (e) {
+      toast.show(errorText(t, e), "error");
+    }
+  };
+
+  const sendAnswer = async (session: DevBridgeSession) => {
+    const key = sessionKeyOf(session.tool, session.id);
+    const requestId = session.pendingRequestId;
+    const answer = (ui.answerDrafts[key] ?? "").trim();
+    if (session.tool !== "t3" || !requestId || !answer || actions.answerPending.isPending) return;
+    try {
+      await actions.answerPending.mutateAsync({
+        sessionId: session.id,
+        requestId,
+        answer,
+      });
+      onUiChange((prev) => {
+        const nextAnswers = { ...prev.answerDrafts };
+        delete nextAnswers[key];
+        return { ...prev, answerDrafts: nextAnswers };
+      });
+      toast.show(t("devArea.bridge.answered"));
     } catch (e) {
       toast.show(errorText(t, e), "error");
     }
@@ -449,10 +478,29 @@ export function DevBridgePanel({
           }
         >
           <div className="dev-bridge__drawer">
-            <p className="dev-bridge__note">
-              {bridge.project.linked ? t("devArea.bridge.projectLinked") : t("devArea.bridge.projectUnlinked")}
-              {bridge.t3?.version ? ` · ${bridge.t3.version}` : ""}
-            </p>
+            <div className="dev-bridge__drawer-meta">
+              <p className="dev-bridge__note">
+                {bridge.project.linked ? t("devArea.bridge.projectLinked") : t("devArea.bridge.projectUnlinked")}
+                {bridge.t3?.version ? ` · ${bridge.t3.version}` : ""}
+              </p>
+              {bridge.canDriveOrca && bridge.t3?.state === "ready" && (
+                <div className="dev-bridge__actions">
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    loading={actions.activateT3.isPending}
+                    onClick={() =>
+                      void actions.activateT3
+                        .mutateAsync()
+                        .then(() => toast.show(t("devArea.bridge.t3Opened")))
+                        .catch((e) => toast.show(errorText(t, e), "error"))
+                    }
+                  >
+                    {t("devArea.bridge.openT3")}
+                  </Button>
+                </div>
+              )}
+            </div>
             {bridge.canAct && (
               <div className="dev-bridge__form">
                 {ui.handoff && (
@@ -673,6 +721,9 @@ export function DevBridgePanel({
               const isReading = ui.reading === key;
               const isSteering = ui.steering === key;
               const steerText = ui.steerDrafts[key] ?? "";
+              const sendMode: DevBridgeSendMode = ui.sendModes[key] ?? "auto";
+              const answerText = ui.answerDrafts[key] ?? "";
+              const canAnswer = s.tool === "t3" && Boolean(s.pendingRequestId) && bridge.canAct;
               const maySteer = s.canSend && (s.tool === "t3" ? bridge.canAct : bridge.canDriveOrca);
               const mayStop = s.canStop && (s.tool === "t3" ? bridge.canAct : bridge.canDriveOrca);
               const toolLabel = s.tool === "t3" ? "T3" : "Orca";
@@ -688,6 +739,7 @@ export function DevBridgePanel({
                   title={
                     <span className="dev-bridge__session-line">
                       <Chip tone="neutral">{toolLabel}</Chip>
+                      {s.parentThreadId && <Chip tone="neutral">{t("devArea.bridge.subThread")}</Chip>}
                       <span className="dev-bridge__session-name" title={s.title}>
                         {s.title}
                       </span>
@@ -705,7 +757,46 @@ export function DevBridgePanel({
                     <span className="dev-bridge__session-meta">
                       {[t(`devArea.bridge.sessionKind.${s.kind}`), s.agent, s.model].filter(Boolean).join(" · ")}
                     </span>
-                    {s.pendingQuestion && <Alert>{s.pendingQuestion}</Alert>}
+                    {s.pendingQuestion && (
+                      <section className="dev-bridge__pending" aria-label={t("devArea.bridge.waitingForYou")}>
+                        <div className="dev-bridge__pending-head">
+                          <Chip tone="waiting">{t("devArea.bridge.waitingForYou")}</Chip>
+                        </div>
+                        <p className="dev-bridge__pending-text">{s.pendingQuestion}</p>
+                        {canAnswer && (
+                          <div className="dev-bridge__steer">
+                            <input
+                              type="text"
+                              value={answerText}
+                              onChange={(e) =>
+                                onUiChange((prev) => ({
+                                  ...prev,
+                                  answerDrafts: { ...prev.answerDrafts, [key]: e.target.value },
+                                }))
+                              }
+                              onKeyDown={(e) => {
+                                if (e.nativeEvent.isComposing || e.repeat) return;
+                                if (e.key === "Enter") {
+                                  e.preventDefault();
+                                  void sendAnswer(s);
+                                }
+                              }}
+                              placeholder={t("devArea.bridge.answerPlaceholder")}
+                              aria-label={t("devArea.bridge.answerPlaceholder")}
+                            />
+                            <Button
+                              size="sm"
+                              variant="primary"
+                              loading={actions.answerPending.isPending}
+                              disabled={!answerText.trim()}
+                              onClick={() => void sendAnswer(s)}
+                            >
+                              {t("devArea.bridge.answerButton")}
+                            </Button>
+                          </div>
+                        )}
+                      </section>
+                    )}
                     {s.summary && <p className="dev-bridge__session-summary">{s.summary}</p>}
                     <div className="dev-bridge__actions">
                       <Button
@@ -762,40 +853,62 @@ export function DevBridgePanel({
                     </div>
 
                     {isSteering && (
-                      <div className="dev-bridge__steer">
-                        <input
-                          type="text"
-                          value={steerText}
-                          onChange={(e) =>
-                            onUiChange((prev) => ({
-                              ...prev,
-                              steerDrafts: { ...prev.steerDrafts, [key]: e.target.value },
-                            }))
-                          }
-                          onKeyDown={(e) => {
-                            if (e.nativeEvent.isComposing || e.repeat) return;
-                            if (e.key === "Escape") {
-                              e.preventDefault();
-                              onUiChange((prev) => ({ ...prev, steering: null }));
-                              return;
+                      <div className="dev-bridge__steer-wrap">
+                        {s.tool === "t3" && (
+                          <fieldset className="dev-bridge__mode-toggle" aria-label={t("devArea.bridge.sendModeLabel")}>
+                            {(["auto", "steer", "queue"] as const).map((m) => (
+                              <button
+                                key={m}
+                                type="button"
+                                className={`dev-bridge__mode-btn${sendMode === m ? " is-active" : ""}`}
+                                aria-pressed={sendMode === m}
+                                onClick={() =>
+                                  onUiChange((prev) => ({
+                                    ...prev,
+                                    sendModes: { ...prev.sendModes, [key]: m },
+                                  }))
+                                }
+                              >
+                                {t(`devArea.bridge.sendMode.${m}`)}
+                              </button>
+                            ))}
+                          </fieldset>
+                        )}
+                        <div className="dev-bridge__steer">
+                          <input
+                            type="text"
+                            value={steerText}
+                            onChange={(e) =>
+                              onUiChange((prev) => ({
+                                ...prev,
+                                steerDrafts: { ...prev.steerDrafts, [key]: e.target.value },
+                              }))
                             }
-                            if (e.key === "Enter") {
-                              e.preventDefault();
-                              void sendSteer(s);
-                            }
-                          }}
-                          placeholder={t("devArea.bridge.steerPlaceholder")}
-                          aria-label={t("devArea.bridge.steerPlaceholder")}
-                        />
-                        <Button
-                          size="sm"
-                          variant="primary"
-                          loading={actions.send.isPending}
-                          disabled={!steerText.trim()}
-                          onClick={() => void sendSteer(s)}
-                        >
-                          {t("devArea.bridge.send")}
-                        </Button>
+                            onKeyDown={(e) => {
+                              if (e.nativeEvent.isComposing || e.repeat) return;
+                              if (e.key === "Escape") {
+                                e.preventDefault();
+                                onUiChange((prev) => ({ ...prev, steering: null }));
+                                return;
+                              }
+                              if (e.key === "Enter") {
+                                e.preventDefault();
+                                void sendSteer(s);
+                              }
+                            }}
+                            placeholder={t("devArea.bridge.steerPlaceholder")}
+                            aria-label={t("devArea.bridge.steerPlaceholder")}
+                          />
+                          <Button
+                            size="sm"
+                            variant="primary"
+                            loading={actions.send.isPending}
+                            disabled={!steerText.trim()}
+                            onClick={() => void sendSteer(s)}
+                          >
+                            {t("devArea.bridge.send")}
+                          </Button>
+                        </div>
                       </div>
                     )}
 
