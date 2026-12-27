@@ -17,6 +17,47 @@ export type WhatsAppChatFilter =
   | "groups"
   | "clients";
 
+export type WhatsAppDealStage = "new" | "contacted" | "proposal" | "negotiation" | "won" | "lost";
+export interface WhatsAppDealEdit {
+  stage: WhatsAppDealStage;
+  version: string | null;
+  amountCents: number | null;
+  proposal: string;
+  nextStep: string;
+  followUpAt: string | null;
+}
+export interface WhatsAppDeal extends WhatsAppDealEdit {
+  version: string;
+  closedAt: string | null;
+}
+export interface WhatsAppLead {
+  chatId: string;
+  name: string;
+  phone: string | null;
+  stage: WhatsAppDealStage;
+  firstAt: string;
+  deal: WhatsAppDeal | null;
+  adOrigin: {
+    sourceType: string | null;
+    sourceId: string | null;
+    campaignId: string | null;
+    ctwaClid: string | null;
+  } | null;
+}
+export type WhatsAppFunnelQuery = {
+  chatId?: string;
+  q?: string;
+  stage?: WhatsAppDealStage | "due" | "ads";
+  offset?: number;
+};
+export interface WhatsAppFunnelPage {
+  leads: WhatsAppLead[];
+  totals: { stage: WhatsAppDealStage; count: number; cents: number }[];
+  due: number;
+  matched: number;
+  next: number | null;
+}
+
 /** How the number's agent acts when `agentOn`: replies on its own (`auto`) or prepares suggestions (`suggest`). */
 export type WhatsAppAgentMode = "auto" | "suggest";
 

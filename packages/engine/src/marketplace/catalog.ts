@@ -1,3 +1,4 @@
+import type { MarketplaceOperationGuide } from "@dougbot/tokens/marketplace";
 import type { AgentAppearance } from "../appearance";
 import { OPERATIONS_PACK } from "./operations-seeds";
 import type { MarketplaceBundledSkill, MarketplaceCategory, MarketplaceKnowledgeItem } from "./types";
@@ -1644,6 +1645,7 @@ How you work:
 
 /** A curated operation in one language: its members point at the catalog's bots by slug. */
 export interface BuiltinOperationEntry {
+  guide?: MarketplaceOperationGuide;
   id: string;
   slug: string;
   name: string;
@@ -1721,6 +1723,15 @@ export function catalogForLocale(locale?: string | null): {
   }));
   const operations: BuiltinOperationEntry[] = OPERATIONS_PACK.operations.map((o) => ({
     id: builtinOperationId(o.slug),
+    ...(o.guide
+      ? {
+          guide: {
+            indicators: o.guide.indicators.map((x) => x[lang]),
+            examples: o.guide.examples.map((x) => x[lang]),
+            checklist: o.guide.checklist.map((x) => x[lang]),
+          },
+        }
+      : {}),
     slug: o.slug,
     name: o.name[lang],
     summary: o.summary[lang],

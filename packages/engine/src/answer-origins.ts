@@ -15,16 +15,32 @@ export type Evidence = { origin: Origin; text: string };
 type Step = { kind: string; data: Record<string, unknown> };
 const uuid = /^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i;
 
-export function memoryEvidence(text: string): Evidence[] {
+/** Keep a reference only for a retrieved item or a built-in tool's own result. Never copy a note to chat. */
+export function memoryEvidence(
+  text: string,
+  source: { retrieved?: string[]; search?: boolean; expanded?: string } = {},
+): Evidence[] {
   const result: Evidence[] = [];
-  for (const line of text.split("\n")) {
+  for (const [index, line] of text.split("\n").entries()) {
     const item =
-      /^(?:- )?\[((?:fact|preference|decision|lesson|note|entity_profile|open_question|thread_summary|period_summary)\b[^\]]*)\] (?:id=[\da-f-]+ \(\d{4}-\d{2}-\d{2}\) )?(.+)/i.exec(
+      /^(?:- )?\[((?:fact|preference|decision|lesson|note|entity_profile|open_question|thread_summary|period_summary)\b[^\]]*)\] (?:id=([\da-f-]+) \((\d{4}-\d{2}-\d{2})\) )?(.+)/i.exec(
         line,
       );
-    if (!item?.[2]) continue;
-    const date = item[1]?.match(/\b\d{4}-\d{2}-\d{2}\b/)?.[0];
-    result.push({ origin: { kind: "memory", ...(date ? { date } : {}) }, text: item[2].replace(/ \(id [^)]+\)$/, "") });
+    if (!item?.[4]) continue;
+    const date = item[1]?.match(/\b\d{4}-\d{2}-\d{2}\b/)?.[0] ?? item[3];
+    const suffix = item[4].match(/ \(id ([^)]+)\)$/)?.[1];
+    const ref = source.search
+      ? item[2]
+      : suffix && source.retrieved?.includes(suffix)
+        ? suffix
+        : index === 0
+          ? source.expanded
+          : undefined;
+    const id = ref && uuid.test(ref) ? ref : undefined;
+    result.push({
+      origin: { kind: "memory", ...(date ? { date } : {}), ...(id ? { id } : {}) },
+      text: item[4].replace(/ \(id [^)]+\)$/, ""),
+    });
   }
   return result;
 }
@@ -61,7 +77,14 @@ export function toolEvidence(steps: Step[]): Evidence[] {
     if (typeof connector === "string" && connector && !call.builtIn) {
       out.push({ origin: { kind: "integration", label: cutText(connector, 80) }, text });
     } else if (call.builtIn && (d.name === "search_context" || d.name === "expand")) {
-      out.push(...memoryEvidence(text));
+      out.push(
+        ...memoryEvidence(
+          text,
+          d.name === "search_context"
+            ? { search: true }
+            : { expanded: typeof input?.item_id === "string" ? input.item_id : undefined },
+        ),
+      );
     } else if (call.builtIn && (d.name === "read_artifact" || d.name === "read_document")) {
       const id = input?.artifact_id ?? input?.file;
       if (typeof id !== "string" || !uuid.test(id)) continue;
@@ -162,7 +185,7 @@ export async function readEvidence(db: Executor, run: { id: string; orgId: strin
       'builtIn',${s.data}->'builtIn','isError',${s.data}->'isError',
       'connector',${s.data}->'connector','service',${s.data}->'service','content',${s.data}->'content',
       'evidenceChars',${s.data}->'evidenceChars',
-      'input',jsonb_build_object('artifact_id',${s.data}#>'{input,artifact_id}','file',${s.data}#>'{input,file}','offset',${s.data}#>'{input,offset}'),
+      'input',jsonb_build_object('item_id',${s.data}#>'{input,item_id}','artifact_id',${s.data}#>'{input,artifact_id}','file',${s.data}#>'{input,file}','offset',${s.data}#>'{input,offset}'),
       'data',jsonb_build_object('url',${s.data}#>'{data,url}','cards',${s.data}#>'{data,cards}'))`,
     })
     .from(s)

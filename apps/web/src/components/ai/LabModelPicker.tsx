@@ -47,13 +47,13 @@ import { type BrainTarget, useOpenTile, usePicker } from "./ModelPicker";
 import "./lab-model-picker.css";
 
 /**
- * The lab's header picker (docs/adr/doug-0045-simple-mode.md, the lab's shape): one pill saying "<model> <effort>"
- * after the maker's logo, opening a wide dropdown under it (the owner's layout, 9 December 2026): on the left the AIs
- * the agent can use as a grid of logos, the account it thinks with and its use; on the right the chosen AI's models,
- * grouped by account. A pick saves at once (`usePicker`, the same save and Desfazer
- * as every picker) and leaves the card open: the model first, then its effort, which opens right under the checked
- * row, the two on one plate. Whoever can't change the agent reads the same pill,
- * with nothing to press and why in its tip.
+ * The lab's header picker (docs/adr/doug-0045-simple-mode.md, the lab's shape): at rest the maker's logo alone,
+ * expanding inline on hover, keyboard focus or while open to show "<model> <effort>" and its chevron, opening the wide
+ * dropdown under it on click: on the left the AIs the agent can use as a grid of logos, the account it thinks with and
+ * its use; on the right the chosen AI's models, grouped by account. A pick saves at once (`usePicker`, the same save
+ * and Desfazer as every picker) and leaves the card open: the model first, then its effort, which opens right under the
+ * checked row, the two on one plate. Whoever can't change the agent reads the same pill, with nothing to press and why
+ * in its tip.
  *
  * The team's right hand thinks with each person's own AI (ADR 0137 §11, the `mine` scope): every member opens the
  * pill and picks among their own plans, the pick and Desfazer reaching only their conversation with it, and goes back
@@ -81,17 +81,25 @@ export function LabModelPickerButton({ agent, className }: { agent: Agent; class
     (view && !isAuto(view.brain === "model" ? agent.model : view.model) ? effortOf(view.brain, view.effort) : null);
   const effortText = effort ? t(`agentPage.work.brain.efforts.${effort}`) : null;
   const named = [thinks.text, thinks.level ? null : effortText].filter(Boolean).join(" · ");
-  const face = (
-    <>
+  const mark = (
+    <span className="mpl-trigger__mark" aria-hidden="true">
       {thinks.mark ? <ProviderLogo id={thinks.mark} size="xs" /> : <BrainIcon kind={thinks.kind} size={14} />}
-      <span className="mpl-trigger__text">{words}</span>
-      {effortText && <span className="mpl-trigger__effort">{effortText}</span>}
-    </>
+    </span>
+  );
+  const details = (showChevron: boolean) => (
+    <span className="mpl-trigger__track">
+      <span className="mpl-trigger__reveal">
+        <span className="mpl-trigger__text">{words}</span>
+        {effortText && <span className="mpl-trigger__effort">{effortText}</span>}
+        {showChevron && <Icon name="chevronDown" size={14} className="mpl-trigger__chevron" />}
+      </span>
+    </span>
   );
   if (!mayPick)
     return (
       <span className={cx("mpl-trigger", className)} data-readonly="" title={`${named}\n${t("brain.picker.readOnly")}`}>
-        {face}
+        {mark}
+        {details(false)}
       </span>
     );
   return (
@@ -113,8 +121,8 @@ export function LabModelPickerButton({ agent, className }: { agent: Agent; class
             aria-expanded={open}
             title={named}
           >
-            {face}
-            <Icon name={open ? "chevronUp" : "chevronDown"} size={14} className="mpl-trigger__chevron" />
+            {mark}
+            {details(true)}
           </button>
         }
       >

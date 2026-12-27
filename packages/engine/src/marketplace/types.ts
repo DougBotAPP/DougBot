@@ -4,6 +4,7 @@ import type {
   MarketplaceBotView,
   MarketplaceCategory,
   MarketplaceEditableAgent,
+  MarketplaceOperationGuide,
   MarketplacePermissions,
   MarketplaceSkillView,
   MarketplaceSyncStatus,
@@ -61,6 +62,8 @@ export interface MarketplaceOriginView {
 
 /** A whole team for one project (doug-0114, addendum 2026-12-07), installed with `installMarketplaceOperation`. */
 export interface MarketplaceOperationView {
+  guide?: MarketplaceOperationGuide;
+  installedLeadId?: string;
   id: string;
   slug: string;
   name: string;

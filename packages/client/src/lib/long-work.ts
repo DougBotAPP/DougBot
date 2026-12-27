@@ -583,7 +583,7 @@ export function conversationWorks(messages: readonly Message[], threadId: string
       else ends.set(end.id, [message]);
     }
     const work = message.longWork;
-    if (work && work.homeThreadId === threadId) {
+    if (work && (work.homeThreadId === threadId || (threadId !== null && work.threadId === threadId))) {
       // Later copies of the same anchor (e.g. fresh latest page after a stale `older` copy) win, including terminal ones.
       if (workIsOver(work)) works.delete(work.id);
       else works.set(work.id, work);

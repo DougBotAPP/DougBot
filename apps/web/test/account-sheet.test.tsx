@@ -5,7 +5,7 @@ setupDom();
 
 import { act, cleanup, fireEvent, within } from "@testing-library/react";
 import { COMPACT_QUERY, PHONE_QUERY } from "@/components/NavDrawer";
-import { createFakeApi, ORG_ID, seedState, withChatPrefs } from "./fake-api";
+import { createFakeApi, fakeMachinesOf, ORG_ID, seedState, withChatPrefs } from "./fake-api";
 import { renderApp, screen, settle } from "./render";
 
 let media: ReturnType<typeof spyOn> | null = null;
@@ -35,6 +35,46 @@ const click = async (el: Element) => {
 };
 
 describe("the phone's account sheet (phone.html's conta)", () => {
+  test("the compact plan reading excludes other model groups and old percentages after reset", async () => {
+    phone();
+    const api = createFakeApi(withChatPrefs(seedState()));
+    fakeMachinesOf.get(api)?.setAiAccounts({
+      computers: [],
+      accounts: [
+        {
+          id: "own",
+          kind: "codex",
+          label: "Codex",
+          status: "active",
+          email: null,
+          plan: null,
+          ownerId: "me",
+          ownerName: "Me",
+          mine: true,
+          provider: null,
+          keyHint: null,
+          machineId: "mac",
+          computer: "Mac",
+          usedBy: [],
+          usage: {
+            source: "probe",
+            at: new Date(Date.now() - 120_000).toISOString(),
+            windows: [
+              { kind: "seven_day", usedPercent: 50, resetsAt: new Date(Date.now() - 60_000).toISOString() },
+              { kind: "other", label: "Claude and GPT · 7d", usedPercent: 50 },
+            ],
+          },
+        },
+      ],
+    });
+    await renderApp(`/org/${ORG_ID}/home`, { api });
+    await settle(8);
+    await click(screen().getByRole("button", { name: "Sua conta e o workspace" }));
+    const sheet = screen().getByRole("dialog", { name: "Sua conta e o workspace" });
+    expect(within(sheet).getByText("0%")).toBeTruthy();
+    expect(sheet.textContent).not.toContain("50%");
+  });
+
   test("the face in the top bar opens it: me, my role and the workspace, my settings and the workspace's, Sair", async () => {
     phone();
     // Simple mode (Modo Dev off): Desenvolvedor is an entry only with the choice on, or on a server with no choice.

@@ -27,7 +27,10 @@ const actor = () => ({ type: "person" as const, userId: f.owner.id });
 const hour = 3600000;
 const input = () => ({ orgId: f.org.id, personId: f.owner.id, agentId: f.agent.id, since: minutesFromNow(-60) });
 async function hourly(level: "active" | "autonomous" | "conservative" = "active") {
-  const { routineId } = await setRonda(deps(), f.owner.id, f.org.id, f.agent.id, "hourly", "UTC", undefined, { level });
+  const { routineId } = await setRonda(deps(), f.owner.id, f.org.id, f.agent.id, "hourly", "UTC", undefined, {
+    scheduledAi: true,
+    level,
+  });
   if (!routineId) throw Error("missing ronda");
   return routineRow(f, routineId);
 }
@@ -222,7 +225,9 @@ test("an empty alert list cannot consume the morning briefing", async () => {
   });
   const doug = await ensureRightHand(f.db, f.org.id);
   if (!doug) throw Error("no right hand");
-  const { routineId } = await setRonda(deps(), f.owner.id, f.org.id, doug, "hourly", "UTC");
+  const { routineId } = await setRonda(deps(), f.owner.id, f.org.id, doug, "hourly", "UTC", undefined, {
+    scheduledAi: true,
+  });
   const slot = await fire(f, routineId ?? "", minutesFromNow(-1), "schedule");
   await drainOutbox(f.db, f.handlers);
   const delivered = await routineRunRow(f, slot.id);
@@ -263,7 +268,9 @@ test("the morning revisits an old neglected dependency, its next criterion and r
       content: scopeId === other.id ? "Not for this user" : "Missing legal signature",
     })),
   );
-  const { routineId } = await setRonda(deps(), f.owner.id, f.org.id, doug.id, "hourly", "UTC");
+  const { routineId } = await setRonda(deps(), f.owner.id, f.org.id, doug.id, "hourly", "UTC", undefined, {
+    scheduledAi: true,
+  });
   const opening = await fire(f, routineId ?? "", minutesFromNow(-1), "schedule");
   expect(opening.event?.opening).toBe(true);
   expect(opening.event?.text).toContain("Get legal review");

@@ -54,6 +54,7 @@ import { cachesEnabled, hasOrgResource, memoizedRunRead, seedRunReadMemo } from 
 import { bindSession, boundSession, sessionBindingStatus } from "../cli-session/bindings";
 import { takeFirstTurn } from "../cli-session/first-turn";
 import { pieceOf } from "../cli-session/pieces";
+import type { SessionReferences } from "../cli-session/references";
 import { loadEndpointModels } from "../endpoints";
 import { freeTierLimit } from "../free-model-rotation";
 import type { ModelGateway } from "../gateway";
@@ -1459,13 +1460,13 @@ export function brainEffortFor(agent: Pick<Agent, "brain" | "brainEffort">, kind
   return isBrainEffort(agent.brainEffort) ? agent.brainEffort : undefined;
 }
 
-/** On failover, the slot takes precedence over an automatic choice, then the agent's own API level. */
+/** An explicit fallback slot wins, then the agent's own API level, then the automatic choice. */
 export function apiFallbackEffort(
   agent: Pick<Agent, "brain" | "brainEffort" | "model">,
   slot?: BrainEffort,
   automatic?: BrainEffort,
 ): BrainEffort | undefined {
-  return slot ?? (isAutoModel(agent.model) ? automatic : undefined) ?? brainEffortFor(agent, "model");
+  return slot ?? brainEffortFor(agent, "model") ?? (isAutoModel(agent.model) ? automatic : undefined);
 }
 
 function apiFallbackPlan(agent: Agent, from: BrainKind, slot: ResolvedApiSlot): BrainPlan {
@@ -1627,6 +1628,7 @@ async function sessionFor(
     asker?: string | null;
     triggerMeta?: Record<string, unknown> | null;
     fullTurn?: boolean;
+    mayResumeWith?: (references: SessionReferences) => Promise<boolean>;
   },
   now: Date,
 ): Promise<{ id: string; resume: boolean; startReason?: SessionStartReason; replacedFrom?: SessionReplacement }> {
@@ -1678,7 +1680,10 @@ async function sessionFor(
       !capped &&
       options.fullTurn === true &&
       Boolean(found.delivered?.shortText || found.delivered?.readAnswer);
-    const binding = capped || outgrown ? null : found;
+    const references = found?.delivered?.references;
+    const lostAccess =
+      !capped && !outgrown && references && !(await options.mayResumeWith?.(references).catch(() => false));
+    const binding = capped || outgrown || lostAccess ? null : found;
     if (found && !binding) {
       startReason = capped ? "session-cap" : "configuration-change";
       replacedFrom = { sessionId: found.sessionId, reason: startReason };
@@ -1705,7 +1710,7 @@ async function sessionFor(
       !binding &&
       startReason === "new-session" &&
       piece?.kind === "conversation" &&
-      kind === "claude_code" &&
+      (kind === "claude_code" || kind === "codex") &&
       !run.workId &&
       !accountId &&
       options.asker
@@ -1916,6 +1921,7 @@ export async function resolveBrain(
     asker?: string | null;
     triggerMeta?: Record<string, unknown> | null;
     fullTurn?: boolean;
+    mayResumeWith?: (references: SessionReferences) => Promise<boolean>;
   } = {},
 ): Promise<BrainPlan> {
   const mission: MissionTurn | null = await missionTurnFor(deps.db, run).catch(() => null);

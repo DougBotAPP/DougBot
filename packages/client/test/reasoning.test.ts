@@ -88,8 +88,10 @@ describe("liveCalmSummary", () => {
     expect(withRunningTool.steps[0]?.state).toBe("run");
     expect(withRunningTool.hasDetails).toBe(true);
 
+    // An active run with no reasoning or steps still opens the panel (opaque reasoning: elapsed time and notice).
     const idle = liveCalmSummary(t, { status: "thinking", work: [] }, "pt-BR", true);
     expect(idle.headline).toBe("Pensando…");
-    expect(idle.hasDetails).toBe(false);
+    expect(idle.hasDetails).toBe(true);
+    expect(idle.reasoning).toBeNull();
   });
 });

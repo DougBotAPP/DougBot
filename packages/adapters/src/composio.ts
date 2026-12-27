@@ -613,6 +613,8 @@ export function gmailMessage(raw: Obj): MailMessage {
     snippet: snippetOf(toPlainText(snippetSource)),
     unread: labels.includes("UNREAD"),
     flagged: labels.includes("STARRED"),
+    ...(labels.includes("IMPORTANT") ? { important: true } : {}),
+    ...(labels.includes("CATEGORY_PROMOTIONS") ? { promotional: true } : {}),
     hasAttachments: attachments.length > 0 || payload?.mimeType?.toLowerCase() === "multipart/mixed",
     text,
     replyTo: parseAddressList(headers["reply-to"]),

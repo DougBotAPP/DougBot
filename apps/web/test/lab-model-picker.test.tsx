@@ -1,4 +1,5 @@
 import { afterEach, expect, test } from "bun:test";
+import { join } from "node:path";
 import { setupDom } from "@dougbot/ui/testing/dom";
 
 setupDom();
@@ -7,6 +8,7 @@ import type { AgentBrain } from "@dougbot/client";
 import { DOUG_LOGO_URL } from "@dougbot/ui";
 import { act, cleanup, fireEvent, within } from "@testing-library/react";
 import { pillWords } from "@/components/ai/LabModelPicker";
+import { atRule, builtCss, declarations, rules, topLevel } from "./built-css";
 import {
   ADA_ID,
   createFakeApi,
@@ -295,4 +297,107 @@ test("the pill says the model beside the logo, never the AI twice", () => {
   expect(pillWords("Automático · Gemini", "Gemini", "Automático")).toBe("Automático");
   expect(pillWords("Claude · Opus 5.5", null, "Automático")).toBe("Claude/Opus 5.5");
   expect(pillWords("GPT-5", "OpenAI", "Automático")).toBe("GPT-5");
+});
+
+test("the pill wraps the icon and inline reveal track separately, keeping the dropdown open on click and collapsing on close", async () => {
+  const state = labState();
+  const ada = state.agents.find((a) => a.id === ADA_ID);
+  if (ada) ada.brain = { kind: "antigravity", model: "gemini-4-neon-high", computer: "MacBook" };
+  const { header } = await openLab(state);
+  const trigger = within(header).getByRole("button", { name: /^Mudar o modelo de Ada/ });
+  expect(trigger.getAttribute("aria-expanded")).toBe("false");
+  expect(trigger.querySelector(".mpl-trigger__mark .ac-brand")).toBeTruthy();
+  expect(trigger.querySelector(".mpl-trigger__track > .mpl-trigger__reveal > .mpl-trigger__text")?.textContent).toBe(
+    "Gemini 4 Neon",
+  );
+  expect(trigger.querySelector(".mpl-trigger__track > .mpl-trigger__reveal > .mpl-trigger__effort")?.textContent).toBe(
+    "Alto",
+  );
+  expect(trigger.querySelector(".mpl-trigger__track > .mpl-trigger__reveal > .mpl-trigger__chevron")).toBeTruthy();
+
+  await click(trigger);
+  expect(trigger.getAttribute("aria-expanded")).toBe("true");
+  expect(document.querySelector(".mpl")).toBeTruthy();
+
+  await click(trigger);
+  expect(trigger.getAttribute("aria-expanded")).toBe("false");
+  expect(document.querySelector(".mpl")).toBeNull();
+});
+
+test("a read-only pill uses the same inline reveal track without a chevron", async () => {
+  const state = labState();
+  const ada = state.agents.find((a) => a.id === ADA_ID);
+  if (ada) ada.ownerUserId = "someone_else";
+  meWithRole(state, []);
+  const { header } = await openLab(state);
+  const pill = header.querySelector(".mpl-trigger[data-readonly]") as HTMLElement;
+  expect(pill.querySelector(".mpl-trigger__mark")).toBeTruthy();
+  expect(pill.querySelector(".mpl-trigger__track > .mpl-trigger__reveal > .mpl-trigger__text")).toBeTruthy();
+  expect(pill.querySelector(".mpl-trigger__chevron")).toBeNull();
+});
+
+test("inline pill CSS: 32px icon at rest, animated grid reveal on hover/focus/open, touch fallback, and reduced/simple motion", async () => {
+  const src = await Bun.file(join(import.meta.dir, "../src/components/ai/lab-model-picker.css")).text();
+  const top = topLevel(src);
+  const last = (sheet: string, selector: string, property: string) =>
+    declarations(sheet, selector)
+      .filter(([p]) => p === property)
+      .at(-1)?.[1];
+
+  // Rest state: compact 32x32 icon plate with the detail track collapsed and hidden.
+  expect(last(top, ".mpl-trigger", "min-width")).toBe("var(--control-h-sm)");
+  expect(last(top, ".mpl-trigger", "height")).toBe("var(--control-h-sm)");
+  expect(last(top, ".mpl-trigger", "padding")).toBe("0 var(--space-2)");
+  expect(last(top, ".mpl-trigger__track", "display")).toBe("grid");
+  expect(last(top, ".mpl-trigger__track", "grid-template-columns")).toBe("0fr");
+  expect(last(top, ".mpl-trigger__track", "visibility")).toBe("hidden");
+  expect(last(top, ".mpl-trigger__reveal", "opacity")).toBe("0");
+
+  // Expanded states: hover, keyboard focus, and open dropdown reveal the details smoothly inline.
+  for (const stateSel of [
+    ".mpl-trigger:hover",
+    "html:not([data-pointer]) button.mpl-trigger:focus-visible",
+    'button.mpl-trigger[aria-expanded="true"]',
+  ]) {
+    expect(last(top, `${stateSel} .mpl-trigger__track`, "grid-template-columns")).toBe("1fr");
+    expect(last(top, `${stateSel} .mpl-trigger__track`, "visibility")).toBe("visible");
+    expect(last(top, `${stateSel} .mpl-trigger__reveal`, "opacity")).toBe("1");
+    expect(last(top, `${stateSel} .mpl-trigger__reveal`, "transform")).toBe("translateX(0)");
+  }
+  expect(last(top, 'button.mpl-trigger[aria-expanded="true"] .mpl-trigger__chevron', "transform")).toBe(
+    "rotate(180deg)",
+  );
+
+  // Never uses transition: all.
+  const allTransitions = rules(src.replace(/\/\*[\s\S]*?\*\//g, "")).filter((r) =>
+    r.declarations.some(([p, v]) => /^transition(-property)?$/.test(p) && /\ball\b/.test(v)),
+  );
+  expect(allTransitions).toEqual([]);
+
+  // Touch-only devices keep read-only pills readable without hover.
+  const touch = atRule(src, "@media (hover: none)");
+  expect(last(touch, ".mpl-trigger[data-readonly] .mpl-trigger__track", "grid-template-columns")).toBe("1fr");
+  expect(last(touch, ".mpl-trigger[data-readonly] .mpl-trigger__track", "visibility")).toBe("visible");
+  expect(last(touch, ".mpl-trigger[data-readonly] .mpl-trigger__reveal", "opacity")).toBe("1");
+
+  // Reduced motion turns off every transition and hover/press transform.
+  const reduced = atRule(src, "@media (prefers-reduced-motion: reduce)");
+  expect(last(reduced, ".mpl-trigger__track", "transition")).toBe("none");
+  expect(last(reduced, ".mpl-trigger:hover .mpl-trigger__track", "transition")).toBe("none");
+  expect(last(reduced, ".mpl-trigger__reveal", "transform")).toBe("none");
+
+  // Built stylesheet preserves container width cap inside .lab-head, narrow-header icon lock, and simple-mode transition reset.
+  const built = await builtCss("src/styles.css", "src/components/ai/lab-model-picker.css");
+  const shipped = topLevel(built);
+  expect(last(shipped, ".lab-head .lab-head__brain", "max-width")).toBe("min(300px,45cqi)");
+  expect(
+    last(atRule(built, "@container lab-head (max-width: 520px)"), ".lab-head__brain>.mpl-trigger__track", "display"),
+  ).toBe("none");
+  expect(
+    rules(shipped).some(
+      (r) =>
+        r.selectors.some((s) => s.includes("[data-simple-mode]") && s.includes(".mpl-trigger__track")) &&
+        r.declarations.some(([p, v]) => p === "transition" && v === "none"),
+    ),
+  ).toBe(true);
 });

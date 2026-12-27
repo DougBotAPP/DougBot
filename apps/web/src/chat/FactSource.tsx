@@ -1,7 +1,8 @@
 import type { Message } from "@dougbot/client";
 import { FactContext, type PickedFact, useFacts } from "@dougbot/client/lib/origins";
 import { useFactDetail } from "@dougbot/client/lib/use-fact-detail";
-import { Button, Icon, type IconName } from "@dougbot/ui";
+import { type CitationProps, useMemorySource } from "@dougbot/client/lib/use-memory-source";
+import { Button, Field, Icon, type IconName, Textarea } from "@dougbot/ui";
 import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { useOrg } from "@/components/org-context";
@@ -65,6 +66,59 @@ function Detail({ message, fact, close }: { message: Message; fact: PickedFact; 
       {file && <FileRef link={file} />}
       {page && <span className="fact-detail__line">{t("origin.page", { page })}</span>}
       {quote && <q className="fact-detail__quote">{quote}</q>}
+      {fact.origin?.kind === "memory" && fact.origin.id && (
+        <MemoryCitation
+          key={message.id + fact.origin.id}
+          orgId={org.id}
+          messageId={message.id}
+          memoryId={fact.origin.id}
+          word={fact.text}
+        />
+      )}
     </aside>
+  );
+}
+
+function MemoryCitation(props: CitationProps) {
+  const { t } = useTranslation();
+  const { notice, quote, scope, status, pending, editor, suggest } = useMemorySource(props, t);
+  if (notice) return <span>{notice}</span>;
+  return (
+    <>
+      <q className="fact-detail__quote">{quote}</q>
+      <span className="fact-detail__line">{scope}</span>
+      {suggest && (
+        <div>
+          <Button size="sm" onClick={suggest}>
+            {t("origin.suggest")}
+          </Button>
+        </div>
+      )}
+      {editor && (
+        <Field label={t("origin.newText")}>
+          <Textarea
+            rows={3}
+            maxLength={8000}
+            value={editor.text}
+            disabled={editor.busy}
+            onChange={(e) => editor.change(e.target.value)}
+          />
+        </Field>
+      )}
+      {status && <strong role="status">{status}</strong>}
+      {pending && <q className="fact-detail__quote">{pending}</q>}
+      {(editor || pending) && <span>{t("origin.approval")}</span>}
+      {editor?.error && <span role="alert">{editor.error}</span>}
+      {editor && (
+        <div className="fact-detail__actions">
+          <Button size="sm" variant="primary" loading={editor.busy} disabled={editor.disabled} onClick={editor.submit}>
+            {t("origin.review")}
+          </Button>
+          <Button size="sm" variant="ghost" disabled={editor.busy} onClick={editor.cancel}>
+            {t("common.cancel")}
+          </Button>
+        </div>
+      )}
+    </>
   );
 }

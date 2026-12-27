@@ -1,7 +1,8 @@
 import { afterEach, expect, test } from "bun:test";
 import { eq, schema } from "@dougbot/db";
-import { createJobHandlers, drainOutbox } from "../src";
-import { heldIn, type MemoryLine, memoryNews } from "../src/cli-session/held-memory";
+import { statementsDuring } from "@dougbot/db/testing";
+import { createJobHandlers, drainOutbox, essentialMemory } from "../src";
+import { currentMemoryLines, heldIn, type MemoryLine, memoryNews } from "../src/cli-session/held-memory";
 import { resendContext } from "../src/cli-session/turn-context";
 import { cliAgent, post, scriptedCli, statusOf } from "./cli-session-fixtures";
 import { type Fixture, setup } from "./fixtures";
@@ -18,6 +19,48 @@ const line = (id: string, words: string): MemoryLine => ({ id, line: `- ${words}
 const now = (...lines: MemoryLine[]) => new Map(lines.map((l) => [l.id, l.line]));
 const price = line("a", "Price: 10");
 const hours = line("b", "Hours: 9 to 5");
+
+test("reuse only this turn's essential lines and apply their audience to changes outside the block", async () => {
+  f = await setup();
+  const { db, agent, general, org, owner } = f;
+  const reader = { orgId: org.id, agentId: agent.id, channelId: general.id };
+  const base = { orgId: org.id, agentId: agent.id, scopeType: "agent", scopeId: agent.id, kind: "fact" } as const;
+  const saved = await db
+    .insert(schema.contextItems)
+    .values([
+      { ...base, content: "Store hours", pinned: true },
+      { ...base, content: "Updated price", channelIds: [general.id] },
+      { ...base, content: "Other channel", channelIds: [crypto.randomUUID()] },
+      { ...base, content: "Also from another channel", channelIds: [general.id, crypto.randomUUID()] },
+      { ...base, content: "Private", scopeType: "person", scopeId: owner.id },
+      { ...base, content: "Disputed", disputed: true },
+      { ...base, content: "Untrusted", trust: "low" },
+      { ...base, content: "Archived", status: "archived" },
+      { ...base, content: "Credential", title: `sk-${"x".repeat(22)}` },
+    ])
+    .returning({ id: schema.contextItems.id });
+  const first = await essentialMemory(db, reader);
+  expect(first?.lines.map((l) => l.line)).toEqual(["- Store hours", "- Updated price"]);
+  const known = first?.lines ?? [];
+  const ids = saved.map((s) => s.id);
+  const queries = await statementsDuring(async () => {
+    expect(await currentMemoryLines(db, reader, ids.slice(0, 2), known)).toEqual(now(...known));
+  });
+  expect(queries).toHaveLength(0);
+  const reused = known.slice(0, 1);
+  expect(await currentMemoryLines(db, reader, ids, reused)).toEqual(now(...known));
+  const changed = ids[1];
+  if (!changed) throw Error("missing price");
+  await db
+    .update(schema.contextItems)
+    .set({ channelIds: [crypto.randomUUID(), general.id], content: "Restricted update" })
+    .where(eq(schema.contextItems.id, changed));
+  const after = await currentMemoryLines(db, reader, ids, reused);
+  const news = memoryNews(heldIn(known, first?.text ?? ""), reused, after);
+  expect(news.text).toContain("No longer in your memory");
+  expect(news.text).not.toContain("Restricted update");
+  expect(news.held[changed]).toBeUndefined();
+});
 
 test("only what is new is said; nothing when nothing changed", () => {
   const held = heldIn([price], price.line);

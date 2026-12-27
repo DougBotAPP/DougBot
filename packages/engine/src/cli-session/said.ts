@@ -15,6 +15,8 @@ export const THIS_TURN_INTRO = "What is true now, for this turn (it replaces wha
 export interface StandingText {
   name: string;
   text: string;
+  /** An exception for this request. Always give it and repeat the normal rule when it returns. */
+  temporary?: boolean;
 }
 
 export interface Said {
@@ -41,12 +43,18 @@ export function unsaid(
   before: Said | undefined,
   /** The memory items the session holds from elsewhere: its essential memory, and what it saved itself. */
   holds: ReadonlySet<string> = new Set(),
+  /** Whole authorized blocks, separate from the memory line format. */
+  references: readonly StandingText[] = [],
 ): { head: string; recall: string; said: Said } {
   const said: Said = { standing: { ...before?.standing }, memory: { ...before?.memory } };
   const known = said.standing as Record<string, string>;
   const still: string[] = [];
   let left = head;
   for (const block of standing) {
+    if (block.temporary) {
+      delete known[block.name];
+      continue;
+    }
     const text = block.text.trim();
     // A block the clip cut is no longer whole: it stays as it is, and isn't counted as said.
     if (!text || !left.includes(`\n\n${text}`)) continue;
@@ -58,8 +66,23 @@ export function unsaid(
   }
   const memory = unsaidMemory(recall, said, holds);
   if (memory.again) still.push(MEMORY_NAME);
+  const notes = [memory.text];
+  for (const { name, text, temporary } of references) {
+    // Two consultations can return identical words. Each is a new delivery.
+    if (temporary) {
+      delete known[name];
+      notes.push(text);
+      continue;
+    }
+    const hash = hashOf(text);
+    if (known[name] === hash) still.push(name);
+    else {
+      known[name] = hash;
+      notes.push(text);
+    }
+  }
   if (still.length > 0) left = left.replace(THIS_TURN_INTRO, () => stillHolds(still));
-  return { head: left, recall: memory.text, said };
+  return { head: left, recall: notes.filter(Boolean).join("\n\n"), said };
 }
 
 const stillHolds = (names: string[]) =>

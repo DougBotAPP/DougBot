@@ -182,11 +182,14 @@ export function agentTasksHref(agentId: string, from: Place | null) {
 export function taskHref(
   task: Pick<ManagedTask, "channelId" | "threadId" | "background" | "betweenAgents"> & {
     delegation?: ManagedTask["delegation"];
+    work?: ManagedTask["work"];
   },
 ): AppHref | null {
   const from = task.delegation?.from;
   if (from) return chatHref(from.channelId, from.threadId, from.messageId);
-  return task.background || task.betweenAgents ? null : chatHref(task.channelId, task.threadId);
+  return task.background || task.betweenAgents
+    ? null
+    : chatHref(task.channelId, task.threadId, task.work?.card ?? null);
 }
 
 /**

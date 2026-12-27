@@ -12,12 +12,14 @@ import { PushedLargeTitle } from "../shared/PushedLargeTitle";
 import { InstructionProposalCard } from "./InstructionProposalCard";
 
 /** The open proposals, each with why and its card, decided here. What was decided stays on the web's list. */
-export function ProposalsScreen() {
+export function ProposalsScreen({ proposalId }: { proposalId?: string }) {
   const { t } = useTranslation();
   const orgId = useOrgId();
   const proposals = useOpenProposals(orgId);
   const pull = usePullRefresh(proposals.refetch);
   const open = sortProposals((proposals.data ?? []).filter(isOpen));
+  const selected = open.findIndex((p) => p.id === proposalId);
+  if (selected > 0) open.unshift(...open.splice(selected, 1));
   const look = useEmptyLook();
   return (
     <PushedLargeTitle
@@ -41,7 +43,9 @@ export function ProposalsScreen() {
         {open.map((p) => (
           <View key={p.id} style={styles.item}>
             <Text variant="subhead" tone="muted">
-              {proposalWhy(t, p)}
+              {p.target.type === "memory"
+                ? t("proposals.memoryBy", { name: p.requestedBy?.name || t("proposals.memoryAuthor") })
+                : proposalWhy(t, p)}
             </Text>
             {p.target.type === "agent_settings" ? <ChangeRequestRow p={p} /> : <InstructionProposalCard ids={[p.id]} />}
           </View>

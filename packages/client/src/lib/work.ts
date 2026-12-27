@@ -1038,6 +1038,8 @@ export function liveCalmSummary(
     headline,
     reasoning,
     steps,
-    hasDetails: Boolean(reasoning || steps.length > 0 || (run.plan?.length ?? 0) > 0),
+    // An active run always opens the panel (doug-0226): with streamed reasoning it shows the text; without it
+    // (opaque reasoning) it still shows elapsed time, the latest step/plan and the notice that the model hides it.
+    hasDetails: true,
   };
 }

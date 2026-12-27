@@ -432,7 +432,7 @@ export function searchWords(t: TFunction): SearchWords {
 }
 
 /** A date chip's value as people read it: a day, a month or a year in the person's locale. */
-function periodLabel(value: string, locale: string) {
+export function periodLabel(value: string, locale: string) {
   const p = periodOf(value);
   if (!p) return value;
   const parts = value.split("-").length;

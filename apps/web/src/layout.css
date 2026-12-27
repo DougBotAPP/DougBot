@@ -8161,30 +8161,48 @@ html:not([data-pointer]) .msg-quote:focus-visible {
   gap: 6px;
 }
 .stop-run {
+  --stop-size: var(--control-h-sm);
+  position: relative;
   display: inline-grid;
   place-items: center;
-  width: var(--control-h-sm);
-  height: var(--control-h-sm);
+  width: var(--stop-size);
+  height: var(--stop-size);
   padding: 0;
   border: 0;
-  border-radius: var(--control-r-sm);
-  background: transparent;
-  color: var(--muted);
+  border-radius: 999px;
+  background: var(--dg-pill, var(--vd-pill, var(--raised)));
+  box-shadow: var(--dg-edge, inset 0 0 0 1px var(--line));
+  color: var(--danger, #b42318);
   cursor: pointer;
   transition:
-    background-color 0.15s var(--out),
-    color 0.15s var(--out);
+    background 0.15s var(--out),
+    transform 0.15s var(--out),
+    opacity 0.15s var(--out);
+}
+/* The touch target is 44px even when the visual circle is smaller (the working line keeps its low height). */
+.stop-run::before {
+  content: "";
+  position: absolute;
+  inset: calc((var(--stop-size) - var(--touch-target, 44px)) / 2);
+}
+/* On the quiet line the stop has the agent's words on its left (8px gap) and free room on its right: the 44px target
+   keeps 1px clear of the words and takes the rest on the right, 44px tall. */
+.calm-typing .stop-run::before {
+  inset: -12px -17px -12px -7px;
 }
 .stop-run:hover:not(:disabled) {
-  background: color-mix(in srgb, var(--danger) 12%, transparent);
-  color: var(--danger);
+  background: var(--dg-pill-hover, var(--vd-chosen, var(--raised)));
+}
+.stop-run:active:not(:disabled) {
+  transform: scale(0.96);
 }
 html:not([data-pointer]) .stop-run:focus-visible {
   outline: none;
-  box-shadow: var(--field-ring);
+  box-shadow: var(--focus-ring);
 }
 .stop-run:disabled {
-  cursor: default;
+  cursor: progress;
+  opacity: 0.72;
 }
 .ac-typing__sep {
   width: 1px;
@@ -8272,6 +8290,7 @@ html:not([data-pointer]) .run-continue:focus-visible {
 .ac-typing__browser.ac-btn,
 .ac-typing__menu.ac-btn,
 .ac-typing .stop-run {
+  --stop-size: 24px;
   flex: none;
   width: 24px;
   height: 24px;
@@ -8764,18 +8783,6 @@ html:not([data-pointer]) .sky-welcome__close:focus-visible {
   inset: 0;
   z-index: 50;
   background: #0a3f9c;
-}
-.sky-boot__in {
-  position: absolute;
-  inset: 0;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 12px;
-  color: #fff;
-  font-weight: 650;
-  text-shadow: 0 1px 6px rgba(4, 32, 63, 0.6);
 }
 
 /* Sidebar: the workspace's header, working agents, the horizon */
@@ -12210,11 +12217,6 @@ html:not([data-pointer]) .agp-asks__see:focus-visible {
   color: var(--muted);
   font-weight: 600;
 }
-.agp-repos__start {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-}
 .agp-chipbtn {
   border: 0;
   font: inherit;
@@ -14823,6 +14825,7 @@ html:not([data-pointer]) button.ac-typing__step:focus-visible {
   content: "· ";
 }
 .run-tail .stop-run {
+  --stop-size: 24px;
   width: 24px;
   height: 24px;
   margin-block: -4px;

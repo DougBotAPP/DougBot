@@ -989,7 +989,16 @@ describe("team-incidents (DougBot Right Hand + Ronda)", () => {
       },
     );
 
-    const ronda = await setRonda({ db: f.db, pubsub: f.pubsub }, f.owner.id, f.org.id, doug.id, "hourly", "UTC");
+    const ronda = await setRonda(
+      { db: f.db, pubsub: f.pubsub },
+      f.owner.id,
+      f.org.id,
+      doug.id,
+      "hourly",
+      "UTC",
+      undefined,
+      { scheduledAi: true },
+    );
     expect(ronda.routineId).toBeTruthy();
 
     const changes = await rondaChanges(f.db, {

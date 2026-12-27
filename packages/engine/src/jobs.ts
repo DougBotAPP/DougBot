@@ -194,7 +194,7 @@ import {
   purgeAccount,
   purgeWorkspace,
 } from "./workspace-deletion";
-import { ORG_RESET_JOB, resetWorkspace } from "./workspace-reset";
+import { ORG_RESET_JOB, type ResetDeps, resetWorkspace } from "./workspace-reset";
 
 /** A thread that grew by another `everyMessages` gets reflected on (capture), within the per-thread cap. */
 async function maybeEnqueueReflection(deps: JobDeps, orgId: string, threadId: string) {
@@ -266,6 +266,8 @@ export interface JobDeps extends RunExecutorDeps {
   githubApp?: GitHubAppAccess;
   /** People's mailboxes: job `org.delete` has Composio forget a workspace's mailboxes before its rows go. */
   mail?: MailAdapters | null;
+  /** Job `org.reset`: what stops outside the database first, the bots in calls (`stopOrgActiveMeetings`). */
+  onBeforeReset?: ResetDeps["onBeforeReset"];
   /** What a deleted workspace leaves in the server's log (job `org.delete`). */
   log?: {
     info(message: string, data?: Record<string, unknown>): void;
@@ -1284,6 +1286,7 @@ export function createJobHandlers(deps: JobDeps): JobHandlers {
           pubsub: deps.pubsub,
           hub: deps.sandbox?.machines?.hub ?? null,
           mail: deps.mail,
+          onBeforeReset: deps.onBeforeReset,
           artifacts: deps.artifacts,
           ...(blobs ? { blobs } : {}),
         },
