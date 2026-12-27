@@ -189,11 +189,13 @@ export function ToolList({
  * Reset to default goes back to, is the workspace's mode's (ADR 0159).
  */
 export function SidebarSetupDialog({ open, onClose }: { open: boolean; onClose: () => void }) {
-  if (!open) return null;
-  return <SidebarSetupDialogOpen onClose={onClose} />;
+  const [mounted, setMounted] = useState(open);
+  if (open && !mounted) setMounted(true);
+  if (!mounted) return null;
+  return <SidebarSetupDialogOpen open={open} onClose={onClose} />;
 }
 
-function SidebarSetupDialogOpen({ onClose }: { onClose: () => void }) {
+function SidebarSetupDialogOpen({ open, onClose }: { open: boolean; onClose: () => void }) {
   const { t } = useTranslation();
   const { org } = useOrg();
   const personal = isPersonal(org);
@@ -212,8 +214,8 @@ function SidebarSetupDialogOpen({ onClose }: { onClose: () => void }) {
   const shown = toolsHere(tools.order, usePortalOn(), useHiddenTools(), useMediaOn());
   // What another device changed since this one loaded shows as the dialog opens.
   useEffect(() => {
-    void refetch();
-  }, [refetch]);
+    if (open) void refetch();
+  }, [open, refetch]);
   const options = (id: SidebarItem): SegmentedOption<SidebarPlace>[] => [
     { value: "always", label: t("shell.sidebarSetup.always") },
     { value: "more", label: t("shell.sidebarSetup.more") },
@@ -223,7 +225,7 @@ function SidebarSetupDialogOpen({ onClose }: { onClose: () => void }) {
   ];
   return (
     <Dialog
-      open
+      open={open}
       onOpenChange={(next) => !next && onClose()}
       title={t("shell.customizeSidebar")}
       description={t("shell.sidebarSetup.description")}

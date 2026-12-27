@@ -13,6 +13,7 @@ import { ServerOutdatedBanner } from "@/components/ServerOutdated";
 import { useDirectory } from "@/hooks/useDirectory";
 import { useFollowPickedAgent } from "@/hooks/useFollowPickedAgent";
 import { island } from "@/lib/island";
+import { STORAGE_KEYS, sessionStore } from "@/lib/storage";
 import { useCapture } from "@/meetings/useCapture";
 
 const LazyAiLimitNotices = lazy(() =>
@@ -55,7 +56,11 @@ function UpdatingBannerGate() {
 
 function HoldBannerGate() {
   const { org } = useOrg();
-  if (org.standing?.state !== "hold") return null;
+  const held = org.standing?.state === "hold";
+  useEffect(() => {
+    if (!held) sessionStore.remove(`${STORAGE_KEYS.paidReturn}.${org.id}`);
+  }, [held, org.id]);
+  if (!held) return null;
   return (
     <Suspense fallback={null}>
       <LazyHoldBanner />

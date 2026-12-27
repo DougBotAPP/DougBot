@@ -27,16 +27,20 @@ export function DrivePicker({
   onClose: () => void;
   onPick: (artifact: Artifact) => void;
 }) {
-  if (!open) return null;
-  return <DrivePickerOpen orgId={orgId} onClose={onClose} onPick={onPick} />;
+  const [mounted, setMounted] = useState(open);
+  if (open && !mounted) setMounted(true);
+  if (!mounted) return null;
+  return <DrivePickerOpen orgId={orgId} open={open} onClose={onClose} onPick={onPick} />;
 }
 
 function DrivePickerOpen({
   orgId,
+  open,
   onClose,
   onPick,
 }: {
   orgId: string;
+  open: boolean;
   onClose: () => void;
   onPick: (artifact: Artifact) => void;
 }) {
@@ -47,7 +51,7 @@ function DrivePickerOpen({
   const pictures = (list.artifacts ?? []).filter(isPictureFile);
   return (
     <Dialog
-      open
+      open={open}
       onOpenChange={(o) => !o && onClose()}
       title={t("live.slides.image.driveTitle")}
       closeLabel={t("common.close")}
