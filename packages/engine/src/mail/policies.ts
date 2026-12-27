@@ -1,6 +1,6 @@
 import { and, type Database, type Executor, eq, inArray, like, schema } from "@dougbot/db";
 import type * as AppApi from "@dougbot/ui/app-api";
-import { type Agent, getAgent } from "../agents";
+import { type Agent, getAgentCached } from "../agents";
 import { canTalkTo, managesAgent, speakerFor, talkError } from "../audience";
 import { recordAudit } from "../audit";
 import { actingFor } from "../audit-chain";
@@ -11,7 +11,7 @@ import { requirePermission } from "../organizations";
 import { levelOf, MAIL_SCOPES, mailboxAddresses, mailGrants, mailOwnerOnlyError, orgMailAccounts } from "./accounts";
 import { isEmailAddress, normalizeAddress, normalizeAddressRule } from "./text";
 
-const { mailAccounts, mailAgentPolicies, agentScopes } = schema;
+const { mailAgentPolicies, agentScopes } = schema;
 
 /** What one agent may do with one mailbox beyond its scopes (checked per call). Empty lists = no limit. */
 export type MailPolicy = AppApi.MailPolicy;
@@ -85,12 +85,14 @@ export async function agentMailPolicy(db: Database, orgId: string, agentId: stri
  */
 export async function getAgentMail(db: Database, actorId: string, orgId: string, agentId: string) {
   const membership = await requirePermission(db, actorId, orgId, "read");
-  const agent = await getAgent(db, orgId, agentId);
+  const [agent, allAccounts] = await Promise.all([getAgentCached(db, orgId, agentId), orgMailAccounts(db, orgId)]);
   if (!agent) throw new NotFoundError("Agent not found");
-  const accounts = (await orgMailAccounts(db, orgId)).filter((a) => a.status !== "pending");
+  const accounts = allAccounts.filter((a) => a.status !== "pending");
   const ids = accounts.map((a) => a.id);
-  const grants = await mailGrants(db, orgId, ids);
-  const policies = await agentMailPolicies(db, orgId, agentId, ids);
+  const [grants, policies] = await Promise.all([
+    mailGrants(db, orgId, ids),
+    agentMailPolicies(db, orgId, agentId, ids),
+  ]);
   const seesOthers = seesOthersOnAgent(membership, agent, actorId);
   return accounts.flatMap((a): AgentMailbox[] => {
     const held = grants.get(a.id)?.get(agentId) ?? new Set<string>();
@@ -208,12 +210,16 @@ export async function setAgentMail(
   input: { level: MailLevel; canDelete: boolean; policy: MailPolicy },
 ): Promise<AgentMailbox> {
   await requirePermission(db, actorId, orgId, "read");
-  const agent = await getAgent(db, orgId, agentId);
+  const [agent, allAccounts, grantMap] = await Promise.all([
+    getAgentCached(db, orgId, agentId),
+    orgMailAccounts(db, orgId),
+    mailGrants(db, orgId, [accountId]),
+  ]);
   if (!agent) throw new NotFoundError("Agent not found");
-  const [account] = (await orgMailAccounts(db, orgId)).filter((a) => a.id === accountId && a.status !== "pending");
+  const [account] = allAccounts.filter((a) => a.id === accountId && a.status !== "pending");
   if (!account) throw new NotFoundError("Mailbox not found", "mail.account_not_found");
   const scopes = scopesFor(input.level, input.canDelete);
-  const held = (await mailGrants(db, orgId, [accountId])).get(accountId)?.get(agentId) ?? new Set<string>();
+  const held = grantMap.get(accountId)?.get(agentId) ?? new Set<string>();
   const policy = (await mayChangeMail(db, actorId, orgId, agent, account, scopes, held))
     ? normalizeMailPolicy(input.policy)
     : await agentMailPolicy(db, orgId, agentId, accountId);

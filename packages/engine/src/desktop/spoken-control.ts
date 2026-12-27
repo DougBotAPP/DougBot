@@ -52,18 +52,26 @@ const cancelledLabel =
 const correction =
   /(?:^|[\s,.;:!?…–—-])(?:n[aã]o|nem|nunca|not|never|don['’]?t|no wait|no click|never mind|nevermind|cancel that|esquece|deixa pra lá|esper[ae]|pera|aguard[ae]|pare|wait|hold on|quer dizer|ou melhor|ali[aá]s|digo|actually|i mean|rather|instead)(?=[\s,.;:!?…–—-]|$)|(?:[,.;:!?…–—-] *| (?:agora |então |pode )?)(?:cancel[ae]|stop|cancel|no)[.!]?$/iu;
 
+const controlChars = /[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/u;
+const exactCommandLead = /^(?:(?:doug|por favor|please),? )?(?:cliqu|clica|apont|click|point)/iu;
+const quickNegLead = /^(?:[\s,.;:!?…–—]|n|d|p)/i;
+const startsWithNegation =
+  /^[\s,.;:!?…–—]*(?:(?:doug|please|por favor)[\s,.;:!?…–—]+)*(?:n[aã]o|nem|nunca|no|never|don['’]?t)(?:[\s,.;:!?…–—]|$)/iu;
+function hasNonAscii(s: string): boolean {
+  for (let i = 0; i < s.length; i++) {
+    if (s.charCodeAt(i) > 0x7f) return true;
+  }
+  return false;
+}
+const nfc = (s: string) => (hasNonAscii(s) ? s.normalize("NFC") : s);
+
 const negation = /^(?:n[aã]o|nem|nunca|no|never|do not|don['’]?t)$/iu;
 const filler = /^(?:o|a|me|pra|para|please|por|favor|the)$/iu;
 const stem = (word: string) => word.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase().slice(0, 4);
 
-/**
- * A refusal that the same sentence takes back ("Não aplique e aplicar.", "Don't click Apply, click Save."): a negated
- * verb whose stem comes again after it. Never an action, on any path; the person is asked again.
- */
-export function contradictoryDesktopAction(text: string) {
-  const words = text
-    .trim()
-    .normalize("NFC")
+function contradictoryNormalized(normalized: string) {
+  if (!quickNegLead.test(normalized) || !startsWithNegation.test(normalized)) return false;
+  const words = normalized
     .replace(lead, "")
     .split(/[\s,.;:!?…–—]+/u)
     .filter(Boolean);
@@ -73,36 +81,57 @@ export function contradictoryDesktopAction(text: string) {
   while (at < words.length && filler.test(words[at] ?? "")) at++;
   const verb = words[at];
   if (!verb || verb.length < 4) return false;
-  return words.slice(at + 1).some((word) => word.length >= 4 && stem(word) === stem(verb));
+  const verbStem = stem(verb);
+  for (let i = at + 1; i < words.length; i++) {
+    const word = words[i];
+    if (word && word.length >= 4 && stem(word) === verbStem) return true;
+  }
+  return false;
 }
 
-export function ambiguousDesktopAction(text: string) {
-  if (contradictoryDesktopAction(text)) return true;
-  const command = text.trim().normalize("NFC").replace(/\s+/gu, " ").replace(lead, "");
+/**
+ * A refusal that the same sentence takes back ("Não aplique e aplicar.", "Don't click Apply, click Save."): a negated
+ * verb whose stem comes again after it. Never an action, on any path; the person is asked again.
+ */
+export function contradictoryDesktopAction(text: string) {
+  return contradictoryNormalized(nfc(text.trim()));
+}
+
+function ambiguousNormalized(normalized: string, collapsed: string) {
+  if (contradictoryNormalized(normalized)) return true;
+  const command = collapsed.replace(lead, "");
   const click = /^(?:clique|clica|click) /iu.test(command);
-  const motion = motionPt.test(command) || motionEn.test(command) || informalButton.test(command);
-  const pointing = /^(?:apont[ae]|point (?:to|at)) /iu.test(command);
+  const motion = !click && (motionPt.test(command) || motionEn.test(command) || informalButton.test(command));
+  const pointing = !click && !motion && /^(?:apont[ae]|point (?:to|at)) /iu.test(command);
   const named =
+    !click &&
+    !motion &&
+    !pointing &&
     /^(?:me mostr[ae] (?:o |a )?(?:campo|aba|caixa de seleção|item de menu|opção|interruptor|lista suspensa|link) |show me .+ (?:field|tab|checkbox|menu item|option|switch|dropdown|link)\b)/iu.test(
       command,
     );
-  if (!click && !pointing && !motion && !named && !showWhere.test(command)) return false;
+  const hasShowWhere = !click && !pointing && !motion && !named ? showWhere.test(command) : false;
+  if (!click && !pointing && !motion && !named && !hasShowWhere) return false;
   const intent = click ? command : (motion ? command.replace(courteousEnd, "") : command).replace(noClick, "");
   if (/^show me where to click to cancel\.?$/iu.test(intent)) return false;
   const direction = intent.replace(/[.!]$/u, "");
   const namedButton = informalButton.exec(direction)?.[1] ?? motionPt.exec(direction)?.[1];
   if (namedButton && /^cancel$/iu.test(namedButton) && / botão cancel$/iu.test(direction)) return false;
-  if (cancelledLabel.test(intent) || /^(?:cancel|stop)$/iu.test(motionEn.exec(intent.replace(/[.!]$/u, ""))?.[1] ?? ""))
-    return false;
+  if (cancelledLabel.test(intent) || /^(?:cancel|stop)$/iu.test(motionEn.exec(direction)?.[1] ?? "")) return false;
   if (correction.test(intent.replace(/"[^"]*"|“[^”]*”/gu, ""))) return true;
   if (click) return /\b(?:sem clicar|without clicking)\b/iu.test(command);
-  if (showWhere.test(command)) {
+  if (hasShowWhere || (named && showWhere.test(command))) {
     const guide = command.replace(/[.!]$/u, "").replace(noClick, "");
     return !voiceGuideTarget(guide) && /\b(?:clic\w*|cliqu\w*|click\w*|tap|press)\b/iu.test(guide);
   }
   return (
     (pointing || motion || named) && /\b(?:clic\w*|cliqu\w*|click\w*|apert\w*|pression\w*|tap|press)\b/iu.test(intent)
   );
+}
+
+export function ambiguousDesktopAction(text: string) {
+  const normalized = nfc(text.trim());
+  return ambiguousNormalized(normalized, normalized.replace(/\s+/gu, " "));
 }
 
 export function validVoiceApp(value: string) {
@@ -114,12 +143,12 @@ export function validVoiceApp(value: string) {
   );
 }
 
-export function exactDesktopCommand(text: string, focusApp?: string) {
-  if (text.length > 200 || /[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/u.test(text)) return null;
-  if (ambiguousDesktopAction(text)) return null;
+function exactDesktopCommandInner(text: string, focusApp: string | undefined, skipAmbiguous: boolean) {
+  if (text.length > 200 || controlChars.test(text)) return null;
+  if (!exactCommandLead.test(text)) return null;
+  if (focusApp !== undefined && !validVoiceApp(focusApp)) return null;
   const command = text.replace(noClick, "");
   const explicit = portuguese.exec(command) ?? english.exec(command);
-  if (focusApp !== undefined && !validVoiceApp(focusApp)) return null;
   const focus = focusApp;
   const short = command.replace(/\.$/u, "");
   const match =
@@ -135,6 +164,7 @@ export function exactDesktopCommand(text: string, focusApp?: string) {
     return null;
   const point = /^(?:apont|point)/iu.test(match[1] ?? "");
   if (command !== text && !point) return null;
+  if (!skipAmbiguous && ambiguousDesktopAction(text)) return null;
   const pt = /^(?:aponte|aponta|clique|clica)$/iu.test(match[1] ?? "");
   if (point)
     return {
@@ -153,6 +183,10 @@ export function exactDesktopCommand(text: string, focusApp?: string) {
       ? `Você pediu um clique no botão “${button}” em ${app}. Confirme o destino antes de continuar.`
       : `You asked to click the “${button}” button in ${app} once. Check the target before continuing.`,
   };
+}
+
+export function exactDesktopCommand(text: string, focusApp?: string) {
+  return exactDesktopCommandInner(text, focusApp, false);
 }
 
 const showWhere =
@@ -199,16 +233,15 @@ export function namedVoiceControl(text: string) {
   return namedDirection(text.replace(lead, "").replace(noClick, "").replace(/[.!]$/u, ""));
 }
 
-export function spokenDesktopCommand(text: string, focusApp?: string) {
-  if (focusApp && text.length <= 200 && !/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/u.test(text)) {
+function spokenDesktopCommandInner(text: string, focusApp: string | undefined, skipAmbiguous: boolean) {
+  if (text.length > 200 || controlChars.test(text)) return null;
+  let ambiguous: boolean | undefined = skipAmbiguous ? false : undefined;
+  const isAmbiguous = () => (ambiguous ??= ambiguousDesktopAction(text));
+  const focusValid = focusApp !== undefined && validVoiceApp(focusApp);
+  if (focusApp) {
     const named = namedVoiceControl(text);
     if (named) {
-      if (
-        !validVoiceApp(focusApp) ||
-        ambiguousDesktopAction(text) ||
-        nameOf(named.label, 100) !== named.label ||
-        conflicting.test(named.label)
-      )
+      if (!focusValid || isAmbiguous() || nameOf(named.label, 100) !== named.label || conflicting.test(named.label))
         return null;
       return {
         do: "point" as const,
@@ -220,11 +253,10 @@ export function spokenDesktopCommand(text: string, focusApp?: string) {
       };
     }
   }
-  const exact = exactDesktopCommand(text, focusApp);
-  if (exact) return exact;
-  if (!focusApp || !validVoiceApp(focusApp) || text.length > 200 || /[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/u.test(text))
-    return null;
-  if (ambiguousDesktopAction(text)) return null;
+  const exact = exactDesktopCommandInner(text, focusApp, true);
+  if (exact) return isAmbiguous() ? null : exact;
+  if (!focusApp || !focusValid) return null;
+  if (isAmbiguous()) return null;
   const movement = text.replace(lead, "").replace(courteousEnd, "").replace(noClick, "").replace(/\.$/u, "");
   const pt = motionPt.exec(movement) ?? informalButton.exec(movement);
   const targetName = (pt ?? motionEn.exec(movement))?.[1];
@@ -246,7 +278,7 @@ export function spokenDesktopCommand(text: string, focusApp?: string) {
     const pointed = exactDesktopCommand(pointing, focusApp);
     return pointed?.do === "point" ? pointed : null;
   }
-  const guide = text.normalize("NFC").replace(/[.!]$/u, "").replace(noClick, "");
+  const guide = nfc(text).replace(/[.!]$/u, "").replace(noClick, "");
   const target = voiceGuideTarget(guide);
   if (!target) return null;
   const button = /^(?:(?:o )?botão (.+)|(?:the )?(.+) button(?: is)?)$/iu.exec(target);
@@ -260,6 +292,10 @@ export function spokenDesktopCommand(text: string, focusApp?: string) {
       ? `You asked for guidance in ${focusApp}. Point once without clicking.`
       : `Você pediu ajuda em ${focusApp}. Apontar uma vez, sem clicar.`,
   };
+}
+
+export function spokenDesktopCommand(text: string, focusApp?: string) {
+  return spokenDesktopCommandInner(text, focusApp, false);
 }
 
 // Only whole commands. Launching and scrolling still require the owner's
@@ -366,6 +402,8 @@ export function reviewedDesktopCommand(message: Message) {
 /** Syntax only. The caller still needs both native tools for the message author. */
 export function directDesktopInput(message: Message) {
   if (!ownTyped(message) || !message.authorUserId || message.threadId) return null;
+  const body = message.body;
+  if (!body) return null;
   const { meta } = message;
   if (meta.desktopFocus !== undefined && (meta.via !== "call" || typeof meta.desktopFocus !== "string")) return null;
   if (meta.planMode || meta.callSummary || meta.background || meta.routineBrief || meta.artifacts || meta.replyTo)
@@ -373,9 +411,12 @@ export function directDesktopInput(message: Message) {
   if (meta.via || meta.liveSessionId) {
     if (meta.via !== "call" || !meta.liveSessionId || meta.desktopUtterance !== true) return null;
   }
-  return meta.via === "call" && typeof meta.desktopFocus === "string"
-    ? (spokenDesktopCommand(message.body, meta.desktopFocus) ?? navigation(message.body, meta.desktopFocus))
-    : exactDesktopCommand(message.body);
+  if (meta.via === "call" && typeof meta.desktopFocus === "string") {
+    return spokenDesktopCommandInner(body, meta.desktopFocus, false) ?? navigation(body, meta.desktopFocus);
+  }
+  // Fast early-exit for ordinary chat messages that cannot match an explicit desktop command.
+  if (body.length > 200 || !exactCommandLead.test(body)) return null;
+  return exactDesktopCommandInner(body, undefined, false);
 }
 
 export function directDesktopCall(message: Message, tools: readonly ToolDefinition[]) {
@@ -410,9 +451,10 @@ const hesitation =
  */
 export function anticipatedDesktopPoint(text: string, focusApp: string) {
   const said = text.trim();
-  if (!said || said.length > 160 || said !== said.normalize("NFC").replace(/\s+/gu, " ")) return null;
-  if (declinedDesktopAction(said) || ambiguousDesktopAction(said)) return null;
-  const command = spokenDesktopCommand(said, focusApp);
+  if (!said || said.length > 160 || said !== nfc(said).replace(/\s+/gu, " ")) return null;
+  // `said` is already trimmed, NFC-normalized and space-collapsed above.
+  if (negativeAction.test(said) || ambiguousNormalized(said, said)) return null;
+  const command = spokenDesktopCommandInner(said, focusApp, true);
   if (command?.do !== "point" || command.app !== focusApp) return null;
   const core = said
     .replace(lead, "")

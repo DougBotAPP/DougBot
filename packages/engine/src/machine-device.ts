@@ -269,13 +269,16 @@ export async function pollDeviceToken(deps: DeviceDeps, deviceCode: string): Pro
       .returning();
     // Removed on the site before the computer collected it.
     if (!machine) return null;
-    const [org] = await tx
-      .select({ id: organizations.id, name: organizations.name })
-      .from(organizations)
-      .where(eq(organizations.id, machine.orgId));
-    const [owner] = machine.pairedByUserId
-      ? await tx.select({ name: users.name }).from(users).where(eq(users.id, machine.pairedByUserId))
-      : [];
+    const [[org], ownerRows] = await Promise.all([
+      tx
+        .select({ id: organizations.id, name: organizations.name })
+        .from(organizations)
+        .where(eq(organizations.id, machine.orgId)),
+      machine.pairedByUserId
+        ? tx.select({ name: users.name }).from(users).where(eq(users.id, machine.pairedByUserId))
+        : Promise.resolve([]),
+    ]);
+    const owner = ownerRows[0];
     return { machine, org: org ?? { id: machine.orgId, name: "" }, owner: owner?.name ?? null };
   });
   if (!issued) return { ok: false, error: "expired_token" };
@@ -425,8 +428,10 @@ export async function confirmDeviceCode(
   userCode: string,
   input: { name?: string | null },
 ): Promise<MachineView> {
-  await requirePairing(deps.db, actorId, orgId);
-  const pending = await pendingCode(deps.db, userCode, nowOf(deps));
+  const [, pending] = await Promise.all([
+    requirePairing(deps.db, actorId, orgId),
+    pendingCode(deps.db, userCode, nowOf(deps)),
+  ]);
   if (!pending) throw notFound();
   return confirmPendingCode(deps, actorId, orgId, pending, input);
 }
@@ -544,44 +549,39 @@ export async function confirmPendingCode(
   };
   if (previous) {
     for (const agentId of restored) caches.agents.delete(`${orgId}:${agentId}`);
-    // A socket still open with the old token (another copy of the runner) is closed.
-    await deps.pubsub
-      ?.publish(MACHINE_CONTROL_TOPIC, { type: "machine.revoke", machineId: row.id })
-      .catch(() => undefined);
-    await recordAudit(deps.db, {
-      orgId,
-      ...actingFor(actorId),
-      action: "machine.reconnected",
-      target: { type: "machine", id: row.id },
-      details: { ...where, wasRemoved: previous.deletedAt !== null, agents: restored },
-    });
-  } else {
-    await recordAudit(deps.db, {
-      orgId,
-      ...actingFor(actorId),
-      action: "machine.connected",
-      target: { type: "machine", id: row.id },
-      details: where,
-    });
   }
-  await publishOrgEvent(deps.pubsub, {
-    type: "org.broadcast",
-    orgId,
-    event: { type: "machine.paired", machineId: row.id, name: row.name },
-  });
-  for (const agentId of restored) {
-    await publishOrgEvent(deps.pubsub, {
+  await Promise.all([
+    previous
+      ? deps.pubsub
+          ?.publish(MACHINE_CONTROL_TOPIC, { type: "machine.revoke", machineId: row.id })
+          .catch(() => undefined)
+      : undefined,
+    recordAudit(deps.db, {
+      orgId,
+      ...actingFor(actorId),
+      action: previous ? "machine.reconnected" : "machine.connected",
+      target: { type: "machine", id: row.id },
+      details: previous ? { ...where, wasRemoved: previous.deletedAt !== null, agents: restored } : where,
+    }),
+    publishOrgEvent(deps.pubsub, {
       type: "org.broadcast",
       orgId,
-      event: {
-        type: "agent.computer",
-        agentId,
-        target: { kind: "machine", machineId: row.id, name: row.name, online: false },
-      },
-    });
-  }
-  await publishMachineAgentsChanged(deps.pubsub, orgId);
-  await notifyMachineConnected(deps, row, actorId).catch(() => undefined);
+      event: { type: "machine.paired", machineId: row.id, name: row.name },
+    }),
+    ...restored.map((agentId) =>
+      publishOrgEvent(deps.pubsub, {
+        type: "org.broadcast",
+        orgId,
+        event: {
+          type: "agent.computer",
+          agentId,
+          target: { kind: "machine", machineId: row.id, name: row.name, online: false },
+        },
+      }),
+    ),
+    publishMachineAgentsChanged(deps.pubsub, orgId),
+    notifyMachineConnected(deps, row, actorId).catch(() => undefined),
+  ]);
   return machineView(deps.db, actorId, orgId, row.id);
 }
 

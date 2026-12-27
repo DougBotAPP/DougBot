@@ -41,6 +41,22 @@ export function createEgressFetch(
   const token = Buffer.from(randomBytes(24).toString("base64url"));
   let listening: Promise<number> | null = null;
   const failures = new Map<string, ReturnType<typeof upstreamFailures>>();
+  // Short-lived handoff from `fixedFetch()` to `throughFixedIp()` so one request doesn't resolve `fixed.upstream()` twice.
+  const UPSTREAM_HANDOFF_MS = 5_000;
+  const recentUpstreams = new Map<string, { upstream: EgressUpstream; at: number }>();
+  const rememberUpstream = (orgId: string, upstream: EgressUpstream) => {
+    if (recentUpstreams.size >= 1_000 && !recentUpstreams.has(orgId)) recentUpstreams.clear();
+    recentUpstreams.set(orgId, { upstream, at: Date.now() });
+  };
+  const takeFreshUpstream = (orgId: string): EgressUpstream | null => {
+    const hit = recentUpstreams.get(orgId);
+    if (!hit) return null;
+    if (Date.now() - hit.at > UPSTREAM_HANDOFF_MS) {
+      recentUpstreams.delete(orgId);
+      return null;
+    }
+    return hit.upstream;
+  };
   const failuresOf = (orgId: string) => {
     let f = failures.get(orgId);
     if (!f) {
@@ -55,7 +71,7 @@ export function createEgressFetch(
    * here before the proxy resolves the name itself.
    */
   async function throughFixedIp(client: Socket, orgId: string, target: { host: string; port: number }, early: Buffer) {
-    const upstream = await fixed.upstream?.(orgId).catch(() => null);
+    const upstream = takeFreshUpstream(orgId) ?? (await fixed.upstream?.(orgId).catch(() => null));
     if (!upstream) return void client.end(answer("502 Bad Gateway"));
     const checked = await publicHostAddress(target.host, fixed.resolveHost ?? resolveHostDns).catch(() => null);
     if (!checked?.ok) return void client.end(answer("403 Forbidden"));
@@ -63,6 +79,7 @@ export function createEgressFetch(
     try {
       tunnel = await dialUpstream(upstream, target, fixed.connect ? { connect: fixed.connect } : {});
     } catch {
+      recentUpstreams.delete(orgId);
       failuresOf(orgId).failed();
       return void client.end(answer("502 Bad Gateway"));
     }
@@ -163,7 +180,12 @@ export function createEgressFetch(
     },
     /** A `fetch` through the workspace's fixed IP (docs/adr/doug-0075-ip-fixo.md), or null while it has none. */
     async fixedFetch(orgId: string): Promise<typeof fetch | null> {
-      if (!(await fixed.upstream?.(orgId).catch(() => null))) return null;
+      const upstream = await fixed.upstream?.(orgId).catch(() => null);
+      if (!upstream) {
+        recentUpstreams.delete(orgId);
+        return null;
+      }
+      rememberUpstream(orgId, upstream);
       const port = await start();
       const proxy = `http://${encodeURIComponent(`${FIXED}${orgId}`)}:${token.toString()}@127.0.0.1:${port}`;
       return ((url: string | URL | Request, init?: RequestInit) => fetch(url, { ...init, proxy })) as typeof fetch;
@@ -174,11 +196,19 @@ export function createEgressFetch(
      * goes out this server's own way, and after both failed too).
      */
     async wayOut(orgId: string): Promise<typeof fetch | null> {
-      const [lent, fixedIp] = await Promise.all([api.lentFetch(orgId), api.fixedFetch(orgId)]);
-      if (!lent) return fixedIp;
-      if (!fixedIp) return lent;
-      return ((url: string | URL | Request, init?: RequestInit) =>
-        lent(url, init).catch(() => fixedIp(url, init))) as typeof fetch;
+      const lent = await api.lentFetch(orgId);
+      if (!lent) return api.fixedFetch(orgId);
+      let fixedIpPromise: Promise<typeof fetch | null> | null = null;
+      return (async (url: string | URL | Request, init?: RequestInit) => {
+        try {
+          return await lent(url, init);
+        } catch (err) {
+          fixedIpPromise ??= api.fixedFetch(orgId);
+          const fixedIp = await fixedIpPromise;
+          if (!fixedIp) throw err;
+          return fixedIp(url, init);
+        }
+      }) as typeof fetch;
     },
   };
   return api;

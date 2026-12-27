@@ -153,23 +153,35 @@ export async function issueWorkBrief(
 ): Promise<string | null> {
   const asked = options.asked ?? true;
   const [issue] = await db
-    .select()
+    .select({
+      number: issues.number,
+      title: issues.title,
+      status: issues.status,
+      description: issues.description,
+      dueDate: issues.dueDate,
+      artifactIds: issues.artifactIds,
+      criteria: issues.criteria,
+      pullRequests: issues.pullRequests,
+      source: issues.source,
+    })
     .from(issues)
     .where(and(eq(issues.id, issueId), eq(issues.orgId, orgId)));
   if (!issue) return null;
   // Files attached when it was created, on comments or linked later: the agent opens them with `read_artifact`.
-  const files = issue.artifactIds.length
-    ? await db
-        .select({ id: artifacts.id, title: artifacts.title })
-        .from(artifacts)
-        .where(and(eq(artifacts.orgId, orgId), inArray(artifacts.id, issue.artifactIds), isNull(artifacts.deletedAt)))
-    : [];
+  // With Gestão off the task made from a card is a task like any other (doug-0228).
+  const isPortal = (issue.source as { type?: string } | null)?.type === "portal";
+  const [files, onBoard] = await Promise.all([
+    issue.artifactIds.length
+      ? db
+          .select({ id: artifacts.id, title: artifacts.title })
+          .from(artifacts)
+          .where(and(eq(artifacts.orgId, orgId), inArray(artifacts.id, issue.artifactIds), isNull(artifacts.deletedAt)))
+      : Promise.resolve([]),
+    isPortal ? projectManagementOn(db, orgId) : Promise.resolve(false),
+  ]);
   const criteria = issue.criteria.map((c, i) => `${i + 1}. [${c.done ? "x" : " "}] ${c.text}`).join("\n");
   const prs = issue.pullRequests.map((p) => `- #${p.number} ${p.url}`).join("\n");
   const here = options.inConversation ?? true;
-  // With Gestão off the task made from a card is a task like any other (doug-0228).
-  const onBoard =
-    (issue.source as { type?: string } | null)?.type === "portal" && (await projectManagementOn(db, orgId));
   return [
     asked ? `# Your task: issue #${issue.number}` : `# This conversation: task #${issue.number}`,
     asked

@@ -1,6 +1,6 @@
 import { type Database, eq, schema, sql } from "@dougbot/db";
 import { caches } from "./cache";
-import { projectManagementOnSql } from "./project-management";
+import { projectManagementOn } from "./project-management";
 
 const { issues, organizations, portalClients, portalClientSettings } = schema;
 
@@ -24,14 +24,14 @@ export async function portalNamesBlock(db: Database, orgId: string): Promise<str
 }
 
 async function portalInUse(db: Database, orgId: string): Promise<boolean> {
+  // Short-circuit Gestão-off workspaces before scanning portal tables or `issues.source->>'type' = 'portal'`.
+  if (!(await projectManagementOn(db, orgId))) return false;
   // The workspace by its value: a column of the outer query loses its table inside these subqueries.
   const [row] = await db
     .select({
-      here: sql<boolean>`(
-        exists (select 1 from ${portalClients} where ${portalClients.orgId} = ${orgId})
+      here: sql<boolean>`exists (select 1 from ${portalClients} where ${portalClients.orgId} = ${orgId})
         or exists (select 1 from ${portalClientSettings} where ${portalClientSettings.orgId} = ${orgId})
-        or exists (select 1 from ${issues} where ${issues.orgId} = ${orgId} and ${issues.source}->>'type' = 'portal')
-      ) and ${projectManagementOnSql(orgId)}`,
+        or exists (select 1 from ${issues} where ${issues.orgId} = ${orgId} and ${issues.source}->>'type' = 'portal')`,
     })
     .from(organizations)
     .where(eq(organizations.id, orgId));

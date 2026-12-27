@@ -85,15 +85,18 @@ export async function publishDelivery(
   if (!pubsub) return;
   // A routine's post grown in place (`deliverRoutineReport`): redrawn where it is, never a new line in the lists.
   await publishMessageCreated(pubsub, messageView(delivered.message), { activity: !delivered.added });
-  for (const run of delivered.runs) {
-    await publishChannelEvent(pubsub, {
-      type: "agent.thinking",
-      channelId: run.channelId,
-      threadId: replyThreadOf(run),
-      agentId: run.agentId,
-      runId: run.id,
-    });
-  }
+  if (delivered.runs.length === 0) return;
+  await Promise.all(
+    delivered.runs.map((run) =>
+      publishChannelEvent(pubsub, {
+        type: "agent.thinking",
+        channelId: run.channelId,
+        threadId: replyThreadOf(run),
+        agentId: run.agentId,
+        runId: run.id,
+      }),
+    ),
+  );
 }
 
 export { type Notice, type NoticeKind, noticeText } from "./notices";

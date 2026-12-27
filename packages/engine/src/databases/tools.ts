@@ -1,7 +1,9 @@
 import { DatabaseError } from "@dougbot/adapters";
 import { and, type Database, eq, gte, schema, sql } from "@dougbot/db";
+import { caches } from "../cache";
 import { sha256 } from "../crypto";
 import { cutText } from "../format";
+import { onceInListing } from "../tools/listing-memo";
 import type { CallCheck, ToolContext, ToolDefinition, ToolOutput, ToolSource } from "../tools/types";
 import {
   CATALOG_LIMITS,
@@ -15,7 +17,7 @@ import {
   orgDbConnections,
   serverDatabases,
 } from "./connections";
-import { allowedRelations, guardSql, hiddenColumnsOf, relationAllowed } from "./guard";
+import { allowedRelations, type GuardResult, guardSql, hiddenColumnsOf, relationAllowed } from "./guard";
 import { identPath, parseIdentPath, quoteIdent } from "./identifiers";
 import { agentDatabasePolicies, type DatabasePolicy } from "./policies";
 import { formatRows, MAX_ROWS, wrapRows } from "./text";
@@ -68,8 +70,33 @@ const FOREIGN_KEYS_SQL = `select conname, pg_get_constraintdef(oid) from pg_cons
  * A whole-server connection keeps the same tools plus `pg_<slug>_list_databases`,
  * and each of the others takes the one database it reads (`database`).
  */
+const GUARD_CACHE_MAX = 64;
+const DB_CHECK_TTL_MS = 5_000;
+const DB_CHECK_CACHE_MAX = 64;
+
 export function createDatabaseToolSource(deps: DatabaseToolDeps): ToolSource {
   const now = () => deps.now?.() ?? new Date();
+  // Reuses validated `guardSql` AST checks and `databaseCheck` results between `checkCall` and `execute`.
+  const guardCache = new Map<string, GuardResult>();
+  const dbCheckCache = new Map<string, { result: CallCheck; at: number }>();
+
+  const cacheGuard = (key: string, value: GuardResult) => {
+    if (guardCache.size >= GUARD_CACHE_MAX && !guardCache.has(key)) {
+      const oldest = guardCache.keys().next().value;
+      if (oldest !== undefined) guardCache.delete(oldest);
+    }
+    guardCache.set(key, value);
+    return value;
+  };
+
+  const cacheDbCheck = (key: string, result: CallCheck) => {
+    if (dbCheckCache.size >= DB_CHECK_CACHE_MAX && !dbCheckCache.has(key)) {
+      const oldest = dbCheckCache.keys().next().value;
+      if (oldest !== undefined) dbCheckCache.delete(oldest);
+    }
+    dbCheckCache.set(key, { result, at: Date.now() });
+    return result;
+  };
 
   async function log(
     db: Database,
@@ -134,6 +161,7 @@ export function createDatabaseToolSource(deps: DatabaseToolDeps): ToolSource {
       return { content: `Postgres refused this user on the database ${database}: ${error.message}`, isError: true };
     if (error instanceof DatabaseError && error.code === "auth") {
       await markDatabaseNeedsReconnect(db, connection.id, error.message).catch(() => {});
+      caches.orgResources.delete(`${connection.orgId}:dbConnections`);
       return {
         content: `The database ${connection.label} needs to be reconnected by a person (its password was refused). Tell the person; don't retry.`,
         isError: true,
@@ -155,7 +183,9 @@ export function createDatabaseToolSource(deps: DatabaseToolDeps): ToolSource {
     const labelOf = (database: string) =>
       whole ? `[Database ${connection.label} · ${database}]` : `[Database ${connection.label}]`;
     const mayRead = new Set(policy.databases ?? []);
-    const databaseCheck = async (input: Record<string, unknown>, ctx: ToolContext): Promise<CallCheck> => {
+    const dbPolicyKey = policy.databases?.length ? policy.databases.join("\0") : "*";
+    const guardPolicyKey = `${whole ? "1" : "0"}\0${policy.tables.join(",")}\0${policy.hiddenColumns.join(",")}`;
+    const databaseCheckRaw = async (input: Record<string, unknown>, ctx: ToolContext): Promise<CallCheck> => {
       if (!whole) return { ok: true };
       const name = str(input.database);
       const known =
@@ -168,6 +198,23 @@ export function createDatabaseToolSource(deps: DatabaseToolDeps): ToolSource {
             ok: false,
             message: `Not allowed: ${name || "(none)"} is not a database of ${connection.label}. Call pg_${slug}_list_databases.`,
           };
+    };
+    const databaseCheck = async (
+      input: Record<string, unknown>,
+      ctx: ToolContext,
+      phase: "check" | "execute",
+    ): Promise<CallCheck> => {
+      if (!whole) return { ok: true };
+      const key = `${ctx.runId}\0${ctx.toolUseId ?? ""}\0${connection.id}\0${connection.updatedAt.getTime()}\0${dbPolicyKey}\0${str(input.database)}`;
+      if (phase === "execute") {
+        const hit = dbCheckCache.get(key);
+        if (hit) {
+          dbCheckCache.delete(key);
+          if (Date.now() - hit.at < DB_CHECK_TTL_MS) return hit.result;
+        }
+        return databaseCheckRaw(input, ctx);
+      }
+      return cacheDbCheck(key, await databaseCheckRaw(input, ctx));
     };
     const databaseInput = whole
       ? {
@@ -185,6 +232,12 @@ export function createDatabaseToolSource(deps: DatabaseToolDeps): ToolSource {
       : "";
     const allowed = allowedRelations(policy.tables);
     const rules = { tables: policy.tables, hiddenColumns: policy.hiddenColumns };
+    const guardSqlCached = async (sqlText: string, ctx: ToolContext): Promise<GuardResult> => {
+      const key = `${ctx.runId}\0${connection.id}\0${guardPolicyKey}\0${sqlText}`;
+      const hit = guardCache.get(key);
+      if (hit) return hit;
+      return cacheGuard(key, await guardSql(sqlText, rules, { wholeServer: whole }));
+    };
     const capCheck = async (ctx: ToolContext): Promise<CallCheck> => {
       if (policy.dailyQueryCap === null) return { ok: true };
       const used = await usedToday(ctx.db, ctx, connection.id);
@@ -219,11 +272,11 @@ export function createDatabaseToolSource(deps: DatabaseToolDeps): ToolSource {
       { properties: { ...databaseInput }, ...(whole ? { required: databaseRequired } : {}) },
       {
         checkCall: async (input, ctx) => {
-          const d = await databaseCheck(input, ctx);
+          const d = await databaseCheck(input, ctx, "check");
           return d.ok ? capCheck(ctx) : d;
         },
         execute: async (input, ctx) => {
-          const d = await databaseCheck(input, ctx);
+          const d = await databaseCheck(input, ctx, "execute");
           if (!d.ok) return { content: d.message, isError: true };
           const database = dbOf(input);
           const label = labelOf(database);
@@ -281,11 +334,11 @@ export function createDatabaseToolSource(deps: DatabaseToolDeps): ToolSource {
         checkCall: async (input, ctx) => {
           const t = tableAllowed(str(input.table));
           if (!t.ok) return t;
-          const d = await databaseCheck(input, ctx);
+          const d = await databaseCheck(input, ctx, "check");
           return d.ok ? capCheck(ctx) : d;
         },
         execute: async (input, ctx) => {
-          const d = await databaseCheck(input, ctx);
+          const d = await databaseCheck(input, ctx, "execute");
           if (!d.ok) return { content: d.message, isError: true };
           const database = dbOf(input);
           const label = labelOf(database);
@@ -303,10 +356,11 @@ export function createDatabaseToolSource(deps: DatabaseToolDeps): ToolSource {
           const started = Date.now();
           try {
             const client = await clientFor({ ...deps, db: ctx.db }, connection, database);
-            const { columns, fks } = await client.readOnly(CATALOG_LIMITS, async (run) => ({
-              columns: (await run(DESCRIBE_SQL, [name])).rows,
-              fks: (await run(FOREIGN_KEYS_SQL, [name])).rows,
-            }));
+            const [columnsRes, fksRes] = await client.readOnly(CATALOG_LIMITS, (run) =>
+              Promise.all([run(DESCRIBE_SQL, [name]), run(FOREIGN_KEYS_SQL, [name])]),
+            );
+            const columns = columnsRes.rows;
+            const fks = fksRes.rows;
             await log(ctx.db, ctx, connection, {
               kind: "describe_table",
               statement: name,
@@ -353,15 +407,15 @@ export function createDatabaseToolSource(deps: DatabaseToolDeps): ToolSource {
           detail: str(input.sql).slice(0, 1500),
         }),
         checkCall: async (input, ctx) => {
-          const g = await guardSql(str(input.sql), rules, { wholeServer: whole });
+          const g = await guardSqlCached(str(input.sql), ctx);
           if (!g.ok) return { ok: false, message: `Not allowed: ${g.reason}` };
-          const d = await databaseCheck(input, ctx);
+          const d = await databaseCheck(input, ctx, "check");
           return d.ok ? capCheck(ctx) : d;
         },
         execute: async (input, ctx) => {
-          const g = await guardSql(str(input.sql), rules, { wholeServer: whole });
+          const g = await guardSqlCached(str(input.sql), ctx);
           if (!g.ok) return { content: `Not allowed: ${g.reason}`, isError: true };
-          const d = await databaseCheck(input, ctx);
+          const d = await databaseCheck(input, ctx, "execute");
           if (!d.ok) return { content: d.message, isError: true };
           const database = dbOf(input);
           const label = labelOf(database);
@@ -462,12 +516,19 @@ export function createDatabaseToolSource(deps: DatabaseToolDeps): ToolSource {
     name: "databases",
     async tools(ctx) {
       if (!deps.databases) return [];
-      const connections = await orgDbConnections(ctx.db, ctx.orgId);
+      const connections = (await onceInListing(`db-connections:${ctx.orgId}`, () =>
+        caches.orgResources.getOrLoad(`${ctx.orgId}:dbConnections`, () => orgDbConnections(ctx.db, ctx.orgId)),
+      )) as DbConnectionRow[];
       if (connections.length === 0) return [];
-      const slugs = databaseSlugs(connections);
       const usable = connections.filter((c) => c.status === "active");
       if (usable.length === 0) return [];
-      const policies = await agentDatabasePolicies(ctx.db, ctx.orgId, ctx.agentId, usable);
+      const slugs = databaseSlugs(connections);
+      const usableKey = usable.map((c) => `${c.id}@${c.updatedAt.getTime()}`).join(",");
+      const policies = (await onceInListing(`db-policies:${ctx.orgId}:${ctx.agentId}:${usableKey}`, () =>
+        caches.orgResources.getOrLoad(`${ctx.orgId}:dbPolicies:${ctx.agentId}:${usableKey}`, () =>
+          agentDatabasePolicies(ctx.db, ctx.orgId, ctx.agentId, usable),
+        ),
+      )) as Map<string, DatabasePolicy>;
       return usable.flatMap((c) => {
         const policy = policies.get(c.id);
         return policy ? toolsFor(c, slugs.get(c.id) ?? "db", policy) : [];

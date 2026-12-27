@@ -1,9 +1,60 @@
 import { createHash, randomUUID } from "node:crypto";
 import { and, type Database, eq, gt, isNull, like, lte, or, schema, sql } from "@dougbot/db";
+import { cachesEnabled, TtlCache } from "./cache";
 import { randomToken, safeEqual, sha256 } from "./crypto";
 import { ConflictError, ValidationError } from "./errors";
 
 const { jevRelayTrials, verifications } = schema;
+
+/** Short-TTL cache for trial metadata rows (never plaintext secrets); gated on `cachesEnabled()`. */
+const JEV_TRIAL_CACHE_TTL_MS = 15_000;
+const trialCache = new TtlCache<JevRelayTrial | null>(JEV_TRIAL_CACHE_TTL_MS, 4_000);
+let trialCacheWasEnabled = false;
+
+/** Drops one trial (or all) from the short-TTL auth cache (on redeem, block or cache toggle). */
+export function invalidateJevTrialCache(trialId?: string): void {
+  if (trialId) trialCache.delete(trialId);
+  else trialCache.clear();
+}
+
+const JEV_CALL_FLUSH_MS = 5_000;
+const JEV_CALL_BUFFER_MAX = 1_000;
+const pendingTrialCalls = new Map<string, { db: Database; delta: number; lastSeenAt: Date | null }>();
+const trialLastSeenMs = new Map<string, number>();
+let flushTimer: ReturnType<typeof setTimeout> | null = null;
+
+function scheduleTrialCallFlush() {
+  if (flushTimer) return;
+  flushTimer = setTimeout(() => {
+    flushTimer = null;
+    void flushJevTrialCalls().catch(() => {});
+  }, JEV_CALL_FLUSH_MS);
+  flushTimer.unref?.();
+}
+
+/** Flushes buffered Jev trial call increments to Postgres. */
+export async function flushJevTrialCalls(db?: Database): Promise<void> {
+  const batch: { id: string; db: Database; delta: number; lastSeenAt: Date | null }[] = [];
+  for (const [id, entry] of pendingTrialCalls) {
+    if (!db || entry.db === db) {
+      batch.push({ id, ...entry });
+      pendingTrialCalls.delete(id);
+    }
+  }
+  if (pendingTrialCalls.size === 0 && flushTimer) {
+    clearTimeout(flushTimer);
+    flushTimer = null;
+  }
+  if (batch.length === 0) return;
+  await Promise.all(
+    batch.map(({ id, db: targetDb, delta, lastSeenAt }) =>
+      targetDb
+        .update(jevRelayTrials)
+        .set({ calls: sql`${jevRelayTrials.calls} + ${delta}`, ...(lastSeenAt ? { lastSeenAt } : {}) })
+        .where(eq(jevRelayTrials.id, id)),
+    ),
+  );
+}
 
 /**
  * The Jev relay's side (docs/adr/doug-0105-jev-courtesy-relay.md), on DougBot's own site (`JEV_RELAY_SERVE`): a
@@ -158,6 +209,7 @@ export async function grantJevTrial(
   // A trial whose account was deleted and remade with the same address follows the new account.
   if (row.userId !== input.userId) {
     await db.update(jevRelayTrials).set({ userId: input.userId }).where(eq(jevRelayTrials.id, row.id));
+    trialCache.delete(row.id);
   }
   await db
     .delete(verifications)
@@ -214,6 +266,7 @@ export async function redeemJevTrialTicket(
     .where(and(eq(jevRelayTrials.id, trialId), gt(jevRelayTrials.endsAt, now), isNull(jevRelayTrials.blockedAt)))
     .returning();
   if (!row) return null;
+  trialCache.delete(row.id);
   return { token: `${row.id}.${secret}`, endsAt: row.endsAt.toISOString(), email: row.email };
 }
 
@@ -232,7 +285,19 @@ export async function authenticateJevTrial(
   const id = token.slice(0, dot);
   const secret = token.slice(dot + 1);
   if (!UUID.test(id) || !secret || secret.length > 200) return "unauthorized";
-  const [row] = await db.select().from(jevRelayTrials).where(eq(jevRelayTrials.id, id)).limit(1);
+  if (!cachesEnabled()) {
+    if (trialCacheWasEnabled) {
+      trialCache.clear();
+      trialLastSeenMs.clear();
+      trialCacheWasEnabled = false;
+    }
+  } else {
+    trialCacheWasEnabled = true;
+  }
+  const row = await trialCache.getOrLoad(id, async () => {
+    const [found] = await db.select().from(jevRelayTrials).where(eq(jevRelayTrials.id, id)).limit(1);
+    return found ?? null;
+  });
   // Hash either way, so a wrong id and a wrong secret take the same work.
   const hash = sha256(secret);
   if (!row?.secretHash || !safeEqual(hash, row.secretHash)) return "unauthorized";
@@ -243,11 +308,34 @@ export async function authenticateJevTrial(
 
 /** One relayed call counted on its trial, and when it was last seen (at most once a minute). */
 export async function countJevTrialCall(db: Database, trial: JevRelayTrial, now = new Date()) {
-  const seen = !trial.lastSeenAt || now.getTime() - trial.lastSeenAt.getTime() >= SEEN_EVERY_MS;
-  await db
-    .update(jevRelayTrials)
-    .set({ calls: sql`${jevRelayTrials.calls} + 1`, ...(seen ? { lastSeenAt: now } : {}) })
-    .where(eq(jevRelayTrials.id, trial.id));
+  if (!cachesEnabled()) {
+    const seen = !trial.lastSeenAt || now.getTime() - trial.lastSeenAt.getTime() >= SEEN_EVERY_MS;
+    await db
+      .update(jevRelayTrials)
+      .set({ calls: sql`${jevRelayTrials.calls} + 1`, ...(seen ? { lastSeenAt: now } : {}) })
+      .where(eq(jevRelayTrials.id, trial.id));
+    return;
+  }
+  const nowMs = now.getTime();
+  const prevSeen = trialLastSeenMs.get(trial.id) ?? trial.lastSeenAt?.getTime() ?? 0;
+  const seen = prevSeen === 0 || nowMs - prevSeen >= SEEN_EVERY_MS;
+  if (seen) {
+    if (trialLastSeenMs.size >= 4_000 && !trialLastSeenMs.has(trial.id)) trialLastSeenMs.clear();
+    trialLastSeenMs.set(trial.id, nowMs);
+  }
+  const existing = pendingTrialCalls.get(trial.id);
+  if (existing && existing.db === db) {
+    existing.delta += 1;
+    if (seen) existing.lastSeenAt = now;
+  } else {
+    if (existing) await flushJevTrialCalls(existing.db);
+    pendingTrialCalls.set(trial.id, { db, delta: 1, lastSeenAt: seen ? now : null });
+  }
+  if (pendingTrialCalls.size >= JEV_CALL_BUFFER_MAX) {
+    await flushJevTrialCalls();
+  } else {
+    scheduleTrialCallFlush();
+  }
 }
 
 /**

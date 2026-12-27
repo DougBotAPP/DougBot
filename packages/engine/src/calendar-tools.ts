@@ -1,4 +1,5 @@
 import { eq, schema } from "@dougbot/db";
+import { caches } from "./cache";
 import {
   agentEvents,
   type CalendarDeps,
@@ -17,11 +18,13 @@ const failed = (error: unknown): ToolOutput => ({
 });
 const handles = (v: unknown) => (Array.isArray(v) ? v.map(String) : []);
 
-/** The org's time zone, read as the org itself (no person involved). */
-async function orgTimezone(deps: CalendarDeps, orgId: string) {
-  const settings = schema.organizationSettings;
-  const [row] = await deps.db.select({ tz: settings.timezone }).from(settings).where(eq(settings.orgId, orgId));
-  return row?.tz ?? "UTC";
+/** The org's time zone, read as the org itself (no person involved), sharing `caches.zones`'s org slot. */
+function orgTimezone(deps: CalendarDeps, orgId: string): Promise<string> {
+  return caches.zones.getOrLoad(`${orgId}:`, async () => {
+    const settings = schema.organizationSettings;
+    const [row] = await deps.db.select({ tz: settings.timezone }).from(settings).where(eq(settings.orgId, orgId));
+    return row?.tz ?? "UTC";
+  }) as Promise<string>;
 }
 
 /**
@@ -83,8 +86,10 @@ export function createCalendarToolSource(deps: CalendarDeps): ToolSource {
       },
       async execute(input, ctx) {
         try {
-          const who = await resolveParticipants(ctx.db, ctx.orgId, handles(input.participants));
-          const timezone = await orgTimezone(deps, ctx.orgId);
+          const [who, timezone] = await Promise.all([
+            resolveParticipants(ctx.db, ctx.orgId, handles(input.participants)),
+            orgTimezone(deps, ctx.orgId),
+          ]);
           const slots = await findFreeTime(ctx.db, ctx.orgId, who, {
             durationMinutes: Number(input.duration_minutes),
             from: new Date(),

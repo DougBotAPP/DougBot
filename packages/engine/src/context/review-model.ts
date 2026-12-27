@@ -60,12 +60,6 @@ export async function resolveReviewModel(
   agent: Pick<Agent, "orgId" | "brain" | "model" | "brainModel" | "credentialId">,
 ): Promise<ResolvedReviewModel | null> {
   const { db, gateway } = deps;
-  const { aiSources } = await getGuardrailsConfig(db, agent.orgId).catch(() => DEFAULT_GUARDRAILS);
-  const modelAllowed = (model: string, isHouse = false) => {
-    if (isHouse) return !aiSources.blockPaidApis;
-    const free = isFreeApiModel(agent.orgId, model);
-    return aiSourceBlockedReason(aiSources, free ? "free_model" : "paid_api") === null;
-  };
   const ownModel =
     agent.brain === "model"
       ? isAutoModel(agent.model)
@@ -75,7 +69,27 @@ export async function resolveReviewModel(
         ? catalogModelOf(agent.brainModel)
         : null;
 
-  if (ownModel && isCustomModel(ownModel)) await loadEndpointModels(db, agent.orgId).catch(() => {});
+  const [{ aiSources }] = await Promise.all([
+    getGuardrailsConfig(db, agent.orgId).catch(() => DEFAULT_GUARDRAILS),
+    ownModel && isCustomModel(ownModel) ? loadEndpointModels(db, agent.orgId).catch(() => {}) : Promise.resolve(),
+  ]);
+  const modelAllowed = (model: string, isHouse = false) => {
+    if (isHouse) return !aiSources.blockPaidApis;
+    const free = isFreeApiModel(agent.orgId, model);
+    return aiSourceBlockedReason(aiSources, free ? "free_model" : "paid_api") === null;
+  };
+
+  // Deduplicate `hasModelCredential` lookups within this resolution pass.
+  const credMemo = new Map<string, Promise<boolean>>();
+  const hasCred = (model: string, credentialId: string | null) => {
+    const key = `${model}\0${credentialId ?? ""}`;
+    let pending = credMemo.get(key);
+    if (!pending) {
+      pending = gateway.hasModelCredential({ orgId: agent.orgId, model, credentialId });
+      credMemo.set(key, pending);
+    }
+    return pending;
+  };
 
   const provider = reviewProviderOf(agent);
 
@@ -83,8 +97,15 @@ export async function resolveReviewModel(
   if (provider) {
     const candidate = cheapModelOf(provider);
     const ownCred = agent.brain === "model" ? agent.credentialId : null;
-    const canUse = async (model: string, credentialId: string | null) =>
-      modelAllowed(model) && gateway.hasModelCredential({ orgId: agent.orgId, model, credentialId });
+    const checks: ResolvedReviewModel[] = [];
+    const seen = new Set<string>();
+    const enqueue = (model: string, credentialId: string | null) => {
+      if (!modelAllowed(model)) return;
+      const key = `${model}\0${credentialId ?? ""}`;
+      if (seen.has(key)) return;
+      seen.add(key);
+      checks.push({ model, credentialId });
+    };
 
     if (ownModel) {
       const ownPrice = inputPriceOf(agent.orgId, ownModel);
@@ -98,42 +119,37 @@ export async function resolveReviewModel(
         candidatePrice !== null &&
         candidatePrice < ownPrice
       ) {
-        if (await canUse(candidate, ownCred)) return { model: candidate, credentialId: ownCred };
-        if (ownCred && (await canUse(candidate, null))) return { model: candidate, credentialId: null };
+        enqueue(candidate, ownCred);
+        if (ownCred) enqueue(candidate, null);
       }
 
-      if (await canUse(ownModel, ownCred)) return { model: ownModel, credentialId: ownCred };
-      if (ownCred && (await canUse(ownModel, null))) return { model: ownModel, credentialId: null };
+      enqueue(ownModel, ownCred);
+      if (ownCred) enqueue(ownModel, null);
     } else if (candidate) {
       // Computer brain with no specific catalog brainModel: use provider's cheap model if org has a key for it.
-      if (await canUse(candidate, null)) return { model: candidate, credentialId: null };
+      enqueue(candidate, null);
+    }
+
+    if (checks.length > 0) {
+      const results = await Promise.all(checks.map((c) => hasCred(c.model, c.credentialId ?? null)));
+      const idx = results.indexOf(true);
+      const chosen = idx !== -1 ? checks[idx] : undefined;
+      if (chosen) return chosen;
     }
   }
 
   // Fallback for computer-brain agents without an API key for their own provider, or `auto` agents:
-  // workspace summary model through the Gateway.
-  try {
-    const summaryModel = await resolveSummaryModel(deps, agent.orgId);
-    if (
-      summaryModel &&
-      modelAllowed(summaryModel) &&
-      (await gateway.hasModelCredential({ orgId: agent.orgId, model: summaryModel, credentialId: null }))
-    ) {
-      return { model: summaryModel, credentialId: null };
-    }
-  } catch {
-    // No summary model available; fall through to house AI check.
+  // workspace summary model through the Gateway, checked concurrently with house AI availability.
+  const [summaryModel, hasHouse] = await Promise.all([
+    resolveSummaryModel(deps, agent.orgId).catch(() => null),
+    modelAllowed(HOUSE_AI_MODEL, true) ? hasCred(HOUSE_AI_MODEL, HOUSE_AI_CREDENTIAL) : Promise.resolve(false),
+  ]);
+  if (summaryModel && modelAllowed(summaryModel) && (await hasCred(summaryModel, null))) {
+    return { model: summaryModel, credentialId: null };
   }
 
   // Last resort: house AI when enabled and ready in the workspace (ADR doug-0047).
-  if (
-    modelAllowed(HOUSE_AI_MODEL, true) &&
-    (await gateway.hasModelCredential({
-      orgId: agent.orgId,
-      model: HOUSE_AI_MODEL,
-      credentialId: HOUSE_AI_CREDENTIAL,
-    }))
-  ) {
+  if (hasHouse) {
     return { model: HOUSE_AI_MODEL, credentialId: HOUSE_AI_CREDENTIAL };
   }
 

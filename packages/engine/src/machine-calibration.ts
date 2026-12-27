@@ -11,6 +11,7 @@ import {
 import { and, type Database, desc, eq, schema } from "@dougbot/db";
 import { recordAudit } from "./audit";
 import { actingFor } from "./audit-chain";
+import { caches } from "./cache";
 import { ConflictError, ForbiddenError, NotFoundError, ValidationError } from "./errors";
 import { type MachineCaller, MachineRequestError } from "./machine-hub";
 import { getMachine, MachineOfflineError, type MachineRow } from "./machines";
@@ -206,10 +207,51 @@ async function latestRow(db: Database, orgId: string, machineId: string): Promis
   return row ?? null;
 }
 
-/** The latest measurement that ended well: the computer's profile. */
-async function latestDone(db: Database, orgId: string, machineId: string): Promise<Row | null> {
+const calibrationCacheKey = (orgId: string, machineId: string) => `${orgId}:calibration:${machineId}`;
+const invalidateCalibrationCache = (orgId: string, machineId: string) =>
+  caches.orgResources.delete(calibrationCacheKey(orgId, machineId));
+
+const DONE_COLUMNS = {
+  id: schema.machineCalibrations.id,
+  status: schema.machineCalibrations.status,
+  area: schema.machineCalibrations.area,
+  recommendation: schema.machineCalibrations.recommendation,
+  recommendedLevel: schema.machineCalibrations.recommendedLevel,
+  appliedLevel: schema.machineCalibrations.appliedLevel,
+  appliedLimits: schema.machineCalibrations.appliedLimits,
+  previousLimits: schema.machineCalibrations.previousLimits,
+  appliedAt: schema.machineCalibrations.appliedAt,
+  createdAt: schema.machineCalibrations.createdAt,
+  finishedAt: schema.machineCalibrations.finishedAt,
+};
+type DoneRow = Pick<Row, keyof typeof DONE_COLUMNS>;
+
+/** The latest measurement that ended well: the computer's profile (projected to needed columns). */
+async function latestDone(db: Database, orgId: string, machineId: string): Promise<DoneRow | null> {
   const [row] = await db
-    .select()
+    .select(DONE_COLUMNS)
+    .from(schema.machineCalibrations)
+    .where(
+      and(
+        eq(schema.machineCalibrations.orgId, orgId),
+        eq(schema.machineCalibrations.machineId, machineId),
+        eq(schema.machineCalibrations.status, "done"),
+      ),
+    )
+    .orderBy(desc(schema.machineCalibrations.createdAt))
+    .limit(1);
+  return row ?? null;
+}
+
+/** Applied-limits snapshot carried across runs without transferring the large recommendation JSONB. */
+async function latestDoneApplied(db: Database, orgId: string, machineId: string) {
+  const [row] = await db
+    .select({
+      appliedLevel: schema.machineCalibrations.appliedLevel,
+      appliedLimits: schema.machineCalibrations.appliedLimits,
+      previousLimits: schema.machineCalibrations.previousLimits,
+      appliedAt: schema.machineCalibrations.appliedAt,
+    })
     .from(schema.machineCalibrations)
     .where(
       and(
@@ -344,8 +386,8 @@ async function settle(deps: Deps, row: Row, run: CalibrationRun | null, now: Dat
   }
   if (run.state === "running") return row;
   if (run.state === "done" && run.result) {
-    const before = await latestDone(deps.db, row.orgId, row.machineId);
-    return update(deps.db, row.id, {
+    const before = await latestDoneApplied(deps.db, row.orgId, row.machineId);
+    const updated = await update(deps.db, row.id, {
       status: "done",
       recommendation: run.result,
       recommendedLevel: recommendedLevelOf(run.result, row.area as CalibrationArea),
@@ -355,6 +397,8 @@ async function settle(deps: Deps, row: Row, run: CalibrationRun | null, now: Dat
       appliedAt: before?.appliedAt ?? null,
       finishedAt: now,
     });
+    invalidateCalibrationCache(row.orgId, row.machineId);
+    return updated;
   }
   return update(deps.db, row.id, {
     status: run.state === "done" ? "failed" : run.state,
@@ -445,6 +489,7 @@ export async function setCalibrationArea(
     area,
     recommendedLevel: recommendedLevelOf(row.recommendation, area),
   });
+  invalidateCalibrationCache(orgId, machineId);
   return { calibration: calibrationView(changed, deps.now?.() ?? new Date()) };
 }
 
@@ -473,6 +518,7 @@ export async function applyCalibrationLevel(
     previousLimits: row.previousLimits ?? before,
     appliedAt: now,
   });
+  invalidateCalibrationCache(orgId, machineId);
   await recordAudit(deps.db, {
     orgId,
     ...actingFor(actorId),
@@ -496,6 +542,7 @@ export async function undoCalibrationLevel(deps: Deps, actorId: string, orgId: s
     previousLimits: null,
     appliedAt: null,
   });
+  invalidateCalibrationCache(orgId, machineId);
   await recordAudit(deps.db, {
     orgId,
     ...actingFor(actorId),
@@ -531,25 +578,30 @@ async function setLimits(deps: Deps, machine: MachineRow, limits: CalibrationLim
  * the number comes from. The words of the tasks come from the computer, so they go in an external block. Null: never
  * measured, or no measurement ended well.
  */
-export async function calibrationText(
-  db: Database,
-  orgId: string,
-  machineId: string,
-  computer: string,
-  now = new Date(),
-) {
-  const row = await latestDone(db, orgId, machineId);
-  if (!row) return null;
-  const view = calibrationView(row, now);
-  const id = view.appliedLevel ?? view.recommendedLevel;
-  const level = view.levels.find((l) => l.id === id);
-  if (!level) return null;
-  const area = view.areas.find((a) => a.id === view.area)?.name ?? view.area;
-  const when = view.measuredAt?.slice(0, 10) ?? "";
+interface CachedCalibrationText {
+  computer: string;
+  atMs: number;
+  text: string | null;
+}
+
+function formatCalibrationText(row: DoneRow, computer: string, now: Date): string | null {
+  if (row.status !== "done" || row.recommendation === null) return null;
+  const appliedLevel = isLevel(row.appliedLevel) ? row.appliedLevel : null;
+  const recommendedLevel = isLevel(row.recommendedLevel) ? row.recommendedLevel : null;
+  const id = appliedLevel ?? recommendedLevel;
+  if (!id) return null;
+  const rec = obj(row.recommendation);
+  const areaId = row.area as CalibrationArea;
+  const areaRec = obj(obj(rec.areas)[areaId]);
+  const level = levelOf(id, obj(areaRec.niveis)[id]);
+  const area = (CALIBRATION_AREAS as readonly string[]).includes(areaId) ? (str(areaRec.nome, 60) ?? areaId) : areaId;
+  const measuredAt = str(obj(rec.medicao).quando, 40) ?? row.finishedAt?.toISOString() ?? null;
+  const when = measuredAt?.slice(0, 10) ?? "";
+  const staleKind = staleReason(row, now);
   const stale =
-    view.stale === "old"
+    staleKind === "old"
       ? " It was measured more than a week ago: the times may be off now."
-      : view.stale === "battery"
+      : staleKind === "battery"
         ? " It was measured on battery: on power it is faster."
         : "";
   const tasks = level.tasks
@@ -558,7 +610,7 @@ export async function calibrationText(
     .join("\n");
   return [
     `# What "${computer}" handles`,
-    `"${computer}" was measured on ${when} for ${area}; level ${level.name} is ${view.appliedLevel ? "in use" : "recommended"} there.${stale}`,
+    `"${computer}" was measured on ${when} for ${area}; level ${level.name} is ${appliedLevel ? "in use" : "recommended"} there.${stale}`,
     ...(level.heavyJobs
       ? [`- Run at most ${level.heavyJobs} heavy jobs at once there (video exports, transcriptions, renders, builds).`]
       : []),
@@ -570,4 +622,24 @@ export async function calibrationText(
     "Estimated times at this level (medido: measured there; estimado: computed from what was measured; publicado: third parties' numbers, adjusted):",
     untrustedBlock("computer calibration", tasks || "(none)"),
   ].join("\n");
+}
+
+export async function calibrationText(
+  db: Database,
+  orgId: string,
+  machineId: string,
+  computer: string,
+  now = new Date(),
+) {
+  const load = async (): Promise<CachedCalibrationText> => {
+    const row = await latestDone(db, orgId, machineId);
+    return { computer, atMs: now.getTime(), text: row ? formatCalibrationText(row, computer, now) : null };
+  };
+  const cached = (await caches.orgResources.getOrLoad(
+    calibrationCacheKey(orgId, machineId),
+    load,
+  )) as CachedCalibrationText;
+  if (cached.text === null) return null;
+  if (cached.computer === computer && Math.abs(now.getTime() - cached.atMs) < 60_000) return cached.text;
+  return (await load()).text;
 }

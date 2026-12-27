@@ -138,8 +138,14 @@ async function scopeOf(deps: DevDeps, mission: MissionRow) {
 }
 
 /** One `mission.git` on the mission's computer; the runner's refusals as the errors the apps explain. */
-export async function missionGitCall(deps: DevDeps, mission: MissionRow, request: GitAction, timeoutMs = 60_000) {
-  const state = await folderState(deps, mission);
+export async function missionGitCall(
+  deps: DevDeps,
+  mission: MissionRow,
+  request: GitAction,
+  timeoutMs = 60_000,
+  knownState?: Exclude<DevFolderState, "unreadable">,
+) {
+  const state = knownState ?? (await folderState(deps, mission));
   // Its branch is in the person's project: brought in after the copy is gone too.
   const ended = state === "removed" && request.action === "land";
   if (state !== "ready" && !ended)
@@ -179,11 +185,17 @@ export async function readChanges(deps: DevDeps, mission: MissionRow): Promise<D
   const dir = mission.worktreePath;
   try {
     const changes = parseMissionGitChanges(
-      await missionGitCall(deps, mission, {
-        action: "changes",
-        ...baseOf(mission),
-        ...(localProject(mission) ? { project: mission.repoDir } : {}),
-      }),
+      await missionGitCall(
+        deps,
+        mission,
+        {
+          action: "changes",
+          ...baseOf(mission),
+          ...(localProject(mission) ? { project: mission.repoDir } : {}),
+        },
+        60_000,
+        state,
+      ),
     );
     if (!changes) return { state: "unreadable", why: null, changes: null, dir, busy };
     await keepRepo(deps, mission, changes.repo);
@@ -271,8 +283,12 @@ const machineGit = (deps: DevDeps): MachineGitDeps => ({
 });
 
 /** Who signs a commit made from the DEV area: the agent, as its own commits are; never a person's address. */
-async function commitAuthor(deps: DevDeps, mission: MissionRow) {
-  const { agent, scope } = await scopeOf(deps, mission);
+async function commitAuthorFor(
+  deps: DevDeps,
+  mission: MissionRow,
+  agent: { id: string; name: string; handle: string },
+  scope: { id: string; handle: string; name: string },
+) {
   const setup = await machineGitSetup(
     machineGit(deps),
     mission.orgId,
@@ -289,16 +305,17 @@ async function commitAuthor(deps: DevDeps, mission: MissionRow) {
 }
 
 export async function commitWith(deps: DevDeps, mission: MissionRow, userId: string, message: string) {
-  const { agent } = await scopeOf(deps, mission);
+  const { agent, scope } = await scopeOf(deps, mission);
   // The person pressed it: credited when they linked GitHub to their sign-in, as on the agent's own commits.
-  const credits = await Promise.all([
+  const [agentCredit, userCredit, author] = await Promise.all([
     agentCoAuthorLine(deps.missions.db, mission.orgId, agent),
     coAuthorOf({ db: deps.missions.db, http: deps.github.http }, userId).catch(() => null),
+    commitAuthorFor(deps, mission, agent, scope),
   ]);
   await missionGitCall(deps, mission, {
     action: "commit",
-    message: creditedMessage(message, ...credits.filter((c): c is string => c !== null)),
-    author: await commitAuthor(deps, mission),
+    message: creditedMessage(message, ...[agentCredit, userCredit].filter((c): c is string => c !== null)),
+    author,
   });
 }
 

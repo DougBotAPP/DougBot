@@ -44,20 +44,34 @@ const PLACE_WORDS = new Set([
   "businesses",
 ]);
 
+function hasNonAscii(text: string): boolean {
+  for (let i = 0; i < text.length; i++) {
+    if (text.charCodeAt(i) > 0x7f) return true;
+  }
+  return false;
+}
+
 /** Lowercase, without accents, words only. */
-export const normalizeRouteText = (text: string) =>
-  ` ${text
+export const normalizeRouteText = (text: string) => {
+  if (!hasNonAscii(text)) {
+    return ` ${text
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, " ")
+      .trim()} `;
+  }
+  const stripped = text
     .normalize("NFD")
     .replace(/\p{M}+/gu, "")
-    .toLowerCase()
-    .replace(/[^\p{L}\p{N}]+/gu, " ")
-    .trim()} `;
+    .toLowerCase();
+  const cleaned = hasNonAscii(stripped)
+    ? stripped.replace(/[^\p{L}\p{N}]+/gu, " ").trim()
+    : stripped.replace(/[^a-z0-9]+/g, " ").trim();
+  return ` ${cleaned} `;
+};
 
 const words = (normalized: string) => normalized.split(" ").filter((w) => w.length >= 3 && !STOP.has(w));
-const has = (normalized: string, phrase: string) => {
-  const p = normalizeRouteText(phrase);
-  return p.trim().length >= 3 && normalized.includes(p);
-};
+const hasNormalized = (normalized: string, phraseNormalized: string, trimmedLen: number) =>
+  trimmedLen >= 3 && normalized.includes(phraseNormalized);
 
 /** Pure: the ranking itself, the same for the same message and workspaces. */
 export function rankDougCentralRoute(text: string, workspaces: readonly RouteWorkspace[]): DougCentralRoute {
@@ -71,38 +85,68 @@ export function rankDougCentralRoute(text: string, workspaces: readonly RouteWor
       candidates: workspaces.map((w) => ({ orgId: w.orgId, score: 1, reasons: ["all"] })),
     };
   }
-  // A name every workspace has (an agent called the same everywhere) points nowhere.
+  // Precompute each workspace's unique agent NFD normalizations once (instead of 3× per agent).
   const agentCount = new Map<string, number>();
-  for (const w of workspaces)
-    for (const a of new Set(w.agents.map((x) => normalizeRouteText(x).trim())))
-      agentCount.set(a, (agentCount.get(a) ?? 0) + 1);
-  const candidates: DougCentralRouteCandidate[] = [];
+  const precomputedAgents: { norm: string; key: string }[][] = [];
   for (const w of workspaces) {
+    const rawSeen = new Set<string>();
+    const keySeen = new Set<string>();
+    const list: { norm: string; key: string }[] = [];
+    for (const raw of w.agents) {
+      if (rawSeen.has(raw)) continue;
+      rawSeen.add(raw);
+      const norm = normalizeRouteText(raw);
+      const key = norm.trim();
+      list.push({ norm, key });
+      if (!keySeen.has(key)) {
+        keySeen.add(key);
+        agentCount.set(key, (agentCount.get(key) ?? 0) + 1);
+      }
+    }
+    precomputedAgents.push(list);
+  }
+  const candidates: DougCentralRouteCandidate[] = [];
+  for (const [i, w] of workspaces.entries()) {
     let score = 0;
     const reasons = new Set<DougCentralRouteReason>();
-    if (has(said, w.name)) {
+    const normName = normalizeRouteText(w.name);
+    if (hasNormalized(said, normName, normName.length - 2)) {
       score += 10;
       reasons.add("name");
     } else {
-      const hits = words(normalizeRouteText(w.name)).filter((t) => saidWords.has(t)).length;
+      let hits = 0;
+      for (const t of words(normName)) {
+        if (saidWords.has(t)) hits++;
+      }
       if (hits > 0) {
         score += 4 * hits;
         reasons.add("name");
       }
     }
-    for (const agent of new Set(w.agents)) {
-      const key = normalizeRouteText(agent).trim();
+    for (const { norm, key } of precomputedAgents[i] ?? []) {
       if (workspaces.length > 1 && (agentCount.get(key) ?? 0) >= workspaces.length) continue;
-      if (has(said, agent)) {
+      if (hasNormalized(said, norm, key.length)) {
         score += 3;
         reasons.add("agent");
       }
     }
-    const decisionWords = new Set(w.decisions.flatMap((d) => words(normalizeRouteText(d))));
-    const overlap = [...decisionWords].filter((t) => saidWords.has(t)).length;
-    if (overlap > 0) {
-      score += Math.min(overlap, 4);
-      reasons.add("decision");
+    if (w.decisions.length > 0 && saidWords.size > 0) {
+      const seenDecisionWords = new Set<string>();
+      let overlap = 0;
+      for (const d of w.decisions) {
+        for (const t of words(normalizeRouteText(d))) {
+          if (saidWords.has(t) && !seenDecisionWords.has(t)) {
+            seenDecisionWords.add(t);
+            overlap++;
+            if (overlap >= 4) break;
+          }
+        }
+        if (overlap >= 4) break;
+      }
+      if (overlap > 0) {
+        score += overlap;
+        reasons.add("decision");
+      }
     }
     if (score > 0) candidates.push({ orgId: w.orgId, score, reasons: [...reasons] });
   }
@@ -147,13 +191,31 @@ export async function suggestDougCentralRoute(
           ),
         )
     : [];
+  const agentsByOrg = new Map<string, string[]>();
+  for (const a of agents) {
+    let list = agentsByOrg.get(a.orgId);
+    if (!list) {
+      list = [];
+      agentsByOrg.set(a.orgId, list);
+    }
+    list.push(a.name, a.handle);
+  }
+  const decisionsByOrg = new Map<string, string[]>();
+  for (const d of overview.decisions) {
+    let list = decisionsByOrg.get(d.orgId);
+    if (!list) {
+      list = [];
+      decisionsByOrg.set(d.orgId, list);
+    }
+    list.push(d.title);
+  }
   return rankDougCentralRoute(
     body,
     open.map((w) => ({
       orgId: w.orgId,
       name: w.name,
-      agents: agents.filter((a) => a.orgId === w.orgId).flatMap((a) => [a.name, a.handle]),
-      decisions: overview.decisions.filter((d) => d.orgId === w.orgId).map((d) => d.title),
+      agents: agentsByOrg.get(w.orgId) ?? [],
+      decisions: decisionsByOrg.get(w.orgId) ?? [],
     })),
   );
 }

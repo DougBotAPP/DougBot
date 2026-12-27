@@ -57,7 +57,7 @@ export const calendarTools: Record<string, NativeTool> = {
         accessRole: c.accessRole,
       }));
       return {
-        content: untrustedBlock("google calendars", JSON.stringify(calendars, null, 2), MAX_OUT),
+        content: untrustedBlock("google calendars", JSON.stringify(calendars), MAX_OUT),
         data: { count: calendars.length },
       };
     },
@@ -96,7 +96,7 @@ export const calendarTools: Record<string, NativeTool> = {
       return {
         content: untrustedBlock(
           "google calendar events",
-          JSON.stringify({ events, nextPageToken: data.nextPageToken ?? null }, null, 2),
+          JSON.stringify({ events, nextPageToken: data.nextPageToken ?? null }),
           MAX_OUT,
         ),
         data: { count: events.length, nextPageToken: data.nextPageToken ?? null },
@@ -121,7 +121,7 @@ export const calendarTools: Record<string, NativeTool> = {
         `${CAL_API}/calendars/${calIdOf(input.calendar_id)}/events/${encodeURIComponent(str(input.event_id))}`,
       );
       return {
-        content: untrustedBlock("google calendar event", JSON.stringify(formatCalendarEvent(ev), null, 2), MAX_OUT),
+        content: untrustedBlock("google calendar event", JSON.stringify(formatCalendarEvent(ev)), MAX_OUT),
         data: { eventId: ev.id },
       };
     },

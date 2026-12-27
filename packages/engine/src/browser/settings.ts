@@ -1,5 +1,5 @@
 import { and, type Database, eq, schema } from "@dougbot/db";
-import { getAgent } from "../agents";
+import { getAgentCached } from "../agents";
 import { recordAudit } from "../audit";
 import { actingFor } from "../audit-chain";
 import { caches } from "../cache";
@@ -30,18 +30,19 @@ export interface AgentBrowserView {
   profileId: string | null;
 }
 
-/** The agent's browser settings and whether its computer can serve the browser (every member may look). */
-export async function getAgentBrowser(
+async function browserViewOf(
   db: Database,
   hub: MachineCaller | undefined,
-  actorId: string,
   orgId: string,
-  agentId: string,
+  agent: {
+    id: string;
+    archivedAt: Date | null;
+    browserAllowedDomains: string[] | null;
+    browserProfileId: string | null;
+  } | null,
 ): Promise<AgentBrowserView> {
-  await requirePermission(db, actorId, orgId, "read");
-  const agent = await getAgent(db, orgId, agentId);
   if (!agent || agent.archivedAt) throw new NotFoundError("Agent not found");
-  const status = await agentBrowserStatus(db, hub, orgId, agentId);
+  const status = await agentBrowserStatus(db, hub, orgId, agent.id);
   const machine = status.machineId && status.machineName ? { id: status.machineId, name: status.machineName } : null;
   return {
     allowedDomains: agent.browserAllowedDomains ?? null,
@@ -51,6 +52,19 @@ export async function getAgentBrowser(
     machine,
     profileId: agent.browserProfileId ?? null,
   };
+}
+
+/** The agent's browser settings and whether its computer can serve the browser (every member may look). */
+export async function getAgentBrowser(
+  db: Database,
+  hub: MachineCaller | undefined,
+  actorId: string,
+  orgId: string,
+  agentId: string,
+): Promise<AgentBrowserView> {
+  await requirePermission(db, actorId, orgId, "read");
+  const agent = await getAgentCached(db, orgId, agentId);
+  return browserViewOf(db, hub, orgId, agent);
 }
 
 /** Cleans an allowlist: trimmed, lowercase, no duplicates; refuses anything that isn't a domain. */
@@ -92,7 +106,12 @@ export async function setAgentBrowserDomains(
     .update(agents)
     .set({ browserAllowedDomains: value, updatedAt: new Date() })
     .where(and(eq(agents.id, agentId), eq(agents.orgId, orgId)))
-    .returning({ id: agents.id });
+    .returning({
+      id: agents.id,
+      archivedAt: agents.archivedAt,
+      browserAllowedDomains: agents.browserAllowedDomains,
+      browserProfileId: agents.browserProfileId,
+    });
   if (!updated) throw new NotFoundError("Agent not found");
   caches.agents.delete(`${orgId}:${agentId}`);
   await recordAudit(db, {
@@ -102,5 +121,5 @@ export async function setAgentBrowserDomains(
     target: { type: "agent", id: agentId },
     details: { domains: value },
   });
-  return getAgentBrowser(db, hub, actorId, orgId, agentId);
+  return browserViewOf(db, hub, orgId, updated);
 }
