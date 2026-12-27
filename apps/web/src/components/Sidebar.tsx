@@ -1971,8 +1971,9 @@ function MoreTools({
   /** At a personal workspace's end (ADR 0159): Início and Go to… open its list, and it opens upward. */
   home?: boolean;
 }) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const { org } = useOrg();
+  const hidden = useHiddenTools();
   const personal = isPersonal(org);
   const [open, setOpen] = useState(false);
   const trigger = useRef<HTMLButtonElement>(null);
@@ -2044,6 +2045,20 @@ function MoreTools({
             {countOf(id)}
           </Link>
         ))}
+        {can(org, "read") && !hidden.includes("studio") && (
+          <Link
+            to="/org/$orgId/video-studio"
+            params={{ orgId: org.id }}
+            className="ac-menu__item sidebar__more-item"
+            onClick={() => setOpen(false)}
+          >
+            <Icon name="frame" />
+            <span className="ac-menu__label">
+              {i18n.language.startsWith("pt") ? "Studio de Vídeo" : "Video Studio"}
+              <span className="ac-menu__desc">{"Sonetol Plus"}</span>
+            </span>
+          </Link>
+        )}
         <div className="ac-menu__separator" aria-hidden="true" />
         <button
           type="button"

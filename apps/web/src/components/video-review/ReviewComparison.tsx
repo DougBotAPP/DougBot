@@ -15,6 +15,7 @@ import { useDirectory } from "@/hooks/useDirectory";
 import { NoteAttachments } from "./Attachments";
 import { ComparisonSource } from "./ComparisonSource";
 import { askForComparison, MAX_PAIRS, type Pair, pageImage } from "./comparison";
+import { type FrameBox, FrameMark } from "./FrameMark";
 import { usePairedVideo } from "./usePairedVideo";
 import { type ReviewWords, timecode } from "./words";
 import "./review-comparison.css";
@@ -125,7 +126,7 @@ function place(note: VideoReviewNote, video: boolean, w: ReviewWords) {
 
 /** The point is a fraction of the actual picture, excluding the bars around a differently shaped cut. */
 function Locator({ note, box }: { note: VideoReviewNote; box: RefObject<HTMLDivElement | null> }) {
-  const [point, setPoint] = useState<{ left: number; top: number }>();
+  const [frame, setFrame] = useState<FrameBox>();
   useEffect(() => {
     const parent = box.current;
     const media = parent?.querySelector("img,video");
@@ -140,9 +141,11 @@ function Locator({ note, box }: { note: VideoReviewNote; box: RefObject<HTMLDivE
             : [0, 0];
       if (!width || !height) return;
       const scale = Math.min(parent.clientWidth / width, parent.clientHeight / height);
-      setPoint({
-        left: parent.clientWidth / 2 + (note.x - 0.5) * width * scale,
-        top: parent.clientHeight / 2 + (note.y - 0.5) * height * scale,
+      setFrame({
+        left: (parent.clientWidth - width * scale) / 2,
+        top: (parent.clientHeight - height * scale) / 2,
+        width: width * scale,
+        height: height * scale,
       });
     }
     const observer = new ResizeObserver(measure);
@@ -156,7 +159,7 @@ function Locator({ note, box }: { note: VideoReviewNote; box: RefObject<HTMLDivE
       media.removeEventListener("loadedmetadata", measure);
     };
   }, [note, box]);
-  return point ? <span className="vr-ring" aria-hidden="true" style={point} /> : null;
+  return frame ? <FrameMark frame={frame} spot={note} /> : null;
 }
 
 function Comparison({ review, w, pair, overlay, retry }: Props & { pair: Pair; overlay: boolean; retry: () => void }) {

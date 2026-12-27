@@ -120,6 +120,8 @@ test("the queue shows both covers and actions, keeping the player and pins for t
     expect(within(main).getByRole("button", { name: "Tudo" }).getAttribute("aria-pressed")).toBe("true");
     expect(main.querySelector("video")?.getAttribute("src")).toBe(`/video/${VIDEO}/3#t=0.1`);
     expect(within(main).getAllByRole("button", { name: "Aprovar" })).toHaveLength(2);
+    expect(within(main).queryByText("Studio de Vídeo")).toBeNull();
+    expect(within(main).queryByText("Revisar cenas")).toBeNull();
     expect(within(main).getByText("Carrossel Aurora")).toBeTruthy();
     expect(within(main).queryByText("Teaser antigo")).toBeNull();
     expect(within(main).queryByText("Trocar a música")).toBeNull();

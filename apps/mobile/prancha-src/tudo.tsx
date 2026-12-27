@@ -12,6 +12,7 @@ const LABELS: Record<ToolKey, string> = {
   whatsapp: "WhatsApp",
   calendar: "Agenda",
   media: "Mídia",
+  studio: "Studio de Vídeo",
   search: "Buscar",
   proposals: "Propostas",
   issues: "Tarefas",

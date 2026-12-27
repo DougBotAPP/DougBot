@@ -59,6 +59,7 @@ export function ReviewPages({
   return (
     <View style={styles.pages}>
       <ScrollView
+        ref={scroll as never}
         style={{ width: pages.stage }}
         contentInsetAdjustmentBehavior="automatic"
         contentContainerStyle={[styles.content, { paddingBottom: 16 + insets.bottom }]}

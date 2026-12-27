@@ -9,6 +9,11 @@ import type { DefaultKnowledge } from "./types";
 const VIDEO = /(?<![\p{L}\p{N}])(?:v[ií]deos?|reels?|shorts|lettering|motion\s+blur|@sony)(?![\p{L}\p{N}])/iu;
 const CRAFT =
   /(?<![\p{L}\p{N}])(?:decupagem|frame\s+a\s+frame|quadro\s+a\s+quadro|estudar-referencia|analyze_reference_video|check_video_edit|send_for_review)(?![\p{L}\p{N}])/iu;
+const FILM =
+  /(?<![\p{L}\p{N}])(?:films?|filmes?|epis[oó]dios?|episodes?|storyboards?|document[aá]rios?|documentar(?:y|ies)|anima[çc][ãa]o)(?![\p{L}\p{N}])/iu;
+const PARTS = /\b(?:trechos?|cap[ií]tulos?|chapters?|segments?|parts?)\b/iu;
+const PRODUCTION =
+  /\b(?:revis(?:ar?|e|or|[aã]o)|review(?:ing)?|edit(?:ing|ar?|e)?|mont(?:e|ar?|agem)|produz(?:a|ir)?|produ(?:ce|cing)|dirigir|divid(?:ir|a)|split|aprov(?:ar?|e)|approve)\b/iu;
 const EDIT =
   /\b(?:edit(?:ar?|e|ing|ora?)?|edi[çc][ãa]o|cort[ae]r?|trim|cut (?:this|the)|adicion[ae]r? legendas|add subtitles)\b/iu;
 
@@ -16,13 +21,27 @@ const EDIT =
 export function matchesVideoFrameCraft(text: string): boolean {
   // Generating a new clip alone needs no footage to decode. A combined generation and edit still gets both guides.
   return (
-    CRAFT.test(text) || text.split("\n").some((line) => VIDEO.test(line) && (EDIT.test(line) || !isMediaBrief(line)))
+    CRAFT.test(text) ||
+    text
+      .split("\n")
+      .some(
+        (line) =>
+          (VIDEO.test(line) && (EDIT.test(line) || !isMediaBrief(line))) ||
+          (PRODUCTION.test(line) && (FILM.test(line) || (/\b(?:cenas?|scenes?)\b/iu.test(line) && PARTS.test(line)))),
+      )
   );
 }
 
 const BODY = `# Edição e replicação de referência frame a frame
 
 Vale para qualquer agente editando vídeo ou estudando uma referência (Reels, Shorts, anúncios, motion e vlogs). Este guia segue o seu # Conduct, # Security & data, # Approvals e # Instinct mode; onde algo aqui parecer diferente, eles vencem.
+
+## Filmes e episódios em revisão
+- Decupe o roteiro por viradas de ação ou de fala. Dê a cada cena um nome curto, uma intenção, entrada e saída. No corte, compare o último quadro e o primeiro do próximo plano. Confira direção do olhar e do movimento, mãos, roupa, objetos, luz, voz, nível e continuidade do ambiente. Termine a frase ou use uma ponte sonora intencional.
+- Para um arquivo sem projeto de edição, mande \`chapters\` em \`send_for_review\`, com nome (\`label\`) e término absoluto (\`endMs\`) de cada cena até o fim. Com projeto, envie a timeline com \`markers\` desde o início, por exemplo \`{"id":"c1","kind":"chapter","atMs":0,"label":"A chegada"}\`. Para arquivos separados, use \`send_for_review\` com \`film:{"title":"Travessia · Ep. 3","part":1,"total":6}\`, mesmo episódio, canal e editor. Se já chegaram à Revisão, localize com \`find_reviews\` e associe com \`set_review_brief\` e \`film\`. Uma nova montagem do trecho usa o mesmo \`review_id\`.
+- Quando pedirem “como o anterior”, confirme a versão aprovada do episódio em \`read_review\`. Se o arquivo estiver acessível, meça-o com \`analyze_reference_video\`. Transfira ritmo, câmera e mixagem ao plano novo sem repetir o conteúdo.
+- Leia \`read_review\` da versão pedida. Use os intervalos e áreas indicados. Mantenha os trechos aprovados. Para acelerar, retire tempos mortos sem cortar sílabas ou reações. Para suavizar, preserve respiros. Reduza ou reforce efeitos só nos beats que ajudam a entender a ação. Resuma o que mudou e o que foi preservado na nota da nova versão.
+- Respeite o formato e a presença ou ausência de texto do briefing. As orientações para verticais e lettering abaixo se aplicam a esses recursos quando usados. Confira o quadro marcado antes de corrigir uma suposta legenda. Se só há luz ou textura, preserve o plano. Em medição parcial, confira também o restante e diga qual trecho foi medido.
 
 ## 0. Regra Máxima #1: ZERO estética HTML + Fontes de estúdio (sempre, para qualquer job)
 - **Proibição absoluta de estética HTML:** em **qualquer** job (vencedor, anúncio, reel falado, motion, VSL, SaaS ou documentário), jamais gere vídeo com cara de página web, card genérico de SaaS, pílula arredondada (\`pill\`/\`badge\`/\`chip\`), barra de progresso de UI, caixa/tarja escura (\`scrim\`) atrás de texto ou easing \`linear\` robótico.
@@ -68,7 +87,7 @@ export const VIDEO_FRAME_CRAFT_KNOWLEDGE: DefaultKnowledge = {
   hint: "video-frame-craft (frame a frame, lettering, motion blur)",
   standing: true,
   description:
-    "Análise e replicação de referência frame a frame, lettering a lettering e motion blur a motion blur no fps nativo, com curvas de câmera, contraste por glifo e QA no MP4 decodificado.",
+    "Revisão de filmes por cenas e capítulos, continuidade, análise de referência frame a frame, lettering a lettering e motion blur a motion blur no fps nativo, com curvas de câmera, contraste por glifo e QA no MP4 decodificado.",
   matches: matchesVideoFrameCraft,
   body: BODY,
 };

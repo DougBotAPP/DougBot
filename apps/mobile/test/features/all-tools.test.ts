@@ -30,6 +30,7 @@ describe("the tools in Tudo", () => {
       "marketplace",
       "wiki",
       "media",
+      "studio",
       "drive",
       "vault",
       "computer",
@@ -37,7 +38,16 @@ describe("the tools in Tudo", () => {
       "settings",
       "search",
     ]);
+    expect(toolsHere(ALL_ON).find((t) => t.key === "studio")?.href).toBe("/video-studio");
     expect(keysOf({ ...ALL_ON, calendar: true })[1]).toBe("calendar");
+  });
+
+  test("Mais offers Studio separately from the review tab, even without the media tool", () => {
+    const tools = toolsHere({ ...ALL_ON, media: false });
+    expect(gridOf(tools, false).find((t) => t.key === "studio")?.href).toBe("/video-studio");
+    expect(tools.find((t) => t.key === "review")).toMatchObject({ href: "/reviews", tab: true });
+    expect(keysOf({ ...ALL_ON, hidden: ["studio"] })).not.toContain("studio");
+    expect(keysOf({ ...ALL_ON, member: false })).not.toContain("studio");
   });
 
   test("WhatsApp, Mídia and Portal only where on; the workspace's pages only for a member", () => {

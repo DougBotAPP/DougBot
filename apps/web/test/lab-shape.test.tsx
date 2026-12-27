@@ -161,6 +161,16 @@ describe("the rail, as each person wants it (addendum 2026-12-08)", () => {
     localStorage.removeItem("dougbot.updates.seen");
   });
 
+  test("Studio de Vídeo opens from … without displacing the classic review", async () => {
+    const app = await go("home", seedState(), { studio: { list: async () => [] } });
+    expect(railNames()).not.toContain("Studio de Vídeo");
+    const studio = within(await more()).getByRole("menuitem", { name: "Studio de Vídeo" });
+    await act(async () => fireEvent.click(studio));
+    await settle(6);
+    expect(app.router.state.location.pathname).toBe(`/org/${ORG_ID}/video-studio`);
+    expect(within(screen().getByRole("main")).getByText("Sonetol Plus")).toBeTruthy();
+  });
+
   test("DEV waits under … for who never turned Modo técnico on, and opens from there (doug-0217)", async () => {
     await go("home", withChatPrefs(seedState(), {}));
     expect(railNames()).not.toContain("DEV");

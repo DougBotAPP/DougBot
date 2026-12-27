@@ -144,7 +144,13 @@ describe("a personal workspace's sidebar", () => {
       "Equipe",
       "Wiki",
       "Atividade dos agentes",
+      "Studio de Vídeo",
     ]);
+    expect(
+      within(menu)
+        .getByRole("link", { name: /Studio de Vídeo.*Sonetol Plus/ })
+        .getAttribute("href"),
+    ).toBe(`/org/${ORG_ID}/video-studio`);
     expect(within(menu).getByRole("button", { name: /Ir para…/ })).toBeTruthy();
     const tasks = within(menu).getByRole("link", { name: /Tarefas/ });
     expect(tasks.querySelector(".ac-menu__desc")?.textContent).toBe("Suas tarefas e as dos seus agentes");

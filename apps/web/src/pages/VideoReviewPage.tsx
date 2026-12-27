@@ -3,6 +3,7 @@ import {
   firstTab,
   foldersByClient,
   mixedIn,
+  type ReviewScene,
   type ReviewWho,
   reviewTabsByWho,
   teamPeople,
@@ -53,14 +54,27 @@ import { useOrg } from "@/components/org-context";
 import { carries, dropped, linksIn, NoteAttachments, useAttachments } from "@/components/video-review/Attachments";
 import { ChangesBox } from "@/components/video-review/ChangesBox";
 import { CommentSteps } from "@/components/video-review/CommentSteps";
+import { keepWatched, usePlaybackPosition, watchedAt } from "@/components/video-review/playback";
 import { ReviewComparison } from "@/components/video-review/ReviewComparison";
 import { ReviewLog, roundLine, useWhen, WhatsAppNotice } from "@/components/video-review/ReviewRounds";
 import { useNoteRecorder } from "@/components/video-review/recorder";
 import { SendNextVersion, SendWorkDialog } from "@/components/video-review/SendWork";
+import { SceneEdit, Storyboard, sceneName } from "@/components/video-review/Storyboard";
 import { TemplateGalleryDialog } from "@/components/video-review/TemplateGalleryDialog";
 import { TimelineStudio } from "@/components/video-review/TimelineStudio";
+import { useStoryboard } from "@/components/video-review/useStoryboard";
 import { frameCode, type ReviewWords, timecode, useReviewWords } from "@/components/video-review/words";
+import { Recut } from "@/components/video-studio/Recut";
 import { useToast } from "@/lib/toast";
+import {
+  cursorLabel,
+  type FrameBox,
+  FrameMark,
+  type FrameSpot,
+  frameBoxOf,
+  pointOnFrame,
+  useFrameSelection,
+} from "../components/video-review/FrameMark";
 import { ReviewHome, type ReviewPart } from "./ReviewHome";
 import "./video-review.css";
 
@@ -236,6 +250,7 @@ function ReviewList() {
         <span className="vr-row__title">{inTask && r.taskPart ? w.editor.part(r.taskPart) : r.title}</span>
         <span className="vr-row__meta">
           {[
+            r.film && `${r.film.title} · ${w.studio.part} ${r.film.part}`,
             inTask ? "" : r.client,
             w.version(r.version),
             inTask ? "" : r.agent ? w.by(shownName(r.agent.name)) : r.sender ? w.editor.sentBy(r.sender.name) : "",
@@ -619,41 +634,13 @@ function useFrameRate(video: HTMLVideoElement | null) {
   return fps;
 }
 
-/** A note being written: where it is, what it's about, and where its box shows over the picture. */
-interface Draft {
+/** An optional point or area on the video, independent of the time range and the words in the box. */
+interface Draft extends FrameSpot {
   atMs: number;
   endMs: number | null;
   kind: VideoReviewNoteKind | null;
-  /** Where the click was, as fractions of the player's box; the note box opens beside it. */
-  px: number;
-  py: number;
-  /** The spot on the video itself (fractions of the frame), marked with a ring; null: a click on the bars or a key. */
-  x: number | null;
-  y: number | null;
   /** Playing on to the stretch's end: the box steps aside until it is marked. */
   marking: boolean;
-}
-
-/** Where the frame sits inside the player's box (`object-fit: contain` leaves bars), in the box's pixels. */
-interface FrameBox {
-  left: number;
-  top: number;
-  width: number;
-  height: number;
-}
-function frameBoxOf(video: HTMLVideoElement | null): FrameBox | null {
-  const box = video?.parentElement?.getBoundingClientRect();
-  const own = video?.getBoundingClientRect();
-  if (!video || !box || !own || !video.videoWidth || !video.videoHeight) return null;
-  const scale = Math.min(own.width / video.videoWidth, own.height / video.videoHeight);
-  const width = video.videoWidth * scale;
-  const height = video.videoHeight * scale;
-  return {
-    left: own.left - box.left + (own.width - width) / 2,
-    top: own.top - box.top + (own.height - height) / 2,
-    width,
-    height,
-  };
 }
 
 const VOLUME_KEY = "vr-volume";
@@ -731,6 +718,7 @@ function NoteRow({
 
 /** Under the picture: a bar to scrub, with each note as a tick (a point) or a band (a stretch). */
 function Scrubber({
+  scenes,
   nowMs,
   duration,
   notes,
@@ -738,6 +726,7 @@ function Scrubber({
   onSeek,
   w,
 }: {
+  scenes: ReviewScene[];
   nowMs: number;
   duration: number;
   notes: VideoReviewNote[];
@@ -747,6 +736,8 @@ function Scrubber({
 }) {
   const bar = useRef<HTMLDivElement>(null);
   const pct = (ms: number) => `${duration > 0 ? Math.min(100, Math.max(0, (ms / duration) * 100)) : 0}%`;
+  // Reserve room for the playhead. Hundreds of full-height divisions would hide the progress bar on a phone.
+  const cuts = useMemo(() => scenes.slice(1).filter((_, i) => (i + 1) % Math.ceil(scenes.length / 30) === 0), [scenes]);
   const msAt = (clientX: number) => {
     const box = bar.current?.getBoundingClientRect();
     if (!box || box.width === 0) return 0;
@@ -789,6 +780,9 @@ function Scrubber({
     >
       <div className="vr-scrub__track">
         <div className="vr-scrub__done" style={{ width: pct(nowMs) }} />
+        {cuts.map((scene) => (
+          <span key={scene.startMs} className="vr-scrub__cut" style={{ insetInlineStart: pct(scene.startMs) }} />
+        ))}
         {notes
           .filter((n) => n.atMs !== null)
           .map((n) =>
@@ -823,7 +817,31 @@ function Scrubber({
   );
 }
 
-function ReviewBody({ review, w }: { review: VideoReview; w: ReviewWords }) {
+function ReviewBody({
+  review,
+  w,
+  player,
+  onDraft,
+  studio,
+  project,
+}: {
+  studio: boolean;
+  project?: string;
+  review: VideoReview;
+  w: ReviewWords;
+  player: React.RefObject<string | null>;
+  onDraft: (open: boolean) => void;
+}) {
+  const s = w.studio;
+  const [approving, setApproving] = useState<number | null>(null);
+  const [full, setFull] = useState(false);
+  const [playFailed, setPlayFailed] = useState(false);
+  useEffect(() => {
+    const sync = () => setFull(document.fullscreenElement === document.documentElement);
+    sync();
+    document.addEventListener("fullscreenchange", sync);
+    return () => document.removeEventListener("fullscreenchange", sync);
+  }, []);
   const { org, me } = useOrg();
   const api = useApi();
   const toast = useToast();
@@ -846,6 +864,10 @@ function ReviewBody({ review, w }: { review: VideoReview; w: ReviewWords }) {
   const [draftText, setDraftText] = useState("");
   /** The one box for what changes is open: at `draft`'s point, or about the whole video when there is no draft. */
   const [asking, setAsking] = useState(false);
+  useEffect(() => {
+    onDraft(asking);
+    return () => onDraft(false);
+  }, [asking, onDraft]);
   /** "Enviar mudanças" with words in the box: its note is being kept, and the changes go right after. */
   const [saveThenSend, setSaveThenSend] = useState(false);
   const [dropping, setDropping] = useState(false);
@@ -901,17 +923,28 @@ function ReviewBody({ review, w }: { review: VideoReview; w: ReviewWords }) {
   const failed = () => toast.show(w.failed, "error");
   const voiceFailed = (e: unknown) => toast.show(voiceFailure(w, e) ?? w.failed, "error");
 
+  const story = useStoryboard(review, shown, notes, duration, nowMs, video, asking, w, player, studio, project);
+  const { scene, segmented, parts, loop, setLoop, setEditing } = story;
+  const hasBoard = segmented || parts;
+  const canEditScenes = studio && !!api.videoReviews?.updateScenes && open && duration > 0 && duration <= 21600000;
+  const clock = (ms: number) => (tools ? frameCode(ms, fps) : hasBoard ? timecode(ms).split(".")[0] : timecode(ms));
+  const checkedUntil = studio && shown?.checkedUntilMs;
+  const waitForDraft = () => toast.show(s.unsaved, "error");
+
   // Playing, a fast clock: `timeupdate` comes only four times a second, too coarse for a frame counter.
   useEffect(() => {
     if (!playing || !videoEl) return;
     let frame = 0;
     const tick = () => {
+      if (loop && videoEl.currentTime * 1000 >= loop.endMs) videoEl.currentTime = loop.startMs / 1000;
       setNowMs(Math.round(videoEl.currentTime * 1000));
       frame = requestAnimationFrame(tick);
     };
     frame = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(frame);
-  }, [playing, videoEl]);
+  }, [playing, videoEl, loop]);
+
+  usePlaybackPosition(review.id, videoEl);
 
   // Where the frame sits in the player, kept as the page resizes: the rings are drawn on it.
   useEffect(() => {
@@ -949,10 +982,11 @@ function ReviewBody({ review, w }: { review: VideoReview; w: ReviewWords }) {
       const v = video.current;
       if (!v) return;
       const to = Math.min(Math.max(0, ms), duration || ms);
+      setLoop(null);
       v.currentTime = to / 1000;
       setNowMs(Math.round(to));
     },
-    [duration],
+    [duration, setLoop],
   );
   const comments = useCommentSteps(
     review.notes,
@@ -964,14 +998,27 @@ function ReviewBody({ review, w }: { review: VideoReview; w: ReviewWords }) {
     },
     w,
   );
-  const changeVersion = useCallback((v: number) => {
-    setVersion(v);
-    setNowMs(0);
-    setDuration(0);
-    setPlaying(false);
-    resumeAt.current = null;
-  }, []);
-  useEffect(() => changeVersion(latest), [changeVersion, latest]);
+  const changeVersion = useCallback(
+    (v: number) => {
+      setLoop(null);
+      setPlayFailed(false);
+      setApproving(null);
+      setEditing(null);
+      setVersion(v);
+      setNowMs(0);
+      setDuration(0);
+      setPlaying(false);
+      resumeAt.current = null;
+    },
+    [setLoop, setEditing],
+  );
+  const lastVersion = useRef(latest);
+  useEffect(() => {
+    if (lastVersion.current !== latest && !asking) {
+      lastVersion.current = latest;
+      changeVersion(latest);
+    }
+  }, [changeVersion, latest, asking]);
   const step = useCallback(
     (frames: number) => {
       const v = video.current;
@@ -1004,27 +1051,35 @@ function ReviewBody({ review, w }: { review: VideoReview; w: ReviewWords }) {
   };
 
   const prevFocus = useRef<HTMLElement | null>(null);
-  const openDraft = (
-    px = 0.5,
-    py = 0.5,
-    x: number | null = null,
-    y: number | null = null,
-    kind: VideoReviewNoteKind | null = null,
-  ) => {
+  const openDraft = (spot: FrameSpot | null = null, kind: VideoReviewNoteKind | null = null) => {
     const v = video.current;
     if (!v || !open) return;
     if (!asking) prevFocus.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     v.pause();
-    setDraft({ atMs: Math.round(v.currentTime * 1000), endMs: null, kind, px, py, x, y, marking: false });
+    const atMs = Math.round(v.currentTime * 1000);
+    setDraft({
+      atMs,
+      endMs: draft?.atMs === atMs ? draft.endMs : null,
+      kind,
+      ...(spot ?? { x: null, y: null }),
+      marking: false,
+    });
     setAsking(true);
   };
   /** "Pedir mudanças": the box about the whole video, the picture paused. */
   const openWhole = () => {
     if (!open) return;
+    setLoop(null);
     if (!asking) prevFocus.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     video.current?.pause();
     setDraft(null);
     setAsking(true);
+  };
+  const openRange = (start: number, end: number | null, body = "") => {
+    setLoop(null);
+    openDraft();
+    setDraft({ atMs: start, endMs: end, kind: body ? "text" : null, x: null, y: null, marking: false });
+    setDraftText(body);
   };
   const closeDraft = () => {
     setDraft(null);
@@ -1056,6 +1111,8 @@ function ReviewBody({ review, w }: { review: VideoReview; w: ReviewWords }) {
     kind: draft?.kind ?? null,
     x: draft?.x ?? null,
     y: draft?.y ?? null,
+    areaWidth: draft?.areaWidth,
+    areaHeight: draft?.areaHeight,
     attachments: draftFiles.inputs,
   });
   /** "Salvar e continuar": the note goes in the list, the box closes, the video is there to go on with. */
@@ -1166,7 +1223,7 @@ function ReviewBody({ review, w }: { review: VideoReview; w: ReviewWords }) {
     return () => window.removeEventListener("keydown", onKey);
   }, [fps]);
 
-  const onPicture = (e: React.MouseEvent<HTMLDivElement>) => {
+  const onPicture = (spot: FrameSpot | null) => {
     if (draft?.marking) {
       markEnd();
       return;
@@ -1175,20 +1232,11 @@ function ReviewBody({ review, w }: { review: VideoReview; w: ReviewWords }) {
       toggle();
       return;
     }
-    const box = e.currentTarget.getBoundingClientRect();
-    const px = e.clientX - box.left;
-    const py = e.clientY - box.top;
-    const f = frameBoxOf(video.current);
-    const inside = f && px >= f.left && px <= f.left + f.width && py >= f.top && py <= f.top + f.height;
-    // With the box open, a tap moves its point here and keeps what it holds.
-    openDraft(
-      px / box.width,
-      py / box.height,
-      inside && f ? (px - f.left) / f.width : null,
-      inside && f ? (py - f.top) / f.height : null,
-      draft?.kind ?? null,
-    );
+    openDraft(spot, draft?.kind ?? null);
   };
+  const selection = useFrameSelection(videoEl, frame, open && !draft?.marking, onPicture);
+  const marker = selection.preview ?? draft;
+  const pictureAction = draft?.marking ? w.markEnd : open ? w.noteHere : playing ? w.pause : w.play;
 
   // A photo, a clip or a link dropped on the picture: a note at that point and frame, about B-roll unless said otherwise.
   const onDrop = (e: React.DragEvent<HTMLDivElement>) => {
@@ -1198,18 +1246,7 @@ function ReviewBody({ review, w }: { review: VideoReview; w: ReviewWords }) {
     const { files, links } = dropped(e.dataTransfer);
     if (files.length === 0 && links.length === 0) return;
     if (!asking) {
-      const box = e.currentTarget.getBoundingClientRect();
-      const px = e.clientX - box.left;
-      const py = e.clientY - box.top;
-      const f = frameBoxOf(video.current);
-      const inside = f && px >= f.left && px <= f.left + f.width && py >= f.top && py <= f.top + f.height;
-      openDraft(
-        px / box.width,
-        py / box.height,
-        inside && f ? (px - f.left) / f.width : null,
-        inside && f ? (py - f.top) / f.height : null,
-        "broll",
-      );
+      openDraft(pointOnFrame(e, frame), "broll");
     } else if (draft?.marking) {
       markEnd();
     }
@@ -1239,7 +1276,7 @@ function ReviewBody({ review, w }: { review: VideoReview; w: ReviewWords }) {
   };
 
   const decideAs = (decision: "approve" | "changes") =>
-    decide.mutate({ decision }, { onSuccess: closeDraft, onError: failed });
+    decide.mutate({ decision, version }, { onSuccess: closeDraft, onError: failed });
   // "Enviar mudanças": what the box holds becomes a note, then every note of this version goes to the maker.
   const unsent = notes.some((n) => !n.sent);
   const canSend = !!maker && !draftFiles.busy && !recorder.recording && !addVoice.isPending && (draftReady || unsent);
@@ -1272,17 +1309,45 @@ function ReviewBody({ review, w }: { review: VideoReview; w: ReviewWords }) {
   const nearNote = (n: VideoReviewNote) =>
     n.atMs !== null && (n.endMs !== null ? nowMs >= n.atMs && nowMs <= n.endMs : Math.abs(nowMs - n.atMs) < 700);
 
+  const extras = (
+    <>
+      {shown && <CommentSteps steps={comments} w={w} />}
+      {tools && <p className="vr-muted vr-keys">{open ? w.keys : w.keysClosed}</p>}
+
+      {/* A person's video has no agent's brief: its task says what was asked. */}
+      {!(review.sender && !review.brief && review.links.length === 0) && (
+        <section className="vr-brief" aria-label={w.briefTitle}>
+          <h2 className="vr-notes__title">{w.briefTitle}</h2>
+          <p className={review.brief ? "vr-brief__text" : "vr-muted"}>{review.brief || w.noBrief}</p>
+          {review.links.length > 0 && (
+            <div className="vr-brief__links">
+              {review.links.map((link) => (
+                <Button key={link.url} size="sm" icon="external" asChild>
+                  <a href={link.url} target="_blank" rel="noreferrer noopener">
+                    {link.label}
+                  </a>
+                </Button>
+              ))}
+            </div>
+          )}
+        </section>
+      )}
+    </>
+  );
   return (
-    <div className="vr-detail">
+    <div data-full={full || undefined} className="vr-detail" data-studio={hasBoard || undefined}>
       <div className="vr-stage">
         {shown && (
-          // biome-ignore lint/a11y/useKeyWithClickEvents: the page's own keys (Enter, N) open the same note box.
-          // biome-ignore lint/a11y/noStaticElementInteractions: a click on the picture is where a note goes.
+          // biome-ignore lint/a11y/useSemanticElements: this drop target contains the video and its status panels.
           <div
             className="vr-picture"
             data-noting={open || undefined}
             data-dropping={dropping || undefined}
-            onClick={onPicture}
+            role="button"
+            tabIndex={0}
+            aria-label={selection.cursor ? `${pictureAction}. ${cursorLabel(selection.cursor, w)}` : pictureAction}
+            aria-description={studio && open && !draft?.marking ? w.areaKeys : undefined}
+            {...(studio ? selection.handlers : { onClick: selection.handlers.onClick })}
             onDragOver={dragOver}
             onDragLeave={(e) => {
               if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setDropping(false);
@@ -1291,7 +1356,8 @@ function ReviewBody({ review, w }: { review: VideoReview; w: ReviewWords }) {
           >
             {/* biome-ignore lint/a11y/useMediaCaption: an edit in review has no captions yet; the notes say what is in it. */}
             <video
-              key={`${shown.artifactId}:${original ? "original" : "light"}`}
+              key={`${shown.version}:${shown.artifactId}:${original ? "original" : "light"}`}
+              data-version={shown.version}
               ref={bindVideo}
               className="vr-video"
               src={videoSrc(shown)}
@@ -1299,26 +1365,44 @@ function ReviewBody({ review, w }: { review: VideoReview; w: ReviewWords }) {
               preload="auto"
               onLoadedMetadata={(e) => {
                 if (!shown.light) setHeld(shown.artifactId);
-                setDuration(e.currentTarget.duration * 1000);
+                const length = e.currentTarget.duration;
+                setDuration(Number.isFinite(length) ? Math.round(length * 1000) : 0);
+                setPlayFailed(false);
                 e.currentTarget.playbackRate = rate;
                 if (resumeAt.current !== null) {
                   e.currentTarget.currentTime = resumeAt.current;
                   resumeAt.current = null;
+                } else if (player.current === review.id) {
+                  player.current = null;
+                  void e.currentTarget.play()?.catch(() => {});
+                } else {
+                  const back = watchedAt(review.id, version);
+                  if (back > 0 && back < length * 1000 - 1000) e.currentTarget.currentTime = back / 1000;
                 }
               }}
               onPlay={() => setPlaying(true)}
               onPause={(e) => {
                 setPlaying(false);
+                keepWatched(review.id, version, e.currentTarget.currentTime * 1000);
                 setNowMs(Math.round(e.currentTarget.currentTime * 1000));
               }}
-              onEnded={() => setPlaying(false)}
+              onEnded={(e) => {
+                setPlaying(false);
+                keepWatched(review.id, version, 0);
+                if (loop) {
+                  e.currentTarget.currentTime = loop.startMs / 1000;
+                  void e.currentTarget.play()?.catch(() => {});
+                } else story.advance();
+              }}
               onError={(e) => {
                 // Only a file this browser can't decode waits for the copy; a dropped connection doesn't.
                 const code = e.currentTarget.error?.code;
                 if (code === MediaError.MEDIA_ERR_DECODE || code === MediaError.MEDIA_ERR_SRC_NOT_SUPPORTED) {
                   setUndecodable(shown.artifactId);
                   setHeld(null);
+                  if (shown.light && original) return;
                 }
+                setPlayFailed(true);
               }}
               onSeeked={(e) => setNowMs(Math.round(e.currentTarget.currentTime * 1000))}
               onTimeUpdate={(e) => {
@@ -1328,23 +1412,14 @@ function ReviewBody({ review, w }: { review: VideoReview; w: ReviewWords }) {
             {undecodable === shown.artifactId && !shown.light && (
               <p className="vr-preparing small">{w.editor.preparing}</p>
             )}
-            {frame &&
-              [
-                ...(draft && draft.x !== null && draft.y !== null
-                  ? [{ id: "draft", x: draft.x, y: draft.y, draft: true }]
-                  : []),
-                ...notes
-                  .filter((n) => n.x !== null && n.y !== null && nearNote(n))
-                  .map((n) => ({ id: n.id, x: n.x ?? 0, y: n.y ?? 0, draft: false })),
-              ].map((ring) => (
-                <span
-                  key={ring.id}
-                  className="vr-ring"
-                  data-draft={ring.draft || undefined}
-                  aria-hidden="true"
-                  style={{ left: frame.left + ring.x * frame.width, top: frame.top + ring.y * frame.height }}
-                />
-              ))}
+            {frame && notes.filter(nearNote).map((n) => <FrameMark key={n.id} frame={frame} spot={n} />)}
+            {frame && marker && <FrameMark frame={frame} spot={marker} draft />}
+            {studio && open && !draft?.marking && !marker && !dropping && (
+              <span className="vr-tap-hint vr-area-hint" aria-hidden="true">
+                <span>{w.areaHint}</span>
+                <span>{w.areaKeys}</span>
+              </span>
+            )}
             {dropping && (
               <div className="vr-dropzone" aria-hidden="true">
                 <Icon name="attach" />
@@ -1365,7 +1440,30 @@ function ReviewBody({ review, w }: { review: VideoReview; w: ReviewWords }) {
           </div>
         )}
 
-        <Scrubber nowMs={nowMs} duration={duration} notes={notes} draft={draft} onSeek={seek} w={w} />
+        {playFailed && (
+          <div className="vr-story__warning" role="alert">
+            {s.failed}
+            <Button
+              size="sm"
+              icon="refresh"
+              onClick={() => {
+                setPlayFailed(false);
+                video.current?.load();
+              }}
+            >
+              {s.retry}
+            </Button>
+          </div>
+        )}
+        <Scrubber
+          scenes={story.scenes}
+          nowMs={nowMs}
+          duration={duration}
+          notes={notes}
+          draft={draft}
+          onSeek={seek}
+          w={w}
+        />
 
         <div className="vr-transport">
           <div className="vr-transport__group">
@@ -1416,9 +1514,8 @@ function ReviewBody({ review, w }: { review: VideoReview; w: ReviewWords }) {
               }}
             />
           </div>
-          <span className="vr-transport__clock">
-            {tools ? frameCode(nowMs, fps) : timecode(nowMs)}{" "}
-            <span className="vr-muted">/ {tools ? frameCode(duration, fps) : timecode(duration)}</span>
+          <span className="vr-transport__clock" data-long={duration >= 3600000 || undefined}>
+            {clock(nowMs)} <span className="vr-muted">/ {clock(duration)}</span>
           </span>
           {tools && (
             <Segmented
@@ -1427,6 +1524,37 @@ function ReviewBody({ review, w }: { review: VideoReview; w: ReviewWords }) {
               value={String(rate)}
               onValueChange={(v) => setSpeed(Number(v))}
               options={RATES.map((r) => ({ value: String(r), label: `${r}×` }))}
+            />
+          )}
+          {segmented && (
+            <Button
+              size="sm"
+              variant={loop ? "default" : "ghost"}
+              icon="repeat"
+              iconOnly
+              aria-pressed={!!loop}
+              aria-label={s.loop}
+              title={s.loop}
+              disabled={asking}
+              onClick={story.toggleLoop}
+            />
+          )}
+          {!hasBoard && canEditScenes && !asking && (
+            <Button size="sm" variant="ghost" icon="plus" onClick={story.edit}>
+              {s.split}
+            </Button>
+          )}
+          {studio && typeof document !== "undefined" && document.fullscreenEnabled && (
+            <Button
+              size="sm"
+              variant="ghost"
+              icon={full ? "shrink" : "fullscreen"}
+              iconOnly
+              aria-label={full ? s.exit : s.full}
+              onClick={() => {
+                if (full) void document.exitFullscreen().catch(failed);
+                else void document.documentElement.requestFullscreen().catch(failed);
+              }}
             />
           )}
           {!showsAdvanced(org) && (
@@ -1444,40 +1572,58 @@ function ReviewBody({ review, w }: { review: VideoReview; w: ReviewWords }) {
             </Tip>
           )}
         </div>
-        {shown && <CommentSteps steps={comments} w={w} />}
-        {tools && <p className="vr-muted vr-keys">{open ? w.keys : w.keysClosed}</p>}
-
-        {/* A person's video has no agent's brief: its task says what was asked. */}
-        {!(review.sender && !review.brief && review.links.length === 0) && (
-          <section className="vr-brief" aria-label={w.briefTitle}>
-            <h2 className="vr-notes__title">{w.briefTitle}</h2>
-            <p className={review.brief ? "vr-brief__text" : "vr-muted"}>{review.brief || w.noBrief}</p>
-            {review.links.length > 0 && (
-              <div className="vr-brief__links">
-                {review.links.map((link) => (
-                  <Button key={link.url} size="sm" icon="external" asChild>
-                    <a href={link.url} target="_blank" rel="noreferrer noopener">
-                      {link.label}
-                    </a>
-                  </Button>
-                ))}
-              </div>
-            )}
-          </section>
-        )}
+        {!studio && extras}
       </div>
 
       <div className="vr-side">
+        {hasBoard && (
+          <div className="vr-current">
+            <div>
+              <span className="vr-current__label">
+                {parts ? s.part : s.scene} {String((parts ? story.slot : story.index) + 1).padStart(2, "0")}
+                {segmented && scene && (
+                  <small>
+                    {timecode(scene.startMs)} – {timecode(scene.endMs)}
+                  </small>
+                )}
+              </span>
+              <h2>{segmented && scene ? sceneName(scene, story.index, s) : review.title}</h2>
+            </div>
+            {segmented && canEditScenes && (
+              <Button
+                size="sm"
+                variant="ghost"
+                icon="edit"
+                iconOnly
+                aria-label={s.edit}
+                title={s.edit}
+                disabled={story.busy || asking}
+                onClick={story.edit}
+              />
+            )}
+          </div>
+        )}
         <div className="vr-head">
           <div className="vr-head__line">
             <StatusChip status={review.status} w={w} />
-            {tools && review.versions.length > 1 ? (
+            {hasBoard && review.versions.length > 1 ? (
+              <Select
+                size="sm"
+                aria-label={w.versionsLabel}
+                value={String(version)}
+                onValueChange={(v) => {
+                  if (asking) waitForDraft();
+                  else changeVersion(Number(v));
+                }}
+                options={review.versions.map((v) => ({ value: String(v.version), label: w.version(v.version) }))}
+              />
+            ) : tools && review.versions.length > 1 ? (
               <Segmented
                 label={w.versionsLabel}
                 size="sm"
                 value={String(version)}
                 onValueChange={(v) => {
-                  closeDraft();
+                  if (asking) return waitForDraft();
                   if (Number(v) !== version) changeVersion(Number(v));
                 }}
                 options={review.versions.map((v) => ({ value: String(v.version), label: w.version(v.version) }))}
@@ -1485,12 +1631,12 @@ function ReviewBody({ review, w }: { review: VideoReview; w: ReviewWords }) {
             ) : (
               <span className="vr-muted">{w.version(version)}</span>
             )}
-            {!tools && review.versions.length > 1 && (
+            {!hasBoard && !tools && review.versions.length > 1 && (
               <Button
                 size="sm"
                 variant="ghost"
                 onClick={() => {
-                  closeDraft();
+                  if (asking) return waitForDraft();
                   changeVersion(isLatest ? (review.versions.at(-2)?.version ?? version) : review.version);
                 }}
               >
@@ -1541,15 +1687,69 @@ function ReviewBody({ review, w }: { review: VideoReview; w: ReviewWords }) {
           )}
         </div>
 
+        {asking && !open && (
+          <div className="vr-story__warning">
+            <p>{w.feed.stale}</p>
+            <p>{draftText}</p>
+            <Button size="sm" onClick={closeDraft}>
+              {w.cancel}
+            </Button>
+          </div>
+        )}
+        {checkedUntil && !asking && (
+          <Button className="vr-limit" size="sm" variant="ghost" icon="clock" onClick={() => story.jump(checkedUntil)}>
+            {s.checked(timecode(checkedUntil))}
+          </Button>
+        )}
+        {studio && !!shown?.captionAlerts?.length && !asking && (
+          <details className="vr-alerts">
+            <summary>
+              {s.alerts} · {shown.captionAlerts.length}
+            </summary>
+            {shown.captionAlerts.map((a) => (
+              <div key={`${a.atMs}:${a.endMs}:${a.code}`} className="vr-alerts__row">
+                <Button size="sm" icon="play" onClick={() => story.jump(a.atMs)}>
+                  {timecode(a.atMs)}
+                </Button>
+                <span>{a.code === "low_caption_contrast" ? s.caption : s.unsafe}</span>
+                {open && !asking && (
+                  <Button
+                    size="sm"
+                    onClick={() => {
+                      story.jump(a.atMs);
+                      openRange(a.atMs, a.endMs ?? null, s.falseAlarm);
+                    }}
+                  >
+                    {s.report}
+                  </Button>
+                )}
+              </div>
+            ))}
+          </details>
+        )}
         <section className="vr-notes" aria-label={w.notesTitle}>
-          <h2 className="vr-notes__title">
-            {w.notesTitle} {notes.length > 0 && <span className="vr-muted">{notes.length}</span>}
-          </h2>
-          {notes.length === 0 ? (
-            <p className="vr-muted">{open ? w.noNotes : w.noNotesClosed}</p>
+          <div className="vr-notes__head">
+            <h2 className="vr-notes__title">
+              {w.notesTitle} {story.inView.length > 0 && <span className="vr-muted">{story.inView.length}</span>}
+            </h2>
+            {segmented && (
+              <Segmented
+                label={w.notesTitle}
+                size="sm"
+                value={story.whole ? "all" : "scene"}
+                onValueChange={(v) => story.setWhole(v === "all")}
+                options={[
+                  { value: "scene", label: s.notes },
+                  { value: "all", label: s.all, count: notes.length },
+                ]}
+              />
+            )}
+          </div>
+          {story.inView.length === 0 ? (
+            <p className="vr-muted">{segmented && !story.whole ? s.empty : open ? w.noNotes : w.noNotesClosed}</p>
           ) : (
             <ul className="vr-notes__list">
-              {notes.map((note) => (
+              {story.inView.map((note) => (
                 <NoteRow
                   key={note.id}
                   note={note}
@@ -1567,9 +1767,23 @@ function ReviewBody({ review, w }: { review: VideoReview; w: ReviewWords }) {
           )}
         </section>
 
+        {open && !asking && hasBoard && (
+          <Button className="vr-note-here" size="sm" icon="message" onClick={() => openDraft()}>
+            {s.add} · {timecode(nowMs)}
+          </Button>
+        )}
         {open && asking && (
           <ChangesBox
             w={w}
+            studio={studio}
+            reference={
+              studio && review.film
+                ? story.slots
+                    .slice(0, story.slot)
+                    .findLast((p) => p.review?.status === "approved" && p.review.artifactId)?.review
+                : undefined
+            }
+            preserve={story.scenes.some((a) => a.approved)}
             at={draft}
             fps={fps}
             tools={tools}
@@ -1606,22 +1820,108 @@ function ReviewBody({ review, w }: { review: VideoReview; w: ReviewWords }) {
           <div className="vr-decide">
             {!maker && <p className="vr-muted">{w.agentGone}</p>}
             <div className="vr-decide__acts">
-              <Button variant="default" icon="edit" disabled={!maker} onClick={openWhole}>
-                {t("reviewHome.askChangesButton")}
-              </Button>
               <Button
-                variant="primary"
-                icon="check"
-                disabled={!maker}
-                loading={decide.isPending && decide.variables?.decision === "approve"}
-                onClick={() => decideAs("approve")}
+                variant="default"
+                icon="edit"
+                disabled={!maker || !!(segmented && scene?.approved)}
+                title={segmented && scene?.approved ? s.preserved : undefined}
+                onClick={() => (segmented && scene ? openRange(scene.startMs, scene.endMs) : openWhole())}
               >
-                {w.approve}
+                {hasBoard ? s.changes : t("reviewHome.askChangesButton")}
               </Button>
+              {segmented && scene && canEditScenes && (
+                <Button
+                  variant={scene.approved ? "default" : "primary"}
+                  icon={scene.approved ? "undo" : "check"}
+                  loading={story.busy}
+                  onClick={() =>
+                    story.update(story.scenes.map((v) => (v === scene ? { ...v, approved: !v.approved } : v)))
+                  }
+                >
+                  {scene.approved ? s.undo : s.approve}
+                </Button>
+              )}
+              <Button
+                variant={segmented && story.scenes.some((a) => !a.approved) ? "ghost" : "primary"}
+                icon="check"
+                disabled={!maker || story.busy}
+                loading={decide.isPending && decide.variables?.decision === "approve"}
+                onClick={() => {
+                  if (!hasBoard) return decideAs("approve");
+                  video.current?.pause();
+                  setApproving(version);
+                }}
+              >
+                {parts || (studio && review.film) ? s.approvePart : segmented ? s.finish : w.approve}
+              </Button>
+              {segmented && (
+                <Button size="sm" variant="ghost" onClick={openWhole}>
+                  {unsent ? s.send : s.whole}
+                </Button>
+              )}
             </div>
           </div>
         )}
       </div>
+      {open && approving === version && (
+        <Dialog
+          open
+          title={review.film ? s.confirmPart(review.film.part) : s.confirm}
+          closeLabel={w.cancel}
+          width={440}
+          onOpenChange={(v) => !v && setApproving(null)}
+        >
+          <DialogBody>
+            <strong>
+              {review.title} · {w.version(version)}
+            </strong>
+            {story.scenes.length > 1 && (
+              <p>{s.progress(story.scenes.filter((a) => a.approved).length, story.scenes.length)}</p>
+            )}
+            {unsent && <p>{s.pending}</p>}
+          </DialogBody>
+          <DialogFooter>
+            <Button onClick={() => setApproving(null)}>{w.cancel}</Button>
+            <Button variant="primary" icon="check" loading={decide.isPending} onClick={() => decideAs("approve")}>
+              {parts || (studio && review.film) ? s.approvePart : s.finish}
+            </Button>
+          </DialogFooter>
+        </Dialog>
+      )}
+      {shown && hasBoard && (
+        <Storyboard
+          review={review}
+          slots={story.slots}
+          scenes={story.scenes}
+          src={videoSrc(shown)}
+          index={story.index}
+          notes={notes}
+          parts={parts}
+          showParts={story.show}
+          jump={story.jump}
+          visit={story.visit}
+          w={w}
+          busy={story.busy || asking}
+          latest={isLatest}
+          continuous={story.continuous}
+          onContinuous={story.sequence}
+          auto={!shown.scenes?.length}
+        />
+      )}
+      {canEditScenes && story.editing?.version === version && (
+        <SceneEdit
+          key={version}
+          w={w}
+          scenes={story.editing.scenes}
+          index={story.editing.index}
+          nowMs={story.editing.nowMs}
+          busy={story.busy}
+          save={story.update}
+          close={() => story.setEditing(null)}
+        />
+      )}
+      {studio && isLatest && !asking && <Recut review={review} video={videoEl} busy={story.busy} />}
+      {studio && <div className="vr-extras">{extras}</div>}
     </div>
   );
 }
@@ -1629,11 +1929,23 @@ function ReviewBody({ review, w }: { review: VideoReview; w: ReviewWords }) {
 /** Which view of a video opens: the review (notes and decision) or the editor's timeline. */
 export type ReviewTab = "review" | "timeline";
 
-export function VideoReviewDetailPage({ reviewId, initialTab }: { reviewId: string; initialTab?: ReviewTab }) {
+export function VideoReviewDetailPage({
+  reviewId,
+  initialTab,
+  studio = false,
+  project,
+}: {
+  reviewId: string;
+  initialTab?: ReviewTab;
+  studio?: boolean;
+  project?: string;
+}) {
   const { org } = useOrg();
   const w = useReviewWords();
   const review = useVideoReview(org.id, reviewId);
+  const player = useRef<string | null>(null);
   const navigate = useNavigate();
+  const [hasDraft, setHasDraft] = useState(false);
   const [tab, setTab] = useState<ReviewTab>(initialTab ?? "review");
   useEffect(() => {
     if (initialTab) setTab(initialTab);
@@ -1641,26 +1953,46 @@ export function VideoReviewDetailPage({ reviewId, initialTab }: { reviewId: stri
   const chooseTab = (next: ReviewTab) => {
     setTab(next);
     void navigate({
-      to: "/org/$orgId/review/$reviewId",
+      to: studio ? "/org/$orgId/video-studio/review/$reviewId" : "/org/$orgId/review/$reviewId",
       params: { orgId: org.id, reviewId },
-      search: next === "timeline" ? { tab: "timeline" } : {},
+      search: { ...(project ? { project } : {}), ...(next === "timeline" ? { tab: "timeline" as const } : {}) },
       replace: true,
     });
   };
   const video = review.data?.medium === "video";
   const latest = review.data?.versions.find((v) => v.version === review.data?.version);
   return (
-    <div className="page page--full vr-page">
-      <Link to="/org/$orgId/review" params={{ orgId: org.id }} className="ac-back">
-        <Icon name="chevronLeft" />
-        {w.back}
-      </Link>
+    <div className="page page--full vr-page" data-plus={studio || undefined}>
+      {studio ? (
+        <Link
+          to="/org/$orgId/video-studio"
+          params={{ orgId: org.id }}
+          search={project ? { project } : { films: true }}
+          className="ac-back"
+        >
+          <Icon name="chevronLeft" />
+          {w.studio.title}
+        </Link>
+      ) : (
+        <Link to="/org/$orgId/review" params={{ orgId: org.id }} className="ac-back">
+          <Icon name="chevronLeft" />
+          {w.back}
+        </Link>
+      )}
       {review.isError && <ErrorState error={review.error} onRetry={() => void review.refetch()} />}
       {review.isPending && <Spinner />}
       {review.data && (
         <>
           <PageHeader
-            title={review.data.title}
+            title={
+              !studio ? (
+                review.data.title
+              ) : (
+                <span className="vr-review-title" title={review.data.film?.title ?? review.data.title}>
+                  {review.data.film?.title ?? review.data.title}
+                </span>
+              )
+            }
             meta={[review.data.client, review.data.agent ? w.by(review.data.agent.name) : ""]
               .filter(Boolean)
               .join(" · ")}
@@ -1668,6 +2000,7 @@ export function VideoReviewDetailPage({ reviewId, initialTab }: { reviewId: stri
               video ? (
                 <Segmented
                   label={w.timeline.tabsLabel}
+                  disabled={hasDraft}
                   size="sm"
                   value={tab}
                   onValueChange={chooseTab}
@@ -1685,13 +2018,22 @@ export function VideoReviewDetailPage({ reviewId, initialTab }: { reviewId: stri
               ) : undefined
             }
           />
-          <TaskParts review={review.data} />
+
+          {!studio && <TaskParts review={review.data} />}
           {review.data.medium === "design" ? (
             <DesignReviewBody review={review.data} w={w} />
           ) : tab === "timeline" ? (
-            <TimelineStudio review={review.data} w={w} />
+            <TimelineStudio studio={studio} review={review.data} w={w} />
           ) : (
-            <ReviewBody review={review.data} w={w} />
+            <ReviewBody
+              studio={studio}
+              project={project}
+              key={review.data.id}
+              review={review.data}
+              w={w}
+              player={player}
+              onDraft={setHasDraft}
+            />
           )}
         </>
       )}

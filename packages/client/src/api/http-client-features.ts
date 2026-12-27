@@ -963,6 +963,13 @@ export function createFeatureApis({ request, files, base, nullOn, fetch: fetchIm
       insights: (orgId, options) =>
         request(`${org(orgId)}/meetings/insights${options?.range ? `?range=${options.range}` : ""}`),
     },
+    studio: {
+      list: (orgId) => request(`${org(orgId)}/video-studio`),
+      get: (orgId, id) => request(`${org(orgId)}/video-studio/${enc(id)}`),
+      create: (orgId, input) => request(`${org(orgId)}/video-studio`, { json: input }),
+      act: (orgId, id, revision, action) =>
+        request(`${org(orgId)}/video-studio/${enc(id)}`, { json: { revision, action } }),
+    },
     videoReviews: {
       list: (orgId) => request(`${org(orgId)}/video-reviews`),
       get: (orgId, reviewId) => request(`${org(orgId)}/video-reviews/${enc(reviewId)}`),
@@ -981,6 +988,10 @@ export function createFeatureApis({ request, files, base, nullOn, fetch: fetchIm
         if (input.x != null && input.y != null) {
           form.append("x", String(input.x));
           form.append("y", String(input.y));
+          if (input.areaWidth != null && input.areaHeight != null) {
+            form.append("areaWidth", String(input.areaWidth));
+            form.append("areaHeight", String(input.areaHeight));
+          }
         }
         if (input.attachments?.length) form.append("attachments", JSON.stringify(input.attachments));
         if (input.language) form.append("language", input.language);
@@ -990,6 +1001,11 @@ export function createFeatureApis({ request, files, base, nullOn, fetch: fetchIm
         request(`${org(orgId)}/video-reviews/${enc(reviewId)}/notes/${enc(noteId)}`, { method: "DELETE" }),
       dismiss: (orgId, reviewId, input) =>
         request(`${org(orgId)}/video-reviews/${enc(reviewId)}/dismissal`, { json: input }),
+      updateScenes: (orgId, reviewId, { version, ...input }) =>
+        request(`${org(orgId)}/video-reviews/${enc(reviewId)}/versions/${version}/scenes`, {
+          method: "PUT",
+          json: input,
+        }),
       decide: (orgId, reviewId, input) =>
         request(`${org(orgId)}/video-reviews/${enc(reviewId)}/decision`, { json: input }),
 

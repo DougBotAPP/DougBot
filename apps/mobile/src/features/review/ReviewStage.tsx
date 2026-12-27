@@ -1,30 +1,33 @@
-import { timecode, type VideoReviewNote } from "@dougbot/client";
+import { type ReviewScene, timecode, type VideoReviewNote } from "@dougbot/client";
 import { useCommentSteps } from "@dougbot/client/lib/review-comments";
 import { useEventListener } from "expo";
 import { useVideoPlayer, VideoView } from "expo-video";
-import { type ComponentRef, type MutableRefObject, useEffect, useMemo, useRef, useState } from "react";
-import { ActivityIndicator, type GestureResponderEvent, Pressable, StyleSheet, View } from "react-native";
+import { type ComponentRef, type MutableRefObject, type ReactNode, useEffect, useMemo, useRef, useState } from "react";
+import { ActivityIndicator, type GestureResponderEvent, Platform, Pressable, StyleSheet, View } from "react-native";
 import { Button, Icon, IconButton, Text } from "@/ui";
 import { usePane } from "@/ui/pane";
-import { useColors } from "../shared/hooks";
+import { useColors, useErrorToast } from "../shared/hooks";
 import { tapHaptic } from "../shared/parts";
 import { fraction, pictureBox, REVIEW_FPS, ringsAt } from "./logic";
 import { ownSource, useReviewWords } from "./media";
+import { StudioArea, StudioMark } from "./StudioMark";
+import { StudioPlayer } from "./StudioThumbnails";
+import { StudioTransport } from "./StudioTransport";
+import type { FramePoint } from "./scene-logic";
 
 /** How many times a failed load is tried again on its own before the error shows, and the wait before each. */
 const AUTO_RETRIES = 2;
 const RETRY_DELAY_MS = 1500;
 
 /** Where a tap on the picture asks for a note: the moment and the point on the picture. */
-export interface PicturePoint {
+export interface PicturePoint extends FramePoint {
   atMs: number;
-  x: number;
-  y: number;
 }
 
 /** What the screen around the player may do with it. */
 export interface StageControls {
   seekNote: (note: VideoReviewNote) => void;
+  jump: (ms: number) => void;
   pause: () => void;
   now: () => number;
 }
@@ -43,21 +46,32 @@ export function ReviewStage({
   controls,
   onPoint,
   onTime,
+  onDuration,
+  children,
   startMs = 0,
+  maxWidth,
+  studio = false,
+  scene,
 }: {
+  studio?: boolean;
+  scene?: ReviewScene;
   uri: string;
   version: number;
   /** Where to start: the place kept when the light copy and the original (HD) swap. */
   startMs?: number;
+  maxWidth?: number;
   notes: VideoReviewNote[];
   /** The note being written, when it has a point. */
-  draft: { x: number; y: number } | null;
+  draft: FramePoint | null;
   controls: MutableRefObject<StageControls | null>;
-  onPoint: (point: PicturePoint) => void;
+  onPoint?: (point: PicturePoint) => void;
   onTime?: (ms: number) => void;
+  onDuration: (ms: number) => void;
+  children?: ReactNode;
 }) {
   const w = useReviewWords();
   const c = useColors();
+  const showError = useErrorToast();
   const screen = usePane();
   // Read once per file: a renewed cookie must not load the video again mid-review.
   const source = useMemo(() => ownSource(uri), [uri]);
@@ -65,11 +79,14 @@ export function ReviewStage({
     p.timeUpdateEventInterval = 0.1;
     p.loop = false;
   });
+  const [loop, setLoop] = useState(false);
   const [ms, setMs] = useState(0);
   const [duration, setDuration] = useState(0);
   const [playing, setPlaying] = useState(false);
   const [loading, setLoading] = useState(true);
   const [failed, setFailed] = useState(false);
+  const view = useRef<VideoView>(null);
+  const container = useRef<ComponentRef<typeof View>>(null);
   const [aspect, setAspect] = useState(9 / 16);
 
   useEventListener(player, "playingChange", ({ isPlaying }) => setPlaying(isPlaying));
@@ -90,6 +107,7 @@ export function ReviewStage({
     void player.replaceAsync(source).catch(() => setFailed(true));
   };
   useEventListener(player, "statusChange", ({ status }) => {
+    if (status === "error") onDuration(0);
     if (status === "error" && tries.current < AUTO_RETRIES) {
       tries.current += 1;
       setLoading(true);
@@ -101,18 +119,38 @@ export function ReviewStage({
     setFailed(status === "error");
   });
   useEventListener(player, "timeUpdate", ({ currentTime }) => {
+    if (loop && scene && player.playing && currentTime * 1000 >= scene.endMs) {
+      seek(scene.startMs);
+      return;
+    }
     setMs(currentTime * 1000);
     onTime?.(currentTime * 1000);
   });
-  useEventListener(player, "sourceLoad", ({ duration: d, availableVideoTracks }) => {
+  useEventListener(player, "playToEnd", () => {
+    if (loop && scene) {
+      seek(scene.startMs);
+      player.play();
+    }
+  });
+  // The web implementation of expo-video has no sourceLoad event or track sizes.
+  const loaded = (d: number, size?: { width: number; height: number }) => {
+    if (!Number.isFinite(d) || d <= 0) return;
     setDuration(d * 1000);
+    onDuration(Math.round(d * 1000));
     if (startMs > 0) {
       player.currentTime = startMs / 1000;
       setMs(startMs);
     }
-    const size = availableVideoTracks[0]?.size;
     if (size && size.width > 0 && size.height > 0) setAspect(size.width / size.height);
-  });
+  };
+  useEventListener(player, "sourceLoad", ({ duration: d, availableVideoTracks }) =>
+    loaded(d, availableVideoTracks[0]?.size),
+  );
+  const firstFrame = () => {
+    if (Platform.OS !== "web") return;
+    const element = (container.current as unknown as HTMLElement | null)?.querySelector("video");
+    if (element) loaded(element.duration, { width: element.videoWidth, height: element.videoHeight });
+  };
 
   const seek = (to: number) => {
     const end = duration > 0 ? duration : Number.POSITIVE_INFINITY;
@@ -121,19 +159,15 @@ export function ReviewStage({
     setMs(at);
     onTime?.(at);
   };
-  const comments = useCommentSteps(
-    notes,
-    version,
-    ms,
-    (at) => {
-      player.pause();
-      seek(at);
-    },
-    w,
-  );
+  const jump = (at: number) => {
+    player.pause();
+    seek(at);
+  };
+  const comments = useCommentSteps(notes, version, ms, jump, w);
   useEffect(() => {
     controls.current = {
       seekNote: comments.go,
+      jump,
       pause: () => player.pause(),
       now: () => player.currentTime * 1000,
     };
@@ -145,13 +179,17 @@ export function ReviewStage({
     [controls],
   );
 
-  const box = pictureBox(aspect, screen.width - 32, Math.round(screen.height * 0.56));
+  const box = pictureBox(
+    aspect,
+    Math.min(screen.width - 32, maxWidth ?? screen.width),
+    Math.round(screen.height * (studio ? 0.4 : 0.56)),
+  );
   const onPicture = (e: GestureResponderEvent) => {
     if (failed) return;
     tapHaptic();
     player.pause();
     const now = player.currentTime * 1000;
-    onPoint({
+    onPoint?.({
       atMs: Math.round(now),
       x: fraction(e.nativeEvent.locationX / box.width),
       y: fraction(e.nativeEvent.locationY / box.height),
@@ -166,26 +204,51 @@ export function ReviewStage({
   const rings = ringsAt(notes, ms);
 
   return (
-    <View style={styles.wrap}>
-      <View style={[styles.picture, { width: box.width, height: box.height }]}>
+    <View style={[styles.wrap, studio && { gap: 4 }]}>
+      <View ref={container} style={[styles.picture, { width: box.width, height: box.height }]}>
         <VideoView
+          ref={view}
           player={player}
+          onFirstFrameRender={firstFrame}
           nativeControls={false}
           contentFit="contain"
           allowsPictureInPicture={false}
           // The size too, not only the edges: on the web a <video> keeps its own size between edges.
           style={[StyleSheet.absoluteFill, { width: box.width, height: box.height }]}
         />
-        <Pressable
-          style={StyleSheet.absoluteFill}
-          onPress={onPicture}
-          accessibilityRole="button"
-          accessibilityLabel={w.tapHint}
-        />
-        {rings.map((n) => (
-          <Ring key={n.id} x={(n.x ?? 0) * box.width} y={(n.y ?? 0) * box.height} color="#fff" />
-        ))}
-        {draft ? <Ring x={draft.x * box.width} y={draft.y * box.height} color={c.green} /> : null}
+        {studio && onPoint && !failed ? (
+          <StudioMark
+            box={box}
+            pause={() => player.pause()}
+            mark={(point) => onPoint({ ...point, atMs: Math.round(player.currentTime * 1000) })}
+          />
+        ) : (
+          <Pressable
+            style={StyleSheet.absoluteFill}
+            onPress={onPicture}
+            accessibilityRole="button"
+            accessibilityLabel={onPoint ? w.tapHint : w.pause}
+          />
+        )}
+        {rings.map((n) =>
+          studio && n.areaWidth && n.areaHeight ? (
+            <StudioArea
+              key={n.id}
+              point={{ x: n.x ?? 0, y: n.y ?? 0, areaWidth: n.areaWidth, areaHeight: n.areaHeight }}
+              box={box}
+              color="#fff"
+            />
+          ) : (
+            <Ring key={n.id} x={(n.x ?? 0) * box.width} y={(n.y ?? 0) * box.height} color="#fff" />
+          ),
+        )}
+        {draft ? (
+          studio && draft.areaWidth && draft.areaHeight ? (
+            <StudioArea box={box} color={c.green} point={draft} />
+          ) : (
+            <Ring x={draft.x * box.width} y={draft.y * box.height} color={c.green} />
+          )
+        ) : null}
         {loading && !failed ? (
           <View style={styles.center} pointerEvents="none">
             <ActivityIndicator color="#fff" />
@@ -214,10 +277,11 @@ export function ReviewStage({
         value={duration > 0 ? ms / duration : 0}
         marks={duration > 0 ? notes.filter((n) => n.atMs !== null).map((n) => (n.atMs ?? 0) / duration) : []}
         label={w.scrub}
-        onSeek={(f) => seek(f * duration)}
+        scene={scene && duration > 0 ? { from: scene.startMs / duration, to: scene.endMs / duration } : undefined}
+        onSeek={(f) => (studio ? jump(f * duration) : seek(f * duration))}
       />
 
-      <View style={styles.controls}>
+      <View style={[styles.controls, studio && { gap: screen.width < 340 ? 6 : 12 }]}>
         <Key icon="left" mark="1 s" label={w.back1s} onPress={() => step(-1000)} />
         <Key icon="left" mark="1 f" label={w.back1f} onPress={() => step(-frame)} />
         <Pressable
@@ -225,7 +289,7 @@ export function ReviewStage({
             tapHaptic();
             if (player.playing) player.pause();
             else {
-              if (duration > 0 && ms >= duration - 50) seek(0);
+              if (duration > 0 && ms >= duration - 50) seek(loop && scene ? scene.startMs : 0);
               player.play();
             }
           }}
@@ -238,9 +302,26 @@ export function ReviewStage({
         <Key icon="right" mark="1 f" label={w.fwd1f} onPress={() => step(frame)} />
         <Key icon="right" mark="1 s" label={w.fwd1s} onPress={() => step(1000)} />
       </View>
-      <Text variant="footnote" tone="muted" style={styles.clock}>
-        {`${timecode(ms)} / ${duration > 0 ? timecode(duration) : "–"}`}
-      </Text>
+      {studio ? (
+        <>
+          <StudioTransport
+            full={Platform.OS === "web" ? undefined : () => void view.current?.enterFullscreen().catch(showError)}
+            player={player}
+            ms={ms}
+            duration={duration}
+            loop={loop}
+            toggle={scene ? () => setLoop((value) => !value) : undefined}
+          />
+          <StudioPlayer.Provider value={player}>{children}</StudioPlayer.Provider>
+        </>
+      ) : (
+        <>
+          <Text variant="footnote" tone="muted" style={styles.clock}>
+            {`${timecode(ms)} / ${duration > 0 ? timecode(duration) : "–"}`}
+          </Text>
+          {children}
+        </>
+      )}
       {comments.count > 0 && !failed && (
         <View style={styles.comments}>
           <View style={styles.steps}>
@@ -313,7 +394,9 @@ function Timeline({
   marks,
   label,
   onSeek,
+  scene,
 }: {
+  scene?: { from: number; to: number };
   value: number;
   marks: number[];
   label: string;
@@ -362,6 +445,19 @@ function Timeline({
       <View style={[styles.line, { backgroundColor: c.plate }]}>
         <View style={[styles.filled, { width: `${shown * 100}%`, backgroundColor: c.ink }]} />
       </View>
+      {scene ? (
+        <View
+          pointerEvents="none"
+          style={{
+            position: "absolute",
+            left: `${fraction(scene.from) * 100}%`,
+            width: `${Math.max(0, fraction(scene.to) - fraction(scene.from)) * 100}%`,
+            height: 8,
+            borderRadius: 4,
+            backgroundColor: c.greenText,
+          }}
+        />
+      ) : null}
       {marks.map((m, i) => (
         <View
           // biome-ignore lint/suspicious/noArrayIndexKey: the ticks of one timeline, in the notes' order

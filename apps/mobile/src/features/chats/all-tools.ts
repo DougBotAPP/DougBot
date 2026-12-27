@@ -10,6 +10,7 @@ export type ToolKey =
   | "whatsapp"
   | "calendar"
   | "media"
+  | "studio"
   | "search"
   | "proposals"
   | "issues"
@@ -62,6 +63,7 @@ export const TOOLS: readonly ToolDef[] = [
   { key: "marketplace", href: "/marketplace", icon: "store" },
   { key: "wiki", href: "/wiki", icon: "book" },
   { key: "media", href: "/media", icon: "image", needs: "media" },
+  { key: "studio", href: "/video-studio", icon: "review", needs: "member" },
   { key: "drive", href: "/drive", icon: "drive" },
   { key: "vault", href: "/settings/vault", icon: "lock", needs: "member", always: true },
   { key: "computer", href: "/settings/devices", icon: "laptop", needs: "member", always: true },

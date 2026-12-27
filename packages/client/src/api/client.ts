@@ -78,6 +78,8 @@ import type {
   PersonWorkInput,
   ReviewPost,
   ReviewPostPatch,
+  ReviewScene,
+  ReviewScenesInput,
   ReviewWhatsAppTarget,
   VideoReview,
   VideoReviewDecision,
@@ -3719,10 +3721,12 @@ export interface ApiClient {
     ): Promise<MeetingHistoryAnswer>;
     insights?(orgId: string, options?: { range?: MeetingInsightRange }): Promise<MeetingsInsights>;
   };
+  studio?: import("@dougbot/ui/app-api").StudioApi;
   videoReviews?: {
     list(orgId: string): Promise<{ reviews: VideoReviewSummary[] }>;
     get(orgId: string, reviewId: string): Promise<VideoReview>;
     dismiss?(orgId: string, reviewId: string, input: { version: number; dismissed: boolean }): Promise<void>;
+    updateScenes?(orgId: string, reviewId: string, input: ReviewScenesInput): Promise<{ scenes: ReviewScene[] }>;
     /** A version's video for the player: the light copy for phones, or the original with `original` (HD). */
     videoUrl(orgId: string, reviewId: string, version: number, options?: { original?: boolean }): string;
     addNote(orgId: string, reviewId: string, input: VideoReviewNoteInput): Promise<VideoReviewNote>;

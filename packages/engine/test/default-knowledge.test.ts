@@ -431,6 +431,35 @@ describe("video frame craft triggers and delivery", () => {
     expect(performance.now() - started).toBeLessThan(500);
   });
 
+  test("long-form review includes the handoff and stays out of book and film questions", () => {
+    const guide = VIDEO_FRAME_CRAFT_KNOWLEDGE;
+    for (const prompt of [
+      "Monte o episódio por capítulos",
+      "Revisar trechos por cenas",
+      "Revisa o storyboard",
+      "Edit the film in chapters",
+    ]) {
+      expect(guide.matches(prompt), prompt).toBe(true);
+    }
+    for (const prompt of [
+      "Qual é o filme?",
+      "Revisar capítulos do livro",
+      "Quando sai o episódio?",
+      "Revisar trechos do contrato",
+    ]) {
+      expect(guide.matches(prompt), prompt).toBe(false);
+    }
+    for (const term of [
+      '"kind":"chapter"',
+      "film:",
+      "set_review_brief",
+      "read_review",
+      "trechos aprovados",
+      "medição parcial",
+    ])
+      expect(guide.body).toContain(term);
+  });
+
   test("stands for video workspaces while keeping defaultKnowledgeCliSkills(new Set()) unchanged", () => {
     const sonyStanding = "Produtora de reels verticais.\nYou are SONY (@sony), Editora de vídeo.";
     expect(defaultKnowledgeCliSkills(new Set()).map((s) => s.slug)).toEqual(["web-scraping", "local-scripts"]);

@@ -1,8 +1,9 @@
-import { VIDEO_REVIEW_NOTE_KINDS, type VideoReviewNoteKind } from "@dougbot/client";
+import { VIDEO_REVIEW_NOTE_KINDS, type VideoReviewNoteKind, type VideoReviewSummary } from "@dougbot/client";
 import { Button, Textarea } from "@dougbot/ui";
 import { type ClipboardEvent, useEffect, useId, useRef } from "react";
 import { useTranslation } from "react-i18next";
 import { AttachEditor, type Attachments, carries, dropped } from "./Attachments";
+import { EditDirection } from "./EditDirection";
 import { RecordingLevel } from "./RecordingLevel";
 import type { NoteRecorder } from "./recorder";
 import { frameCode, type ReviewWords, timecode } from "./words";
@@ -23,6 +24,9 @@ export interface ChangesAt {
 export function ChangesBox({
   w,
   at,
+  studio,
+  reference,
+  preserve,
   fps,
   tools,
   text,
@@ -45,6 +49,9 @@ export function ChangesBox({
 }: {
   w: ReviewWords;
   at: ChangesAt | null;
+  studio?: boolean;
+  reference?: VideoReviewSummary;
+  preserve?: boolean;
   fps: number;
   tools: boolean;
   text: string;
@@ -168,7 +175,22 @@ export function ChangesBox({
           </Button>
         )}
       </div>
+      {studio && (
+        <EditDirection
+          reference={reference}
+          w={w}
+          add={(line) => {
+            onText([text.trim(), line].filter(Boolean).join("\n"));
+            field.current?.focus();
+          }}
+        />
+      )}
       <AttachEditor at={files} w={w} />
+      {studio && canSend && (
+        <p className="vr-muted">
+          {w.studio.scope} {preserve && w.studio.preserved}
+        </p>
+      )}
       <div className="vr-ask__acts">
         {canSave && (
           <Button loading={saving} disabled={recorder.recording} onClick={onSave}>
