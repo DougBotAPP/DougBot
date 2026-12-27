@@ -18,6 +18,8 @@ import {
   WRAP_UP_REPLY_NOTE,
   withJudgeFallback,
 } from "../src";
+import { cutText } from "../src/format";
+import { canonicalJson } from "../src/tools/json-schema";
 import { type Fixture, setup } from "./fixtures";
 
 /**
@@ -367,5 +369,36 @@ describe("what counts as repetition", () => {
   test("after a verdict, only new steps count", () => {
     const same = page("Page one");
     expect(signs([same, same, same, same, same, same], 3)).toEqual([null, null, "same_call", null, null, "same_call"]);
+  });
+
+  test("noteStep produces byte-identical hashes and summaries across null, undefined, and multi-call inputs", () => {
+    const calls = [
+      { name: "read_file", input: { z: 1, a: [2, 3] }, content: "Line 42\n  tabs\t99  ", isError: false },
+      { name: "ping", input: null, content: "Error 503   at 1234", isError: true },
+      { name: "noop", input: undefined, content: "Error 500 at 99", isError: true },
+    ];
+    const { state } = noteStep(undefined, 1, calls);
+    const step = state.steps[0];
+    const norm = (t: string) => t.replace(/\d+/g, "#").replace(/\s+/g, " ").trim();
+    const h = (t: string) => Bun.hash(t).toString(36);
+    expect(step?.call).toBe(h(canonicalJson(calls.map((c) => [c.name, c.input ?? null]))));
+    expect(step?.outcomes).toEqual(calls.map((c) => h(canonicalJson([c.name, c.input ?? null, norm(c.content)]))));
+    expect(step?.error).toBe(
+      h(
+        calls
+          .filter((c) => c.isError)
+          .map((c) => norm(c.content))
+          .sort()
+          .join("\n"),
+      ),
+    );
+    expect(step?.said).toEqual(
+      calls.map((c) => ({
+        tool: c.name,
+        input: cutText(canonicalJson(c.input ?? {}), 200),
+        result: cutText(c.content, 300),
+        ...(c.isError ? { failed: true as const } : {}),
+      })),
+    );
   });
 });

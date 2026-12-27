@@ -298,8 +298,15 @@ export function memoryReviewPrompt(
 /** Extracts the first balanced JSON object from raw model output (handling markdown code fences). */
 export function extractJsonObject(raw: string): Record<string, unknown> | null {
   const trimmed = raw.trim();
-  const fenced = trimmed.match(/```(?:json)?\s*([\s\S]*?)```/i);
-  const text = (fenced?.[1] ?? trimmed).trim();
+  let text = trimmed;
+  // Linear fence scan avoids quadratic regex backtracking on truncated/unclosed fences.
+  const open = trimmed.indexOf("```");
+  if (open !== -1) {
+    let bodyStart = open + 3;
+    if (trimmed.slice(bodyStart, bodyStart + 4).toLowerCase() === "json") bodyStart += 4;
+    const close = trimmed.indexOf("```", bodyStart);
+    if (close !== -1) text = trimmed.slice(bodyStart, close).trim();
+  }
   const start = text.indexOf("{");
   if (start === -1) return null;
   let depth = 0;

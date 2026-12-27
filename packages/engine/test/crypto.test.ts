@@ -1,13 +1,16 @@
 import { expect, test } from "bun:test";
-import { randomBytes } from "node:crypto";
+import { hkdfSync, randomBytes } from "node:crypto";
 import {
   aesGcmDecrypt,
   aesGcmEncrypt,
   createLocalKeyWrapper,
   deriveSecret,
+  inviteLinkToken,
+  openAccountToken,
   openSecret,
   operatorInputDigest,
   SealedValueError,
+  sealAccountToken,
   sealSecret,
   sha256,
 } from "../src";
@@ -74,4 +77,24 @@ test("an input's digest is the same for one workspace and one hash, and another 
   expect(operatorInputDigest("another-secret".padEnd(48, "y"), orgA, hash)).not.toBe(digest);
   // Keyed: nobody without the server's secret makes it from the hash.
   expect(hash).not.toContain(digest);
+});
+
+test("HKDF cache matches raw hkdfSync and handles >8 distinct master secrets cleanly", () => {
+  const expectedHex = (secret: string, purpose: string) =>
+    Buffer.from(hkdfSync("sha256", secret, "agentes.chat", `agentes.chat/${purpose}/v1`, 32)).toString("hex");
+  const secrets = Array.from({ length: 16 }, (_, i) => `master-secret-rotation-${i}-${"x".repeat(32)}`);
+  // Exceed cache cap (8 master secrets) to exercise FIFO eviction, then re-read evicted secrets.
+  for (const secret of secrets) {
+    expect(deriveSecret(secret, "human-pass")).toBe(expectedHex(secret, "human-pass"));
+    expect(deriveSecret(secret, "account-tokens")).toBe(expectedHex(secret, "account-tokens"));
+  }
+  const [firstSecret = "", secondSecret = ""] = secrets;
+  for (const secret of secrets) {
+    expect(deriveSecret(secret, "human-pass")).toBe(expectedHex(secret, "human-pass"));
+    const sealed = sealAccountToken(secret, "accessToken", "tok-123");
+    expect(openAccountToken(secret, "accessToken", sealed)).toBe("tok-123");
+    expect(openAccountToken(firstSecret === secret ? secondSecret : firstSecret, "accessToken", sealed)).toBeNull();
+  }
+  expect(inviteLinkToken(firstSecret, "link-1")).toBe(inviteLinkToken(firstSecret, "link-1"));
+  expect(inviteLinkToken(firstSecret, "link-1")).not.toBe(inviteLinkToken(secondSecret, "link-1"));
 });

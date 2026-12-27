@@ -1,4 +1,4 @@
-import { and, asc, type Database, eq, inArray, schema } from "@dougbot/db";
+import { type Database, rowsOf, schema, sql } from "@dougbot/db";
 import { formatReviewTranscript, promptJson, type ReviewChatMessage, redactForReview } from "./memory-review-prompt";
 
 /**
@@ -44,24 +44,96 @@ function summarizeToolStep(name: string, input: Record<string, unknown> | undefi
  */
 export async function collectWorkSteps(db: Database, orgId: string, runIds: readonly string[]): Promise<WorkStep[]> {
   if (runIds.length === 0) return [];
-  const rows = await db
-    .select({
-      runId: schema.agentRunSteps.runId,
-      seq: schema.agentRunSteps.seq,
-      kind: schema.agentRunSteps.kind,
-      data: schema.agentRunSteps.data,
-    })
-    .from(schema.agentRunSteps)
-    .where(
-      and(
-        eq(schema.agentRunSteps.orgId, orgId),
-        inArray(schema.agentRunSteps.runId, [...runIds]),
-        inArray(schema.agentRunSteps.kind, ["tool_call", "tool_result"]),
-      ),
-    )
-    .orderBy(asc(schema.agentRunSteps.createdAt), asc(schema.agentRunSteps.seq));
+  const runIdList = sql.join(
+    runIds.map((id) => sql`${id}::uuid`),
+    sql`, `,
+  );
+  // Project only the scalar fields needed by `summarizeWorkSteps`: non-error `tool_result` content is never read or
+  // sent over the wire, and error / interesting inputs are capped at 2,000 chars before `redactForReview(...).slice(0, 300)`.
+  const rows = rowsOf<{
+    run_id: string;
+    kind: string;
+    call_id: string | null;
+    tool_name: string | null;
+    interesting: string | null;
+    is_error: boolean | null;
+    completed: boolean | null;
+    err_text: string | null;
+  }>(
+    await db.execute(sql`
+      select
+        s.run_id,
+        s.kind,
+        coalesce(
+          case when jsonb_typeof(d."toolUseId") = 'string' then nullif(d."toolUseId" #>> '{}', '') end,
+          case when jsonb_typeof(d.id) = 'string' then nullif(d.id #>> '{}', '') end,
+          case when jsonb_typeof(d."callId") = 'string' then nullif(d."callId" #>> '{}', '') end
+        ) as call_id,
+        case
+          when s.kind = 'tool_call' and jsonb_typeof(d.name) = 'string' then d.name #>> '{}'
+        end as tool_name,
+        case
+          when jsonb_typeof(inp.val) = 'string' then left(btrim(inp.val #>> '{}', E' \\t\\n\\r\\f\\v'), 2000)
+        end as interesting,
+        case
+          when s.kind = 'tool_result' then (d."isError" = 'true'::jsonb or d.error = 'true'::jsonb)
+        end as is_error,
+        case
+          when s.kind = 'tool_result' then (d."isError" = 'false'::jsonb)
+        end as completed,
+        case
+          when s.kind = 'tool_result' and (d."isError" = 'true'::jsonb or d.error = 'true'::jsonb) then
+            left(btrim(coalesce(
+              case when jsonb_typeof(d.content) = 'string' then d.content #>> '{}' end,
+              case when jsonb_typeof(d."errorMessage") = 'string' then d."errorMessage" #>> '{}' end
+            ), E' \\t\\n\\r\\f\\v'), 2000)
+        end as err_text
+      from ${schema.agentRunSteps} s
+      left join lateral jsonb_to_record(s.data) as d(
+        "toolUseId" jsonb,
+        id jsonb,
+        "callId" jsonb,
+        name jsonb,
+        input jsonb,
+        "isError" jsonb,
+        error jsonb,
+        content jsonb,
+        "errorMessage" jsonb
+      ) on true
+      left join lateral (
+        select coalesce(
+          nullif(d.input -> 'command', 'null'::jsonb),
+          nullif(d.input -> 'path', 'null'::jsonb),
+          nullif(d.input -> 'name', 'null'::jsonb),
+          nullif(d.input -> 'url', 'null'::jsonb),
+          nullif(d.input -> 'query', 'null'::jsonb)
+        ) as val
+      ) inp on s.kind = 'tool_call' and jsonb_typeof(d.input) = 'object'
+      where s.org_id = ${orgId}::uuid
+        and s.run_id in (${runIdList})
+        and s.kind in ('tool_call', 'tool_result')
+      order by s.created_at asc, s.seq asc
+    `),
+  );
 
-  return summarizeWorkSteps(rows);
+  return summarizeWorkSteps(
+    rows.map((r) => ({
+      runId: r.run_id,
+      kind: r.kind,
+      data:
+        r.kind === "tool_call"
+          ? {
+              toolUseId: r.call_id ?? undefined,
+              name: r.tool_name ?? "",
+              input: r.interesting !== null ? { command: r.interesting } : undefined,
+            }
+          : {
+              toolUseId: r.call_id ?? undefined,
+              isError: r.is_error === true ? true : r.completed === true ? false : undefined,
+              content: r.err_text ?? undefined,
+            },
+    })),
+  );
 }
 
 /** Tool identifiers are local to a run. Older traces sometimes have no identifier at all. */

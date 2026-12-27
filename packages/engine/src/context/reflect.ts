@@ -1,5 +1,6 @@
 import { and, type Database, desc, eq, inArray, isNull, schema, sql } from "@dougbot/db";
 import { currentHandles } from "../agents";
+import { caches } from "../cache";
 import { UsageCapExceededError } from "../errors";
 import { cutText, cutTextEnd } from "../format";
 import { checkGuardrailPause } from "../guardrails";
@@ -10,12 +11,11 @@ import { isPersonalWorkspace } from "../workspace-mode";
 import {
   type ConsolidateResult,
   changesPermissions,
+  checkContent,
   consolidateItem,
   type Evidence,
-  insertContextItem,
   looksLikeSecret,
   normalizeSubject,
-  supersede,
 } from "./items";
 import { overlap } from "./judgments";
 import { type Outcome, outcomesForThread } from "./outcomes";
@@ -31,7 +31,7 @@ import {
   resolveSummaryModel,
 } from "./summaries";
 
-const { threadReflections, messageReactions, agents, contextItems } = schema;
+const { threadReflections, messageReactions, agents, contextItems, outbox } = schema;
 
 export const REFLECT_DEFAULTS = { maxPerThread: 5, everyMessages: 20, idleMinutes: 120 };
 
@@ -157,59 +157,69 @@ export async function reflectThread(
   const out: ReflectResult = { results: [], rejected: [], proposals: [] };
   const cfg = { ...REFLECT_DEFAULTS, ...deps.reflect };
   const judge = judgeOf(deps);
-  const thread = await loadThread(db, input.orgId, input.threadRootId);
+  const [thread, [state]] = await Promise.all([
+    loadThread(db, input.orgId, input.threadRootId),
+    db.select().from(threadReflections).where(eq(threadReflections.threadRootId, input.threadRootId)),
+  ]);
   const last = thread?.messages.at(-1);
   if (!thread || !last) return { ...out, skipped: "missing" };
-  const [state] = await db
-    .select()
-    .from(threadReflections)
-    .where(eq(threadReflections.threadRootId, input.threadRootId));
   if (state && state.runs >= cfg.maxPerThread) return { ...out, skipped: "cap_reached" };
   if (state?.coveredUntil && state.coveredUntil >= last.createdAt) return { ...out, skipped: "nothing_new" };
 
   const agentIds = [...new Set(thread.messages.flatMap((m) => (m.authorAgentId ? [m.authorAgentId] : [])))];
-  const outcomeRows = await outcomesForThread(db, input.orgId, {
-    threadRootId: input.threadRootId,
-    agentIds,
-    since: new Date(thread.root.createdAt.getTime() - 7 * 86_400_000),
-  });
-  const reactions = await db
-    .select()
-    .from(messageReactions)
-    .where(
-      and(
-        eq(messageReactions.orgId, input.orgId),
-        inArray(
-          messageReactions.messageId,
-          thread.messages.map((m) => m.id),
+  const [outcomeRows, reactions, orgAgents, orgPaused, agentPauses] = await Promise.all([
+    outcomesForThread(db, input.orgId, {
+      threadRootId: input.threadRootId,
+      agentIds,
+      since: new Date(thread.root.createdAt.getTime() - 7 * 86_400_000),
+    }),
+    db
+      .select()
+      .from(messageReactions)
+      .where(
+        and(
+          eq(messageReactions.orgId, input.orgId),
+          inArray(
+            messageReactions.messageId,
+            thread.messages.map((m) => m.id),
+          ),
         ),
       ),
-    );
-  const orgAgents = await db
-    .select({ id: agents.id, handle: agents.handle, builtin: agents.builtin })
-    .from(agents)
-    .where(and(eq(agents.orgId, input.orgId), isNull(agents.archivedAt)));
+    db
+      .select({ id: agents.id, handle: agents.handle, builtin: agents.builtin })
+      .from(agents)
+      .where(and(eq(agents.orgId, input.orgId), isNull(agents.archivedAt))),
+    checkGuardrailPause(db, input.orgId, { personWaiting: false }),
+    agentIds.length > 0
+      ? Promise.all(agentIds.map((agentId) => checkGuardrailPause(db, input.orgId, { agentId, personWaiting: false })))
+      : Promise.resolve([] as boolean[]),
+  ]);
   // What people tell the right hand stays with them (ADR 0137): reflection, which writes for the team, never reads
   // its conversations. What it keeps is what it saves itself, for that person alone (`rightHandKeeps`).
   if (orgAgents.some((a) => isRightHand(a) && agentIds.includes(a.id))) return { ...out, skipped: "right_hand" };
-  if (
-    (await checkGuardrailPause(db, input.orgId, { personWaiting: false })) ||
-    (agentIds.length > 0 &&
-      (
-        await Promise.all(
-          agentIds.map((agentId) => checkGuardrailPause(db, input.orgId, { agentId, personWaiting: false })),
-        )
-      ).every(Boolean))
-  ) {
+  if (orgPaused || (agentIds.length > 0 && agentPauses.every(Boolean))) {
     return { ...out, skipped: "paused" };
   }
   const agentByHandle = new Map(orgAgents.map((a) => [a.handle, a.id]));
   const handleOf = new Map(orgAgents.map((a) => [a.id, a.handle]));
 
+  // Pre-index feedback reactions by messageId so prompt assembly and evidence attribution stay O(M + R).
+  const reactionsByMessage = new Map<string, (typeof reactions)[number][]>();
+  for (const r of reactions) {
+    if (r.reaction !== "+1" && r.reaction !== "-1") continue;
+    let list = reactionsByMessage.get(r.messageId);
+    if (!list) {
+      list = [];
+      reactionsByMessage.set(r.messageId, list);
+    }
+    list.push(r);
+  }
+
   const refs = new Map<string, { message?: (typeof thread.messages)[number]; outcome?: Outcome }>();
   const lines = thread.messages.map((m, i) => {
     refs.set(`m${i + 1}`, { message: m });
-    const r = reactions.filter((x) => x.messageId === m.id && x.userId && (x.reaction === "+1" || x.reaction === "-1"));
+    const msgReactions = reactionsByMessage.get(m.id);
+    const r = msgReactions ? msgReactions.filter((x) => x.userId) : [];
     const reacted = r.length
       ? ` (${r.map((x) => `${x.reaction === "+1" ? "👍" : "👎"} by ${thread.names.get(x.userId ?? "") ?? "someone"}`).join(", ")})`
       : "";
@@ -224,12 +234,16 @@ export async function reflectThread(
 
   let result: Awaited<ReturnType<typeof deps.gateway.complete>>;
   try {
+    const [model, personal] = await Promise.all([
+      resolveSummaryModel(deps, input.orgId),
+      isPersonalWorkspace(deps.db, input.orgId),
+    ]);
     result = await deps.gateway.complete({
       orgId: input.orgId,
       kind: "summary",
       personWaiting: false,
-      model: await resolveSummaryModel(deps, input.orgId),
-      system: (await isPersonalWorkspace(deps.db, input.orgId)) ? REFLECT_SYSTEM_PERSONAL : REFLECT_SYSTEM,
+      model,
+      system: personal ? REFLECT_SYSTEM_PERSONAL : REFLECT_SYSTEM,
       messages: [{ role: "user", content: `<thread>\n${cutTextEnd(lines.join("\n"), 60_000)}\n</thread>` }],
       maxTokens: 8000,
       effort: "low",
@@ -285,9 +299,8 @@ export async function reflectThread(
             at: now,
           });
           // People's reactions on an agent's message are human feedback on it.
-          for (const r of reactions) {
-            if (r.messageId === m.id && (r.reaction === "+1" || r.reaction === "-1"))
-              evidence.push({ type: "human", ref: `reaction:${m.id}:${r.userId}`, at: now });
+          for (const r of reactionsByMessage.get(m.id) ?? []) {
+            evidence.push({ type: "human", ref: `reaction:${m.id}:${r.userId}`, at: now });
           }
         }
       } else if (s.outcome) {
@@ -326,17 +339,22 @@ export async function reflectThread(
     }
   }
 
-  for (const entity of parsed.entities.slice(0, 20)) {
-    if (!entity.note.trim() || looksLikeSecret(entity.note)) continue;
-    if (await changesPermissions(judge, input.orgId, entity.note)) continue;
-    await refreshEntityProfile(db, {
-      orgId: input.orgId,
-      name: entity.name,
-      type: entity.type,
-      note: entity.note,
-      channelIds,
-      trusted: thread.messages.every(isTrustedMessage),
-    });
+  const candidateEntities = parsed.entities
+    .slice(0, 20)
+    .filter((entity) => entity.note.trim() && !looksLikeSecret(entity.note) && normalizeSubject(entity.name));
+  if (candidateEntities.length > 0) {
+    const blocked = await Promise.all(
+      candidateEntities.map((entity) => changesPermissions(judge, input.orgId, entity.note)),
+    );
+    const allowedEntities = candidateEntities.filter((_, idx) => !blocked[idx]);
+    if (allowedEntities.length > 0) {
+      await refreshEntityProfiles(db, {
+        orgId: input.orgId,
+        entities: allowedEntities,
+        channelIds,
+        trusted: thread.messages.every(isTrustedMessage),
+      });
+    }
   }
 
   if (parsed.summary.trim()) {
@@ -374,41 +392,144 @@ export function mergeProfileNote(content: string, newNote: string) {
 }
 
 /**
- * Entity profiles grow incrementally: a new version each time, the newest
- * notes kept. A note that restates an older one replaces it, so a stale claim
- * ("currently unavailable") gives way to the newer one instead of piling up.
+ * Batch-refreshes entity profiles in one read + one transactional write (multi-row insert + `unnest` supersede +
+ * outbox index batch): entity profiles grow incrementally with a new version each time, keeping the newest notes
+ * while replacing stale claims that restate a newer one.
  */
-async function refreshEntityProfile(
+async function refreshEntityProfiles(
   db: Database,
-  input: { orgId: string; name: string; type: string; note: string; channelIds: string[]; trusted: boolean },
+  input: {
+    orgId: string;
+    entities: readonly { name: string; type: string; note: string }[];
+    channelIds: string[];
+    trusted: boolean;
+  },
 ) {
-  const key = normalizeSubject(input.name);
-  if (!key) return;
-  const [current] = await db
+  const keyed: { key: string; name: string; type: string; note: string }[] = [];
+  const uniqueKeys: string[] = [];
+  const seenKeys = new Set<string>();
+  for (const entity of input.entities) {
+    const key = normalizeSubject(entity.name);
+    if (!key) continue;
+    keyed.push({ key, name: entity.name, type: entity.type, note: entity.note });
+    if (!seenKeys.has(key)) {
+      seenKeys.add(key);
+      uniqueKeys.push(key);
+    }
+  }
+  if (uniqueKeys.length === 0) return;
+
+  const existingRows = await db
     .select()
     .from(contextItems)
     .where(
       and(
         eq(contextItems.orgId, input.orgId),
         eq(contextItems.kind, "entity_profile"),
-        eq(contextItems.scopeId, key),
+        inArray(contextItems.scopeId, uniqueKeys),
         isNull(contextItems.supersededBy),
       ),
     )
-    .orderBy(desc(contextItems.createdAt))
-    .limit(1);
-  const content = mergeProfileNote(current?.content ?? "", input.note);
-  if (current && current.content === content) return;
-  const item = {
-    orgId: input.orgId,
-    kind: "entity_profile" as const,
-    scopeType: "entity" as const,
-    scopeId: key,
-    subject: key,
-    title: `${input.name} (${input.type})`,
-    content,
-    channelIds: [...new Set([...(current?.channelIds ?? []), ...input.channelIds])],
-    trust: current?.trust === "low" || !input.trusted ? ("low" as const) : ("high" as const),
-  };
-  await db.transaction((tx) => (current ? supersede(tx, current, item) : insertContextItem(tx, item)));
+    .orderBy(desc(contextItems.createdAt));
+
+  const currentByKey = new Map<string, (typeof existingRows)[number]>();
+  for (const row of existingRows) {
+    if (row.scopeId && !currentByKey.has(row.scopeId)) currentByKey.set(row.scopeId, row);
+  }
+
+  // Fold notes per entity key in order so duplicate entity names in one reflection accumulate cleanly.
+  const mergedByKey = new Map<string, { name: string; type: string; content: string }>();
+  for (const entry of keyed) {
+    const prev = mergedByKey.get(entry.key);
+    const baseContent = prev?.content ?? currentByKey.get(entry.key)?.content ?? "";
+    mergedByKey.set(entry.key, {
+      name: entry.name,
+      type: entry.type,
+      content: mergeProfileNote(baseContent, entry.note),
+    });
+  }
+
+  const toInsert: (typeof contextItems.$inferInsert)[] = [];
+  const supersedeOldIds: string[] = [];
+  const supersedeNewIds: string[] = [];
+  const indexIds: string[] = [];
+
+  for (const [key, merged] of mergedByKey) {
+    const current = currentByKey.get(key);
+    if (current && current.content === merged.content) continue;
+    const title = `${merged.name} (${merged.type})`;
+    checkContent(`${title}\n${merged.content}`);
+    const newId = Bun.randomUUIDv7();
+    const trust = current?.trust === "low" || !input.trusted ? ("low" as const) : ("high" as const);
+    toInsert.push({
+      id: newId,
+      orgId: input.orgId,
+      kind: "entity_profile",
+      scopeType: "entity",
+      scopeId: key,
+      agentId: null,
+      subjectKey: normalizeSubject(key),
+      title: title.slice(0, 300),
+      content: merged.content.slice(0, 8000),
+      sourceIds: [],
+      channelIds: [...new Set([...(current?.channelIds ?? []), ...input.channelIds])],
+      trust,
+      verified: trust !== "low",
+      evidence: [],
+      confidence: 0.7,
+      pinned: false,
+      coversUntil: null,
+      createdByKind: "job",
+      createdById: null,
+      relatedIds: [],
+      disputed: false,
+      version: current ? current.version + 1 : 1,
+      reach: current ? current.reach : null,
+      inclusion: current ? current.inclusion : null,
+      userControlled: current ? current.userControlled : false,
+      strategy: null,
+    });
+    indexIds.push(newId);
+    if (current) {
+      supersedeOldIds.push(current.id);
+      supersedeNewIds.push(newId);
+      indexIds.push(current.id);
+    }
+  }
+
+  if (toInsert.length === 0) return;
+
+  const now = new Date();
+  await db.transaction(async (tx) => {
+    await tx.insert(contextItems).values(toInsert);
+    if (supersedeOldIds.length > 0) {
+      const oldArr = sql`array[${sql.join(
+        supersedeOldIds.map((id) => sql`${id}::uuid`),
+        sql`, `,
+      )}]::uuid[]`;
+      const newArr = sql`array[${sql.join(
+        supersedeNewIds.map((id) => sql`${id}::uuid`),
+        sql`, `,
+      )}]::uuid[]`;
+      await tx.execute(sql`
+        update ${contextItems} c
+        set superseded_by = v.new_id, status = 'archived', updated_at = ${now}
+        from unnest(${oldArr}, ${newArr}) as v(old_id, new_id)
+        where c.id = v.old_id
+      `);
+    }
+    await tx
+      .insert(outbox)
+      .values(
+        indexIds.map((sourceId) => ({
+          orgId: input.orgId,
+          kind: "search.index",
+          payload: { kind: "context_item", sourceId },
+          nextAttemptAt: now,
+          maxAttempts: 8,
+        })),
+      )
+      .onConflictDoNothing();
+  });
+  caches.contextPresence.delete(`${input.orgId}:`);
 }

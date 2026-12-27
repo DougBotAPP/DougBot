@@ -10,7 +10,57 @@ const WORD = /[\p{L}\p{M}\p{N}]{3,}/gu;
 // (including combining marks) so offsets still point into the original text.
 const SOURCE_REFERENCE =
   /(?<![\p{L}\p{M}\p{N}_])(?:\p{Script=Latin}\p{M}{0,3}){2,16}(?:-\d{3,12}|\d{1,12})(?![\p{L}\p{M}\p{N}_])/gu;
-const REFERENCE_OR_WORD = new RegExp(`${SOURCE_REFERENCE.source}|${WORD.source}`, "gu");
+const LETTER_MARK_NUM = /[\p{L}\p{M}\p{N}_]/u;
+const ASCII_TERM = /^[a-z0-9]+$/;
+
+/** Precomputed accent variants for ASCII Latin letters (Latin-1 + Latin Extended-A/B), built once at module load. */
+const ACCENT_VARIANTS = (() => {
+  const map = new Map<string, string>();
+  for (let cp = 0x0041; cp <= 0x005a; cp++) {
+    const upper = String.fromCharCode(cp);
+    const lower = upper.toLowerCase();
+    map.set(lower, lower + upper);
+  }
+  for (let cp = 0x00c0; cp <= 0x024f; cp++) {
+    const ch = String.fromCharCode(cp);
+    const folded = normalOf(ch);
+    if (folded.length === 1 && folded >= "a" && folded <= "z") {
+      map.set(folded, (map.get(folded) ?? folded) + ch);
+    }
+  }
+  return map;
+})();
+
+function termToPattern(term: string): string {
+  let out = "";
+  for (let i = 0; i < term.length; i++) {
+    const ch = term.charAt(i);
+    if (ch >= "a" && ch <= "z") {
+      out += `[${ACCENT_VARIANTS.get(ch) ?? `${ch}${ch.toUpperCase()}`}]\\p{M}{0,3}`;
+    } else {
+      out += ch.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    }
+  }
+  return out;
+}
+
+interface RefHit {
+  index: number;
+  length: number;
+  key: string;
+}
+
+function charBefore(text: string, idx: number): string {
+  const code = text.charCodeAt(idx - 1);
+  if (code >= 0xdc00 && code <= 0xdfff && idx >= 2) return text.slice(idx - 2, idx);
+  return text.charAt(idx - 1);
+}
+
+function charAt(text: string, idx: number): string {
+  const code = text.charCodeAt(idx);
+  if (code >= 0xd800 && code <= 0xdbff && idx + 1 < text.length) return text.slice(idx, idx + 2);
+  return text.charAt(idx);
+}
 
 /** Local to one authorized retrieval. Keep a request's evidence in both the index excerpt and the model excerpt. */
 export function memoryFocus(query: string) {
@@ -19,10 +69,70 @@ export function memoryFocus(query: string) {
   const families = new Set(refs.map(family));
   const terms = new Set(words.map(normalOf));
   const references = new Set(refs);
-  const numbers = refs.map((ref) => ref.replace(/^\D+/, ""));
-  const hasNumber = (text: string) => numbers.some((n) => text.includes(n));
+  const numbers = [...new Set(refs.map((ref) => ref.replace(/^\D+/, "")).filter(Boolean))];
   const pattern = refs.some((ref) => !ref.includes("-")) ? QUESTION_REFERENCE : undefined;
-  let wordHits: RegExp | undefined;
+  let termPattern: RegExp | null | undefined;
+  let normalizedWordHits: RegExp | undefined;
+
+  function findRefMatches(text: string, minStart = 0, maxEnd = text.length): RefHit[] {
+    if (numbers.length === 0) return [];
+    const hits: RefHit[] = [];
+    const seen = new Set<number>();
+    const maxPos = Math.min(text.length, maxEnd + 96);
+    for (const num of numbers) {
+      const searchFrom = Math.max(0, minStart - num.length + 1);
+      let pos = text.indexOf(num, searchFrom);
+      while (pos !== -1 && pos < maxPos) {
+        const afterNum = pos + num.length;
+        if (afterNum < text.length && LETTER_MARK_NUM.test(charAt(text, afterNum))) {
+          pos = text.indexOf(num, pos + 1);
+          continue;
+        }
+        // Validate SOURCE_REFERENCE only in a local window before the matched digits (at most 16 Latin chars + marks + '-').
+        const winStart = Math.max(0, pos - 96);
+        const winEnd = Math.min(text.length, afterNum + 2);
+        const slice = text.slice(winStart, winEnd);
+        SOURCE_REFERENCE.lastIndex = 0;
+        let m: RegExpExecArray | null = SOURCE_REFERENCE.exec(slice);
+        while (m !== null) {
+          const absIdx = winStart + m.index;
+          if (absIdx + m[0].length === afterNum && !seen.has(absIdx)) {
+            if (absIdx === winStart && winStart > 0 && LETTER_MARK_NUM.test(charBefore(text, absIdx))) {
+              m = SOURCE_REFERENCE.exec(slice);
+              continue;
+            }
+            const key = normalOf(m[0]);
+            if (references.has(key)) {
+              seen.add(absIdx);
+              hits.push({ index: absIdx, length: m[0].length, key });
+            }
+          }
+          m = SOURCE_REFERENCE.exec(slice);
+        }
+        pos = text.indexOf(num, pos + 1);
+      }
+    }
+    if (hits.length > 1) hits.sort((a, b) => a.index - b.index);
+    return hits;
+  }
+
+  function directTermRegex(): RegExp | null {
+    if (termPattern !== undefined) return termPattern;
+    if (terms.size === 0) {
+      termPattern = null;
+      return null;
+    }
+    const list = [...terms];
+    if (!list.every((t) => ASCII_TERM.test(t))) {
+      termPattern = null;
+      return null;
+    }
+    termPattern = new RegExp(
+      `(?<![\\p{L}\\p{M}\\p{N}])(?:${list.map(termToPattern).join("|")})(?![\\p{L}\\p{M}\\p{N}])`,
+      "gu",
+    );
+    return termPattern;
+  }
 
   // A match on "delivery" for a different order is particularly misleading. Keep general notes, references
   // from other series, and records linking the requested order to another one.
@@ -65,43 +175,29 @@ export function memoryFocus(query: string) {
     return [...chosen, ...ranked.filter((id) => !chosen.has(id))];
   }
 
-  function passages(text: string) {
-    // Scan for the query terms in one pass. memoryTerms bounds these to 24 words of letters and digits.
-    // If removing accents changes offsets, match the original words and normalize each one instead.
+  function fallbackTermMatches(text: string): IterableIterator<RegExpExecArray> {
     const normalized = normalOf(text);
     if (normalized.length !== text.length) return text.matchAll(WORD);
-    wordHits ??= new RegExp(String.raw`(?<![\p{L}\p{N}])(?:${[...terms].join("|")})(?![\p{L}\p{N}])`, "gu");
-    return normalized.matchAll(wordHits);
+    normalizedWordHits ??= new RegExp(String.raw`(?<![\p{L}\p{N}])(?:${[...terms].join("|")})(?![\p{L}\p{N}])`, "gu");
+    return normalized.matchAll(normalizedWordHits);
   }
 
   function anchor(text: string, room: number) {
     // A single mention wins by definition. Scan for words only if they can decide between passages.
-    let repeated = false;
-    if (hasNumber(text)) {
-      let first: number | undefined;
-      for (const match of text.matchAll(SOURCE_REFERENCE)) {
-        if (!references.has(normalOf(match[0]))) continue;
-        if (first !== undefined) {
-          repeated = true;
-          break;
-        }
-        first = match.index;
-      }
-      if (!repeated && first !== undefined) return first;
-    }
+    const refHits = findRefMatches(text);
+    const singleHit = refHits.length === 1 ? refHits[0] : undefined;
+    if (singleHit) return singleHit.index;
+    const repeated = refHits.length > 1;
     // With no matching identifier, look only for the remaining query words.
     if (!repeated && !terms.size) return 0;
-    const matches = repeated ? text.matchAll(REFERENCE_OR_WORD) : passages(text);
+
     // Prefer a passage with several distinct query words over a repeated keyword. Keep the opening on ties.
     const last = new Map<string, number>();
     let best = 0;
     let at = 0;
-    for (const match of matches) {
-      if (match[0].length > 128) continue;
-      const term = normalOf(match[0]);
-      if (!terms.has(term) && !references.has(term)) continue;
-      const pos = match.index ?? 0;
-      for (const [word, index] of last) if (pos - index > room / 2) last.delete(word);
+    const halfRoom = room / 2;
+    const visit = (term: string, pos: number): boolean => {
+      for (const [word, index] of last) if (pos - index > halfRoom) last.delete(word);
       last.set(term, pos);
       // Prioritize an exact reference over any number of keywords. For repeated references prefer the
       // later equally informative passage, so a correction below the original can reach the prompt.
@@ -109,9 +205,56 @@ export function memoryFocus(query: string) {
       const score = last.size + (exact ? terms.size : 0);
       if (score > best || (exact && score === best)) {
         best = score;
-        at = Math.min(...last.values());
-        if (!repeated && best === terms.size) break;
+        let minIdx = pos;
+        for (const index of last.values()) if (index < minIdx) minIdx = index;
+        at = minIdx;
+        return !repeated && best === terms.size;
       }
+      return false;
+    };
+
+    let ri = 0;
+    let coveredEnd = 0;
+    const emitRefsUpTo = (pos: number) => {
+      while (ri < refHits.length) {
+        const hit = refHits[ri];
+        if (!hit || hit.index > pos) break;
+        if (hit.index + hit.length > coveredEnd) coveredEnd = hit.index + hit.length;
+        visit(hit.key, hit.index);
+        ri++;
+      }
+    };
+
+    if (terms.size > 0) {
+      const direct = directTermRegex();
+      if (direct) {
+        direct.lastIndex = 0;
+        let m: RegExpExecArray | null = direct.exec(text);
+        while (m !== null) {
+          if (m[0].length <= 128) {
+            emitRefsUpTo(m.index);
+            if (m.index >= coveredEnd) {
+              const term = normalOf(m[0]);
+              if (terms.has(term) && visit(term, m.index)) return at;
+            }
+          }
+          m = direct.exec(text);
+        }
+      } else {
+        for (const m of fallbackTermMatches(text)) {
+          if (m[0].length > 128) continue;
+          const pos = m.index ?? 0;
+          emitRefsUpTo(pos);
+          if (pos < coveredEnd) continue;
+          const term = normalOf(m[0]);
+          if (terms.has(term) && visit(term, pos)) return at;
+        }
+      }
+    }
+    while (ri < refHits.length) {
+      const hit = refHits[ri];
+      if (hit) visit(hit.key, hit.index);
+      ri++;
     }
     return at;
   }
@@ -129,17 +272,16 @@ export function memoryFocus(query: string) {
   // One source may contain both sides of a comparison. Prefer the latest mention of each,
   // retaining source order and marking gaps even when the first passage starts at the top.
   function locations(text: string, start = 0, end = text.length, displaced = 0) {
-    if (!hasNumber(text)) return [];
+    if (numbers.length === 0) return [];
+    const hits = findRefMatches(text, Math.max(0, start - displaced), Math.min(text.length, end + displaced));
     const positions = new Map<string, number>();
     let missing = false;
-    for (const match of text.matchAll(SOURCE_REFERENCE)) {
-      if (match.index >= end + displaced) break;
-      const after = match.index + match[0].length;
+    for (const hit of hits) {
+      if (hit.index >= end + displaced) break;
+      const after = hit.index + hit.length;
       if (after <= start - displaced) continue;
-      const key = normalOf(match[0]);
-      if (!references.has(key)) continue;
-      if (after > start && match.index < end) missing = true;
-      positions.set(key, match.index);
+      if (after > start && hit.index < end) missing = true;
+      positions.set(hit.key, hit.index);
     }
     // Include references that inserting a passage would push out of the head or tail,
     // but only insert it if a reference was missing in the first place.

@@ -4,6 +4,7 @@ import {
   applyMemoryReview,
   bumpMemoryReviewEpoch,
   ESSENTIAL_MEMORY_BUDGET_CHARS,
+  extractJsonObject,
   MEMORY_ITEM_LIMIT,
   parseMemoryReviewOutput,
   redactForReview,
@@ -317,5 +318,25 @@ describe("memory review prompts, guards, and atomic apply", () => {
 
     // Redaction masks credentials cleanly.
     expect(redactForReview("Use key sk-ant-secretvalue1234567890")).not.toContain("sk-ant-secretvalue");
+  });
+
+  test("extractJsonObject handles all fence formats and avoids ReDoS on truncated fences", () => {
+    expect(extractJsonObject('```json\n{"operations":[]}\n```')).toEqual({ operations: [] });
+    expect(extractJsonObject('```JSON\n{"skill":null,"operations":[]}\n```')).toEqual({
+      skill: null,
+      operations: [],
+    });
+    expect(extractJsonObject('```\n{"operations":[]}\n```')).toEqual({ operations: [] });
+    expect(extractJsonObject('Notes before:\n```json\n{"operations":[]}\n```\nDone.')).toEqual({ operations: [] });
+    expect(extractJsonObject('```json{"operations":[]}```')).toEqual({ operations: [] });
+    expect(extractJsonObject('```json\n   {"operations":[]}')).toEqual({ operations: [] });
+    expect(extractJsonObject("```json```")).toBeNull();
+
+    const started = performance.now();
+    const unclosed = `\`\`\`json\n${" ".repeat(30_000)}{"operations":[{"type":"add","text":"truncated`;
+    expect(extractJsonObject(unclosed)).toBeNull();
+    const unclosedValid = `\`\`\`json\n${" ".repeat(30_000)}{"operations":[]}`;
+    expect(extractJsonObject(unclosedValid)).toEqual({ operations: [] });
+    expect(performance.now() - started).toBeLessThan(100);
   });
 });
