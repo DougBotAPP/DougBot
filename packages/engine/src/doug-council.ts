@@ -176,13 +176,13 @@ async function candidates(deps: DougCentralDeps, userId: string): Promise<Candid
               }
             : row;
           const plan = base.brainAccountId ? batched.planByKey.get(`${row.orgId}:${base.brainAccountId}`) : undefined;
-          const ownerUserId = plan?.createdBy ?? null;
+          const planOwner = plan?.createdBy ?? null;
           const everyone = plan?.serves === "everyone";
           a = {
             ...base,
             machineId: plan?.machineId ?? null,
-            ownerUserId,
-            ...(own ? { planForOthers: everyone || ownerUserId === userId } : plan ? { planForOthers: everyone } : {}),
+            ownerUserId: planOwner,
+            ...(own ? { planForOthers: everyone || planOwner === userId } : plan ? { planForOthers: everyone } : {}),
           };
         }
       }
