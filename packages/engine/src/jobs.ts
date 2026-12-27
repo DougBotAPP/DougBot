@@ -173,6 +173,7 @@ import { assessThread } from "./thread-assess";
 import { notifyUsageCapReached, USAGE_CAP_JOB } from "./usage-caps";
 import { runVaultSync, VAULT_SYNC_JOB, type VaultDeps } from "./vault";
 import { makeLightCopy, REVIEW_LIGHT_JOB, type VideoReviewDeps } from "./video-reviews";
+import { STUDIO_JOB, studioWorker } from "./video-studio";
 import { transcribeVoiceClip, VOICE_JOB, type VoiceDeps } from "./voice";
 import { saveWaitlistContact } from "./waitlist";
 import { answerWhatsAppChat, type WhatsAppAgentDeps } from "./whatsapp/agent";
@@ -254,6 +255,7 @@ export interface JobDeps extends RunExecutorDeps {
   voice?: VoiceDeps;
   /** Video review's light copies for phones (job `video_review.light`, docs/adr/doug-0007-video-review.md). */
   videoReviews?: VideoReviewDeps;
+  studio?: Parameters<typeof studioWorker>[0];
   /** WhatsApp numbers whose agent answers (job `whatsapp.agent_reply`); absent: no gateway, nothing to answer. */
   whatsapp?: WhatsAppAgentDeps;
   /** The approval portal's notices to its clients (job `portal.notify`); absent: no embedded portal. */
@@ -704,6 +706,11 @@ export function createJobHandlers(deps: JobDeps): JobHandlers {
   }
 
   const handlers: JobHandlers = {
+    [STUDIO_JOB]: deps.studio
+      ? studioWorker(deps.studio)
+      : async () => {
+          throw new PermanentJobError("no video studio configured");
+        },
     // A wake the brakes deferred (its agent at its cap of unrequested work, or its computer full) looks again.
     [LATER_JOB]: async (job) => {
       const orgId = orgOf(job);

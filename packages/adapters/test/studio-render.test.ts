@@ -113,6 +113,23 @@ describe.skipIf(!testFfmpeg || !testFfprobe)("Studio with real media", () => {
     for (const time of [0.4, 1.4]) expect(level(time)).toBeGreaterThan(500);
   }, 20_000);
 
+  test("keeps all three speech spans in order when the longest pause comes last", async () => {
+    const path = video(
+      join(dir, "three takes.mov"),
+      "color=black:s=160x90:r=30:d=3.8",
+      "aevalsrc='if(lt(t,0.5)+between(t,1.3,1.8)+gte(t,3.3),0.2*sin(2*PI*440*t),0)':s=48000:d=3.8",
+    );
+    const edit = await renderStudioVideo({
+      output,
+      aspect: "16:9",
+      clips: [{ path, label: "Three", trimSilence: true }],
+    });
+    expect(edit.durationMs).toBe(2300);
+    const level = sound(output);
+    for (const at of [0.2, 1.1, 2.0]) expect(level(at)).toBeGreaterThan(500);
+    for (const at of [0.7, 1.6]) expect(level(at)).toBeLessThan(20);
+  }, 20_000);
+
   test("a voice starts on the edited timeline and the source remains audible after it ends", async () => {
     const path = video(
       join(dir, "source.mov"),

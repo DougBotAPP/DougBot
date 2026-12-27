@@ -239,7 +239,6 @@ import {
   type ScheduleReader,
   type ServerBrowser,
   type SkillDeps,
-  STUDIO_JOB,
   type StorageDeps,
   saveWholeDocument,
   setLiveExporter,
@@ -249,7 +248,6 @@ import {
   standingJudge,
   stopOrgActiveMeetings,
   streamClosed,
-  studioWorker,
   type ToolSource,
   type VaultDeps,
   type VideoReviewDeps,
@@ -1917,6 +1915,7 @@ export function buildEngine(o: EngineOptions) {
     accountTokenSecret: config.DOUGBOT_SECRET,
     voice,
     videoReviews,
+    studio: { reviews: videoReviews, media, gateway, voice: meetings.voiceOut ?? null },
     // The agent answering a WhatsApp number, with its own brain: its API model, or its plan on its computer.
     whatsapp: whatsappAgent,
     // The clients of the installation's own approval portal are told a post waits on them (docs/adr/
@@ -2040,7 +2039,6 @@ export function buildEngine(o: EngineOptions) {
       messageId,
     );
   };
-  handlers[STUDIO_JOB] = studioWorker({ reviews: videoReviews, media, gateway, voice: meetings.voiceOut ?? null });
   handlers[MEDIA_POLL_JOB] = mediaPollHandler(media);
   // An agent's portraits and animated states (docs/adr/doug-0167-animated-agent-pictures.md).
   handlers[AGENT_PICTURE_JOB] = agentPicturePollHandler({

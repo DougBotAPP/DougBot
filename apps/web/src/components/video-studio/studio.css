@@ -167,7 +167,7 @@
   --beam: color-mix(in srgb, var(--vd-accent) 38%, transparent);
   color: var(--vd-accent);
 }
-.vs-room :is(.vs-door, .vs-shot, .vs-projects button, summary):focus-visible {
+html:not([data-pointer]) .vs-room :is(.vs-door, .vs-shot, .vs-projects button, summary):focus-visible {
   outline: 2px solid var(--focus-color);
   outline-offset: 2px;
 }

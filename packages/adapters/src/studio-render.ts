@@ -177,6 +177,28 @@ async function silenceCuts(job: Job, input: string[], frames: number, audio: str
   return gaps.sort((a, b) => b.end - b.start - (a.end - a.start)).slice(0, 256);
 }
 
+// Ubuntu's FFmpeg 8.0.1 can pass every frame through aselect, even for aselect=0. Split the
+// source once at the exact sample boundaries of the picture cuts, then join only the kept spans.
+function cutAudio(source: string, frames: number, gaps: { start: number; end: number }[]) {
+  if (!gaps.length) return source;
+  const starts = new Set(gaps.map((gap) => gap.start));
+  const points = gaps
+    .flatMap(({ start, end }) => [start, end])
+    .filter((at) => at > 0 && at < frames)
+    .sort((a, b) => a - b);
+  const labels = [0, ...points].map((_, i) => `[part${i}]`);
+  const filters = [`${source},asegment=samples=${points.map((at) => at * SAMPLES).join("|")}${labels.join("")}`];
+  const kept: string[] = [];
+  for (const [i, at] of [0, ...points].entries()) {
+    if (starts.has(at)) filters.push(`${labels[i]}anullsink`);
+    else {
+      kept.push(`[keep${i}]`);
+      filters.push(`${labels[i]}asetpts=N/SR/TB[keep${i}]`);
+    }
+  }
+  return `${filters.join(";")};${kept.join("")}concat=n=${kept.length}:v=0:a=1,asetpts=N/SR/TB`;
+}
+
 async function captionFilter(job: Job, text: string, width: number) {
   if (text.length > 500 || text.includes("\0")) throw new Error("Invalid studio caption");
   const size = Math.min(width > 720 ? 44 : 36, Math.floor(Math.sqrt((width * 240) / text.length)));
@@ -242,17 +264,17 @@ async function renderClip(
   const gaps = clip.trimSilence && media.audio && frames >= 21 ? await silenceCuts(job, input, frames, audio) : [];
   const keep = frames - gaps.reduce((sum, gap) => sum + gap.end - gap.start, 0);
   const skip = gaps.map(({ start, end }) => `between(n,${start},${end - 1})`).join("+");
-  const select = (kind: "select" | "aselect") => (skip ? `${kind}='not(${skip})',` : "");
+  const select = skip ? `select='not(${skip})',` : "";
   const caption = clip.caption?.trim();
   const video = [
     `[0:${media.picture.index}]fps=${FPS}:start_time=0:eof_action=pass,tpad=stop_mode=clone:stop=${FPS},`,
     `trim=start_frame=${before}:end_frame=${before + frames},`,
-    `${select("select")}setpts=N,${canvas(...size)}`,
+    `${select}setpts=N,${canvas(...size)}`,
     caption ? await captionFilter(job, caption, size[0]) : "",
     "[v]",
   ].join("");
   const raw = media.audio
-    ? `[0:${media.audio.index}]${audio},asetnsamples=n=${SAMPLES},${select("aselect")}asetpts=N/SR/TB`
+    ? cutAudio(`[0:${media.audio.index}]${audio}`, frames, gaps)
     : `anullsrc=r=48000:cl=stereo,atrim=end_sample=${keep * SAMPLES}`;
   let mix = raw;
   if (clip.narrationPath) {

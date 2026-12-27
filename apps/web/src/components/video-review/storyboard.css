@@ -186,7 +186,6 @@
   gap: var(--space-2);
   overflow-x: auto;
   scroll-snap-type: inline proximity;
-  scrollbar-width: thin;
   overscroll-behavior-inline: contain;
   padding-block: var(--space-1);
 }
@@ -221,8 +220,8 @@
 .vr-shot:disabled {
   cursor: default;
 }
-.vr-shot:focus-visible {
-  outline: 2px solid var(--ink);
+html:not([data-pointer]) .vr-shot:focus-visible {
+  outline: 2px solid var(--focus-color, var(--agent));
   outline-offset: -2px;
 }
 .vr-shot__frame {
