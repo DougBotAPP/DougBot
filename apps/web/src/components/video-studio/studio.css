@@ -273,7 +273,12 @@ html:not([data-pointer]) .vs-room :is(.vs-door, .vs-shot, .vs-projects button, s
 }
 .vs-master {
   grid-template-columns: minmax(0, 14em) minmax(0, 1fr);
-  align-items: center;
+}
+@container studio (width >= 600px) {
+  .vs-master h2.ac-captop {
+    --cap-top: 0.61ex;
+    margin-block-start: calc(var(--cap-top) - 0.5lh);
+  }
 }
 .vs-cover {
   display: grid;

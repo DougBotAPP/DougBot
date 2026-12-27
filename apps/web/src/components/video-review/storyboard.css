@@ -123,6 +123,9 @@
   font-size: var(--text-sm);
   overflow-wrap: anywhere;
 }
+.vr-alerts:not([open]) .vr-alerts__row {
+  display: none;
+}
 .vr-alerts summary {
   cursor: pointer;
 }
@@ -172,9 +175,6 @@
 }
 .vr-story__meter [data-done] {
   background: var(--ok);
-}
-.vr-story__nav {
-  margin-inline-start: auto;
 }
 .vr-story__nav .ac-select {
   width: min(12rem, 55cqi);
@@ -325,14 +325,18 @@ html:not([data-pointer]) .vr-shot:focus-visible {
     display: contents;
   }
   .vr-detail[data-studio] .vr-transport {
-    gap: var(--space-1);
+    gap: var(--space-2);
   }
   .vr-detail[data-studio] .vr-transport__clock {
     font-size: var(--text-xs);
   }
   .vr-story__nav {
     max-width: 100%;
-    margin: 0;
+  }
+  .vr-detail:not([data-full]) .vr-story__rail {
+    margin-inline: calc(-1 * var(--page-x));
+    padding-inline: var(--page-x);
+    scroll-padding-inline: var(--page-x);
   }
   .vr-story__header {
     justify-content: space-between;

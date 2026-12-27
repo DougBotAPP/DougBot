@@ -86,12 +86,15 @@ function Trim({ project, scene, pt, patch }: Pick<Props, "project" | "scene" | "
   const end = scene.endMs ?? source?.durationMs ?? 0;
   const max = (source?.durationMs ?? 0) / 1000;
   const bounds = (startMs: number, endMs: number) => ({ startMs, endMs, seconds: (endMs - startMs) / 1000 });
+  if (!project.sources.length)
+    return <span className="small muted">{pt ? "Vídeo de origem indisponível" : "Source video unavailable"}</span>;
   return (
     <>
       <Field label={pt ? "Vídeo de origem" : "Source video"}>
         <Select
           disabled={!!masterOf(project)}
-          value={String(scene.sourceIndex)}
+          value={source ? String(scene.sourceIndex) : ""}
+          placeholder={pt ? "Escolha o vídeo" : "Choose a video"}
           options={project.sources.map((file, i) => ({ value: String(i), label: `${i + 1} · ${file.name}` }))}
           onValueChange={(value) => {
             const index = Number(value);
