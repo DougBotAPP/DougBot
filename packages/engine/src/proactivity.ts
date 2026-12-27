@@ -20,7 +20,6 @@ import { noticeOn, noticePrefsOf } from "./notice-prefs";
 import { notificationCounts, notificationSnippet, notificationView } from "./notifications";
 import { requirePermission } from "./organizations";
 import { currentSources, type SourceRef } from "./proactive-source";
-import { pushWorthy } from "./push";
 import { accountInUse, openOrg } from "./standing";
 import { taskSeenSql } from "./task-access";
 
@@ -367,6 +366,8 @@ export async function remindInitiatives(deps: { db: Database; pubsub?: PubSub },
       maxAttempts: number;
     }[] = [];
     const results: { row: typeof schema.notifications.$inferSelect; prefs: ReturnType<typeof noticePrefsOf> }[] = [];
+    const hasAnyDevice = toNotify.some((item) => item.hasDevice);
+    const pushWorthy = hasAnyDevice ? (await import("./push")).pushWorthy : null;
     for (const raw of inserted) {
       const row = {
         ...raw,
@@ -379,7 +380,7 @@ export async function remindInitiatives(deps: { db: Database; pubsub?: PubSub },
       const meta = metaByGroup.get(`${row.orgId}:${row.userId}:${row.groupKey}`);
       const noticePrefs = meta?.noticePrefs ?? {};
       results.push({ row, prefs: noticePrefs });
-      if (meta?.hasDevice && pushWorthy(row, stamped, noticePrefs)) {
+      if (meta?.hasDevice && pushWorthy?.(row, stamped, noticePrefs)) {
         pushRows.push({
           orgId: row.orgId,
           kind: "push.send",
