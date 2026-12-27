@@ -82,10 +82,6 @@ export function Locked({ when, children }: { when: boolean; children: ReactNode 
   const outer = useLocked();
   const box = useRef<HTMLFieldSetElement>(null);
   const focused = useRef<HTMLElement | null>(null);
-  if (when && !focused.current) {
-    const active = document.activeElement;
-    if (active instanceof HTMLElement && box.current?.contains(active)) focused.current = active;
-  }
   useLayoutEffect(() => {
     if (when) return;
     const active = document.activeElement;
@@ -94,7 +90,19 @@ export function Locked({ when, children }: { when: boolean; children: ReactNode 
   }, [when]);
   return (
     <LockedContext.Provider value={when || outer}>
-      <fieldset ref={box} className="ac-locked" disabled={when}>
+      <fieldset
+        ref={box}
+        className="ac-locked"
+        disabled={when}
+        onFocusCapture={(e) => {
+          if (!box.current?.disabled && e.target instanceof HTMLElement) focused.current = e.target;
+        }}
+        onBlurCapture={(e) => {
+          // A disabled fieldset blurs its active control synchronously during commit; keep it to restore later.
+          if (box.current?.disabled) return;
+          if (!e.relatedTarget || !box.current?.contains(e.relatedTarget as Node)) focused.current = null;
+        }}
+      >
         {children}
       </fieldset>
     </LockedContext.Provider>

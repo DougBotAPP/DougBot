@@ -576,13 +576,52 @@ function KindShares({ account, window }: { account: PlanAccountUsage; window: st
   );
 }
 
+const LINE_BREAK = /[\r\n\u2028\u2029]/;
+const WHITESPACE_CHAR = /\s/;
+
+function isWs(text: string, i: number): boolean {
+  const c = text.charCodeAt(i);
+  return c === 32 || (c >= 9 && c <= 13) || (c >= 160 && WHITESPACE_CHAR.test(text[i] ?? ""));
+}
+
+/** Splits `"prefix (note)"` in linear time so the closing `"(…)"` stays on one line without regex backtracking. */
+export function splitTrailingNote(text: string): [string, string] | null {
+  const len = text.length;
+  if (len < 5 || text.charCodeAt(len - 1) !== 41) return null;
+  let firstLb = -1;
+  let lastLb = -1;
+  if (LINE_BREAK.test(text)) {
+    for (let k = 0; k < len; k++) {
+      const c = text.charCodeAt(k);
+      if (c === 10 || c === 13 || c === 0x2028 || c === 0x2029) {
+        if (firstLb === -1) firstLb = k;
+        lastLb = k;
+      }
+    }
+  }
+  const minOpen = Math.max(2, lastLb + 1);
+  let open = text.lastIndexOf("(", len - 3);
+  while (open >= minOpen) {
+    let i = open - 1;
+    if (isWs(text, i)) {
+      while (i >= 0 && isWs(text, i)) i--;
+      if (i < 0) return null;
+      if (firstLb === -1 || i < firstLb) return [text.slice(0, i + 1), text.slice(open)];
+      open = text.lastIndexOf("(", i);
+      continue;
+    }
+    open = text.lastIndexOf("(", open - 1);
+  }
+  return null;
+}
+
 /** "US$ 0,32 de US$ 50,00 (padrão do workspace)": the closing "(…)" wraps as one piece, not split across lines. */
 function noteWhole(text: string) {
-  const m = /^(.*\S)\s+(\(.+\))$/.exec(text);
-  if (!m) return text;
+  const parts = splitTrailingNote(text);
+  if (!parts) return text;
   return (
     <>
-      {m[1]} <span className="plan-api__note">{m[2]}</span>
+      {parts[0]} <span className="plan-api__note">{parts[1]}</span>
     </>
   );
 }

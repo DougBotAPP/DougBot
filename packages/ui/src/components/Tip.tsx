@@ -106,23 +106,46 @@ function ActiveTip({
   }, [shown, button]);
   useLayoutEffect(() => {
     if (!shown) return;
-    const place = () => {
+    let raf = 0;
+    let tipSize: { width: number; height: number } | null = null;
+    const place = (remeasure = false) => {
       const el = bubble.current;
       const at = anchor.current?.getBoundingClientRect();
       if (!el || !at) return;
       // Its layout size: the entrance's transform would measure it smaller.
-      const to = placeTip(at, { width: el.offsetWidth, height: el.offsetHeight }, align, window.innerWidth);
+      if (remeasure || !tipSize) tipSize = { width: el.offsetWidth, height: el.offsetHeight };
+      const to = placeTip(at, tipSize, align, window.innerWidth);
       el.style.left = `${to.left}px`;
       el.style.top = `${to.top}px`;
     };
-    place();
+    place(true);
+    let dirtySize = false;
+    const schedule = (remeasure: boolean) => {
+      if (remeasure) dirtySize = true;
+      if (raf) return;
+      raf = requestAnimationFrame(() => {
+        raf = 0;
+        const sizeChanged = dirtySize;
+        dirtySize = false;
+        place(sizeChanged);
+      });
+    };
     // One the pointer or the focus opened goes as its element moves; one held open goes with it.
-    const moved = held ? place : () => setOpen(false);
-    window.addEventListener("scroll", moved, true);
-    window.addEventListener("resize", moved);
+    const onScroll = held
+      ? (e: Event) => {
+          const target = e.target;
+          const a = anchor.current;
+          if (target instanceof Node && a && !target.contains(a)) return;
+          schedule(false);
+        }
+      : () => setOpen(false);
+    const onResize = held ? () => schedule(true) : () => setOpen(false);
+    window.addEventListener("scroll", onScroll, { capture: true, passive: true });
+    window.addEventListener("resize", onResize, { passive: true });
     return () => {
-      window.removeEventListener("scroll", moved, true);
-      window.removeEventListener("resize", moved);
+      if (raf) cancelAnimationFrame(raf);
+      window.removeEventListener("scroll", onScroll, true);
+      window.removeEventListener("resize", onResize);
     };
   }, [shown, held, align]);
   const close = () => {

@@ -184,9 +184,12 @@ const wrapsBlocks = (n: Node): n is HTMLElement =>
 
 /** Marks hug their words: "** a **" never closes, so spaces at the edges move outside. */
 function wrap(inner: string, mark: string, close = mark) {
-  const m = inner.match(/^(\s*)([\s\S]*?)(\s*)$/);
-  const [, lead = "", core = "", trail = ""] = m ?? [];
-  return core ? `${lead}${mark}${core}${close}${trail}` : inner;
+  const trimmedStart = inner.trimStart();
+  if (!trimmedStart) return inner;
+  const core = trimmedStart.trimEnd();
+  const leadLen = inner.length - trimmedStart.length;
+  const trailStart = leadLen + core.length;
+  return `${inner.slice(0, leadLen)}${mark}${core}${close}${inner.slice(trailStart)}`;
 }
 
 function styleMarks(el: HTMLElement) {

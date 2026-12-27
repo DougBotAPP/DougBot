@@ -4,7 +4,7 @@ import { canvasPage } from "../testing/frames";
 
 setupDom();
 
-import { cleanup, render } from "@testing-library/react";
+import { cleanup, render, waitFor } from "@testing-library/react";
 import {
   agentGradient,
   agentTones,
@@ -140,13 +140,13 @@ describe("PixelSky", () => {
 });
 
 describe("EmptyState with sky", () => {
-  test("the glow stands in for the icon; the text stays", () => {
+  test("the glow stands in for the icon; the text stays", async () => {
     const { container, getByText } = render(
       <EmptyState sky icon="issues" title="Nada aqui">
         Quando alguém abrir uma issue, ela aparece aqui.
       </EmptyState>,
     );
-    expect(container.querySelector(".ac-empty--sky .ac-sky-glow")).not.toBeNull();
+    await waitFor(() => expect(container.querySelector(".ac-empty--sky .ac-sky-glow")).not.toBeNull());
     expect(container.querySelector(".ac-empty__icon")).toBeNull();
     expect(getByText("Nada aqui")).toBeTruthy();
   });
@@ -157,24 +157,26 @@ describe("EmptyState with sky", () => {
     expect(container.querySelector(".ac-sky")).toBeNull();
   });
 
-  test("with a size and an agent: the agent in its light instead of the icon, no box", () => {
+  test("with a size and an agent: the agent in its light instead of the icon, no box", async () => {
     const { container } = render(
       <EmptyState size="page" agent={{ color: "green" }} mood="deal" icon="issues" title="Tudo certo" />,
     );
     expect(container.querySelector(".ac-empty--page")).not.toBeNull();
-    const sticker = container.querySelector<HTMLElement>(".ac-empty__agent .ac-sticker");
-    expect(sticker?.dataset.mood).toBe("deal");
-    expect(sticker?.style.width).toBe("128px");
-    expect(container.querySelector(".ac-empty__agent .ac-sky-glow")).not.toBeNull();
+    await waitFor(() => {
+      const sticker = container.querySelector<HTMLElement>(".ac-empty__agent .ac-sticker");
+      expect(sticker?.dataset.mood).toBe("deal");
+      expect(sticker?.style.width).toBe("128px");
+      expect(container.querySelector(".ac-empty__agent .ac-sky-glow")).not.toBeNull();
+    });
     expect(container.querySelector(".ac-empty__icon")).toBeNull();
   });
 
-  test("a panel's agent is smaller, and an inline list never grows one", () => {
+  test("a panel's agent is smaller, and an inline list never grows one", async () => {
     const panel = render(<EmptyState size="panel" agent who={{ name: "Rosa", handle: "rosa" }} title="Aqui" />);
-    expect(panel.container.querySelector<HTMLElement>(".ac-sticker")?.style.width).toBe("96px");
+    await waitFor(() => expect(panel.container.querySelector<HTMLElement>(".ac-sticker")?.style.width).toBe("96px"));
     // The Doug himself peeks over the edge instead (docs/adr/doug-0060-animations.md, addendum 2026-11-30).
     const doug = render(<EmptyState size="panel" agent title="Aqui" />);
-    expect(doug.container.querySelector(".ac-empty__doug .db-peek")).not.toBeNull();
+    await waitFor(() => expect(doug.container.querySelector(".ac-empty__doug .db-peek")).not.toBeNull());
     expect(doug.container.querySelector(".ac-sticker")).toBeNull();
     const inline = render(<EmptyState size="inline" agent title="Nada com esse nome" />);
     expect(inline.container.querySelector(".ac-empty--inline .ac-sticker")).toBeNull();

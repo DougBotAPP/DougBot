@@ -384,6 +384,55 @@ describe("a card that opens on hover", () => {
     expect(open()).toEqual(["Cartão de Equipe", "Cartão de Ada"]);
   });
 
+  test("unrelated container scrolls read zero bounding rects, and repeated moves reuse cached rects until scroll/resize", async () => {
+    await openAda();
+    const adaTrigger = trigger("Ada");
+    const adaCard = card("Ada") as HTMLElement;
+    let triggerReads = 0;
+    let cardReads = 0;
+    adaTrigger.getBoundingClientRect = () => {
+      triggerReads += 1;
+      return ADA;
+    };
+    adaCard.getBoundingClientRect = () => {
+      cardReads += 1;
+      return ADA_CARD;
+    };
+
+    // Scrolling an unrelated element skips getBoundingClientRect completely.
+    const unrelated = document.createElement("div");
+    document.body.append(unrelated);
+    for (let i = 0; i < 20; i++) await step(() => fireEvent.scroll(unrelated));
+    expect(triggerReads).toBe(0);
+    expect(cardReads).toBe(0);
+    unrelated.remove();
+
+    // First pointer move outside trigger/content measures once; subsequent moves reuse cached rects.
+    await leave(adaTrigger, 160, 110);
+    await move(document.body, 190, 114);
+    expect(triggerReads).toBe(1);
+    expect(cardReads).toBe(1);
+    await tick(20);
+    await move(document.body, 220, 118);
+    await tick(20);
+    await move(document.body, 250, 121);
+    expect(triggerReads).toBe(1);
+    expect(cardReads).toBe(1);
+
+    // Resize invalidates the cached rects so the next move re-measures once and caches again.
+    await step(() => fireEvent(window, new Event("resize")));
+    await tick(20);
+    const readsAfterResize = triggerReads;
+    const cardReadsAfterResize = cardReads;
+    await move(document.body, 260, 122);
+    expect(triggerReads).toBe(readsAfterResize + 1);
+    expect(cardReads).toBe(cardReadsAfterResize + 1);
+    await tick(20);
+    await move(document.body, 270, 124);
+    expect(triggerReads).toBe(readsAfterResize + 1);
+    expect(cardReads).toBe(cardReadsAfterResize + 1);
+  });
+
   test("a card that opens on hover still watches its size, to move over its trigger when the window is short", async () => {
     const watched: Element[] = [];
     const Real = globalThis.ResizeObserver;

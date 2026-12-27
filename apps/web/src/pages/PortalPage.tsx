@@ -283,8 +283,9 @@ function PortalHere() {
         {moreItems}
       </Menu>
     );
+  const showingHome = !off && !client && Boolean(overview.data) && clients.length > 0;
   return (
-    <div className="page page--list portal">
+    <div className="page page--list portal" data-portal-home={showingHome || undefined}>
       <PageHeader
         // The name the team gave the client, and on its Cronograma the tab's name as the line, as the mock
         // (docs/adr/doug-0055-redesign-vidro.md).

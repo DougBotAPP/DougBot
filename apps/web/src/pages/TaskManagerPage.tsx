@@ -954,7 +954,7 @@ function TaskRow({
         <UsingNow task={task} line />
       </span>
       <TaskTime task={task} now={now} />
-      <span className="tm-cell tm-cell--act">
+      <span className="tm-cell tm-cell--act" data-busy={(task.canStop && stopping) || undefined}>
         <Button
           size="sm"
           variant="ghost"
@@ -1107,6 +1107,8 @@ function AgentCard({
           className="tm-card__text"
           aria-pressed={pressed}
           title={waiting > 0 ? t("taskManager.waiting", { count: waiting }) : undefined}
+          onFocus={(e) => e.currentTarget.closest(".tm-card")?.setAttribute("data-text-focus", "")}
+          onBlur={(e) => e.currentTarget.closest(".tm-card")?.removeAttribute("data-text-focus")}
           onClick={onPress}
         >
           <b>{name}</b>
@@ -1229,7 +1231,7 @@ function ReturnRow({
         <span className="tm-use tm-use--none">—</span>
       </span>
       <span className="tm-cell tm-cell--time ac-num">{soon}</span>
-      <span className="tm-cell tm-cell--act">
+      <span className="tm-cell tm-cell--act" data-busy={canceling || undefined}>
         <Menu
           align="end"
           label={item.about}

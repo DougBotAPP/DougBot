@@ -4,6 +4,7 @@ import { cx, Icon } from "@dougbot/ui";
 import { useNavigate } from "@tanstack/react-router";
 import { forwardRef, useEffect, useRef, useSyncExternalStore } from "react";
 import { useTranslation } from "react-i18next";
+import { cachedNumberFormat } from "@/lib/intl";
 import { useToast } from "@/lib/toast";
 import { useOrg } from "../org-context";
 import "./wallet.css";
@@ -54,8 +55,10 @@ export const PackPicker = forwardRef<
   const toast = useToast();
   const buy = useMediaTopup(org.id);
   const highlight = highlightedPack(packs);
-  const brl = (n: number) => n.toLocaleString(i18n.language, { style: "currency", currency: "BRL" });
-  const num = (n: number) => n.toLocaleString(i18n.language);
+  const brlFmt = cachedNumberFormat(i18n.language, "brl", { style: "currency", currency: "BRL" });
+  const numFmt = cachedNumberFormat(i18n.language);
+  const brl = (n: number) => brlFmt.format(n);
+  const num = (n: number) => numFmt.format(n);
   const go = (pack: Pack) => {
     if (buy.isPending) return;
     // Opened at the click, so the browser doesn't block it; the checkout's address fills it once the server answers.

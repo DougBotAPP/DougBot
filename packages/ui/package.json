@@ -28,6 +28,7 @@
     "./agent/stickers": "./src/agent/stickers.ts",
     "./components/doug-scenes": "./src/components/DougScenes.tsx",
     "./components/DougStage": "./src/components/DougStage.tsx",
+    "./provider-logo": "./src/components/ProviderLogo.tsx",
     "./brain/portrait": {
       "types": "./src/brain/portrait.d.ts",
       "default": "./src/brain/portrait.js"

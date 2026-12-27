@@ -1,5 +1,6 @@
 import { formatValue, type SheetLocale } from "@dougbot/live/spreadsheet";
 import { useTranslation } from "react-i18next";
+import { cachedNumberFormat } from "@/lib/intl";
 import type { SelectionStats } from "./model";
 
 /**
@@ -11,7 +12,7 @@ export function SelectionStatus({ stats, locale }: { stats: SelectionStats; loca
   const { t } = useTranslation();
   if (stats.count === 0) return null;
   const number = (n: number) => formatValue(n, stats.nf ?? (Number.isInteger(n) ? "#,##0" : "#,##0.00"), locale).text;
-  const count = t("live.sheet.status.count", { value: new Intl.NumberFormat(locale.tag).format(stats.count) });
+  const count = t("live.sheet.status.count", { value: cachedNumberFormat(locale.tag).format(stats.count) });
   if (stats.numbers === 0) return <span>{count}</span>;
   return (
     <>

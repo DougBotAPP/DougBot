@@ -1,13 +1,10 @@
 import type { LegalFacts } from "@dougbot/client";
-import privacyPt from "../../../../docs/legal/privacidade.pt-BR.md?raw";
-import privacyEn from "../../../../docs/legal/privacy.en.md?raw";
-import termsPt from "../../../../docs/legal/termos.pt-BR.md?raw";
-import termsEn from "../../../../docs/legal/terms.en.md?raw";
 
 /**
  * The DougBot's own Terms of Use and Privacy Policy, for `/termos` and `/privacidade`. The text lives in Markdown
- * files under `docs/legal/`, which legal reviewers edit without touching code: each is read here as raw text
- * (`?raw`), so an edit to a `.md` file ships with the next build and no other change.
+ * files under `docs/legal/`, which legal reviewers edit without touching code: each is loaded on demand as raw text
+ * (`?raw`), so an edit to a `.md` file ships with the next build and no other change, and opening one page downloads
+ * only its own language and document.
  *
  * Two kinds of mark belong to the installation (`GET /api/app/legal`), and each paragraph that promises something says
  * only what that installation does:
@@ -19,13 +16,49 @@ import termsEn from "../../../../docs/legal/terms.en.md?raw";
 export type LegalDoc = "terms" | "privacy";
 export type LegalLang = "pt-BR" | "en";
 
-const DOCS: Record<LegalLang, Record<LegalDoc, string>> = {
-  "pt-BR": { terms: termsPt, privacy: privacyPt },
-  en: { terms: termsEn, privacy: privacyEn },
+/** Each document's static heading, so pages show their title and footer link without loading the other Markdown files. */
+export const LEGAL_TITLES: Record<LegalLang, Record<LegalDoc, string>> = {
+  "pt-BR": { terms: "Termos de Uso", privacy: "Política de Privacidade" },
+  en: { terms: "Terms of Use", privacy: "Privacy Policy" },
 };
 
-/** The Markdown of one document in one language, as committed. */
-export const legalText = (doc: LegalDoc, lang: LegalLang): string => DOCS[lang][doc];
+const LOADERS: Record<LegalLang, Record<LegalDoc, () => Promise<{ default: string }>>> = {
+  "pt-BR": {
+    terms: () => import("../../../../docs/legal/termos.pt-BR.md?raw"),
+    privacy: () => import("../../../../docs/legal/privacidade.pt-BR.md?raw"),
+  },
+  en: {
+    terms: () => import("../../../../docs/legal/terms.en.md?raw"),
+    privacy: () => import("../../../../docs/legal/privacy.en.md?raw"),
+  },
+};
+
+const cache = new Map<string, string>();
+const inflight = new Map<string, Promise<string>>();
+
+/** The cached Markdown of one document in one language, if already loaded in this session. */
+export const cachedLegalText = (doc: LegalDoc, lang: LegalLang): string | undefined => cache.get(`${lang}:${doc}`);
+
+/** Loads the Markdown of one document in one language on demand and caches it for subsequent reads. */
+export function loadLegalText(doc: LegalDoc, lang: LegalLang): Promise<string> {
+  const key = `${lang}:${doc}`;
+  const hit = cache.get(key);
+  if (hit !== undefined) return Promise.resolve(hit);
+  let pending = inflight.get(key);
+  if (!pending) {
+    pending = LOADERS[lang]
+      [doc]()
+      .then((mod) => {
+        cache.set(key, mod.default);
+        return mod.default;
+      })
+      .finally(() => {
+        inflight.delete(key);
+      });
+    inflight.set(key, pending);
+  }
+  return pending;
+}
 
 /** A field with no setting, in each language. */
 export const LEGAL_PLACEHOLDER = { "pt-BR": "[a preencher]", en: "[to be filled]" } as const;

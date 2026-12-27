@@ -44,6 +44,8 @@ interface Card {
   openMs: number;
   trigger: HTMLElement | null;
   content: HTMLElement | null;
+  /** Cached viewport rects while open, invalidated on ancestor scroll, resize, or element change. */
+  rects: { t: DOMRect; c: DOMRect } | null;
   /** Where the pointer left the trigger, until it reaches the card: the tip of its way there. */
   exit: Point | null;
   opening?: ReturnType<typeof setTimeout>;
@@ -58,6 +60,8 @@ const pinned = new Set<Card>();
 /** The pointer's last place while a card is shown. */
 let pointer: Point = { x: 0, y: 0 };
 let listening = false;
+let moveFrame = 0;
+let pendingMove: { target: EventTarget | null; x: number; y: number } | null = null;
 
 const inBox = (b: Box, p: Point) => p.x >= b.left && p.x <= b.right && p.y >= b.top && p.y <= b.bottom;
 const cross = (a: Point, b: Point, p: Point) => (b.x - a.x) * (p.y - a.y) - (b.y - a.y) * (p.x - a.x);
@@ -111,14 +115,26 @@ function between(t: DOMRect, c: DOMRect): { gap: Box; edge: [Point, Point] } | n
   return null;
 }
 
+/** Returns cached trigger/content viewport rects, measuring lazily and caching once laid out. */
+function rectsOf(card: Card): { t: DOMRect; c: DOMRect } | null {
+  if (card.rects) return card.rects;
+  const { trigger, content } = card;
+  if (!trigger || !content) return null;
+  const t = trigger.getBoundingClientRect();
+  const c = content.getBoundingClientRect();
+  if (t.width && t.height && c.width && c.height) card.rects = { t, c };
+  return { t, c };
+}
+
 /** By the element under the pointer, or by their boxes without one (a scroll). */
 function whereIs(card: Card, target: EventTarget | null): Where {
   const { trigger, content } = card;
   if (!trigger || !content) return null;
   const under = target instanceof Node;
   if (under && (trigger.contains(target) || content.contains(target))) return "in";
-  const t = trigger.getBoundingClientRect();
-  const c = content.getBoundingClientRect();
+  const rects = rectsOf(card);
+  if (!rects) return null;
+  const { t, c } = rects;
   if (!under && (inBox(t, pointer) || inBox(c, pointer))) return "in";
   const apart = between(t, c);
   if (!apart) return null;
@@ -141,6 +157,7 @@ function set(card: Card, open: HoverCardOpen) {
   card.opening = undefined;
   stopClosing(card);
   card.exit = null;
+  card.rects = null;
   const at = shown.indexOf(card);
   if (at >= 0) shown.splice(at, 1);
   if (open === "hover") shown.push(card);
@@ -204,14 +221,12 @@ function wait(card: Card, ms: number) {
   }, ms);
 }
 
-function onMove(e: globalThis.PointerEvent) {
-  if (!hoverPointer(e.pointerType)) return;
-  pointer = { x: e.clientX, y: e.clientY };
+function applyMove(target: EventTarget | null) {
   let held: Where = null;
   // Innermost first: what holds a card holds the cards around it.
   for (const card of [...shown].reverse()) {
-    const here = whereIs(card, e.target);
-    if (here === "in" && e.target instanceof Node && card.content?.contains(e.target)) card.exit = null;
+    const here = whereIs(card, target);
+    if (here === "in" && target instanceof Node && card.content?.contains(target)) card.exit = null;
     held = held === "in" || here === "in" ? "in" : (held ?? here);
     if (held === "in") stopClosing(card);
     // On its way the wait starts over at every move: a pointer that rests there settled on something else.
@@ -219,16 +234,55 @@ function onMove(e: globalThis.PointerEvent) {
   }
 }
 
+function flushMove() {
+  moveFrame = 0;
+  const next = pendingMove;
+  if (!next) return;
+  pendingMove = null;
+  pointer = { x: next.x, y: next.y };
+  applyMove(next.target);
+}
+
+function onMove(e: globalThis.PointerEvent) {
+  if (!hoverPointer(e.pointerType)) return;
+  pointer = { x: e.clientX, y: e.clientY };
+  // Process the leading move immediately so close timers never slip, then coalesce further moves in the same frame.
+  if (moveFrame) {
+    pendingMove = { target: e.target, x: e.clientX, y: e.clientY };
+    return;
+  }
+  applyMove(e.target);
+  if (typeof requestAnimationFrame !== "undefined") moveFrame = requestAnimationFrame(flushMove);
+}
+
 /** A scroll that takes the trigger from under the pointer closes its card at once. */
 function onScroll(e: Event) {
   const scrolled = e.target instanceof Node ? e.target : null;
+  if (!scrolled) return;
+  // Short-circuit before any layout read when an unrelated container scrolls.
+  let anyTrigger = false;
+  for (const card of shown) {
+    if (card.trigger && scrolled.contains(card.trigger)) {
+      card.rects = null;
+      anyTrigger = true;
+    } else if (card.content && scrolled.contains(card.content)) {
+      card.rects = null;
+    }
+  }
+  if (!anyTrigger) return;
   let held = false;
   for (const card of [...shown].reverse()) {
     const { trigger, content } = card;
     if (!trigger || !content) continue;
-    held ||= inBox(trigger.getBoundingClientRect(), pointer) || inBox(content.getBoundingClientRect(), pointer);
-    if (!held && scrolled?.contains(trigger)) close(card);
+    const rects = rectsOf(card);
+    if (!rects) continue;
+    held ||= inBox(rects.t, pointer) || inBox(rects.c, pointer);
+    if (!held && scrolled.contains(trigger)) close(card);
   }
+}
+
+function onResize() {
+  for (const card of shown) card.rects = null;
 }
 
 function listen(on: boolean) {
@@ -237,9 +291,16 @@ function listen(on: boolean) {
   if (on) {
     document.addEventListener("pointermove", onMove, { capture: true, passive: true });
     document.addEventListener("scroll", onScroll, { capture: true, passive: true });
+    window.addEventListener("resize", onResize, { passive: true });
   } else {
     document.removeEventListener("pointermove", onMove, { capture: true });
     document.removeEventListener("scroll", onScroll, { capture: true });
+    window.removeEventListener("resize", onResize);
+    if (moveFrame) {
+      cancelAnimationFrame(moveFrame);
+      moveFrame = 0;
+    }
+    pendingMove = null;
   }
 }
 
@@ -254,7 +315,15 @@ function listen(on: boolean) {
  */
 export function useHoverCard(openMs: number): HoverCard {
   const [open, render] = useState<HoverCardOpen>(false);
-  const [card] = useState<Card>(() => ({ open: false, openMs, trigger: null, content: null, exit: null, render }));
+  const [card] = useState<Card>(() => ({
+    open: false,
+    openMs,
+    trigger: null,
+    content: null,
+    rects: null,
+    exit: null,
+    render,
+  }));
   useEffect(() => () => close(card), [card]);
   const [handlers] = useState(() => ({
     onOpenChange: (o: boolean) => (o ? press(card) : close(card)),
@@ -262,7 +331,10 @@ export function useHoverCard(openMs: number): HoverCard {
     trigger: {
       onPointerEnter: (e: PointerEvent<HTMLElement>) => {
         if (!hoverPointer(e.pointerType) || card.open === "press") return;
-        card.trigger = e.currentTarget;
+        if (card.trigger !== e.currentTarget) {
+          card.trigger = e.currentTarget;
+          card.rects = null;
+        }
         pointer = { x: e.clientX, y: e.clientY };
         if (card.open === "hover") {
           stopClosing(card);
@@ -296,7 +368,10 @@ export function useHoverCard(openMs: number): HoverCard {
     },
     content: {
       ref: (el: HTMLElement | null) => {
-        card.content = el;
+        if (card.content !== el) {
+          card.content = el;
+          card.rects = null;
+        }
       },
       // Only holds off the close, never opens: a card the keys opened under a resting mouse would come back after.
       onPointerEnter: (e: PointerEvent<HTMLElement>) => {

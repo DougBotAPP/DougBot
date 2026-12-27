@@ -13,6 +13,11 @@ import {
 const conversationOf = (el: HTMLElement | null) =>
   el?.parentElement?.closest<HTMLElement>(".shell__main--chat") ?? null;
 
+function setSidebarResizing(active: boolean) {
+  if (active) document.documentElement.dataset.sidebarResizing = "";
+  else delete document.documentElement.dataset.sidebarResizing;
+}
+
 /**
  * The left edge of the pane docked beside a conversation (an agent's side in its DM, a docked thread, the search, an
  * agent's page): the pointer turns into a column resize and a thin line shows, as on the sidebar's edge
@@ -26,18 +31,23 @@ export function RightPaneResizer({ kind = "side" }: { kind?: PaneKind }) {
   const ref = useRef<HTMLDivElement>(null);
   const width = useRightPaneWidth(kind);
   const [dragging, setDragging] = useState(false);
+  const [ariaLimits, setAriaLimits] = useState(() =>
+    paneLimits(typeof window === "undefined" ? 1280 : window.innerWidth, kind),
+  );
   const drag = useRef<{ x: number; from: number; raw: number; frame: number } | null>(null);
 
   // The chosen width on the conversation; none chosen, each pane keeps its own default.
   useLayoutEffect(() => {
     const at = conversationOf(ref.current);
+    const next = paneLimits(window.innerWidth, kind, at?.clientWidth || undefined);
+    setAriaLimits((prev) => (prev.min === next.min && prev.max === next.max && prev.def === next.def ? prev : next));
     if (!at) return;
     if (width === null) at.style.removeProperty("--right-pane-w");
     else at.style.setProperty("--right-pane-w", `${width}px`);
     return () => {
       at.style.removeProperty("--right-pane-w");
     };
-  }, [width]);
+  }, [width, kind]);
 
   const limits = () => paneLimits(window.innerWidth, kind, conversationOf(ref.current)?.clientWidth || undefined);
   const paneWidth = () => ref.current?.parentElement?.getBoundingClientRect().width || limits().def;
@@ -49,7 +59,7 @@ export function RightPaneResizer({ kind = "side" }: { kind?: PaneKind }) {
     e.currentTarget.setPointerCapture(e.pointerId);
     const from = paneWidth();
     drag.current = { x: e.clientX, from, raw: from, frame: 0 };
-    document.documentElement.dataset.sidebarResizing = "";
+    setSidebarResizing(true);
     setDragging(true);
   };
   const onPointerMove = (e: PointerEvent<HTMLDivElement>) => {
@@ -69,7 +79,7 @@ export function RightPaneResizer({ kind = "side" }: { kind?: PaneKind }) {
     if (d.frame) cancelAnimationFrame(d.frame);
     drag.current = null;
     if (e.currentTarget.hasPointerCapture(e.pointerId)) e.currentTarget.releasePointerCapture(e.pointerId);
-    delete document.documentElement.dataset.sidebarResizing;
+    setSidebarResizing(false);
     setDragging(false);
     if (d.raw === d.from) return;
     const to = dragRightPane(d.raw, limits());
@@ -84,7 +94,7 @@ export function RightPaneResizer({ kind = "side" }: { kind?: PaneKind }) {
     setPaneWidth(to, kind);
   };
 
-  const l = typeof window === "undefined" ? paneLimits(1280, kind) : limits();
+  const l = ariaLimits;
   return (
     // biome-ignore lint/a11y/useSemanticElements: a focusable separator that resizes has no element of its own (WAI-ARIA window splitter)
     <div

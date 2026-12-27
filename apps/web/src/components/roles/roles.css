@@ -24,7 +24,7 @@
 .roles-row:first-child {
   border-top: 0;
 }
-.roles-row:has(> .roles-row__open):hover {
+.roles-row--open:hover {
   background: color-mix(in srgb, var(--ink) 3%, transparent);
 }
 .roles-row__slot {
@@ -216,10 +216,10 @@ html:not([data-pointer]) .roles-row__open:focus-visible {
   .roles-row > .roles-row__more {
     display: flex;
   }
-  .roles-row:has(> .roles-row__more) > .roles-row__open {
+  .roles-row[data-more] > .roles-row__open {
     padding-inline-end: var(--space-2);
   }
-  .roles-row:has(> .roles-row__more) {
+  .roles-row[data-more] {
     --role-chevron: none;
   }
 }
@@ -243,10 +243,10 @@ html:not([data-pointer]) .roles-row__open:focus-visible {
   .roles-row > .roles-row__more {
     display: flex;
   }
-  .roles-row:has(> .roles-row__more) > .roles-row__open {
+  .roles-row[data-more] > .roles-row__open {
     padding-inline-end: var(--space-2);
   }
-  .roles-row:has(> .roles-row__more) {
+  .roles-row[data-more] {
     --role-chevron: none;
   }
 }

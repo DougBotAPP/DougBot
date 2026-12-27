@@ -3,6 +3,7 @@ import type { DougCentralTask } from "@dougbot/client/lib/doug-central";
 import { DougTileLogo, Icon, Skeleton } from "@dougbot/ui";
 import { useNavigate } from "@tanstack/react-router";
 import { useTranslation } from "react-i18next";
+import { cachedDateTimeFormat } from "@/lib/intl";
 import type { CentralWorkspace } from "./model";
 
 export type ActivityTab = "inProgress" | "done";
@@ -28,7 +29,7 @@ export function ActivityList({ tab, workspaces }: { tab: ActivityTab; workspaces
   );
   rows.sort((a, b) => Date.parse(b.task.at) - Date.parse(a.task.at));
   const hidden = (activity.data?.workspaces ?? []).filter((a) => a.hidden > 0 && tab === "inProgress");
-  const time = new Intl.DateTimeFormat(i18n.language, { hour: "numeric", minute: "2-digit" });
+  const time = cachedDateTimeFormat(i18n.language, "hm-num", { hour: "numeric", minute: "2-digit" });
   if (rows.length === 0 && hidden.length === 0)
     return (
       <p className="dgc-activity__empty">

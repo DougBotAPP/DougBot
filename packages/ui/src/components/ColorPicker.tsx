@@ -1,4 +1,4 @@
-import { type CSSProperties, type KeyboardEvent, type PointerEvent, useState } from "react";
+import { type CSSProperties, type KeyboardEvent, type PointerEvent, useEffect, useRef, useState } from "react";
 import { gradientOf, hexToHsv, hsvToHex, isHexColor, pickerStart } from "../agent/engine.js";
 
 export interface ColorPickerLabels {
@@ -40,9 +40,22 @@ export function ColorPicker({
   const hex = hsvToHex(h, s, v);
   const [top, bottom] = gradientOf(hex);
 
-  const fromPointer = (e: PointerEvent<HTMLDivElement>) => {
-    const r = e.currentTarget.getBoundingClientRect();
-    set([h, clamp01((e.clientX - r.left) / r.width), clamp01(1 - (e.clientY - r.top) / r.height)]);
+  const areaRect = useRef<DOMRect | null>(null);
+  const moveRef = useRef<{ x: number; y: number; raf: number; h: number }>({ x: 0, y: 0, raf: 0, h });
+  useEffect(
+    () => () => {
+      if (moveRef.current.raf) cancelAnimationFrame(moveRef.current.raf);
+    },
+    [],
+  );
+
+  const applyRect = (r: DOMRect, clientX: number, clientY: number, hue: number) => {
+    if (!r.width || !r.height) return;
+    set([hue, clamp01((clientX - r.left) / r.width), clamp01(1 - (clientY - r.top) / r.height)]);
+  };
+  const fromPointer = (e: PointerEvent<HTMLDivElement>, rect?: DOMRect | null) => {
+    const r = rect ?? e.currentTarget.getBoundingClientRect();
+    applyRect(r, e.clientX, e.clientY, h);
   };
   const enter = (e: KeyboardEvent) => {
     if (e.key === "Enter") {
@@ -91,10 +104,45 @@ export function ColorPicker({
         style={{ "--hue": `hsl(${h} 100% 50%)` } as CSSProperties}
         onPointerDown={(e) => {
           e.currentTarget.setPointerCapture(e.pointerId);
-          fromPointer(e);
+          const rect = e.currentTarget.getBoundingClientRect();
+          areaRect.current = rect;
+          fromPointer(e, rect);
         }}
         onPointerMove={(e) => {
-          if (e.currentTarget.hasPointerCapture(e.pointerId)) fromPointer(e);
+          if (!e.currentTarget.hasPointerCapture(e.pointerId)) return;
+          const m = moveRef.current;
+          m.x = e.clientX;
+          m.y = e.clientY;
+          m.h = h;
+          if (!areaRect.current) areaRect.current = e.currentTarget.getBoundingClientRect();
+          if (m.raf) return;
+          m.raf = requestAnimationFrame(() => {
+            m.raf = 0;
+            if (areaRect.current) applyRect(areaRect.current, m.x, m.y, m.h);
+          });
+        }}
+        onPointerUp={() => {
+          const m = moveRef.current;
+          if (m.raf) {
+            cancelAnimationFrame(m.raf);
+            m.raf = 0;
+            if (areaRect.current) applyRect(areaRect.current, m.x, m.y, m.h);
+          }
+          areaRect.current = null;
+        }}
+        onPointerCancel={() => {
+          if (moveRef.current.raf) {
+            cancelAnimationFrame(moveRef.current.raf);
+            moveRef.current.raf = 0;
+          }
+          areaRect.current = null;
+        }}
+        onLostPointerCapture={() => {
+          if (moveRef.current.raf) {
+            cancelAnimationFrame(moveRef.current.raf);
+            moveRef.current.raf = 0;
+          }
+          areaRect.current = null;
         }}
         onKeyDown={areaKey}
       >

@@ -60,21 +60,30 @@ export function compileWhatsAppMentions(
   };
 
   let out = text;
-  // Longest token first so "@Ana Maria" matches before "@Ana".
-  const ordered = [...picked]
-    .filter((entry) => entry.token.trim().length > 0 && entry.jid.trim().length > 0)
+  if (!out.includes("@")) return { text: out, mentions };
+
+  // Longest token first so "@Ana Maria" matches before "@Ana" in a single-pass alternation regex.
+  const ordered = picked
+    .filter((entry) => entry.token.trim().length > 0 && entry.jid.trim().length > 0 && out.includes(`@${entry.token}`))
     .sort((a, b) => b.token.length - a.token.length);
 
+  const byToken = new Map<string, { user: string; jid: string }>();
+  const tokens: string[] = [];
   for (const entry of ordered) {
+    if (byToken.has(entry.token)) continue;
     const user = jidUserOf(entry.jid);
     if (!user) continue;
-    const re = new RegExp(`(^|[\\s([{"'“‘])@${escapeRe(entry.token)}(?=$|[\\s.,!?;:)\\]}"'”’])`, "g");
-    let matched = false;
-    out = out.replace(re, (_full, lead: string) => {
-      matched = true;
-      return `${lead}@${user}`;
+    byToken.set(entry.token, { user, jid: entry.jid });
+    tokens.push(escapeRe(entry.token));
+  }
+  if (tokens.length > 0) {
+    const re = new RegExp(`(^|[\\s([{"'“‘])@(${tokens.join("|")})(?=$|[\\s.,!?;:)\\]}"'”’])`, "g");
+    out = out.replace(re, (_full, lead: string, token: string) => {
+      const hit = byToken.get(token);
+      if (!hit) return _full;
+      addJid(hit.jid);
+      return `${lead}@${hit.user}`;
     });
-    if (matched) addJid(entry.jid);
   }
 
   if (participants.length > 0) {

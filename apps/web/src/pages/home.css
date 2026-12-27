@@ -129,7 +129,7 @@ html:not([data-pointer]) :is(a, button).home-row:focus-visible {
 .home-wrow--side > .home-row {
   padding-bottom: 12px;
 }
-.home-wrow--side:has(.home-row__acts--side) > .home-row {
+.home-wrow--with-side > .home-row {
   padding-right: 128px;
 }
 .home-row__acts--side {
@@ -141,7 +141,7 @@ html:not([data-pointer]) :is(a, button).home-row:focus-visible {
 
 /* A phone: the button goes under the text, from its start, so the text keeps the row's width. */
 @media (max-width: 640px) {
-  .home-wrow--side:has(.home-row__acts--side) > .home-row {
+  .home-wrow--with-side > .home-row {
     padding-right: 16px;
     padding-bottom: 6px;
   }
@@ -154,7 +154,7 @@ html:not([data-pointer]) :is(a, button).home-row:focus-visible {
     justify-content: space-between;
   }
   /* The header's two controls reach the page's end, as its cards do. */
-  .home .ac-pagehead :has(> .home-head__acts),
+  .home .home-head .ac-pagehead__actions,
   .home .home-head__acts {
     width: 100%;
   }

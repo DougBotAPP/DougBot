@@ -2,12 +2,20 @@ import { useLegalFacts } from "@dougbot/client";
 import { headingId, parseMarkdown } from "@dougbot/client/lib/markdown";
 import { Alert, Logo, Select, Skeleton, SkeletonGroup } from "@dougbot/ui";
 import { Link, useNavigate } from "@tanstack/react-router";
-import { useMemo } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { BRAND } from "@/docs/doug-docs";
 import { useDocumentLang } from "@/hooks/useDocumentLang";
 import { type LocaleCode, usePageT } from "@/i18n";
-import { fillLegal, type LegalDoc, type LegalLang, legalText, stripDraftBanner } from "@/legal/text";
+import {
+  cachedLegalText,
+  fillLegal,
+  LEGAL_TITLES,
+  type LegalDoc,
+  type LegalLang,
+  loadLegalText,
+  stripDraftBanner,
+} from "@/legal/text";
 import { useDocumentTitle } from "@/lib/desktop";
 import { Markdown } from "@/lib/markdown";
 import "./legal.css";
@@ -51,17 +59,30 @@ export function LegalPage({ kind, lang }: { kind: LegalDoc; lang: LegalLang }) {
   const t = usePageT(lang as LocaleCode);
   const { t: words } = useTranslation();
   const other: LegalDoc = kind === "terms" ? "privacy" : "terms";
+  const [raw, setRaw] = useState<string | null>(() => cachedLegalText(kind, lang) ?? null);
+  useEffect(() => {
+    const hit = cachedLegalText(kind, lang);
+    if (hit !== undefined) {
+      setRaw(hit);
+      return;
+    }
+    setRaw(null);
+    let cancelled = false;
+    void loadLegalText(kind, lang).then((doc) => {
+      if (!cancelled) setRaw(doc);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [kind, lang]);
   // A failed read still shows the text, with its company facts left to fill: never a skeleton forever.
-  const ready = facts !== undefined || loaded.isError;
-  const text = useMemo(
-    () => (ready ? stripDraftBanner(fillLegal(legalText(kind, lang), facts, lang)) : ""),
-    [kind, lang, facts, ready],
-  );
+  const ready = raw !== null && (facts !== undefined || loaded.isError);
+  const text = useMemo(() => (ready ? stripDraftBanner(fillLegal(raw, facts, lang)) : ""), [raw, lang, facts, ready]);
   const title = useMemo(() => docTitle(text), [text]);
   const sections = useMemo(() => docSections(text), [text]);
-  const otherTitle = useMemo(() => docTitle(fillLegal(legalText(other, lang), facts, lang)), [other, lang, facts]);
+  const otherTitle = LEGAL_TITLES[lang][other];
   // The static heading of the document (before the facts arrive) keeps the tab and the page from showing nothing.
-  const heading = title || docTitle(legalText(kind, lang));
+  const heading = title || LEGAL_TITLES[lang][kind];
   useDocumentTitle(heading ? `${heading} · ${BRAND}` : BRAND);
   useDocumentLang(lang);
 

@@ -112,7 +112,7 @@
 html:not([data-pointer]) .tm-card__text:focus-visible {
   outline: none;
 }
-html:not([data-pointer]) .tm-card:has(.tm-card__text:focus-visible) {
+html:not([data-pointer]) .tm-card[data-text-focus] {
   box-shadow: var(--card-shadow), var(--focus-ring);
 }
 
@@ -214,7 +214,7 @@ html:not([data-pointer]) .tm-card:has(.tm-card__text:focus-visible) {
   background: var(--chosen-bg);
   box-shadow: var(--chosen-shadow);
 }
-html:not([data-pointer]) .tm-row:has(.tm-hit:focus-visible) {
+html:not([data-pointer]) .tm-row .tm-hit:focus-visible::after {
   box-shadow: var(--focus-ring-inset);
 }
 .tm-cell {
@@ -293,7 +293,7 @@ html:not([data-pointer]) .tm-row:has(.tm-hit:focus-visible) {
   transition: opacity 0.12s;
 }
 @media (hover: hover) {
-  .tm-row:not(.tm-row--agent, :hover, [data-selected], :focus-within) .tm-cell--act:not(:has(> :disabled)) {
+  .tm-row:not(.tm-row--agent, :hover, [data-selected], :focus-within) .tm-cell--act:not([data-busy]) {
     opacity: 0;
     pointer-events: none;
   }

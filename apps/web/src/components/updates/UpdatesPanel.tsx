@@ -12,6 +12,7 @@ import { useNavigate } from "@tanstack/react-router";
 import { type CSSProperties, useCallback, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useEscClose } from "@/hooks/useEscClose";
+import { cachedDateTimeFormat } from "@/lib/intl";
 import { SidePanel } from "../SidePanel";
 import "../threads/threads.css";
 import "./updates.css";
@@ -75,7 +76,7 @@ export function useUnseenUpdates(): { unseen: number; markSeen: () => void } {
 
 /** The day in full, for a screen reader ("9 de dezembro de 2026"). */
 const dayInFull = (date: string, language: string) =>
-  new Intl.DateTimeFormat(language, { day: "numeric", month: "long", year: "numeric" }).format(
+  cachedDateTimeFormat(language, "d-mlong-y", { day: "numeric", month: "long", year: "numeric" }).format(
     new Date(`${date}T12:00:00`),
   );
 

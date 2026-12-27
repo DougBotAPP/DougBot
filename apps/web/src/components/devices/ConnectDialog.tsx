@@ -205,6 +205,8 @@ function Chooser({
             type="button"
             className="dv-option__title dv-option__hit ac-captop"
             aria-describedby={`dv-line-${step}`}
+            onPointerEnter={(e) => e.currentTarget.closest(".dv-option--stretch")?.setAttribute("data-hit-hover", "")}
+            onPointerLeave={(e) => e.currentTarget.closest(".dv-option--stretch")?.removeAttribute("data-hit-hover")}
             onClick={() => onPick(step)}
           >
             {title}

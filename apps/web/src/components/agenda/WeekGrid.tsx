@@ -14,6 +14,7 @@ import { formatTime, toYmd, upperFirst } from "@dougbot/client/lib/format";
 import { Popover } from "@dougbot/ui";
 import { Link } from "@tanstack/react-router";
 import { useTranslation } from "react-i18next";
+import { cachedDateTimeFormat } from "@/lib/intl";
 import type { Draft } from "./Capture";
 import { type TaskActions, TaskPanel } from "./TaskCard";
 import { type Drag, EventName, Ghost } from "./Timeline";
@@ -71,7 +72,9 @@ function WeekDay({
 }) {
   const { t, i18n } = useTranslation();
   const date = atMinutes(day.ymd, 0);
-  const weekday = new Intl.DateTimeFormat(i18n.language, { weekday: "short" }).format(date).replace(/\.$/, "");
+  const weekday = cachedDateTimeFormat(i18n.language, "weekday:short", { weekday: "short" })
+    .format(date)
+    .replace(/\.$/, "");
   const title = `${upperFirst(weekday, i18n.language)} ${date.getDate()}`;
   const load = dayLoad(day);
   const free = Math.floor(freeMinutes(day, actions.now) / AGENDA_STEP) * AGENDA_STEP;

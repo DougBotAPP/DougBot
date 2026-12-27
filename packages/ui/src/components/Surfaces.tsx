@@ -2,22 +2,28 @@ import {
   type ButtonHTMLAttributes,
   type CSSProperties,
   type HTMLAttributes,
+  lazy,
   type ReactNode,
   type Ref,
+  Suspense,
   useEffect,
   useState,
 } from "react";
-import { type StickerMood, WAVE_SECONDS } from "../agent/stickers";
+import { type StickerMood, WAVE_SECONDS } from "../agent/sticker-constants";
 import type { AgenteParaBot } from "../brand/dougbot-time";
 import { cx } from "../cx";
 import { Icon, type IconName } from "../icons/Icon";
 import type { MeterSegment } from "../plan-state";
 import type { AgentAppearance } from "./AgentLook";
-import { AgentSticker } from "./AgentSticker";
-import { DougPeek } from "./DougScenes";
 import { InfoHint } from "./InfoHint";
-import { SkyGlow } from "./PixelSky";
-import { ProviderLogo } from "./ProviderLogo";
+
+const LazyAgentSticker = lazy(() => import("./AgentSticker").then((m) => ({ default: m.AgentSticker })));
+const LazyDougPeek = lazy(() => import("./DougScenes").then((m) => ({ default: m.DougPeek })));
+const LazySkyGlow = lazy(() => import("./PixelSky").then((m) => ({ default: m.SkyGlow })));
+const LazyProviderLogo = lazy(() => import("./ProviderLogo").then((m) => ({ default: m.ProviderLogo })));
+
+/** Intrinsic dimensions of `DougPeek` (`PEEK_BOX` in motion/doug-scenes.ts), reserved while lazy-loading to avoid CLS. */
+const PEEK_FALLBACK_STYLE: CSSProperties = { display: "block", width: 120, height: 66 };
 
 /** Neutral card (`surface-raised` + `line`). State never tints it: use a Chip. */
 export function Card({
@@ -58,7 +64,13 @@ export function CardHeader({
       <div className={cx("ac-card__lead", (icon || mark) && "ac-iconline")}>
         {(icon || mark) && (
           <span className="ac-card__key" aria-hidden="true">
-            {mark ? <ProviderLogo id={mark} size="xs" /> : icon && <Icon name={icon} size={16} />}
+            {mark ? (
+              <Suspense fallback={null}>
+                <LazyProviderLogo id={mark} size="xs" />
+              </Suspense>
+            ) : (
+              icon && <Icon name={icon} size={16} />
+            )}
           </span>
         )}
         <div className="ac-card__heading">
@@ -179,6 +191,7 @@ export function EmptyState({
   // The Doug himself (no other agent's look or name): his head peeking over the edge, asleep until the pointer moves
   // (docs/adr/doug-0060-animations.md, addendum 2026-11-30).
   const doug = stands && agent === true && !who;
+  const stickerSize = EMPTY_AGENT[size === "panel" ? "panel" : "page"];
   return (
     <div
       className={cx(
@@ -189,22 +202,30 @@ export function EmptyState({
         className,
       )}
     >
-      {sky && <SkyGlow className="ac-empty__sky" surface="--empty-surface" />}
+      {sky && (
+        <Suspense fallback={<div className="ac-empty__sky" aria-hidden="true" />}>
+          <LazySkyGlow className="ac-empty__sky" surface="--empty-surface" />
+        </Suspense>
+      )}
       {doug && (
         <div className="ac-empty__agent ac-empty__doug" aria-hidden="true">
-          <DougPeek />
+          <Suspense fallback={<span style={PEEK_FALLBACK_STYLE} />}>
+            <LazyDougPeek />
+          </Suspense>
         </div>
       )}
       {stands && !doug && (
         <div className="ac-empty__agent" aria-hidden="true">
-          <SkyGlow bare color={look?.color ?? "sky"} surface="--empty-surface" />
-          <AgentSticker
-            appearance={look}
-            who={who}
-            mood={mood}
-            size={EMPTY_AGENT[size === "panel" ? "panel" : "page"]}
-            playFor={mood === "wave" ? WAVE_SECONDS : undefined}
-          />
+          <Suspense fallback={<span style={{ display: "block", width: stickerSize, height: stickerSize }} />}>
+            <LazySkyGlow bare color={look?.color ?? "sky"} surface="--empty-surface" />
+            <LazyAgentSticker
+              appearance={look}
+              who={who}
+              mood={mood}
+              size={stickerSize}
+              playFor={mood === "wave" ? WAVE_SECONDS : undefined}
+            />
+          </Suspense>
         </div>
       )}
       {!!art && (
