@@ -1,3 +1,4 @@
+import { createHmac, randomBytes, timingSafeEqual } from "node:crypto";
 import {
   type Adapters,
   type ApprovalPortal,
@@ -58,7 +59,7 @@ import type { ClientOverrides } from "@dougbot/modules";
 import { PROVIDER_IDS } from "@dougbot/providers";
 import { createFakeEmbeddings, createFakeProvider } from "@dougbot/providers/testing";
 import { createApp } from "../src/app";
-import { type AppleTokenRevoker, createAuth } from "../src/auth";
+import { type AppleTokenRevoker, createAuth, type PasswordHasher } from "../src/auth";
 import { buildEngine } from "../src/engine";
 import { createHumanCheck } from "../src/http/human-check";
 import { createLogger } from "../src/logger";
@@ -71,6 +72,27 @@ import type { GoogleSignIn } from "../src/routes/google-relay";
 import type { TunnelStatus } from "../src/tunnel-address";
 
 export const ORIGIN = "http://localhost:3000";
+
+/**
+ * Fast test-only password hasher (per-password random 16-byte salt + HMAC-SHA256 + timingSafeEqual).
+ * Mirrors Better Auth's `salt:hash` format and NFKC normalization without scrypt's CPU cost in tests.
+ */
+export const TEST_PASSWORD_HASHER: PasswordHasher = {
+  hash: async (password) => {
+    const salt = randomBytes(16).toString("hex");
+    const digest = createHmac("sha256", salt).update(password.normalize("NFKC")).digest("hex");
+    return `${salt}:${digest}`;
+  },
+  verify: async ({ hash, password }) => {
+    const sep = hash.indexOf(":");
+    if (sep <= 0 || sep === hash.length - 1 || hash.indexOf(":", sep + 1) !== -1) return false;
+    const salt = hash.slice(0, sep);
+    const key = hash.slice(sep + 1);
+    const expected = Buffer.from(createHmac("sha256", salt).update(password.normalize("NFKC")).digest("hex"), "utf8");
+    const actual = Buffer.from(key, "utf8");
+    return expected.length === actual.length && timingSafeEqual(expected, actual);
+  },
+};
 
 const WORKDAYS = ["MO", "TU", "WE", "TH", "FR"];
 /** What the fake schedule reader answers for the phrases these tests write (a lookup table, not a parser). */
@@ -202,6 +224,11 @@ export async function createTestServer(
     googleSignIn?: GoogleSignIn;
     /** Fake webhook receiver for integration apps (ADR 0251); absent = public addresses only. */
     integrationFetch?: typeof fetch;
+    /**
+     * Password hasher passed to Better Auth. Defaults to `TEST_PASSWORD_HASHER` (salted HMAC-SHA256) to avoid scrypt
+     * CPU overhead across tests; pass `null` to exercise Better Auth's production scrypt hasher.
+     */
+    password?: PasswordHasher | null;
   } = {},
 ) {
   const { db, close } = await createTestDatabase();
@@ -312,6 +339,7 @@ export async function createTestServer(
   await engine.githubApp.ready();
   const { handlers } = engine;
   if (options.whatsappSendQueue) engine.whatsappAgent.sendQueue = options.whatsappSendQueue;
+  const password = options.password === undefined ? TEST_PASSWORD_HASHER : (options.password ?? undefined);
   const auth = createAuth({
     db,
     config,
@@ -321,6 +349,7 @@ export async function createTestServer(
     humanCheck: adapters.humanCheck,
     pubsub: adapters.pubsub,
     http: options.googleRelayFetch,
+    ...(password ? { password } : {}),
   });
   const app = createApp({
     edition: "selfhost",
