@@ -1543,7 +1543,7 @@ export async function resolveStaleApprovalNotifications(deps: { db: Database; pu
       approvals,
       and(
         eq(approvals.orgId, notifications.orgId),
-        sql`${notifications.source}->>'approvalId' = ${approvals.id}::text`,
+        sql`(case when (${notifications.source}->>'approvalId') ~ '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$' then (${notifications.source}->>'approvalId')::uuid end) = ${approvals.id}`,
       ),
     )
     .where(

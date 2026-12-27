@@ -1,5 +1,7 @@
 import { afterEach, describe, expect, spyOn, test } from "bun:test";
+import { createPostgresSearchResolver } from "@dougbot/adapters";
 import { rowsOf, schema, tracingLogger } from "@dougbot/db";
+import { statementsDuring } from "@dougbot/db/testing";
 import { createChannel, describeHits, indexSource, searchForUser } from "../src";
 import { addMember, type Fixture, setup } from "./fixtures";
 
@@ -306,6 +308,136 @@ describe("search filters (ADR 0123)", () => {
     const partitions = lines.filter((l) => / on messages_\w+ /.test(l));
     expect(partitions.length).toBeGreaterThan(1);
     expect(partitions.filter((l) => !l.includes("never executed"))).toHaveLength(1);
+  });
+
+  test("?has filters ignore malformed non-UUID artifact ids without error", async () => {
+    f = await setup();
+    await message(f, {
+      body: "malformed ref",
+      meta: { artifacts: [{ id: "not-a-uuid", version: 1, title: "weird.bin" }] },
+    });
+    const find = (has: ("file" | "card" | "image")[]) =>
+      searchForUser(deps(f), f.owner.id, f.org.id, { text: "", messages: { has } });
+    expect(bodies(await find(["file"]))).toEqual(["malformed ref"]);
+    expect(bodies(await find(["card"]))).toEqual([]);
+    expect(bodies(await find(["image"]))).toEqual([]);
+  });
+
+  test("minTextRank skips the vector query when full-text finds zero hits, and keeps vector fusion when text hits", async () => {
+    f = await setup();
+    const index = await createPostgresSearchResolver(f.db).forOrg(f.org.id);
+    const embedding = Array.from({ length: 1024 }, (_, i) => (i === 0 ? 1 : 0));
+    await index.upsert([
+      {
+        orgId: f.org.id,
+        kind: "wiki",
+        sourceId: crypto.randomUUID(),
+        channelIds: [f.general.id],
+        title: "Aurora launch checklist",
+        body: "Aurora launch checklist ready for friday deployment",
+        embedding,
+        embeddingModel: "test",
+        createdAt: new Date(),
+      },
+    ]);
+    const missStatements = await statementsDuring(async () => {
+      const hits = await index.query({
+        text: "xylophone zymurgy nonexistent",
+        match: "any",
+        minTextRank: 0.01,
+        embedding,
+        embeddingModel: "test",
+        visibleChannelIds: [f.general.id],
+      });
+      expect(hits).toEqual([]);
+    });
+    expect(missStatements.some((s) => s.includes("<=>"))).toBe(false);
+
+    const hitStatements = await statementsDuring(async () => {
+      const hits = await index.query({
+        text: "aurora launch",
+        match: "any",
+        minTextRank: 0.01,
+        embedding,
+        embeddingModel: "test",
+        visibleChannelIds: [f.general.id],
+      });
+      expect(hits).toHaveLength(1);
+    });
+    expect(hitStatements.some((s) => s.includes("<=>"))).toBe(true);
+  });
+
+  test("around and describeHits work identically for aligned UUIDv7 and non-UUIDv7 or backdated message ids", async () => {
+    f = await setup();
+    // 1. Aligned UUIDv7 messages (pruned to single partition)
+    const [rootV7] = await f.db
+      .insert(schema.messages)
+      .values({
+        orgId: f.org.id,
+        channelId: f.general.id,
+        authorType: "person",
+        authorUserId: f.owner.id,
+        body: "v7 thread root",
+      })
+      .returning();
+    const [replyV7] = await f.db
+      .insert(schema.messages)
+      .values({
+        orgId: f.org.id,
+        channelId: f.general.id,
+        threadId: rootV7?.id,
+        authorType: "person",
+        authorUserId: f.owner.id,
+        body: "v7 thread reply",
+      })
+      .returning();
+    if (!rootV7 || !replyV7) throw new Error("missing v7 messages");
+    await indexSource(deps(f), { orgId: f.org.id, kind: "message", sourceId: replyV7.id });
+    const aroundV7 = await searchForUser(deps(f), f.owner.id, f.org.id, {
+      text: "",
+      channelIds: [f.general.id],
+      around: replyV7.id,
+    });
+    expect(aroundV7.map((h) => h.snippet)).toEqual(["v7 thread root", "v7 thread reply"]);
+
+    // 2. Non-UUIDv7 (UUIDv4) messages in a different month (fallback unpruned path)
+    const rootV4Id = crypto.randomUUID();
+    const replyV4Id = crypto.randomUUID();
+    await f.db.insert(schema.messages).values([
+      {
+        id: rootV4Id,
+        orgId: f.org.id,
+        channelId: f.general.id,
+        authorType: "person",
+        authorUserId: f.owner.id,
+        body: "v4 thread root",
+        createdAt: day("2025-05-01"),
+      },
+      {
+        id: replyV4Id,
+        orgId: f.org.id,
+        channelId: f.general.id,
+        threadId: rootV4Id,
+        authorType: "person",
+        authorUserId: f.owner.id,
+        body: "v4 thread reply",
+        createdAt: day("2025-05-02"),
+      },
+    ]);
+    await indexSource(deps(f), { orgId: f.org.id, kind: "message", sourceId: replyV4Id });
+    const aroundV4 = await searchForUser(deps(f), f.owner.id, f.org.id, {
+      text: "",
+      channelIds: [f.general.id],
+      around: replyV4Id,
+    });
+    expect(aroundV4.map((h) => h.snippet)).toEqual(["v4 thread root", "v4 thread reply"]);
+
+    const found = await searchForUser(deps(f), f.owner.id, f.org.id, { text: "thread reply", sort: "newest" });
+    const described = await describeHits(f.db, f.org.id, found);
+    expect(described.map((h) => [h.snippet, h.threadTitle])).toEqual([
+      ["v7 thread reply", "v7 thread root"],
+      ["v4 thread reply", "v4 thread root"],
+    ]);
   });
 });
 

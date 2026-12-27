@@ -697,3 +697,33 @@ test("a late passage cannot expose a credential from a legacy note, even through
   expect(answer.text).not.toContain("abcdefg");
   expect(answer.itemIds).not.toContain(legacy.id);
 });
+
+test("reference GIN shortlist finds punctuation-wrapped, path-delimited and NFC/NFD accented references without false negatives", async () => {
+  f = await setup();
+  const common = { orgId: f.org.id, scopeType: "org" as const, kind: "decision" as const };
+  const [t1, t2, t3, t4, t5] = [
+    await insertContextItem(f.db, { ...common, content: "Revisão do lote (PR-4201) concluída." }),
+    await insertContextItem(f.db, { ...common, content: "Arquivo em foo/PR-4202/bar aprovado." }),
+    await insertContextItem(f.db, { ...common, content: "Unidade Fílial9901 abre às 9h.".normalize("NFC") }),
+    await insertContextItem(f.db, { ...common, content: "Unidade Fílial9902 abre às 10h.".normalize("NFD") }),
+    await insertContextItem(f.db, { ...common, content: "Entrega Ação12/v2 validada.".normalize("NFD") }),
+  ];
+  await f.db.insert(schema.contextItems).values(
+    Array.from({ length: 120 }, (_, i) => ({
+      ...common,
+      content: `Registro genérico recente sem código alvo ${i}.`,
+      updatedAt: minutesFromNow(2),
+    })),
+  );
+  const queries: [string, string][] = [
+    ["Status de PR-4201?", t1.id],
+    ["Status de PR-4202?", t2.id],
+    ["Horário da Filial9901?", t3.id],
+    ["Horário da Filial9902?", t4.id],
+    ["Validação da Acao12?", t5.id],
+  ];
+  for (const [q, expectedId] of queries) {
+    const res = await recall(q);
+    expect(res.matchedIds).toContain(expectedId);
+  }
+});

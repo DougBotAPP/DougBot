@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
+import { join } from "node:path";
 import { type Database, ensureMessagePartitions, rowsOf, schema, sql } from "../src";
 import { createTestDatabase } from "./pglite";
 
@@ -61,6 +62,66 @@ describe("migrations", () => {
         order by indexname`),
     );
     expect(rows.map((r) => r.indexname)).toEqual([...wanted].sort());
+  });
+
+  test("planner-trap GIN, partial and composite indexes install cleanly", async () => {
+    const wanted = [
+      "agent_run_steps_mail_reply_key_idx",
+      "agent_run_steps_tool_input_fts_idx",
+      "artifacts_org_drive_name_idx",
+      "context_items_active_fts_idx",
+      "context_items_org_recent_updated_idx",
+      "issues_artifact_ids_gin_idx",
+      "issues_org_open_updated_idx",
+      "issues_portal_synced_files_gin_idx",
+      "mail_follow_ups_account_id_idx",
+      "mail_follow_ups_agent_id_idx",
+      "mail_follow_ups_lookup_idx",
+      "mail_follow_ups_routine_id_idx",
+      "notifications_waiting_approval_idx",
+      "outbox_connector_signal_person_idx",
+      "portal_card_archives_files_gin_idx",
+      "portal_cards_files_gin_idx",
+      "proactive_digest_pending_idx",
+      "proactive_sent_idx",
+      "routine_hook_calls_created_at_idx",
+      "routine_hook_calls_routine_created_id_idx",
+      "routines_review_id_idx",
+      "video_review_notes_attachments_gin_idx",
+      "video_review_versions_org_artifact_idx",
+      "video_review_versions_org_pages_gin_idx",
+      "video_review_versions_org_source_artifact_idx",
+      "video_reviews_org_cover_idx",
+      "whatsapp_messages_chat_links_idx",
+      "whatsapp_messages_chat_media_idx",
+      "whatsapp_messages_user_commitments_idx",
+    ];
+    const rows = rowsOf<{ indexname: string }>(
+      await db.execute(sql`
+        select indexname from pg_indexes
+        where schemaname = 'public'
+          and indexname = any(${`{${wanted.join(",")}}`}::text[])
+        order by indexname`),
+    );
+    expect(rows.map((r) => r.indexname)).toEqual([...wanted].sort());
+  });
+
+  test("Postgres-mode client never loads PGlite modules", () => {
+    const clientPath = join(import.meta.dir, "../src/client.ts");
+    const proc = Bun.spawnSync(
+      [
+        process.execPath,
+        "-e",
+        `const { createDatabase } = await import(${JSON.stringify(clientPath)});
+         const handle = createDatabase({ url: "postgres://user:pass@127.0.0.1:1/db", poolMax: 1 });
+         const loaded = Object.keys(require.cache).filter((k) => k.includes("pglite"));
+         await handle.close().catch(() => {});
+         console.log(JSON.stringify(loaded));`,
+      ],
+      { stdout: "pipe", stderr: "pipe" },
+    );
+    expect(proc.success).toBe(true);
+    expect(JSON.parse(proc.stdout.toString().trim())).toEqual([]);
   });
 });
 

@@ -142,6 +142,7 @@ const CARD_META_KEYS = [
 ];
 
 const uuids = (ids: string[]) => sql`${`{${ids.join(",")}}`}::uuid[]`;
+const UUID_PATTERN = "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$";
 
 /** The SQL condition on `messages m` for a filter, or null when it filters nothing. */
 function messageConditions(f: MessageFilter) {
@@ -166,23 +167,41 @@ function messageConditions(f: MessageFilter) {
     // and blocks ride in `meta.artifacts` too, and they are not files.
     if (has === "file") {
       const a = schema.artifacts;
-      parts.push(sql`exists (select 1 from jsonb_path_query(${m.meta}, '$.artifacts[*].id') as f(id)
-        where not exists (select 1 from ${a} where ${a.orgId} = ${m.orgId} and ${a.id}::text = f.id #>> '{}'
-          and (${a.deletedAt} is not null or ${a.kind} in ('block', 'poll', 'choices'))))`);
+      parts.push(sql`(jsonb_exists(${m.meta}, 'artifacts') and exists (
+        select 1
+        from (
+          select case when (f.id #>> '{}') ~ '${sql.raw(UUID_PATTERN)}' then (f.id #>> '{}')::uuid end as id
+          from jsonb_path_query(${m.meta}, '$.artifacts[*].id') as f(id)
+        ) f
+        left join ${a} on ${a.id} = f.id and ${a.orgId} = ${m.orgId}
+          and (${a.deletedAt} is not null or ${a.kind} in ('block', 'poll', 'choices'))
+        where ${a.id} is null))`);
     }
     if (has === "card") {
       const a = schema.artifacts;
-      parts.push(sql`(jsonb_exists_any(${m.meta}, ${sql`${`{${CARD_META_KEYS.join(",")}}`}::text[]`}) or exists (
-        select 1 from ${a} where ${a.orgId} = ${m.orgId} and ${a.deletedAt} is null and ${a.kind} in ('poll', 'choices')
-          and ${a.id}::text in (select jsonb_path_query(${m.meta}, '$.artifacts[*].id') #>> '{}')))`);
+      parts.push(sql`(jsonb_exists_any(${m.meta}, ${sql`${`{${CARD_META_KEYS.join(",")}}`}::text[]`})
+        or (jsonb_exists(${m.meta}, 'artifacts') and exists (
+          select 1
+          from (
+            select case when (f.id #>> '{}') ~ '${sql.raw(UUID_PATTERN)}' then (f.id #>> '{}')::uuid end as id
+            from jsonb_path_query(${m.meta}, '$.artifacts[*].id') as f(id)
+          ) f
+          join ${a} on ${a.id} = f.id
+          where ${a.orgId} = ${m.orgId} and ${a.deletedAt} is null and ${a.kind} in ('poll', 'choices'))))`);
     }
     if (has === "image") {
       const a = schema.artifacts;
       const v = schema.artifactVersions;
-      parts.push(sql`(jsonb_path_exists(${m.meta}, '$.media.kind') or exists (
-        select 1 from ${a} join ${v} on ${v.artifactId} = ${a.id} and ${v.version} = ${a.currentVersion}
-        where ${a.orgId} = ${m.orgId} and ${a.deletedAt} is null and ${v.contentType} like 'image/%'
-          and ${a.id}::text in (select jsonb_path_query(${m.meta}, '$.artifacts[*].id') #>> '{}')))`);
+      parts.push(sql`(jsonb_path_exists(${m.meta}, '$.media.kind')
+        or (jsonb_exists(${m.meta}, 'artifacts') and exists (
+          select 1
+          from (
+            select case when (f.id #>> '{}') ~ '${sql.raw(UUID_PATTERN)}' then (f.id #>> '{}')::uuid end as id
+            from jsonb_path_query(${m.meta}, '$.artifacts[*].id') as f(id)
+          ) f
+          join ${a} on ${a.id} = f.id
+          join ${v} on ${v.artifactId} = ${a.id} and ${v.version} = ${a.currentVersion}
+          where ${a.orgId} = ${m.orgId} and ${a.deletedAt} is null and ${v.contentType} like 'image/%')))`);
     }
   }
   if (f.pinned) {
@@ -389,8 +408,7 @@ export function createPostgresSearchResolver(db: Database): SearchIndexResolver 
               ranks.set(row.id, hit);
             });
           };
-          // Full-text and vector rankings run in parallel (one round trip each, not in sequence).
-          const textRows =
+          const runTextRows = (): Promise<ShownRow[]> =>
             text && (q.match !== "any" || useAny)
               ? bounded(q.signal, (tx) =>
                   tx
@@ -401,29 +419,41 @@ export function createPostgresSearchResolver(db: Database): SearchIndexResolver 
                     .limit(50),
                 )
               : Promise.resolve([]);
-          const vectorRows = q.embedding
-            ? (async () => {
-                const vec = sql`${vectorLiteral(q.embedding ?? [])}::vector`;
-                // pgvector's shape for a filtered search with a distance cut: the filters inside, the cut outside.
-                // `+ 0`: Postgres 17+ would trust the relaxed scan's order and skip the sort.
-                const nearest = sql`with nearest as materialized (
-                    select ${t.id} as id, ${t.embedding} <=> ${vec} as distance from ${t}
-                    where ${scope} and ${t.embedding} is not null
-                      ${q.embeddingModel ? sql`and ${t.embeddingModel} = ${q.embeddingModel}` : sql``}
-                    order by distance limit 50
-                  ) select id from nearest where distance < ${q.maxDistance ?? 0.75} order by distance + 0`;
-                const scan = (await iterativeScans()) ? ITERATIVE_SCAN : undefined;
-                const ids = rowsOf<{ id: string }>(await bounded(q.signal, (tx) => tx.execute(nearest), scan)).map(
-                  (r) => r.id,
-                );
-                if (ids.length === 0) return [];
-                q.signal?.throwIfAborted();
-                const full = await db.select(shownById).from(t).where(inArray(t.id, ids));
-                const byId = new Map(full.map((r) => [r.id, r]));
-                return ids.flatMap((id) => (byId.get(id) ? [byId.get(id) as ShownRow] : []));
-              })()
-            : Promise.resolve([]);
-          const [byText, byVector] = await Promise.all([textRows, vectorRows]);
+          const runVectorRows = (): Promise<ShownRow[]> =>
+            q.embedding
+              ? (async () => {
+                  const vec = sql`${vectorLiteral(q.embedding ?? [])}::vector`;
+                  // pgvector's shape for a filtered search with a distance cut: the filters inside, the cut outside.
+                  // `+ 0`: Postgres 17+ would trust the relaxed scan's order and skip the sort.
+                  const nearest = sql`with nearest as materialized (
+                      select ${t.id} as id, ${t.embedding} <=> ${vec} as distance from ${t}
+                      where ${scope} and ${t.embedding} is not null
+                        ${q.embeddingModel ? sql`and ${t.embeddingModel} = ${q.embeddingModel}` : sql``}
+                      order by distance limit 50
+                    ) select id from nearest where distance < ${q.maxDistance ?? 0.75} order by distance + 0`;
+                  const scan = (await iterativeScans()) ? ITERATIVE_SCAN : undefined;
+                  const ids = rowsOf<{ id: string }>(await bounded(q.signal, (tx) => tx.execute(nearest), scan)).map(
+                    (r) => r.id,
+                  );
+                  if (ids.length === 0) return [];
+                  q.signal?.throwIfAborted();
+                  const full = await db.select(shownById).from(t).where(inArray(t.id, ids));
+                  const byId = new Map(full.map((r) => [r.id, r]));
+                  return ids.flatMap((id) => (byId.get(id) ? [byId.get(id) as ShownRow] : []));
+                })()
+              : Promise.resolve([]);
+          let byText: ShownRow[];
+          let byVector: ShownRow[];
+          if (q.minTextRank) {
+            // Vector hits only reorder full-text hits under `minTextRank`; skip the vector query when text found nothing.
+            byText = await runTextRows();
+            q.signal?.throwIfAborted();
+            if (byText.length === 0) return [];
+            byVector = await runVectorRows();
+          } else {
+            // Full-text and vector rankings run in parallel (one round trip each, not in sequence).
+            [byText, byVector] = await Promise.all([runTextRows(), runVectorRows()]);
+          }
           q.signal?.throwIfAborted();
           add(byText);
           const passed = new Set(byText.map((r) => r.id));

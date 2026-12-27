@@ -195,11 +195,64 @@ export async function isTeamWorkAttachment(
   artifactChannelId: string | null,
 ): Promise<boolean> {
   if (!UUID.test(artifactId)) return false;
+  const org = sql`${orgId}::uuid`;
+  const idMatch = sql`${JSON.stringify([{ id: artifactId }])}::jsonb`;
+  const artifactIdMatch = sql`${JSON.stringify([{ artifactId }])}::jsonb`;
+  const conversationCheck =
+    artifactChannelId && UUID.test(artifactChannelId)
+      ? sql`or exists (
+          select 1 from ${issues} tw_ic
+          where tw_ic.org_id = ${org} and tw_ic.conversation_channel_id = ${artifactChannelId}::uuid
+            and ${workspaceOpenTaskSql("tw_ic")}
+        )`
+      : sql``;
+  // Short-circuiting EXISTS probes backed by jsonb_path_ops / array GIN and composite B-tree indexes.
   const [row] = rowsOf<{ yes: boolean | string }>(
     await db.execute(sql`select (
-      exists (select 1 from ${teamWorkFilesSql(orgId)} t where t.id = ${artifactId}::text)
-      or (${artifactChannelId ?? null}::text is not null
-        and exists (select 1 from ${teamWorkConversationsSql(orgId)} t where t.id = ${artifactChannelId ?? null}::text))
+      exists (
+        select 1 from ${portalCards} tw_pc
+        where tw_pc.org_id = ${org} and tw_pc.files @> ${idMatch}
+          and (tw_pc.list is null or not exists (
+            select 1 from ${portalLists} tw_pl where tw_pl.id = tw_pc.list and tw_pl.kind = 'finance'))
+      )
+      or exists (
+        select 1 from ${portalCardArchives} tw_pa
+        where tw_pa.org_id = ${org} and tw_pa.files @> ${idMatch}
+          and coalesce(tw_pa.snapshot->>'finance', 'false') <> 'true'
+      )
+      or exists (
+        select 1 from ${issues} tw_ia
+        where tw_ia.org_id = ${org} and cardinality(tw_ia.artifact_ids) > 0
+          and tw_ia.artifact_ids @> array[${artifactId}::uuid]
+          and ${workspaceOpenTaskSql("tw_ia")}
+      )
+      or exists (
+        select 1 from ${issues} tw_ip
+        where tw_ip.org_id = ${org} and tw_ip.source->>'type' = 'portal'
+          and (tw_ip.source->'synced'->'card'->'files') @> ${idMatch}
+          and ${workspaceOpenTaskSql("tw_ip")}
+      )
+      or exists (
+        select 1 from ${videoReviewVersions} tw_rv
+        where tw_rv.org_id = ${org} and tw_rv.artifact_id = ${artifactId}::uuid
+      )
+      or exists (
+        select 1 from ${videoReviewVersions} tw_rv
+        where tw_rv.org_id = ${org} and tw_rv.source_artifact_id = ${artifactId}::uuid
+      )
+      or exists (
+        select 1 from ${videoReviewVersions} tw_rp
+        where tw_rp.org_id = ${org} and tw_rp.pages @> ${artifactIdMatch}
+      )
+      or exists (
+        select 1 from ${videoReviews} tw_r
+        where tw_r.org_id = ${org} and tw_r.post->>'cover' = ${artifactId}::text
+      )
+      or exists (
+        select 1 from ${videoReviewNotes} tw_rn
+        where tw_rn.org_id = ${org} and tw_rn.attachments @> ${artifactIdMatch}
+      )
+      ${conversationCheck}
     ) as yes`),
   );
   return row?.yes === true || row?.yes === "t";
