@@ -391,3 +391,23 @@ describe("providerCause", () => {
     expect(cause(undefined, "could not read the model's reply: the stream ended early")).toBeNull();
   });
 });
+
+test("lazy SDK boot: importing @dougbot/providers and registering adapters does not load openai or @anthropic-ai/sdk", async () => {
+  const probe = `
+    import { createModelProviders } from "./src/index";
+    createModelProviders();
+    const snap = Bun.generateHeapSnapshot("v8");
+    console.log(JSON.stringify({
+      openai: snap.includes(["Fine", "Tuning"].join("")),
+      anthropic: snap.includes(["Message", "Batches"].join("")),
+    }));
+  `;
+  const proc = Bun.spawn(["bun", "-e", probe], {
+    cwd: new URL("..", import.meta.url).pathname,
+    stdout: "pipe",
+    stderr: "pipe",
+  });
+  const out = await new Response(proc.stdout).text();
+  expect(await proc.exited).toBe(0);
+  expect(JSON.parse(out.trim().split("\n").pop() ?? "{}")).toEqual({ openai: false, anthropic: false });
+});

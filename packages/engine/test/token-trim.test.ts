@@ -185,8 +185,10 @@ test("B8: the per-turn notes follow the history, and the next run reads this run
   const firstTrigger = messages(a)[0]?.content as Record<string, unknown>[];
   expect(firstTrigger[0]?.cache_control).toBeUndefined();
   expect(messages(b)[0]?.content).toBe(firstTrigger[0]?.text as string);
-  // Tools, the stable tools' mark, one system mark (the history's takes the other), the automatic one: 4.
-  expect((b.system as Record<string, unknown>[]).filter((s) => s.cache_control)).toHaveLength(1);
+  // Base turn with no dynamic tool group loaded: no dead tool breakpoint, so both org-shared system[1] and
+  // agent-settled system[3] stay cached alongside the history breakpoint and the automatic one (4 in all).
+  expect((b.tools as Record<string, unknown>[]).some((t) => t.cache_control)).toBe(false);
+  expect((b.system as Record<string, unknown>[]).filter((s) => s.cache_control)).toHaveLength(2);
 });
 
 test("B8: in a turn of several messages, the cached text is unmarked; the current one is named in the notes", async () => {

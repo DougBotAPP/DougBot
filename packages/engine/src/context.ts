@@ -1481,10 +1481,23 @@ export async function buildRunContext(
     machineIds.length >= 2
       ? agentMachines(db, run.orgId, machineIds).catch(() => new Map<string, TeamMachine>())
       : Promise.resolve(new Map<string, TeamMachine>());
-  const [otherScopes, teammatesNow, machineOf] = await Promise.all([
+  const [otherScopes, teammatesNow, machineOf, routedRows] = await Promise.all([
     rosterScopeNames(db, options.machines, run.orgId, [...here]),
     options.ai ? teammatesNowPrompt({ db, ...options.ai }, run.orgId, listed, machines) : "",
     machines,
+    // The router (or the addressee check of a message mentioning several agents) sent this message to
+    // several agents (ADR 0034): each answers its own part, at the same time.
+    (run.trigger === "router" || run.trigger === "mention") && others.length > 0
+      ? db
+          .select({ selected: schema.routingDecisions.selectedAgentIds })
+          .from(schema.routingDecisions)
+          .where(
+            and(
+              eq(schema.routingDecisions.orgId, run.orgId),
+              eq(schema.routingDecisions.messageId, run.triggerMessageId),
+            ),
+          )
+      : [],
   ]);
   // The conversation's agents, this one included, on two or more computers: each says where, and how to split work.
   const hereMachines = new Map([...machineOf].filter(([id]) => id === agent.id || here.has(id)));
@@ -1509,20 +1522,7 @@ export async function buildRunContext(
       return `${m.agentName} (@${m.agentHandle}${m.agentRole ? `, ${m.agentRole}` : ""}${computer ? `, on ${machineWords(computer)}` : ""}): ${summarizeScopes(scopes)}`;
     })
     .join("; ");
-  // The router (or the addressee check of a message mentioning several agents) sent this message to
-  // several agents (ADR 0034): each answers its own part, at the same time.
-  const [routed] =
-    (run.trigger === "router" || run.trigger === "mention") && others.length > 0
-      ? await db
-          .select({ selected: schema.routingDecisions.selectedAgentIds })
-          .from(schema.routingDecisions)
-          .where(
-            and(
-              eq(schema.routingDecisions.orgId, run.orgId),
-              eq(schema.routingDecisions.messageId, run.triggerMessageId),
-            ),
-          )
-      : [];
+  const [routed] = routedRows;
   const alsoAnswering = others
     .filter((m) => m.agentId && routed?.selected.includes(m.agentId))
     .map((m) => `@${m.agentHandle}`);

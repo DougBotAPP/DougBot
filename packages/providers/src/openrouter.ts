@@ -1,4 +1,3 @@
-import OpenAI from "openai";
 import type { ChatCompletionCreateParamsStreaming } from "openai/resources/chat/completions";
 import {
   isCustomModel,
@@ -9,7 +8,7 @@ import {
   type TokenPrices,
   usdToNanoUsd,
 } from "./catalog";
-import { brokenOff, cachesAtBreakpoints, openAIError, saidIn } from "./openai";
+import { brokenOff, cachesAtBreakpoints, isOpenAIError, loadOpenAI, openAIError, saidIn } from "./openai";
 import { estimatedUsage, initialUsage } from "./stream-usage";
 import {
   type ContentBlock,
@@ -351,7 +350,7 @@ interface TextPart {
 type Message =
   | { role: "system"; content: TextPart[] }
   | { role: "user"; content: string | TextPart[] }
-  | { role: "tool"; tool_call_id: string; content: string }
+  | { role: "tool"; tool_call_id: string; content: string | TextPart[] }
   | {
       role: "assistant";
       content: string | null;
@@ -374,15 +373,16 @@ const EXPLICIT_CACHE = new Set([
 /**
  * The breakpoint a marked block carries for this model, and how many fit. Claude takes four, one of them the automatic
  * one on top, and an hour (`cacheTtl`); GPT-5.6 and later, three beside their own (OpenRouter turns the marker into
- * OpenAI's); the models that cache only where told, four. Null: the model caches the prefix by itself.
+ * OpenAI's); the models that cache only where told, four (with Slot #4 moving onto the trailing tool/user turn so
+ * multi-step tool loops cache incrementally). Null: the model caches the prefix by itself.
  */
 function breakpointsOf(
   request: ModelRequest,
-): { control: NonNullable<TextPart["cache_control"]>; room: number } | null {
+): { control: NonNullable<TextPart["cache_control"]>; room: number; moving?: boolean } | null {
   if (isClaude(request.model))
     return { control: { type: "ephemeral", ...(request.cacheTtl === "1h" ? { ttl: "1h" } : {}) }, room: 3 };
   if (cachesAtBreakpoints(request.model)) return { control: { type: "ephemeral" }, room: 3 };
-  return EXPLICIT_CACHE.has(request.model) ? { control: { type: "ephemeral" }, room: 4 } : null;
+  return EXPLICIT_CACHE.has(request.model) ? { control: { type: "ephemeral" }, room: 4, moving: true } : null;
 }
 
 /** The `reasoning` to send: the nearest effort the model takes (a tie goes up), thinking off only where it can be. */
@@ -405,20 +405,43 @@ export function reasoningFor(
 const paragraphs = (parts: ContentBlock[]) =>
   parts.flatMap((b) => (b.type === "text" && b.text ? [b.text] : [])).join("\n\n");
 
+function countChatBreakpoints(messages: readonly Message[]): number {
+  let count = 0;
+  for (const m of messages) {
+    if (m.role === "assistant" || typeof m.content === "string") continue;
+    for (const part of m.content) if (part.cache_control != null) count++;
+  }
+  return count;
+}
+
+/**
+ * Uses the moving breakpoint slot on `EXPLICIT_CACHE` models to mark the trailing `tool` or `user` content part
+ * on multi-message calls (unless the trailing `user` message already carries a breakpoint, e.g. history end before
+ * per-turn notes). Keeps multi-step tool loops caching incrementally instead of re-billing O(N²).
+ */
+function markTrailingExplicitCache(messages: Message[], control: NonNullable<TextPart["cache_control"]>): boolean {
+  for (let i = messages.length - 1; i >= 0; i--) {
+    const m = messages[i];
+    if (!m || (m.role !== "tool" && m.role !== "user")) continue;
+    if (typeof m.content === "string") {
+      if (!m.content) continue;
+      m.content = [{ type: "text", text: m.content, cache_control: control }];
+      return true;
+    }
+    if (m.content.some((p) => p.cache_control != null)) return false;
+    for (let j = m.content.length - 1; j >= 0; j--) {
+      const part = m.content[j];
+      if (!part?.text) continue;
+      m.content[j] = { ...part, cache_control: control };
+      return true;
+    }
+  }
+  return false;
+}
+
 function toMessages(request: ModelRequest, compatible: boolean): Message[] {
   const points = compatible ? null : breakpointsOf(request);
-  const blocks = typeof request.system === "string" ? [{ text: request.system, cache: true }] : request.system;
-  const kept = blocks.filter((b) => b.text.length > 0);
-  // The history's end takes one breakpoint; the system's latest ones the rest.
-  const marked = points ? kept.flatMap((b, i) => (b.cache ? [i] : [])).slice(-(points.room - 1)) : [];
-  const system = kept.map(
-    (b, i): TextPart => ({
-      type: "text",
-      text: b.text,
-      ...(points && marked.includes(i) ? { cache_control: points.control } : {}),
-    }),
-  );
-  const out: Message[] = system.length > 0 ? [{ role: "system", content: system }] : [];
+  const conv: Message[] = [];
   // ponytail: images left out for every model; send them once the catalog knows which OpenRouter models read images.
   for (const m of withoutImages(request.messages, request.model)) {
     const parts: ContentBlock[] = typeof m.content === "string" ? [{ type: "text", text: m.content }] : m.content;
@@ -432,7 +455,7 @@ function toMessages(request: ModelRequest, compatible: boolean): Message[] {
       const details = parts.flatMap((b) =>
         b.type === "opaque" && b.provider === "openrouter" && Array.isArray(b.data.details) ? b.data.details : [],
       );
-      out.push({
+      conv.push({
         role: "assistant",
         content: paragraphs(parts) || (calls.length > 0 ? null : ""),
         ...(calls.length > 0 ? { tool_calls: calls } : {}),
@@ -442,13 +465,13 @@ function toMessages(request: ModelRequest, compatible: boolean): Message[] {
     }
     for (const b of parts) {
       if (b.type === "tool_result")
-        out.push({ role: "tool", tool_call_id: b.toolUseId, content: b.isError ? `ERROR: ${b.content}` : b.content });
+        conv.push({ role: "tool", tool_call_id: b.toolUseId, content: b.isError ? `ERROR: ${b.content}` : b.content });
     }
     // Where the history ends and the turn's notes begin (`laidOut`), a part of its own carries the breakpoint.
     const end = points ? parts.map((b) => b.type === "text" && Boolean(b.cache && b.text)).lastIndexOf(true) : -1;
     if (points && end >= 0) {
       const rest = paragraphs(parts.slice(end + 1));
-      out.push({
+      conv.push({
         role: "user",
         content: [
           { type: "text", text: paragraphs(parts.slice(0, end + 1)), cache_control: points.control },
@@ -457,10 +480,31 @@ function toMessages(request: ModelRequest, compatible: boolean): Message[] {
       });
     } else {
       const text = paragraphs(parts);
-      if (text) out.push({ role: "user", content: text });
+      if (text) conv.push({ role: "user", content: text });
     }
   }
-  return out;
+  if (points?.moving && request.messages.length > 1 && countChatBreakpoints(conv) < points.room) {
+    markTrailingExplicitCache(conv, points.control);
+  }
+  const blocks = typeof request.system === "string" ? [{ text: request.system, cache: true }] : request.system;
+  const kept = blocks.filter((b) => b.text.length > 0);
+  const convBreakpoints = points ? countChatBreakpoints(conv) : 0;
+  // Moving explicit-cache models spend up to 2 message breakpoints (history + trailing tool/user) and give the rest
+  // to the system; others keep their history reservation (`room - 1`) while staying within `room`.
+  const systemBudget = points
+    ? points.moving
+      ? Math.max(0, points.room - convBreakpoints)
+      : Math.max(0, Math.min(points.room - 1, points.room - convBreakpoints))
+    : 0;
+  const marked = points && systemBudget > 0 ? kept.flatMap((b, i) => (b.cache ? [i] : [])).slice(-systemBudget) : [];
+  const system = kept.map(
+    (b, i): TextPart => ({
+      type: "text",
+      text: b.text,
+      ...(points && marked.includes(i) ? { cache_control: points.control } : {}),
+    }),
+  );
+  return system.length > 0 ? [{ role: "system", content: system }, ...conv] : conv;
 }
 
 /** Our effort scale, weakest first: an endpoint's refusal is matched against it. */
@@ -491,7 +535,7 @@ function nearestEffort(wanted: string, supported: readonly string[]): string | u
  * `reasoning_effort 'medium' is not supported for this model; supported values: ['none', 'low', 'high', 'xhigh', 'max']`.
  */
 function effortRefusal(error: unknown): { wanted: string; supported: string[] } | undefined {
-  if (!(error instanceof OpenAI.APIError) || error.status !== 400) return undefined;
+  if (!isOpenAIError(error, "APIError") || error.status !== 400) return undefined;
   const wanted = /reasoning_effort\s+['"]?([a-z]+)['"]?\s+is not supported/i.exec(error.message)?.[1];
   const listed = /supported values?:\s*\[?([^\]\n]+?)\]?\s*$/im.exec(error.message)?.[1];
   if (!wanted || !listed) return undefined;
@@ -609,9 +653,9 @@ function statusError(status: number | undefined, said = ""): ProviderError {
 }
 
 function routerError(error: unknown, compatible: boolean): ProviderError {
-  if (error instanceof OpenAI.APIConnectionError || error instanceof OpenAI.APIUserAbortError)
+  if (isOpenAIError(error, "APIConnectionError") || isOpenAIError(error, "APIUserAbortError"))
     return openAIError(error);
-  if (error instanceof OpenAI.APIError) {
+  if (isOpenAIError(error, "APIError")) {
     const status = error.status ?? (Number(error.code) || undefined);
     const said = saidIn(error);
     // A workspace's own endpoint: its admin reads the server's words to fix it (a model name, a missing feature).
@@ -682,7 +726,8 @@ export function createOpenRouterProvider(
       /** The server took the call and its reply is being read: what fails now broke the reply off. */
       let reading = false;
       try {
-        const client = new OpenAI({
+        const OpenAICtor = await loadOpenAI();
+        const client = new OpenAICtor({
           apiKey,
           baseURL: keyBase ?? compatible?.baseURL ?? relayed ?? OPENROUTER_API,
           ...(compatible ? {} : { defaultHeaders: ATTRIBUTION }),

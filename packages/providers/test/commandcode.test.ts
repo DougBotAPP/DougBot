@@ -161,6 +161,47 @@ describe("calls (scripted transport)", () => {
     expect(JSON.stringify(body)).not.toContain('"ttl"');
   });
 
+  test("Claude multi-step tool loop moves a 5-minute breakpoint onto the trailing tool_result within 4 breakpoints", async () => {
+    const { fetcher, requests } = scripted(
+      message([
+        { type: "message_delta", delta: { stop_reason: "end_turn", stop_sequence: null }, usage: { output_tokens: 1 } },
+      ]),
+    );
+    await createCommandCodeProvider({ fetch: fetcher, maxRetries: 0 }).stream(
+      {
+        model: "commandcode:claude-sonnet-5-5",
+        system: [
+          { text: "org", cache: true },
+          { text: "agent", cache: true },
+        ],
+        messages: [
+          { role: "user", content: "earlier" },
+          { role: "assistant", content: "seen" },
+          { role: "user", content: "run checks" },
+          { role: "assistant", content: [{ type: "tool_use", id: "t1", name: "read_file", input: { p: "a" } }] },
+          { role: "user", content: [{ type: "tool_result", toolUseId: "t1", content: "ok 1" }] },
+          { role: "assistant", content: [{ type: "tool_use", id: "t2", name: "read_file", input: { p: "b" } }] },
+          { role: "user", content: [{ type: "tool_result", toolUseId: "t2", content: "ok 2" }] },
+        ],
+        notes: { at: 2, text: "# This turn" },
+        cacheTtl: "1h",
+        maxTokens: 100,
+      },
+      { apiKey: "user_k123456789", onDelta: () => {} },
+    );
+    const body = requests[0]?.body as {
+      system: Record<string, unknown>[];
+      messages: { content: Record<string, unknown>[] }[];
+    };
+    expect((JSON.stringify(body).match(/"cache_control"/g) ?? []).length).toBe(4);
+    expect(JSON.stringify(body)).not.toContain('"ttl"');
+    expect(body.system[0]?.cache_control).toEqual({ type: "ephemeral" });
+    expect(body.system[1]?.cache_control).toEqual({ type: "ephemeral" });
+    expect(body.messages[2]?.content[0]?.cache_control).toEqual({ type: "ephemeral" });
+    expect(body.messages[4]?.content[0]?.cache_control).toBeUndefined();
+    expect(body.messages[6]?.content[0]?.cache_control).toEqual({ type: "ephemeral" });
+  });
+
   test("structured output on Claude (the router's pick) is a forced tool, thinking off; its input is the reply", async () => {
     const { fetcher, requests } = scripted(
       message([

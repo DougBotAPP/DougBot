@@ -25,7 +25,7 @@ import type { ArtifactDeps } from "./artifacts";
 import { audienceSql, managesAgent, managesAgentSql } from "./audience";
 import { recordAudit } from "./audit";
 import { actingFor } from "./audit-chain";
-import { caches, markOrgResource } from "./cache";
+import { hasOrgResource, markOrgResource } from "./cache";
 import { requireChannelAccess } from "./channels";
 import { devTeamOf } from "./dev/team";
 import { eligibleChannelAgents } from "./dispatch";
@@ -389,6 +389,11 @@ export async function getMissionRow(db: Executor, missionId: string): Promise<Mi
 }
 
 export async function missionOfThread(db: Executor, orgId: string, threadRootId: string) {
+  const any = await hasOrgResource(orgId, "missions", async () => {
+    const [row] = await db.select({ id: missions.id }).from(missions).where(eq(missions.orgId, orgId)).limit(1);
+    return Boolean(row);
+  });
+  if (!any) return null;
   const [row] = await db
     .select()
     .from(missions)
@@ -1234,7 +1239,6 @@ export async function proposeMission(deps: MissionDeps, input: ProposeInput) {
       .onConflictDoNothing()
       .returning();
     if (!row) throw new ConflictError("This thread already has a mission", "mission.exists");
-    caches.orgResources.delete(`${input.orgId}:missions`);
     // Missions are threads with state: the row exists (lists, the run's context lookup).
     await tx
       .insert(threads)

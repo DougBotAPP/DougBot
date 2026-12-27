@@ -530,24 +530,65 @@ describe("prompt cache: a stable prefix whatever tools load", () => {
       (b) => b.cache_control,
     ).length + (body.cache_control ? 1 : 0);
 
-  test("stable tools first, a breakpoint after the last; another group loaded keeps those bytes", async () => {
-    const core = [tool("search_context", true), tool("ask_user", true), tool("remember", true)];
-    const a = await send({ tools: [tool("find_tools"), ...core] });
-    const b = await send({ tools: [tool("list_issues"), tool("create_issue"), ...core] });
+  const bigTool = (name: string, stable?: boolean, padChars = 1800) => ({
+    name,
+    description: `${name}: ${"x".repeat(padChars)}`,
+    inputSchema: { type: "object" },
+    ...(stable ? { stable: true } : {}),
+  });
+
+  test("stable tools first, a live breakpoint after the last when dynamic tools load; base and sub-threshold turns keep org system[1]", async () => {
+    // 3 large stable tools (~1,400 tok >= Sonnet 5.5's 1,024 min threshold).
+    const core = [bigTool("search_context", true), bigTool("ask_user", true), bigTool("remember", true)];
+    const base = await send({
+      tools: [tool("find_tools"), tool("use_tool"), ...core],
+      system: [
+        { text: "conduct" },
+        { text: "org", cache: true },
+        { text: "agent" },
+        { text: "capabilities", cache: true },
+      ],
+      messages: [
+        { role: "user", content: "earlier" },
+        { role: "assistant", content: "done" },
+        { role: "user", content: "now" },
+      ],
+      notes: { at: 2, text: "# This turn" },
+    });
+    const dyn = await send({ tools: [tool("list_issues"), tool("create_issue"), ...core] });
     const names = (body: Record<string, unknown>) => (body.tools as { name: string }[]).map((t) => t.name);
-    expect(names(a.body)).toEqual(["ask_user", "remember", "search_context", "find_tools"]);
-    expect(names(b.body)).toEqual(["ask_user", "remember", "search_context", "create_issue", "list_issues"]);
-    const prefix = (body: Record<string, unknown>) => JSON.stringify((body.tools as unknown[]).slice(0, 3));
-    expect(prefix(a.body)).toBe(prefix(b.body));
-    expect((a.body.tools as Record<string, unknown>[])[2]?.cache_control).toEqual({ type: "ephemeral" });
-    expect((a.body.tools as Record<string, unknown>[])[3]?.cache_control).toBeUndefined();
+    expect(names(base.body)).toEqual(["ask_user", "remember", "search_context", "find_tools", "use_tool"]);
+    expect(names(dyn.body)).toEqual(["ask_user", "remember", "search_context", "create_issue", "list_issues"]);
+    const prefix = (body: Record<string, unknown>) =>
+      JSON.stringify(
+        (body.tools as Record<string, unknown>[]).slice(0, 3).map(({ cache_control: _, ...rest }) => rest),
+      );
+    expect(prefix(base.body)).toBe(prefix(dyn.body));
+    // Base turn (only static find_tools/use_tool): no redundant tool breakpoint, so org-shared system[1] stays cached!
+    expect((base.body.tools as Record<string, unknown>[]).some((t) => t.cache_control)).toBe(false);
+    expect((base.body.system as Record<string, unknown>[])[1]?.cache_control).toEqual({ type: "ephemeral" });
+    expect((base.body.system as Record<string, unknown>[])[3]?.cache_control).toEqual({ type: "ephemeral" });
+    // Dynamic group loaded with >= threshold stable tools: live breakpoint on last stable tool.
+    expect((dyn.body.tools as Record<string, unknown>[])[2]?.cache_control).toEqual({ type: "ephemeral" });
+    expect((dyn.body.tools as Record<string, unknown>[])[3]?.cache_control).toBeUndefined();
+    // Sub-threshold stable tools (e.g. :answer 3 tiny tools < 1,024 tok): never emit a dead tool breakpoint.
+    const tiny = await send({
+      tools: [tool("list_issues"), tool("search_context", true), tool("web_fetch", true), tool("web_search", true)],
+    });
+    expect((tiny.body.tools as Record<string, unknown>[]).some((t) => t.cache_control)).toBe(false);
+    // Opus 5.6 requires 4,096 tok minimum: ~1,400 tok stable tools stay below threshold -> no dead breakpoint.
+    const opusSubThreshold = await send({
+      model: "claude-opus-5-6",
+      tools: [tool("list_issues"), ...core],
+    });
+    expect((opusSubThreshold.body.tools as Record<string, unknown>[]).some((t) => t.cache_control)).toBe(false);
   });
 
   test("1h on the stable prefix, 5 min on the conversation; never more than 4 breakpoints", async () => {
     const { body, result } = await send(
       {
         cacheTtl: "1h",
-        tools: [tool("a", true), tool("b")],
+        tools: [bigTool("a", true, 5000), tool("b")],
         system: [
           { text: "org", cache: true },
           { text: "agent", cache: true },
@@ -579,9 +620,60 @@ describe("prompt cache: a stable prefix whatever tools load", () => {
       cacheWriteLongTokens: 800,
     });
     // Without it, the 5-minute default everywhere.
-    const plain = await send({ tools: [tool("a", true)], system: [{ text: "agent", cache: true }] });
+    const plain = await send({
+      tools: [bigTool("a", true, 5000), tool("b")],
+      system: [{ text: "agent", cache: true }],
+    });
     expect((plain.body.tools as Record<string, unknown>[])[0]?.cache_control).toEqual({ type: "ephemeral" });
     expect((plain.body.system as Record<string, unknown>[])[0]?.cache_control).toEqual({ type: "ephemeral" });
+  });
+
+  test("compat Claude multi-step tool loop places moving breakpoint on trailing tool_result within 4 breakpoints", async () => {
+    const { fetcher, requests } = scripted(
+      sse([start(1), { type: "message_delta", delta: { stop_reason: "end_turn" }, usage: { output_tokens: 1 } }]),
+    );
+    const provider = createAnthropicProvider({ fetch: fetcher, maxRetries: 0, compat: { toolChoiceAny: true } });
+    const messages: ModelMessage[] = [
+      { role: "user", content: "earlier" },
+      { role: "assistant", content: "done" },
+      { role: "user", content: "audit files" },
+    ];
+    for (let step = 1; step <= 4; step++) {
+      messages.push(
+        { role: "assistant", content: [{ type: "tool_use", id: `t${step}`, name: "read_file", input: { i: step } }] },
+        { role: "user", content: [{ type: "tool_result", toolUseId: `t${step}`, content: `content ${step}` }] },
+      );
+      await provider
+        .stream(
+          {
+            model: "claude-sonnet-5-5",
+            system: [
+              { text: "conduct" },
+              { text: "org", cache: true },
+              { text: "agent" },
+              { text: "capabilities", cache: true },
+            ],
+            messages: [...messages],
+            notes: { at: 2, text: "# This turn" },
+            maxTokens: 100,
+          },
+          { apiKey: "k", onDelta: () => {} },
+        )
+        .catch(() => {});
+      const body = requests.at(-1)?.body as Record<string, unknown>;
+      const totalBps = (JSON.stringify(body).match(/"cache_control"/g) ?? []).length;
+      expect(totalBps).toBeLessThanOrEqual(4);
+      const wireMessages = body.messages as { role: string; content: Record<string, unknown>[] }[];
+      // Moving breakpoint lands on the trailing tool_result block (not earlier tool_result blocks).
+      expect(wireMessages.at(-1)?.content.at(-1)?.cache_control).toEqual({ type: "ephemeral" });
+      if (step > 1) {
+        expect(wireMessages.at(-3)?.content.at(-1)?.cache_control).toBeUndefined();
+      }
+      // Org-shared system[1] and agent system[3] are both preserved (2 system + 1 history + 1 moving = 4).
+      const sys = body.system as Record<string, unknown>[];
+      expect(sys[1]?.cache_control).toEqual({ type: "ephemeral" });
+      expect(sys[3]?.cache_control).toEqual({ type: "ephemeral" });
+    }
   });
 
   test("another company's endpoint: the stable tools first all the same, no tool breakpoint or 1h", async () => {

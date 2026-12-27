@@ -81,6 +81,39 @@ test("approval, unknown names, connector collisions and progress lines stay sequ
   }
 });
 
+test("direct calls to deferred read tools behind find_tools/use_tool run in parallel while writes, sensitive and ask tools stay sequential", () => {
+  const mk = (name: string, scope: string, extra: Partial<ToolDefinition> = {}): ToolDefinition => ({
+    name,
+    description: name,
+    inputSchema: { type: "object", properties: {} },
+    scope,
+    execute: async () => ({ content: "ok" }),
+    ...extra,
+  });
+  const catalog: ToolDefinition[] = [
+    mk("search_context", "context:read"),
+    mk("list_artifacts", "drive:read"),
+    mk("read_artifact", "drive:read"),
+    mk("list_issues", "issues:read"),
+    mk("list_events", "calendar:read"),
+    mk("create_issue", "issues:write"),
+    mk("sensitive_read", "drive:read", { sensitive: true }),
+    mk("asking_read", "drive:read", { whyAsks: true }),
+  ];
+  const shown = presentTools(catalog, undefined, []);
+  // Deferred read tools are behind find_tools/use_tool, not directly listed in shown.
+  for (const name of ["list_artifacts", "read_artifact", "list_issues", "list_events"]) {
+    expect(shown.some((t) => t.name === name)).toBe(false);
+    expect(isParallelReadCall(shown, { name, input: {} })).toBe(true);
+    expect(isParallelReadCall(shown, { name: `default_api:${name}`, input: {} })).toBe(true);
+    expect(isParallelReadCall(shown, { name: `mcp__agentes__${name}`, input: {} })).toBe(false);
+  }
+  // Deferred writes, sensitive reads, ask-gated reads, and unknown tools stay strictly sequential.
+  for (const name of ["create_issue", "sensitive_read", "asking_read", "unknown_read", "list-artifacts"]) {
+    expect(isParallelReadCall(shown, { name, input: {} })).toBe(false);
+  }
+});
+
 test("119bbeb6ce: classification uses the key the gateway keeps after JSON cleanup", async () => {
   const read = { ...(await webTools()), scope: "pages:read" };
   const write = { ...read, name: "save", scope: "drive:write" };

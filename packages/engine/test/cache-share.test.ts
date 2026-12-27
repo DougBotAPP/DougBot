@@ -1,6 +1,6 @@
 import { afterEach, expect, test } from "bun:test";
 import { createMemoryPubSub, listenResumedTopic } from "@dougbot/adapters";
-import { CACHE_TOPIC, caches, enableCaches, shareCacheInvalidations } from "../src";
+import { CACHE_TOPIC, caches, enableCaches, hasOrgResource, markOrgResource, shareCacheInvalidations } from "../src";
 
 afterEach(() => enableCaches(false));
 
@@ -62,6 +62,36 @@ test("a process whose LISTEN came back after a gap forgets what it cached: inval
     caches.scopes.set("org1:agent1:visible", ["deploy"]);
     await pubsub.publish(listenResumedTopic, { type: "pubsub.resumed" });
     expect(caches.scopes.get("org1:agent1:visible")).toBeUndefined();
+  } finally {
+    stop();
+  }
+});
+
+test("markOrgResource is monotonic-true: notifies peers once on false/absent -> true, then no-ops without evictions or probes", async () => {
+  enableCaches();
+  const pubsub = createMemoryPubSub();
+  const events: unknown[] = [];
+  pubsub.subscribe(CACHE_TOPIC, (event) => void events.push(event));
+  const stop = shareCacheInvalidations(pubsub);
+  try {
+    let probes = 0;
+    const probe = async () => {
+      probes++;
+      return false;
+    };
+    expect(await hasOrgResource("org1", "toolResultSteps", probe)).toBe(false);
+    expect(probes).toBe(1);
+    // First resource creation: flips local cache to true and notifies peer instances once.
+    markOrgResource("org1", "toolResultSteps");
+    expect(caches.orgResources.get("org1:toolResultSteps")).toBe(true);
+    expect(events).toEqual([
+      { type: "cache.invalidate", cache: "orgResources", op: "delete", key: "org1:toolResultSteps" },
+    ]);
+    // Subsequent calls are pure no-ops: zero extra pubsub broadcasts and zero DB re-probes.
+    for (let i = 0; i < 10; i++) markOrgResource("org1", "toolResultSteps");
+    expect(events).toHaveLength(1);
+    expect(await hasOrgResource("org1", "toolResultSteps", probe)).toBe(true);
+    expect(probes).toBe(1);
   } finally {
     stop();
   }
