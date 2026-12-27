@@ -163,12 +163,14 @@ export async function askForComparison({
       ...(video ? { durationMs: Math.round((players[i]?.duration ?? 0) * 1000) } : { slides: pages.length }),
     })),
     samples: pictures.map((file) => file.name),
-    requests: requests.map(({ atMs, endMs, page, x, y, body, kind, attachments }) => ({
+    requests: requests.map(({ atMs, endMs, page, x, y, areaWidth, areaHeight, body, kind, attachments }) => ({
       atMs,
       endMs,
       page,
       x,
       y,
+      areaWidth,
+      areaHeight,
       body,
       kind,
       attachmentCount: attachments.length,

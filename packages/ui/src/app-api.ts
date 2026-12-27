@@ -1089,3 +1089,4 @@ export interface IntegrationAppInput {
   /** An https address that gets agents' replies; null or absent: the app polls. */
   webhookUrl?: string | null;
 }
+export * from "./studio-api";

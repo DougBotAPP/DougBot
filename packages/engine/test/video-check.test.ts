@@ -233,7 +233,7 @@ describe("a reference read as a blueprint, an edit held to it", () => {
         band,
         top: band,
         bottom: band,
-        lowContrast: [{ startMs: 2000, endMs: 4000, backgroundLuma: 205, contrastRatio: 1.7 }],
+        lowContrast: [{ startMs: 2000, endMs: 4000, backgroundLuma: 205, contrastRatio: 1.7, glyphs: true }],
         unsafeText: [],
       },
     });
@@ -584,6 +584,91 @@ describe("measuring a reference and checking an edit, as tools", () => {
     await expect(checkReviewEdit(reviewDeps(null), ctx(), { artifactId: punched.id })).rejects.toThrow(
       "can't measure videos",
     );
+  });
+});
+
+describe("caption evidence", () => {
+  const span = { startMs: 2000, endMs: 4000 };
+  const low = { ...span, backgroundLuma: 210, contrastRatio: 1.26 };
+  const unsafe = { ...span, band: "top" as const };
+  const signal = { band, top: band, bottom: band, lowContrast: [low], unsafeText: [unsafe] };
+  const motion = {
+    version: 1,
+    fps: 30,
+    durationMs: 19_500,
+    tracks: [{ id: "v", code: "V1", name: "Animation", kind: "motion" }],
+    clips: [{ id: "scene", trackId: "v", kind: "motion", label: "Scene", startMs: 0, endMs: 19_500 }],
+  };
+  const lettering = {
+    id: "words",
+    trackId: "t",
+    label: "Title",
+    kind: "lettering",
+    text: { content: "Boa tarde" },
+    ...span,
+  };
+  const withText = (clip = lettering, track = {}) => ({
+    ...motion,
+    tracks: [...motion.tracks, { id: "t", code: "T1", name: "Title", kind: "text", ...track }],
+    clips: [...motion.clips, clip],
+  });
+
+  test("a band reading alone is advisory, even if the whole video has bright strokes", () => {
+    const measure = calmEdit({ captionBand: { ...signal, band: { ...band, textFrac: 1 } } });
+    const bp = buildReferenceBlueprint(measure);
+    expect(bp.captions?.seen).toBe(false);
+    expect(bp.rules.join(" ")).toContain("Keep text-free shots text-free");
+    expect(buildReferenceBlueprint(calmEdit({ captionBand: { ...signal, hasGlyphs: true } })).captions?.seen).toBe(
+      true,
+    );
+    const result = checkVideoEdit({ measure });
+    expect(result.passed).toBe(true);
+    expect(result.findings).toEqual([
+      expect.objectContaining({ code: "low_caption_contrast", level: "look", atMs: 2000, endMs: 4000 }),
+      expect.objectContaining({ code: "caption_unsafe_zone", level: "look", atMs: 2000, endMs: 4000 }),
+    ]);
+    expect(fixes(measure, null, motion)).toEqual([]);
+    expect(fixes(measure, null, withText({ ...lettering, startMs: 4000, endMs: 7000 }))).toEqual([]);
+    expect(fixes(measure, null, withText(lettering, { hidden: true }))).toEqual([]);
+    expect(fixes(measure, null, withText(lettering, { muted: true }))).toEqual([]);
+    expect(fixes(measure, null, withText(lettering, { kind: "audio" }))).toEqual([]);
+    expect(fixes(measure, null, withText({ ...lettering, text: { content: "\u200B " } }))).toEqual([]);
+    expect(fixes(measure, null, withText())).toEqual(["low_caption_contrast", "caption_unsafe_zone"]);
+  });
+
+  test("burned-in words still block with no text track, and a look never masks a declared fault", () => {
+    const measure = calmEdit({
+      captionBand: {
+        ...signal,
+        lowContrast: [{ ...low, glyphs: true }],
+        unsafeText: [unsafe, { ...unsafe, band: "bottom", glyphs: true }],
+      },
+    });
+    expect(fixes(measure, null, motion)).toEqual(["low_caption_contrast", "caption_unsafe_zone"]);
+    if (!measure.picture) throw new Error("Missing test picture");
+    const landscape = { ...measure, picture: { ...measure.picture, width: 1920, height: 1080 } };
+    const unsafeTitle = { ...lettering, text: { ...lettering.text, safeZoneOk: false } };
+    expect(fixes(landscape, null, withText(unsafeTitle))).toContain("caption_unsafe_zone");
+  });
+
+  test("both tools let an agent send the same animation without changing it or explaining the absence of captions", async () => {
+    f = await setup();
+    const deps = reviewDeps(fakeMeasurer({ "calm edit": calmEdit({ captionBand: signal }) }).measurer);
+    const file = await upload("calm edit");
+    const check = await toolOf(deps, CHECK_VIDEO_EDIT_TOOL);
+    const send = await toolOf(deps, SEND_FOR_REVIEW_TOOL);
+    const input = { artifact_id: file.id, timeline: motion };
+    const checked = await check.execute(input, ctx() as never);
+    expect(checked.data).toMatchObject({ checked: true, passed: true });
+    expect(checked.content).toContain("Worth a look");
+    expect(checked.content).not.toContain("Fix:");
+    const sent = await send.execute(input, ctx() as never);
+    expect(sent.data).toMatchObject({ qa: { checked: true, passed: true } });
+    const [version] = await f.db.select({ qa: schema.videoReviewVersions.qa }).from(schema.videoReviewVersions);
+    expect(version?.qa).toMatchObject({ findings: (checked.data as { findings: unknown }).findings });
+    const refused = await send.execute({ ...input, timeline: withText(), note: "No captions" }, ctx() as never);
+    expect(refused.isError).toBe(true);
+    expect(refused.content).toContain("low_caption_contrast");
   });
 });
 

@@ -85,6 +85,7 @@ export * from "./speech";
 export * from "./standard-webhooks";
 export * from "./stopwords";
 export * from "./storage-host";
+export * from "./studio-render";
 export * from "./upstream-proxy";
 export { createBitwardenSource } from "./vault/bitwarden";
 export { createOnePasswordSource } from "./vault/onepassword";

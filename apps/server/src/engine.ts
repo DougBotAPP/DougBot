@@ -1915,6 +1915,7 @@ export function buildEngine(o: EngineOptions) {
     accountTokenSecret: config.DOUGBOT_SECRET,
     voice,
     videoReviews,
+    studio: { reviews: videoReviews, media, gateway, voice: meetings.voiceOut ?? null },
     // The agent answering a WhatsApp number, with its own brain: its API model, or its plan on its computer.
     whatsapp: whatsappAgent,
     // The clients of the installation's own approval portal are told a post waits on them (docs/adr/

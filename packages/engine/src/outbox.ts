@@ -102,6 +102,7 @@ export type ClaimedJob = OutboxJob & { long: boolean; background: boolean };
  * indexing, push, email) never waits behind them. Every other kind is quick. Background work is long too.
  */
 export const LONG_JOB_KINDS = [
+  "video.studio",
   "doug_council.run",
   "agent_run.execute",
   "routine.run",

@@ -86,3 +86,19 @@ A team's agents were told of a decision but could not see the notes themselves, 
 The web and phone put incoming videos and designs alongside pending decisions. The full library keeps work by sender and the changes requested on one's own submissions.
 
 Discarding a piece hides only its current version for that reviewer. This lets a teammate finish the review and keeps the next cut visible. The preference follows the reviewer across devices and can be reversed from history while the version is open. Approval and change requests remain team decisions. Feed actions carry the displayed version so a late tap cannot decide a replacement.
+
+## Addendum 2026-12-27 — Scene review and multi-file films
+
+An episode can have separately reviewed files. The editor assigns a shared episode title and ordered part within one workspace and channel. Each file retains its own version history and decision. A missing part pauses sequential playback.
+
+Within a file, review markers belong to one version. A saved breakdown takes precedence over timeline chapters and suggestions based on cuts or duration. Editing markers leaves the rendered file intact. Saving compares the original breakdown under the version lock to protect concurrent edits. Approving a scene tells the editor which interval to preserve in the next cut. Only the decision on the file triggers delivery. A note can point at a rectangle in normalized picture coordinates, with its center retained for point-only clients.
+
+Bright strokes in the caption band can come from scenery. An uncertain match becomes a timed inspection hint. The contrast gate requires evidence of lettering in the measured interval or the active edit.
+
+## Addendum 2026-12-27 — Studio de Vídeo
+
+The workspace opens Studio de Vídeo from Tools. Its scene player and the existing Review page have separate addresses and share one version history. Classic links retain the team queue and file decisions. Starting a new cut from a review takes the rendered file and its chapter boundaries into a fresh draft. The original keeps its approvals.
+
+A production belongs to one workspace and creator. Its revision and next outbox step commit together. The storyboard, clip references and completed outputs survive restarts. A reviewed revision can reuse unchanged footage and audio. Submission checks the production revision and the team's saved breakdown again under lock. A still preview and a video require separate confirmations tied to their quotes. Script planning, speech and media use their own providers and budgets.
+
+Client memory uses opted-in projects under the same creator and client name. Team feedback and manually entered retention inform later scripts. A recurring series starts storyboards only. Rendering produces Drive files and submits a cut to internal review. External publishing remains a separate decision.

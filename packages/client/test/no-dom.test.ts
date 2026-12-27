@@ -43,13 +43,15 @@ const SHARED: [string, string[]][] = [
   ["tool-names.ts", []],
   ["approval-title.ts", ["@dougbot/tokens/text"]],
   ["meeting-insights.ts", []],
-  ["app-api.ts", []],
+  ["app-api.ts", ["./studio-api"]],
+  ["studio-frames.ts", ["./studio-api"]],
   ["brand/doug-colors.ts", ["./doug-logos.gen"]],
   ["plan-state.ts", []],
   ["mcp-apps/index.ts", []],
   ["message-file.ts", []],
 ];
 const INTERNAL: [string, string[]][] = [
+  ["studio-api.ts", []],
   ["code-words-parts.ts", []],
   ["quote.ts", ["./format"]],
   ["format.ts", []],

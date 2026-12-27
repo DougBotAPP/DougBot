@@ -20,6 +20,8 @@ import {
   REVIEW_NOTE_CHARS,
   REVIEW_NOTE_KINDS,
   retryEditorFinal,
+  reviewSceneListSchema,
+  reviewScenesSchema,
   reviewVideo,
   reviewWhatsAppTargets,
   saveDesignEdit,
@@ -29,6 +31,7 @@ import {
   setReviewWhatsApp,
   submitEditorVideo,
   taskDelivery,
+  updateReviewScenes,
   updateReviewTimeline,
   ValidationError,
   type VideoReviewDeps,
@@ -121,6 +124,7 @@ const AttachmentInput = z
 
 const Summary = z
   .object({
+    film: z.object({ title: z.string(), part: z.number().int(), total: z.number().int().optional() }).optional(),
     id: z.uuid(),
     medium: z.enum(["video", "design"]).openapi({ description: "A video, or a design piece (slides and its page)." }),
     title: z.string(),
@@ -181,6 +185,8 @@ const Note = z
     kind: z.enum(REVIEW_NOTE_KINDS).nullable(),
     x: z.number().nullable(),
     y: z.number().nullable(),
+    areaWidth: z.number().nullable(),
+    areaHeight: z.number().nullable(),
     body: z.string(),
     attachments: z.array(Attachment),
     voice: z.boolean(),
@@ -204,6 +210,7 @@ const Post = z
   .openapi("ReviewPost", { description: "A person's video's post: its cover and caption, each approved or not." });
 
 const Review = Summary.extend({
+  filmParts: z.array(Summary).optional(),
   portal: z
     .object({ client: z.string(), afterApprove: z.enum(["portal", "direct"]), caption: z.string().optional() })
     .nullable()
@@ -242,6 +249,17 @@ const Review = Summary.extend({
       hasTimeline: z
         .boolean()
         .openapi({ description: "The version's edit was kept as a timeline (`…/versions/{version}/timeline`)." }),
+      scenes: reviewSceneListSchema.optional(),
+      checkedUntilMs: z.number().int().positive().optional(),
+      captionAlerts: z
+        .array(
+          z.object({
+            atMs: z.number().int().min(0),
+            endMs: z.number().int().positive().optional(),
+            code: z.enum(["low_caption_contrast", "caption_unsafe_zone"]),
+          }),
+        )
+        .optional(),
       createdAt: z.string(),
     }),
   ),
@@ -558,6 +576,27 @@ export function videoReviewRoutes(deps: AppDeps) {
       return c.json({ timeline: timeline as Record<string, unknown> }, 200);
     },
   );
+  endpoints.put(
+    "/organizations/{orgId}/video-reviews/{reviewId}/versions/{version}/scenes",
+    {
+      summary: "Save scenes and their approvals on the current video in review",
+      description:
+        "Send the scenes last read in previous (including suggestions, or [] if none). A concurrent edit returns 409. This never approves the whole video.",
+      request: { params: VersionParams, body: body(reviewScenesSchema) },
+      responses: {
+        200: json(z.object({ scenes: reviewScenesSchema.shape.scenes })),
+        ...errors,
+        429: errorResponse("Too many (`rate_limited`)"),
+      },
+    },
+    async (c) => {
+      const user = c.get("user");
+      if (!(await allowed(`video-scenes:${user.id}`, NOTES))) return apiError(c, 429, "rate_limited", "Slow down");
+      const { orgId, reviewId, version } = c.req.valid("param");
+      const scenes = await updateReviewScenes(reviews(), user.id, orgId, reviewId, version, c.req.valid("json"));
+      return c.json({ scenes }, 200);
+    },
+  );
   endpoints.post(
     "/organizations/{orgId}/video-reviews/{reviewId}/design",
     {
@@ -598,6 +637,8 @@ export function videoReviewRoutes(deps: AppDeps) {
             kind: z.enum(REVIEW_NOTE_KINDS).nullable().optional(),
             x: z.number().min(0).max(1).nullable().optional(),
             y: z.number().min(0).max(1).nullable().optional(),
+            areaWidth: z.number().positive().max(1).nullable().optional(),
+            areaHeight: z.number().positive().max(1).nullable().optional(),
             attachments: AttachmentInput.optional(),
             body: z.string().max(REVIEW_NOTE_CHARS).openapi({ description: "May be empty when it has attachments." }),
           }),
@@ -638,8 +679,10 @@ export function videoReviewRoutes(deps: AppDeps) {
                   .openapi({ description: "Where a stretch ends; empty: one point." }),
                 page: z.string().max(4).optional().openapi({ description: "A design piece's slide; empty: whole." }),
                 kind: z.enum(REVIEW_NOTE_KINDS).optional(),
-                x: z.string().max(12).optional(),
-                y: z.string().max(12).optional(),
+                x: z.coerce.number().min(0).max(1).optional(),
+                y: z.coerce.number().min(0).max(1).optional(),
+                areaWidth: z.coerce.number().positive().max(1).optional(),
+                areaHeight: z.coerce.number().positive().max(1).optional(),
                 attachments: z
                   .string()
                   .max(20_000)
@@ -670,10 +713,6 @@ export function videoReviewRoutes(deps: AppDeps) {
         throw new ValidationError("send the recording in the field file", "video_review.bad_type");
       const at = form.atMs?.trim() ? Number(form.atMs) : null;
       const end = form.endMs?.trim() ? Number(form.endMs) : null;
-      const fraction = (v?: string) => {
-        const n = v?.trim() ? Number(v) : Number.NaN;
-        return Number.isFinite(n) ? n : null;
-      };
       let attachments: unknown;
       try {
         attachments = form.attachments?.trim() ? JSON.parse(form.attachments) : undefined;
@@ -687,8 +726,10 @@ export function videoReviewRoutes(deps: AppDeps) {
           endMs: end !== null && Number.isFinite(end) ? end : null,
           page: form.page?.trim() && Number.isInteger(Number(form.page)) ? Number(form.page) : null,
           kind: form.kind ?? null,
-          x: fraction(form.x),
-          y: fraction(form.y),
+          x: form.x,
+          y: form.y,
+          areaWidth: form.areaWidth,
+          areaHeight: form.areaHeight,
           attachments,
           audio: new Uint8Array(await file.arrayBuffer()),
           contentType: file.type,
