@@ -809,8 +809,11 @@ export function createPersonBrowserToolSource(deps: PersonBrowserDeps): ToolSour
     personalControlSource: true,
     async tools(ctx) {
       if (!pubsub) return [];
-      const person = await personBehindCall(ctx).catch(() => null);
-      if (!person || (ctx.personalControl && person !== (await interactivePerson(ctx)))) return [];
+      const [person, interactive] = await Promise.all([
+        personBehindCall(ctx).catch(() => null),
+        ctx.personalControl ? interactivePerson(ctx).catch(() => null) : Promise.resolve(null),
+      ]);
+      if (!person || (ctx.personalControl && person !== interactive)) return [];
       const link = await runTabLink(ctx, person);
       if (!link) return [];
       // The person's mode, said where the agent plans: a final click waits for their yes, or doesn't.
@@ -818,10 +821,13 @@ export function createPersonBrowserToolSource(deps: PersonBrowserDeps): ToolSour
       // The navigator with Jev is the default way in, offered while it answers for the workspace (its key or wallet).
       const navigator = deps.navigator;
       // Only on "Doug Automático", the panel's default: a model the person picked there drives with its own steps.
-      const task =
-        link.driver !== "agent" && navigator && (await navigator.ready(ctx.orgId).catch(() => false)) ? [taskTool] : [];
-      const sessions = await mayOpenSessions(ctx).catch(() => false);
-      const hears = (await speechEnginesFor(deps.speech?.() ?? [], ctx.orgId).catch(() => [])).length > 0;
+      const [navigatorReady, sessions, engines] = await Promise.all([
+        link.driver !== "agent" && navigator ? navigator.ready(ctx.orgId).catch(() => false) : Promise.resolve(false),
+        mayOpenSessions(ctx).catch(() => false),
+        speechEnginesFor(deps.speech?.() ?? [], ctx.orgId).catch(() => []),
+      ]);
+      const task = navigatorReady ? [taskTool] : [];
+      const hears = engines.length > 0;
       const offers = definitions.filter((t) => (t !== openSessionsTool || sessions) && (t !== listenTool || hears));
       return [...task, ...offers].map((t) =>
         t.name === "person_browser_do" || t.name === "person_browser_task"

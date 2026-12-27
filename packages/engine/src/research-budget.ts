@@ -571,33 +571,51 @@ const MAX_UNITS_PER_CALL = 120;
 
 /** Extracts normalized deduplicatable evidence units (short lines and 4-word shingles) from tool output. */
 export function extractEvidenceUnits(content: string): string[] {
-  const cleaned = content.replace(EXTERNAL_ENVELOPE, "\n").replace(CUT_MARKER, "\n").trim();
-  if (!cleaned || EMPTY_RESULT_RE.test(cleaned)) return [];
-
+  if (!content) return [];
   const units = new Set<string>();
-  const lines = cleaned.split(/\r?\n/);
-  for (const rawLine of lines) {
-    if (units.size >= MAX_UNITS_PER_CALL) break;
-    const normalized = rawLine
-      .replace(UUID_RE, " ")
-      .replace(ISO_TS_RE, " ")
-      .replace(METADATA_KV_RE, " ")
-      .toLowerCase()
-      .replace(/[^\p{L}\p{N}]+/gu, " ")
-      .trim();
-    if (!normalized || normalized.length < 4 || EMPTY_RESULT_RE.test(normalized)) continue;
+  const len = content.length;
+  let pos = 0;
+  let nonEmptyLines = 0;
+  let firstLine = "";
+  while (pos < len && units.size < MAX_UNITS_PER_CALL) {
+    let end = content.indexOf("\n", pos);
+    if (end === -1) end = len;
+    const rawLine =
+      end > pos && content.charCodeAt(end - 1) === 13 ? content.slice(pos, end - 1) : content.slice(pos, end);
+    pos = end + 1;
+    const strip =
+      rawLine.includes("<") || rawLine.includes("[")
+        ? rawLine.replace(EXTERNAL_ENVELOPE, "\n").replace(CUT_MARKER, "\n")
+        : rawLine;
+    const subLines = strip.includes("\n") ? strip.split("\n") : [strip];
+    for (let s = 0; s < subLines.length && units.size < MAX_UNITS_PER_CALL; s++) {
+      const trimmed = (subLines[s] ?? "").trim();
+      if (!trimmed) continue;
+      nonEmptyLines++;
+      if (nonEmptyLines === 1) firstLine = trimmed;
+      if (EMPTY_RESULT_RE.test(trimmed)) continue;
+      const normalized = trimmed
+        .replace(UUID_RE, " ")
+        .replace(ISO_TS_RE, " ")
+        .replace(METADATA_KV_RE, " ")
+        .toLowerCase()
+        .replace(/[^\p{L}\p{N}]+/gu, " ")
+        .trim();
+      if (!normalized || normalized.length < 4 || EMPTY_RESULT_RE.test(normalized)) continue;
 
-    const words = normalized.split(" ").filter((w) => w.length > 0);
-    if (words.length < 4) {
-      units.add(normalized);
-      continue;
-    }
-    const stride = words.length <= 40 ? 1 : words.length <= 200 ? 2 : 4;
-    for (let i = 0; i <= words.length - 4; i += stride) {
-      units.add(`${words[i]} ${words[i + 1]} ${words[i + 2]} ${words[i + 3]}`);
-      if (units.size >= MAX_UNITS_PER_CALL) break;
+      const words = normalized.split(" ");
+      if (words.length < 4) {
+        units.add(normalized);
+        continue;
+      }
+      const stride = words.length <= 40 ? 1 : words.length <= 200 ? 2 : 4;
+      for (let i = 0; i <= words.length - 4; i += stride) {
+        units.add(`${words[i]} ${words[i + 1]} ${words[i + 2]} ${words[i + 3]}`);
+        if (units.size >= MAX_UNITS_PER_CALL) break;
+      }
     }
   }
+  if (nonEmptyLines === 1 && EMPTY_RESULT_RE.test(firstLine)) return [];
   return [...units];
 }
 
@@ -669,7 +687,26 @@ function targetOf(input: unknown): string {
   return json === "{}" ? "" : cutText(json, 80);
 }
 
+const EMPTY_BLOOM_CACHE = new Map<number, string>();
+function emptyBloom(bloomBytes: number): string {
+  let hit = EMPTY_BLOOM_CACHE.get(bloomBytes);
+  if (hit === undefined) {
+    hit = encodeBloom(new Uint8Array(bloomBytes));
+    if (EMPTY_BLOOM_CACHE.size < 16) EMPTY_BLOOM_CACHE.set(bloomBytes, hit);
+  }
+  return hit;
+}
+
 function excerptOf(content: string): string {
+  if (content.length > 2048) {
+    const sample = content
+      .slice(0, 2048)
+      .replace(EXTERNAL_ENVELOPE, " ")
+      .replace(CUT_MARKER, " ")
+      .replace(/\s+/g, " ")
+      .trim();
+    if (sample.length >= 200) return cutText(sample, 180);
+  }
   const cleaned = content.replace(EXTERNAL_ENVELOPE, " ").replace(CUT_MARKER, " ").replace(/\s+/g, " ").trim();
   return cutText(cleaned, 180);
 }
@@ -682,7 +719,7 @@ function emptyState(bloomBytes: number): ResearchBudgetState {
     consecutiveLowNoveltyCalls: 0,
     consecutiveLowNoveltySteps: 0,
     blockedSynthesisSteps: 0,
-    seenBloom: encodeBloom(new Uint8Array(bloomBytes)),
+    seenBloom: emptyBloom(bloomBytes),
     evidence: [],
     seenTargets: [],
   };
@@ -701,7 +738,6 @@ export function noteResearchStep(
 ): ResearchStepOutcome {
   const cfg: ResearchBudgetConfig = { ...RESEARCH_BUDGET, ...overrides };
   const prev = state ?? emptyState(cfg.bloomBytes);
-  const bloom = decodeBloom(prev.seenBloom, cfg.bloomBytes);
   const next: ResearchBudgetState = {
     ...prev,
     byCategory: { ...prev.byCategory },
@@ -725,11 +761,17 @@ export function noteResearchStep(
     return { state: next, action: null, stepResearchCalls: 0, stepNovelty: null };
   }
 
+  let bloom: Uint8Array | null = null;
+  let bloomDirty = false;
+  const getBloom = () => {
+    if (!bloom) bloom = decodeBloom(prev.seenBloom, cfg.bloomBytes);
+    return bloom;
+  };
   let stepResearchCalls = 0;
   let stepNonResearchCalls = 0;
   let stepUnits = 0;
   let stepNewUnits = 0;
-  const seenTargetsSet = new Set(next.seenTargets);
+  let seenTargetsSet: Set<string> | null = null;
 
   for (const call of calls) {
     const unwrapped = unwrapToolInvocation(call.name, call.input);
@@ -748,7 +790,10 @@ export function noteResearchStep(
     const units = call.isError ? [] : extractEvidenceUnits(call.content);
     let newUnits = 0;
     for (const u of units) {
-      if (bloomCheckAndInsert(bloom, u)) newUnits += 1;
+      if (bloomCheckAndInsert(getBloom(), u)) {
+        newUnits += 1;
+        bloomDirty = true;
+      }
     }
     const novelty = units.length === 0 ? 0 : newUnits / units.length;
     const isLowNovelty =
@@ -757,6 +802,7 @@ export function noteResearchStep(
     stepUnits += units.length;
     stepNewUnits += newUnits;
 
+    seenTargetsSet ??= new Set(next.seenTargets);
     for (const part of researchParts) {
       const weight = part.weight;
       stepResearchCalls += weight;
@@ -795,7 +841,7 @@ export function noteResearchStep(
     }
   }
 
-  next.seenBloom = encodeBloom(bloom);
+  if (bloomDirty && bloom) next.seenBloom = encodeBloom(bloom);
 
   if (stepResearchCalls === 0) {
     // Non-research step (synthesis, artifact creation, memory write, skill update): reset streak.

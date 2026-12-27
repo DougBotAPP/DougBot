@@ -33,7 +33,33 @@ export interface MissingPermission {
  * grant on at all (mailboxes and databases have their own screens).
  */
 export async function missingPermissions(ctx: Pick<ToolContext, "db" | "orgId" | "agentId">) {
-  const granted = await grantedScopeKeys(ctx.db, ctx.orgId, ctx.agentId);
+  const { browserProfiles: p, browserProfileGrants: g } = schema;
+  const loadProfiles = async () => {
+    const hasProfiles = cachesEnabled()
+      ? await hasOrgResource(ctx.orgId, "browserProfiles", async () => {
+          const [row] = await ctx.db
+            .select({ id: p.id })
+            .from(p)
+            .where(and(eq(p.orgId, ctx.orgId), isNull(p.deletedAt)))
+            .limit(1);
+          return Boolean(row);
+        })
+      : true;
+    return hasProfiles
+      ? ctx.db
+          .select({ id: p.id, name: p.name })
+          .from(p)
+          .where(
+            and(
+              eq(p.orgId, ctx.orgId),
+              isNull(p.deletedAt),
+              onSingleModeMachine,
+              sql`not exists (select 1 from ${g} where ${g.profileId} = ${p.id} and ${g.agentId} = ${ctx.agentId})`,
+            ),
+          )
+      : [];
+  };
+  const [granted, profiles] = await Promise.all([grantedScopeKeys(ctx.db, ctx.orgId, ctx.agentId), loadProfiles()]);
   const all = granted.has(grantKey(null, ALL_TOOLS));
   const out: MissingPermission[] = [];
   for (const [scope, info] of Object.entries(BUILTIN_SCOPES)) {
@@ -43,43 +69,23 @@ export async function missingPermissions(ctx: Pick<ToolContext, "db" | "orgId" |
     if (all && !NOT_IN_ALL.has(scope)) continue;
     out.push({ id: scope, label: info.label, connectionId: null, scope });
   }
-  const connections = (await activeConnections(ctx.db, ctx.orgId))
-    .filter((c) => c.ownerUserId === null)
-    .map((c) => ({ id: c.id, label: c.label }));
-  const own = await mailConnectionIds(
-    ctx.db,
-    ctx.orgId,
-    connections.map((c) => c.id),
-  );
-  const held = new Set([...granted].map((k) => k.split("|")[0]));
-  for (const c of connections) {
-    if (own.has(c.id) || held.has(c.id) || all) continue;
-    out.push({ id: `connector:${c.id}`, label: c.label, connectionId: c.id, scope: CONNECTOR_ALL });
+  if (!all) {
+    const held = new Set([...granted].map((k) => k.split("|")[0]));
+    const connections = (await activeConnections(ctx.db, ctx.orgId))
+      .filter((c) => c.ownerUserId === null && !held.has(c.id))
+      .map((c) => ({ id: c.id, label: c.label }));
+    if (connections.length > 0) {
+      const own = await mailConnectionIds(
+        ctx.db,
+        ctx.orgId,
+        connections.map((c) => c.id),
+      );
+      for (const c of connections) {
+        if (own.has(c.id)) continue;
+        out.push({ id: `connector:${c.id}`, label: c.label, connectionId: c.id, scope: CONNECTOR_ALL });
+      }
+    }
   }
-  const { browserProfiles: p, browserProfileGrants: g } = schema;
-  const hasProfiles = cachesEnabled()
-    ? await hasOrgResource(ctx.orgId, "browserProfiles", async () => {
-        const [row] = await ctx.db
-          .select({ id: p.id })
-          .from(p)
-          .where(and(eq(p.orgId, ctx.orgId), isNull(p.deletedAt)))
-          .limit(1);
-        return Boolean(row);
-      })
-    : true;
-  const profiles = hasProfiles
-    ? await ctx.db
-        .select({ id: p.id, name: p.name })
-        .from(p)
-        .where(
-          and(
-            eq(p.orgId, ctx.orgId),
-            isNull(p.deletedAt),
-            onSingleModeMachine,
-            sql`not exists (select 1 from ${g} where ${g.profileId} = ${p.id} and ${g.agentId} = ${ctx.agentId})`,
-          ),
-        )
-    : [];
   for (const pr of profiles) {
     out.push({
       id: `browser-profile:${pr.id}`,

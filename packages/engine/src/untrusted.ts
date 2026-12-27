@@ -32,13 +32,29 @@ const sourceLabel = (source: string) =>
     .slice(0, 80) || "external";
 
 /**
+ * Exhaustive set of Unicode code points whose `foldDisguised` output contains `<` (U+003C, U+02C2, U+2039, U+27E8,
+ * U+3008, U+FE64, U+FF1C): when none appears, `MARKERS` cannot match on the folded string.
+ */
+const MAY_OPEN_MARKER = /[<˂‹⟨〈﹤＜]/;
+/** Characters `cleanOutside` strips: bidi overrides/isolates and Unicode tag characters. */
+const MAY_HAVE_HIDDEN = /[\u202A-\u202E\u2066-\u2069\u{E0000}-\u{E007F}]/u;
+const NON_ASCII = /[\u0080-\uFFFF]/;
+
+/**
  * Outside text with characters that hide or reorder it stripped (`cleanOutside`) and every envelope marker
  * neutralised, also when disguised (full-width, zero-width split, look-alike letters: `replaceDisguised`). The rest
  * stays exactly as written, so a file read and written back is unchanged.
  */
 export function neutralizeUntrusted(text: string): string {
-  const clean = cleanOutside(text);
-  const out = replaceDisguised(clean, MARKERS, "[marker removed]");
+  const clean = MAY_HAVE_HIDDEN.test(text) ? cleanOutside(text) : text;
+  let out: string;
+  if (!MAY_OPEN_MARKER.test(clean)) {
+    out = clean;
+  } else if (!NON_ASCII.test(clean)) {
+    out = clean.replace(MARKERS, "[marker removed]");
+  } else {
+    out = replaceDisguised(clean, MARKERS, "[marker removed]");
+  }
   return clean !== text ? `${out}\n${HIDDEN_CHARS_NOTE}` : out;
 }
 

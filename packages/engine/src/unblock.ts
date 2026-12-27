@@ -13,18 +13,23 @@ export interface Teammate {
   name: string;
 }
 
-const UNFINISHED = /(?:^|\n)[\s>*_-]*status[\s*_]*:[\s*_]*(?:partial|blocked)\b/i;
+const UNFINISHED = /(?:^|\n)[ \t\r>*_-]*status[ \t\r*_]*:[ \t\r*_]*(?:partial|blocked)\b/i;
 const STEP =
-  /(?:^|\n)[\s>*_-]*unblock[\s*_]*:[\s*_]*([\s\S]*?)(?=\n\s*\n|\n[\s>*_-]*(?:status|result|evidence)[\s*_]*:|$)/i;
+  /(?:^|\n)[ \t\r>*_-]*unblock[ \t\r*_]*:[ \t\r*_]*([\s\S]*?)(?=\n[ \t\r]*\n|\n[ \t\r>*_-]*(?:status|result|evidence)[ \t\r*_]*:|$)/i;
 
 /** The step an unfinished answer says would unblock it; empty when it finished, or says none. */
 export function unblockStep(answer: string): string {
   return UNFINISHED.test(answer) ? (STEP.exec(answer)?.[1]?.trim() ?? "") : "";
 }
 
+const NON_ASCII = /[\u0080-\uFFFF]/;
+
 /** Lower case with no accents, one character for one: a position in it is the same in the text (composed, NFC). */
 const fold = (text: string) =>
-  text.replace(/\p{L}/gu, (c) => c.normalize("NFD").replace(/\p{M}/gu, "") || c).toLowerCase();
+  (NON_ASCII.test(text)
+    ? text.replace(/\P{ASCII}/gu, (c) => (/\p{L}/u.test(c) ? c.normalize("NFD").replace(/\p{M}/gu, "") || c : c))
+    : text
+  ).toLowerCase();
 
 const ARTICLE = "(?:(?:o|a|the|el|la|le)\\s+)?(?:agente?\\s+)?";
 /** "Peça ao Operador…", "Ask @ops…": the step is to ask it. */
@@ -50,8 +55,12 @@ export function whoLifts(answer: string, agents: readonly Teammate[]): Teammate 
     );
   let best: { who: Teammate; at: number; size: number } | null = null;
   for (const who of agents) {
-    for (const name of new Set([who.handle, who.name].map(fold))) {
-      const m = name.length > 1 ? opens(name) : null;
+    const handle = fold(who.handle);
+    const fullName = fold(who.name);
+    const names = handle === fullName ? [handle] : [handle, fullName];
+    for (const name of names) {
+      if (name.length <= 1 || !folded.includes(name)) continue;
+      const m = opens(name);
       const called = m?.[1];
       if (!m || !called) continue;
       const at = m.index + m[0].length - called.length;

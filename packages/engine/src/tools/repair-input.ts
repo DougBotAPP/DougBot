@@ -17,18 +17,39 @@ function parsed(text: string): unknown {
   }
 }
 
-const EMAIL = /^[^\s@,]+@[^\s@,]+\.[^\s@,]+$/;
+const EMAIL_BAD = /[\s,]/;
+
+/** Linear-time check equivalent to `/^[^\s@,]+@[^\s@,]+\.[^\s@,]+$/` without backtracking on dot runs. */
+function isEmail(part: string): boolean {
+  const at = part.indexOf("@");
+  if (at <= 0 || at >= part.length - 3) return false;
+  if (part.indexOf("@", at + 1) !== -1) return false;
+  if (EMAIL_BAD.test(part)) return false;
+  const dot = part.indexOf(".", at + 2);
+  return dot !== -1 && dot < part.length - 1;
+}
+
+const PATTERN_CACHE = new Map<string, RegExp | null>();
+function cachedPattern(src: string): RegExp | null {
+  const hit = PATTERN_CACHE.get(src);
+  if (hit !== undefined) return hit;
+  let re: RegExp | null = null;
+  try {
+    re = new RegExp(src, "u");
+  } catch {
+    re = null;
+  }
+  if (PATTERN_CACHE.size >= 256) PATTERN_CACHE.clear();
+  PATTERN_CACHE.set(src, re);
+  return re;
+}
 
 /** What every item of a list of texts must look like, when its schema says (an email or a pattern); null otherwise. */
 function shapeOf(items: JsonSchema): ((part: string) => boolean) | null {
-  if (items.format === "email") return (part) => EMAIL.test(part);
+  if (items.format === "email") return isEmail;
   if (typeof items.pattern === "string") {
-    try {
-      const re = new RegExp(items.pattern, "u");
-      return (part) => re.test(part);
-    } catch {
-      return null;
-    }
+    const re = cachedPattern(items.pattern);
+    return re ? (part) => re.test(part) : null;
   }
   return null;
 }
@@ -71,17 +92,54 @@ function fix(schema: JsonSchema, value: unknown, depth: number): unknown {
   const props = propsOf(schema);
   const known = Object.keys(props);
   if (known.length === 0) return given;
-  const required = (Array.isArray(schema.required) ? schema.required.map(String) : []).filter((k) => !(k in given));
+  let plainIndex: Map<string, string[]> | null = null;
+  let reqByPlain: Map<string, string[]> | null = null;
+  let reqEndsId: string | undefined;
+  let reqEndsIdCount = 0;
   const out: Record<string, unknown> = {};
   for (const [key, item] of Object.entries(given)) {
     let name = key;
     if (!(key in props) && schema.additionalProperties !== true) {
-      const same = known.filter((k) => !(k in given) && plain(k) === plain(key));
-      // "id" or "workspace" for the only missing "file_id" or "workspace_gid".
-      const suffix = required.filter((k) =>
-        plain(key) === "id" ? plain(k).endsWith("id") : [`${plain(key)}id`, `${plain(key)}gid`].includes(plain(k)),
-      );
-      const only = same.length === 1 ? same[0] : suffix.length === 1 ? suffix[0] : undefined;
+      if (!plainIndex) {
+        plainIndex = new Map();
+        for (const k of known) {
+          if (k in given) continue;
+          const p = plain(k);
+          const list = plainIndex.get(p);
+          if (list) list.push(k);
+          else plainIndex.set(p, [k]);
+        }
+        reqByPlain = new Map();
+        if (Array.isArray(schema.required)) {
+          for (const raw of schema.required) {
+            const k = String(raw);
+            if (k in given) continue;
+            const p = plain(k);
+            const list = reqByPlain.get(p);
+            if (list) list.push(k);
+            else reqByPlain.set(p, [k]);
+            if (p.endsWith("id")) {
+              reqEndsId = k;
+              reqEndsIdCount++;
+            }
+          }
+        }
+      }
+      const pk = plain(key);
+      const same = plainIndex.get(pk);
+      let only: string | undefined;
+      if (same && same.length === 1) {
+        only = same[0];
+      } else if (reqByPlain && reqByPlain.size > 0) {
+        // "id" or "workspace" for the only missing "file_id" or "workspace_gid".
+        if (pk === "id") {
+          if (reqEndsIdCount === 1) only = reqEndsId;
+        } else {
+          const byId = reqByPlain.get(`${pk}id`);
+          const byGid = reqByPlain.get(`${pk}gid`);
+          if ((byId?.length ?? 0) + (byGid?.length ?? 0) === 1) only = byId?.[0] ?? byGid?.[0];
+        }
+      }
       if (only && !(only in out)) name = only;
     }
     const sub = props[name];

@@ -103,13 +103,29 @@ function table(items: unknown[], key?: string) {
   // Project and workspace details are often objects on every record. A JSON
   // parser creates a separate copy per row. Compare every leaf before lifting
   // a value, including object keys, explicit nulls and the order of array items.
-  const common = fields.filter((k) => {
+  const common: string[] = [];
+  const columns: string[] = [];
+  for (const k of fields) {
     const value = first[k];
-    return value !== null && typeof value === "object"
-      ? rows.every((r) => isDeepStrictEqual(r[k], value))
-      : rows.every((r) => r[k] === value);
-  });
-  const columns = fields.filter((k) => !common.includes(k));
+    let allSame = true;
+    if (value !== null && typeof value === "object") {
+      for (let i = 1; i < rows.length; i++) {
+        if (!isDeepStrictEqual(rows[i]?.[k], value)) {
+          allSame = false;
+          break;
+        }
+      }
+    } else {
+      for (let i = 1; i < rows.length; i++) {
+        if (rows[i]?.[k] !== value) {
+          allSame = false;
+          break;
+        }
+      }
+    }
+    if (allSame) common.push(k);
+    else columns.push(k);
+  }
   const same = Object.fromEntries(common.map((k) => [k, first[k]]));
   const header = common.length ? { sameForEveryRow: same } : {};
   const cells = rows.map((r) => columns.map((k) => r[k]));
@@ -128,14 +144,47 @@ function tables(value: unknown, depth: number, key?: string): unknown {
   return Object.fromEntries(Object.entries(value).map(([k, v]) => [k, tables(v, depth - 1, key)]));
 }
 
+/** Whether `canonical` equals `raw` once JSON whitespace outside strings is ignored (zero allocations). */
+function sameIgnoringJsonWhitespace(canonical: string, raw: string): boolean {
+  let i = 0;
+  let j = 0;
+  const clen = canonical.length;
+  const rlen = raw.length;
+  let inStr = false;
+  while (j < rlen) {
+    const rc = raw.charCodeAt(j);
+    if (inStr) {
+      if (i >= clen || canonical.charCodeAt(i) !== rc) return false;
+      i++;
+      j++;
+      if (rc === 92 /* \ */) {
+        if (j >= rlen || i >= clen || canonical.charCodeAt(i) !== raw.charCodeAt(j)) return false;
+        i++;
+        j++;
+      } else if (rc === 34 /* " */) {
+        inStr = false;
+      }
+    } else {
+      if (rc === 32 || rc === 10 || rc === 13 || rc === 9) {
+        j++;
+        continue;
+      }
+      if (i >= clen || canonical.charCodeAt(i) !== rc) return false;
+      i++;
+      j++;
+      if (rc === 34 /* " */) inStr = true;
+    }
+  }
+  return i === clen;
+}
+
 // A connector can send a number JSON.parse would round, duplicate keys or escaped
 // data. Never base either a changed layout or arithmetic on a lossy parse.
 function losslessJson(text: string) {
   if (text.length > MAX_SOURCE_CHARS || !/^\s*[[{]/.test(text) || !/\[\s*\{/.test(text)) return null;
   const parsed: unknown = JSON.parse(text);
   const canonical = JSON.stringify(parsed);
-  if (canonical !== text && canonical !== text.replace(/"(?:[^"\\]|\\.)*"|\s+/g, (s) => (s.startsWith('"') ? s : "")))
-    return null;
+  if (canonical !== text && !sameIgnoringJsonWhitespace(canonical, text)) return null;
   return { parsed, canonical };
 }
 

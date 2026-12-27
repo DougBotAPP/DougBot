@@ -58,6 +58,8 @@ function conversationPrompt(turn: BrainTurn): string {
   return `The conversation so far:\n\n${before.map(render).join("\n\n")}\n\nNow answer this:\n\n${trigger}`;
 }
 
+const AUTHOR_LINE = /^(?:\(current message\) )?\[[^\]\n]*\]: /;
+
 /**
  * The conversation without the trigger, which "Now answer this" gives once: the last user message is the trigger
  * itself, or holds it in its author's part (`[Ana]: …`, marked `(current message)` after others; a quote line,
@@ -76,10 +78,20 @@ function withoutTrigger(
   const at = content.lastIndexOf(trigger);
   if (at === -1) return same;
   // The trigger's part starts at its author's label, after the parts before it (joined by a blank line).
-  const head = content.slice(0, at);
+  // Scan backwards from `at` so long conversation blocks only inspect the trigger's own header.
   let from = -1;
-  for (const m of head.matchAll(/(^|\n\n)(?:\(current message\) )?\[[^\]\n]*\]: /g)) {
-    from = m.index + (m[1]?.length ?? 0);
+  let maxSep = at - 2;
+  while (true) {
+    const sep = maxSep >= 0 ? content.lastIndexOf("\n\n", maxSep) : -1;
+    const start = sep === -1 ? 0 : sep + 2;
+    const nl = content.indexOf("\n", start);
+    const lineEnd = nl === -1 || nl > at ? at : nl;
+    if (AUTHOR_LINE.test(content.slice(start, lineEnd))) {
+      from = start;
+      break;
+    }
+    if (sep === -1) break;
+    maxSep = sep - 1;
   }
   if (from === -1) return same;
   const rest = content.slice(0, from).trimEnd();

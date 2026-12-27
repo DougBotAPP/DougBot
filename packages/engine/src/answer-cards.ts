@@ -1,4 +1,4 @@
-import { and, asc, type Database, desc, type Executor, eq, schema, sql } from "@dougbot/db";
+import { and, asc, type Database, desc, type Executor, eq, gte, lte, schema, sql } from "@dougbot/db";
 import {
   ANSWER_CARDS_MAX,
   ANSWER_SOURCES_MAX,
@@ -8,6 +8,7 @@ import {
   siteOf,
 } from "@dougbot/ui/answer/cards";
 import { requireChannelAccess } from "./channels";
+import { PLACE_KEPT_MS } from "./message-place";
 
 const { agentRunSteps, messages } = schema;
 
@@ -21,6 +22,7 @@ const { agentRunSteps, messages } = schema;
 /** The last number given per run and letter, in this process. Read from the run's steps on first use. */
 const counters = new Map<string, { n: number; at: number }>();
 const COUNTER_TTL_MS = 6 * 60 * 60_000;
+const COUNTER_MAX = 10_000;
 
 /** The run's cards in its steps, oldest first: a later search's card wins an id given twice. */
 async function stepCards(db: Executor, orgId: string, runId: string): Promise<AnswerCard[]> {
@@ -54,17 +56,30 @@ export async function nextAnswerIds(
 ): Promise<string[]> {
   const key = `${where.runId}:${letter}`;
   const now = Date.now();
-  for (const [k, v] of counters) if (now - v.at > COUNTER_TTL_MS) counters.delete(k);
+  // Entries are refreshed in insertion order, so the oldest entry is always first.
+  for (const [k, v] of counters) {
+    if (now - v.at <= COUNTER_TTL_MS && counters.size <= COUNTER_MAX) break;
+    counters.delete(k);
+  }
   let held = counters.get(key);
+  let at = now;
   if (!held) {
     const taken = where.runId ? await stepCards(db, where.orgId, where.runId).catch(() => []) : [];
     const top = taken
       .map((c) => (c.id.startsWith(letter) ? Number(c.id.slice(1)) : 0))
       .reduce((a, b) => Math.max(a, Number.isFinite(b) ? b : 0), 0);
-    held = counters.get(key) ?? { n: top, at: now };
+    at = Date.now();
+    held = counters.get(key) ?? { n: top, at };
   }
   const ids = Array.from({ length: count }, (_, i) => `${letter}${held.n + i + 1}`);
-  counters.set(key, { n: held.n + count, at: now });
+  counters.delete(key);
+  counters.set(key, { n: held.n + count, at });
+  if (counters.size > COUNTER_MAX) {
+    for (const k of counters.keys()) {
+      if (counters.size <= COUNTER_MAX) break;
+      counters.delete(k);
+    }
+  }
   return ids;
 }
 
@@ -75,17 +90,31 @@ export async function runAnswerCards(db: Executor, orgId: string, runId: string)
   return out;
 }
 
-/** Markdown links in a text (`[words](https://…)`) and bare addresses, once each. */
-function linksIn(text: string): string[] {
-  const out = new Set<string>();
-  for (const m of text.matchAll(/\]\((https?:\/\/[^)\s]+)\)|(https?:\/\/[^\s<>()]*[^\s<>().,;:!?'"])/g)) {
-    const url = m[1] ?? m[2];
-    if (url) out.add(url);
-  }
-  return [...out];
-}
+const stripSlashes = (s: string) => {
+  let end = s.length;
+  while (end > 0 && s.charCodeAt(end - 1) === 47 /* / */) end--;
+  return end === s.length ? s : s.slice(0, end);
+};
 
-const sameAddress = (a: string, b: string) => a.replace(/\/+$/, "") === b.replace(/\/+$/, "");
+// Punctuation trimmed from the end of a bare URL: . , ; : ! ? ' "
+const TRAILING_PUNCT = new Set([46, 44, 59, 58, 33, 63, 39, 34]);
+
+/** Markdown links in a text (`[words](https://…)`) and bare addresses, slash-trimmed once each. */
+function linksIn(text: string): Set<string> {
+  const out = new Set<string>();
+  for (const m of text.matchAll(/\]\((https?:\/\/[^)\s]+)\)|(https?:\/\/[^\s<>()]+)/g)) {
+    let url = m[1];
+    if (!url && m[2]) {
+      const s = m[2];
+      let end = s.length;
+      while (end > 0 && TRAILING_PUNCT.has(s.charCodeAt(end - 1))) end--;
+      const prefixLen = s.charCodeAt(4) === 115 /* s */ ? 8 : 7;
+      if (end > prefixLen) url = s.slice(0, end);
+    }
+    if (url) out.add(stripSlashes(url));
+  }
+  return out;
+}
 
 /**
  * What a reply's text shows of the run's cards: the cards its lines name, in order, and its sources (the sites of
@@ -100,8 +129,13 @@ export function answerMetaOf(
     .map((id) => found.get(id))
     .filter((c): c is AnswerCard => Boolean(c))
     .slice(0, ANSWER_CARDS_MAX);
-  const links = linksIn(body);
-  const linked = [...found.values()].filter((c) => c.url && links.some((l) => sameAddress(l, c.url as string)));
+  const linkSet = linksIn(body);
+  const linked: AnswerCard[] = [];
+  if (linkSet.size > 0) {
+    for (const c of found.values()) {
+      if (c.url && linkSet.has(stripSlashes(c.url))) linked.push(c);
+    }
+  }
   const sources: AnswerSource[] = [];
   const seen = new Set<string>();
   for (const c of [...cards, ...linked]) {
@@ -131,7 +165,7 @@ export async function answerMeta(
  */
 export async function answerCardOf(
   db: Executor,
-  where: { orgId: string; runId: string; channelId: string },
+  where: { orgId: string; runId: string; channelId: string; createdAt?: Date | null; finishedAt?: Date | null },
   id: string,
 ): Promise<AnswerCard | null> {
   const fromSteps = (await runAnswerCards(db, where.orgId, where.runId)).get(id);
@@ -142,9 +176,11 @@ export async function answerCardOf(
     .where(
       and(
         eq(messages.orgId, where.orgId),
-        // Messages are partitioned and indexed by channel: the run's own narrows it.
+        // Messages are partitioned by created_at and indexed by channel: pass the run's window so Postgres prunes partitions.
         eq(messages.channelId, where.channelId),
         eq(messages.agentRunId, where.runId),
+        ...(where.createdAt ? [gte(messages.createdAt, new Date(where.createdAt.getTime() - PLACE_KEPT_MS))] : []),
+        ...(where.finishedAt ? [lte(messages.createdAt, new Date(where.finishedAt.getTime() + 60_000))] : []),
         sql`jsonb_typeof(${messages.meta}->'cards') = 'array'`,
       ),
     )
@@ -175,10 +211,18 @@ export async function answerCardForViewer(
   cardId: string,
 ): Promise<AnswerCard | null> {
   const [run] = await db
-    .select({ channelId: schema.agentRuns.channelId })
+    .select({
+      channelId: schema.agentRuns.channelId,
+      createdAt: schema.agentRuns.createdAt,
+      finishedAt: schema.agentRuns.finishedAt,
+    })
     .from(schema.agentRuns)
     .where(and(eq(schema.agentRuns.orgId, who.orgId), eq(schema.agentRuns.id, runId)));
   if (!run) return null;
   await requireChannelAccess(db, who.userId, who.orgId, run.channelId);
-  return answerCardOf(db, { orgId: who.orgId, runId, channelId: run.channelId }, cardId);
+  return answerCardOf(
+    db,
+    { orgId: who.orgId, runId, channelId: run.channelId, createdAt: run.createdAt, finishedAt: run.finishedAt },
+    cardId,
+  );
 }
