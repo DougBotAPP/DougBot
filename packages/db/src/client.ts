@@ -3662,6 +3662,62 @@ export const EXTRA_COLUMNS = [
     "created_at" timestamp with time zone DEFAULT now() NOT NULL
   )`,
   `CREATE INDEX IF NOT EXISTS "google_slide_edits_org_id_presentation_id_created_at_index" ON "google_slide_edits" ("org_id", "presentation_id", "created_at")`,
+  // Ronda history lookups (`windowStart`, `lastCompleted`, `opening`, `judgeDown`) on `routine_runs`.
+  `CREATE INDEX IF NOT EXISTS "routine_runs_ronda_until_idx" ON "routine_runs" ("routine_id", ("event"->>'until') DESC) WHERE ("event"->>'type') = 'ronda.changes'`,
+  `CREATE INDEX IF NOT EXISTS "routine_runs_routine_opening_at_idx" ON "routine_runs" ("routine_id", "at" DESC) WHERE ("event"->>'opening') = 'true'`,
+  `CREATE INDEX IF NOT EXISTS "routine_runs_routine_judge_down_at_idx" ON "routine_runs" ("routine_id", "at" DESC) WHERE ("event"->>'judgeDown') = 'true'`,
+  // Outbox payload retention scrub and video-review light-job deduplication.
+  `CREATE INDEX IF NOT EXISTS "outbox_scrub_due_idx" ON "outbox" ((coalesce("completed_at", "created_at"))) WHERE "status" IN ('done', 'failed') AND ("payload" <> '{}'::jsonb OR "last_error" IS NOT NULL)`,
+  `CREATE INDEX IF NOT EXISTS "outbox_review_light_version_created_idx" ON "outbox" (("payload"->>'versionId'), "created_at" DESC) WHERE "kind" = 'video_review.light' AND ("payload"->>'versionId') IS NOT NULL`,
+  // Inbound WhatsApp auto-reply rule checks and nullable sender foreign-key lookups.
+  `CREATE INDEX IF NOT EXISTS "whatsapp_messages_chat_auto_rule_idx" ON "whatsapp_messages" ("chat_id", "at" DESC) WHERE ("raw"->>'_autoRule') IS NOT NULL`,
+  `CREATE INDEX IF NOT EXISTS "whatsapp_messages_chat_auto_rule_key_idx" ON "whatsapp_messages" ("chat_id", "at" DESC) WHERE ("raw" ? '_autoRule')`,
+  `CREATE INDEX IF NOT EXISTS "whatsapp_messages_sent_by_agent_id_idx" ON "whatsapp_messages" ("sent_by_agent_id") WHERE "sent_by_agent_id" IS NOT NULL`,
+  `CREATE INDEX IF NOT EXISTS "whatsapp_messages_sent_by_user_id_idx" ON "whatsapp_messages" ("sent_by_user_id") WHERE "sent_by_user_id" IS NOT NULL`,
+  // Partial JSONB/text lookups on wiki imports, issue work updates, and Google Slides approvals.
+  `CREATE INDEX IF NOT EXISTS "wiki_pages_org_import_id_idx" ON "wiki_pages" ("org_id", ("source"->>'importId')) WHERE "deleted_at" IS NULL AND ("source"->>'importId') IS NOT NULL`,
+  `CREATE INDEX IF NOT EXISTS "issue_activity_work_update_idx" ON "issue_activity" ("org_id", "issue_id", ("data"->>'workId'), "created_at" DESC) WHERE "event" = 'work_update'`,
+  `CREATE INDEX IF NOT EXISTS "approvals_org_channel_slides_idx" ON "approvals" ("org_id", "channel_id", "created_at" DESC) WHERE "tool" LIKE '%slides_edit'`,
+  // Sparse context-step lookups for work recovery and live-activity plans.
+  `CREATE INDEX IF NOT EXISTS "agent_run_steps_run_work_recovered_idx" ON "agent_run_steps" ("run_id") WHERE "kind" = 'context' AND ("data" ? 'workRecovered')`,
+  `CREATE INDEX IF NOT EXISTS "agent_run_steps_org_run_plan_idx" ON "agent_run_steps" ("org_id", "run_id", "seq" DESC) WHERE "kind" = 'context' AND ("data"->'plan') IS NOT NULL`,
+  // Cross-org marketplace sync lookups for installed agents and skills.
+  `CREATE INDEX IF NOT EXISTS "agents_marketplace_listing_id_idx" ON "agents" (("marketplace_source"->>'listingId')) WHERE "deleted_at" IS NULL AND "archived_at" IS NULL AND ("marketplace_source"->>'listingId') IS NOT NULL`,
+  `CREATE INDEX IF NOT EXISTS "agents_marketplace_item_key_idx" ON "agents" (("marketplace_source"->>'itemKey')) WHERE "deleted_at" IS NULL AND "archived_at" IS NULL AND ("marketplace_source"->>'itemKey') IS NOT NULL`,
+  `CREATE INDEX IF NOT EXISTS "skills_marketplace_listing_id_idx" ON "skills" (("marketplace_source"->>'listingId')) WHERE "deleted_at" IS NULL AND ("marketplace_source"->>'listingId') IS NOT NULL`,
+  `CREATE INDEX IF NOT EXISTS "skills_marketplace_item_key_idx" ON "skills" (("marketplace_source"->>'itemKey')) WHERE "deleted_at" IS NULL AND ("marketplace_source"->>'itemKey') IS NOT NULL`,
+  // Sparse partitioned partial indexes on `messages` metadata fields to avoid multi-partition heap scans.
+  `CREATE INDEX IF NOT EXISTS "messages_org_read_outside_idx" ON "messages" ("org_id", "channel_id") WHERE "deleted_at" IS NULL AND ("meta"->>'readOutside') = 'true'`,
+  `CREATE INDEX IF NOT EXISTS "messages_org_channel_usage_wait_run_idx" ON "messages" ("org_id", "channel_id", ("meta"->'usageWait'->>'runId'), "created_at") WHERE ("meta"->'usageWait'->>'runId') IS NOT NULL`,
+  `CREATE INDEX IF NOT EXISTS "messages_org_channel_work_update_idx" ON "messages" ("org_id", "channel_id", ("meta"->'workUpdate'->>'id'), "created_at" DESC) WHERE ("meta"->'workUpdate'->>'id') IS NOT NULL`,
+  `CREATE INDEX IF NOT EXISTS "messages_org_channel_run_stopped_idx" ON "messages" ("org_id", "channel_id", ("meta"->'notice'->'refs'->>'runId')) WHERE ("meta"->'notice'->>'kind') = 'run_stopped'`,
+  `CREATE INDEX IF NOT EXISTS "messages_org_channel_portal_card_thread_idx" ON "messages" ("org_id", "channel_id", ("meta"->'portalCardThread'->>'cardId')) WHERE "thread_id" IS NULL AND "deleted_at" IS NULL AND ("meta"->'portalCardThread'->>'cardId') IS NOT NULL`,
+  `CREATE INDEX IF NOT EXISTS "messages_channel_agent_greeting_idx" ON "messages" ("channel_id", "author_agent_id") WHERE ("meta"->>'greeting') = 'true'`,
+  `CREATE INDEX IF NOT EXISTS "messages_org_channel_device_wait_idx" ON "messages" ("org_id", "channel_id", ("meta"->'deviceWait'->>'waitId')) WHERE ("meta"->'deviceWait'->>'waitId') IS NOT NULL`,
+  // Targeted JSONB/expression/partial indexes across routines, invitations, notifications, audit log, calendar, runs, and issues.
+  `CREATE INDEX IF NOT EXISTS "routines_org_target_channel_idx" ON "routines" ("org_id", ("target"->>'channelId')) WHERE "deleted_at" IS NULL AND ("target"->>'channelId') IS NOT NULL`,
+  `CREATE INDEX IF NOT EXISTS "organization_invitations_org_lower_email_open_idx" ON "organization_invitations" ("org_id", lower("email")) WHERE "accepted_at" IS NULL`,
+  `CREATE INDEX IF NOT EXISTS "notifications_company_request_id_idx" ON "notifications" (("source"->>'companyRequestId')) WHERE ("source"->>'companyRequestId') IS NOT NULL`,
+  `CREATE INDEX IF NOT EXISTS "notifications_org_issue_id_idx" ON "notifications" ("org_id", ("source"->>'issueId')) WHERE ("source"->>'issueId') IS NOT NULL`,
+  `CREATE INDEX IF NOT EXISTS "notifications_user_id_idx" ON "notifications" ("user_id")`,
+  `CREATE INDEX IF NOT EXISTS "audit_log_apps_created_key_idx" ON "audit_log" ("org_id", "target_type", ("details"->>'grantId'), ("details"->>'key'), "created_at" DESC) WHERE "action" = 'apps.created'`,
+  `CREATE INDEX IF NOT EXISTS "calendar_events_org_issue_id_idx" ON "calendar_events" ("org_id", "issue_id") WHERE "issue_id" IS NOT NULL`,
+  `CREATE INDEX IF NOT EXISTS "agent_runs_waiting_brain_wait_key_idx" ON "agent_runs" ("org_id", ("transcript"->'waitingForBrain'->>'waitKey')) WHERE "status" = 'waiting_input' AND ("transcript"->'waitingForBrain'->>'waitKey') IS NOT NULL`,
+  `CREATE INDEX IF NOT EXISTS "issues_org_portal_client_idx" ON "issues" ("org_id", ("source"->>'client'), "updated_at" DESC) WHERE ("source"->>'type') = 'portal' AND ("source"->>'client') IS NOT NULL`,
+  // Covering foreign-key indexes for ON DELETE CASCADE/SET NULL triggers and per-turn consultation lookups.
+  `CREATE INDEX IF NOT EXISTS "machine_access_requests_run_id_idx" ON "machine_access_requests" ("run_id") WHERE "run_id" IS NOT NULL`,
+  `CREATE INDEX IF NOT EXISTS "machine_holds_run_id_idx" ON "machine_holds" ("run_id") WHERE "run_id" IS NOT NULL`,
+  `CREATE INDEX IF NOT EXISTS "browser_handoffs_run_id_idx" ON "browser_handoffs" ("run_id") WHERE "run_id" IS NOT NULL`,
+  `CREATE INDEX IF NOT EXISTS "voice_clips_channel_id_idx" ON "voice_clips" ("channel_id")`,
+  `CREATE INDEX IF NOT EXISTS "thread_reads_org_channel_idx" ON "thread_reads" ("org_id", "channel_id")`,
+  `CREATE INDEX IF NOT EXISTS "thread_follows_org_channel_idx" ON "thread_follows" ("org_id", "channel_id")`,
+  `CREATE INDEX IF NOT EXISTS "message_reactions_user_id_idx" ON "message_reactions" ("user_id") WHERE "user_id" IS NOT NULL`,
+  `CREATE INDEX IF NOT EXISTS "live_activities_user_id_idx" ON "live_activities" ("user_id")`,
+  `CREATE INDEX IF NOT EXISTS "agent_works_org_agent_idx" ON "agent_works" ("org_id", "agent_id")`,
+  `CREATE INDEX IF NOT EXISTS "proactive_initiatives_agent_id_idx" ON "proactive_initiatives" ("agent_id")`,
+  `CREATE INDEX IF NOT EXISTS "wiki_page_reads_agent_id_idx" ON "wiki_page_reads" ("agent_id")`,
+  `CREATE INDEX IF NOT EXISTS "agent_actions_org_agent_idx" ON "agent_actions" ("org_id", "agent_id")`,
+  `CREATE INDEX IF NOT EXISTS "agent_consultations_org_target_created_idx" ON "agent_consultations" ("org_id", "target_agent_id", "created_at" DESC)`,
 ];
 
 /** The advisory lock every process takes around its migrations (`DatabaseHandle.migrate`). */
