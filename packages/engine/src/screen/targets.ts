@@ -103,15 +103,27 @@ export function createTargetCache(max = 2000): TargetCache {
   };
 }
 
+// biome-ignore lint/suspicious/noControlCharactersInRegex: checks whether any character is non-ASCII to skip NFKD normalization
+const NON_ASCII = /[^\x00-\x7f]/;
+const ASCII_QUOTES = /["'`]/;
+const MULTI_WS = /\s\s|[\t\n\r\f\v]/;
+
 /** Words as targets and names are compared: lowercase, no accents or quotes, single spaces. */
-export const normalizeWords = (s: string) =>
-  s
+export function normalizeWords(s: string): string {
+  if (!NON_ASCII.test(s)) {
+    let r = s.toLowerCase();
+    if (ASCII_QUOTES.test(r)) r = r.replace(/["'`]/g, "");
+    if (MULTI_WS.test(r)) r = r.replace(/\s+/g, " ");
+    return r.trim();
+  }
+  return s
     .toLowerCase()
     .normalize("NFKD")
     .replace(/[\u0300-\u036f]/g, "")
     .replace(/["'`“”‘’]/g, "")
     .replace(/\s+/g, " ")
     .trim();
+}
 
 /** The page a target belongs to, with ids in the path generalized (`/orders/:id`). */
 export function pageKey(url: string | null): string {
@@ -215,22 +227,47 @@ const wordTokens = (s: string) =>
     .split(/[^a-z0-9]+/)
     .filter(Boolean);
 
+const byNameCache = new WeakMap<ScreenObservation, Map<string, ScreenElement[]>>();
+
+function elementsByName(o: ScreenObservation): Map<string, ScreenElement[]> {
+  let index = byNameCache.get(o);
+  if (index) return index;
+  index = new Map();
+  for (const e of o.elements) {
+    const key = normalizeWords(e.name);
+    const list = index.get(key);
+    if (list) list.push(e);
+    else index.set(key, [e]);
+  }
+  byNameCache.set(o, index);
+  return index;
+}
+
 /** The one element with exactly these words as its name (and a fitting role), if there is exactly one. */
 function exactMatch(words: string, use: TargetUse, o: ScreenObservation): ScreenElement | null {
   const w = normalizeWords(words.replace(/^(the|o|a|os|as)\s+/i, ""));
   if (!w) return null;
-  const same = o.elements.filter((e) => fits(use, e) && normalizeWords(e.name) === w);
-  if (same.length === 1) return same[0] as ScreenElement;
-  // The same name on a heading and a button: the button is what one acts on.
-  const controls = same.filter((e) => CONTROLS.has(e.role));
-  if (controls.length === 1) return controls[0] as ScreenElement;
+  const byName = elementsByName(o);
+  const exact = byName.get(w);
+  if (exact) {
+    const same = exact.filter((e) => fits(use, e));
+    if (same.length === 1) return same[0] as ScreenElement;
+    // The same name on a heading and a button: the button is what one acts on.
+    if (same.length > 1) {
+      const controls = same.filter((e) => CONTROLS.has(e.role));
+      if (controls.length === 1) return controls[0] as ScreenElement;
+    }
+  }
   // `button "Save"` written out.
   const m = /^([a-z]+)\s+"(.+)"$/i.exec(words.trim());
   if (m) {
     const role = (m[1] as string).toLowerCase();
     const name = normalizeWords(m[2] as string);
-    const hits = o.elements.filter((e) => e.role.toLowerCase() === role && normalizeWords(e.name) === name);
-    if (hits.length === 1) return hits[0] as ScreenElement;
+    const named = byName.get(name);
+    if (named) {
+      const hits = named.filter((e) => e.role.toLowerCase() === role);
+      if (hits.length === 1) return hits[0] as ScreenElement;
+    }
   }
   // "the search box": unambiguous only when exactly one field is a searchbox or carries a search label/landmark.
   // Never skips the judge for `type_secret` (secrets require an exact label or the judge).
@@ -252,9 +289,9 @@ function exactMatch(words: string, use: TargetUse, o: ScreenObservation): Screen
         ? w.slice(phrase.length + 1).trim()
         : "";
     if (!name) continue;
-    const hits = o.elements.filter(
-      (e) => fits(use, e) && roles.has(e.role.toLowerCase()) && normalizeWords(e.name) === name,
-    );
+    const named = byName.get(name);
+    if (!named) continue;
+    const hits = named.filter((e) => fits(use, e) && roles.has(e.role.toLowerCase()));
     if (hits.length === 1) return hits[0] as ScreenElement;
   }
   return null;

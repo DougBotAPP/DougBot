@@ -1,5 +1,6 @@
 import type { ScreenKind } from "@dougbot/adapters";
 import type { Judge } from "../judge";
+import { withoutTrailingSlashes } from "../url-text";
 import type { PlanContact } from "../vault/contact-fill";
 import {
   type ContactEntry,
@@ -407,7 +408,7 @@ export function landedElsewhere(asked: string, landed: string): boolean {
   const place = (u: string) => {
     try {
       const url = new URL(u);
-      return { host: url.host.replace(/^www\./, ""), path: url.pathname.replace(/\/+$/, "") };
+      return { host: url.host.replace(/^www\./, ""), path: withoutTrailingSlashes(url.pathname) };
     } catch {
       return null;
     }
@@ -736,34 +737,40 @@ export async function runPlan(deps: PlanDeps, steps: ScreenStep[]): Promise<Plan
   }
 
   /**
+   * Reads input traits once for every candidate contact field on `inputs` (`mapped`: the ones the agent named):
+   * a password input is never one, whatever its label.
+   */
+  async function fetchContactTraits(
+    inputs: readonly FormInput[],
+    mapped: ReadonlyMap<string, FormField>,
+  ): Promise<ReadonlyMap<string, InputTraits> | null> {
+    if (!deps.surface.inputTraits) return null;
+    const fieldOf = (i: FormInput) => mapped.get(i.key) ?? formFieldOf(i.name);
+    const asked = inputs.filter((i) => !i.sensitive && fieldOf(i));
+    if (asked.length === 0) return null;
+    return deps.surface.inputTraits(asked.map((i) => i.ref)).catch(() => null);
+  }
+
+  /**
    * The screen's fields, with what their own inputs say of those a contact might go into (`mapped`: the ones the
    * agent named): a password input is never one, whatever its label.
    */
-  async function contactInputs(mapped: ReadonlyMap<string, FormField>, also?: string): Promise<FormInput[]> {
+  async function contactInputs(mapped: ReadonlyMap<string, FormField>): Promise<FormInput[]> {
     const inputs = formInputs(screen ?? (await look()));
-    if (!deps.surface.inputTraits) return inputs;
+    const traits = await fetchContactTraits(inputs, mapped);
+    if (!traits) return inputs;
     const fieldOf = (i: FormInput) => mapped.get(i.key) ?? formFieldOf(i.name);
-    const asked = inputs.filter((i) => !i.sensitive && (i.ref === also || fieldOf(i)));
-    if (asked.length === 0) return inputs;
-    const traits = await deps.surface.inputTraits(asked.map((i) => i.ref)).catch(() => null);
-    return traits ? inputs.map((i) => withTraits(i, fieldOf(i), traits.get(i.ref))) : inputs;
+    return inputs.map((i) => withTraits(i, fieldOf(i), traits.get(i.ref)));
   }
 
-  /** The field the agent named for a detail: found like any target, and never a password, card or code field. */
-  async function namedField(words: string, field: FormField) {
-    const found = await find(words, "fill", false).catch(() => find(words, "select", false));
-    const ref = "ref" in found.at ? found.at.ref : null;
-    const named = ref ? formInputs(screen ?? (await look())).find((i) => i.ref === ref) : undefined;
-    if (!named) throw new Stop(`"${words}" isn't a field of the ${noun} something can be written into`);
-    const inputs = await contactInputs(new Map([[named.key, field]]), named.ref);
-    const input = inputs.find((i) => i.key === named.key) ?? named;
+  /** Refuses a named field when it is sensitive or read only (checked in `FORM_FIELDS` order). */
+  function assertWritableContactField(input: FormInput) {
     if (input.sensitive) {
       throw new Stop(
         `${input.role} (${input.ref}) is a password, card, code or sign-in field: contact details never go there`,
       );
     }
     if (input.locked) throw new Stop(`${input.role} (${input.ref}) is read only: it can't be written`);
-    return input.key;
   }
 
   /**
@@ -832,11 +839,39 @@ export async function runPlan(deps: PlanDeps, steps: ScreenStep[]): Promise<Plan
     if (typeof contact === "string") throw new Stop(contact);
     await look();
     const mapped = new Map<string, FormField>();
+    const resolved: { field: FormField; named: FormInput }[] = [];
+    let inputsScreen: ScreenObservation | null = null;
+    let baseInputs: FormInput[] = [];
+    const currentFormInputs = async () => {
+      const s = screen ?? (await look());
+      if (s !== inputsScreen) {
+        inputsScreen = s;
+        baseInputs = formInputs(s);
+      }
+      return baseInputs;
+    };
     for (const field of FORM_FIELDS) {
       const words = step.fields?.[field]?.trim();
-      if (words) mapped.set(await namedField(words, field), field);
+      if (!words) continue;
+      const found = await find(words, "fill", false).catch(() => find(words, "select", false));
+      const ref = "ref" in found.at ? found.at.ref : null;
+      const named = ref ? (await currentFormInputs()).find((i) => i.ref === ref) : undefined;
+      if (!named) throw new Stop(`"${words}" isn't a field of the ${noun} something can be written into`);
+      if (named.sensitive) assertWritableContactField(named);
+      resolved.push({ field, named });
+      mapped.set(named.key, field);
     }
-    let inputs = await contactInputs(mapped);
+    const rawInputs = await currentFormInputs();
+    const traits = await fetchContactTraits(rawInputs, mapped);
+    if (resolved.length > 0) {
+      const byKey = new Map(rawInputs.map((i) => [i.key, i]));
+      for (const { field, named } of resolved) {
+        const current = byKey.get(named.key) ?? named;
+        assertWritableContactField(withTraits(current, field, traits?.get(current.ref)));
+      }
+    }
+    const fieldOf = (i: FormInput) => mapped.get(i.key) ?? formFieldOf(i.name);
+    let inputs = traits ? rawInputs.map((i) => withTraits(i, fieldOf(i), traits.get(i.ref))) : rawInputs;
     const url = screen?.url ?? null;
     const first = planContactForm(inputs, contact.fields, mapped);
     if (first.entries.length === 0) {

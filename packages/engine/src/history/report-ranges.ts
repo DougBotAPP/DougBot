@@ -9,6 +9,9 @@ import { asksForAnswer, comparesRecords } from "../tool-loading";
 type Report = Pick<Message, "id" | "body" | "meta" | "authorType"> &
   Partial<Pick<Message, "origin" | "channelId" | "threadId">>;
 
+// biome-ignore lint/suspicious/noControlCharactersInRegex: rejects C0/C1 control characters except tab, LF and CR without copying body
+const DISALLOWED_CTRL = /[\x00-\x08\x0b\x0c\x0e-\x1f\x7f-\x9f]/;
+
 // Only the first differing integer can be the counter. Rebuild each following
 // line verbatim to check every character, including leading zeroes and spaces.
 function counter(a: string, b: string) {
@@ -114,7 +117,7 @@ export function reportRanges(question: string, triggerId: string, channel: strin
       !m.body.includes("\n") ||
       /[`<>\p{Cf}\p{Zl}\p{Zp}]|\[(?:Consecutive lines|Previous line occurs)/iu.test(m.body) ||
       (m.body.includes("\r") && /\r(?!\n)|(?<!\r)\n/.test(m.body)) ||
-      /\p{Cc}/u.test(m.body.replace(/[\t\r\n]/g, "")) ||
+      DISALLOWED_CTRL.test(m.body) ||
       SECRET_WORDS.test(m.body)
     )
       return;

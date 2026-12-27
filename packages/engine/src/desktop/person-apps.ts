@@ -303,6 +303,10 @@ function elementLine(n: Record<string, unknown>, depth: number): string {
 const buttonKey = (name: string) => name.normalize("NFKC").trim().replace(/\s+/gu, " ").toLowerCase();
 const spokenLabel = (name: string) => name.normalize("NFC").toLowerCase();
 
+const HIDDEN_STATE_RE = /^(?:hidden|invisible)$/i;
+const DISABLED_STATE_RE = /^(?:disabled|unavailable|insensitive)$/i;
+const BUTTON_ROLE_RE = /^(?:ax|push[ _-]?)?button$/i;
+
 /** A snapshot's tree, or a find's matches, as screen text, and the refs in it. */
 export function appsText(data: unknown) {
   const refs = new Map<string, Element>();
@@ -312,7 +316,10 @@ export function appsText(data: unknown) {
     isProtectedAppElement(node) ||
     node.hidden === true ||
     node.visible === false ||
-    (Array.isArray(node.states) && node.states.some((state) => /^(?:hidden|invisible)$/i.test(str(state))));
+    (Array.isArray(node.states) && node.states.some((state) => HIDDEN_STATE_RE.test(str(state))));
+  const d = isRecord(data) ? data : {};
+  const matches = Array.isArray(d.matches) ? d.matches : isRecord(d.match) ? [d.match] : [];
+  const trackButtons = d.complete === true && isRecord(d.tree) && !matches.length;
   const lines: string[] = [];
   let size = 0;
   const add = (n: Record<string, unknown>, depth: number, disabled: boolean) => {
@@ -321,30 +328,36 @@ export function appsText(data: unknown) {
     lines.push(line);
     size += line.length + 1;
     const ref = str(n.ref_id);
-    if (/^(?:ax|push[ _-]?)?button$/i.test(str(n.role))) {
+    if (trackButtons && BUTTON_ROLE_RE.test(str(n.role))) {
       const key = buttonKey(str(n.name));
       buttons.set(key, disabled || buttons.has(key) ? null : ref);
     }
     if (ref && disabled) disabledRefs.add(ref);
     if (ref) refs.set(ref, { role: str(n.role), name: str(n.name) });
   };
-  const d = isRecord(data) ? data : {};
   const disabled = (node: Record<string, unknown>) =>
     node.disabled === true ||
     node.enabled === false ||
-    (Array.isArray(node.states) &&
-      node.states.some((state) => /^(?:disabled|unavailable|insensitive)$/i.test(str(state))));
+    (Array.isArray(node.states) && node.states.some((state) => DISABLED_STATE_RE.test(str(state))));
   const walk = (n: unknown, depth: number, parentDisabled = false) => {
-    if (!isRecord(n) || unavailable(n)) return;
+    if (size > MAX_PAGE_TEXT || !isRecord(n) || unavailable(n)) return;
     const inactive = parentDisabled || disabled(n);
     add(n, depth, inactive);
-    if (Array.isArray(n.children)) for (const c of n.children) walk(c, depth + 1, inactive);
+    if (size > MAX_PAGE_TEXT) return;
+    if (Array.isArray(n.children)) {
+      for (const c of n.children) {
+        if (size > MAX_PAGE_TEXT) break;
+        walk(c, depth + 1, inactive);
+      }
+    }
   };
   if (isRecord(d.tree)) walk(d.tree, 0);
-  const matches = Array.isArray(d.matches) ? d.matches : isRecord(d.match) ? [d.match] : [];
-  for (const m of matches) if (isRecord(m) && !unavailable(m)) add(m, 0, disabled(m));
+  for (const m of matches) {
+    if (size > MAX_PAGE_TEXT) break;
+    if (isRecord(m) && !unavailable(m)) add(m, 0, disabled(m));
+  }
   const cut = size > MAX_PAGE_TEXT;
-  const wholeTree = d.complete === true && !cut && isRecord(d.tree) && !matches.length;
+  const wholeTree = trackButtons && !cut;
   if (!wholeTree) buttons.clear();
   return { text: lines.join("\n"), refs, buttons, disabledRefs, wholeTree, complete: d.complete !== false && !cut };
 }

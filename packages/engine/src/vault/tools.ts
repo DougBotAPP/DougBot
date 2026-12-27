@@ -262,16 +262,18 @@ export function createVaultToolSource(deps: VaultDeps): ToolSource {
         // Who is behind the run, read once: the list is theirs, and the answer names them.
         const person = await vaultPersonOfRun(ctx.db, run);
         // Only what the answer shows is read (and recorded as read): past `VAULT_LIST_MAX`, items are only counted.
-        const items = await listUsableVault(
-          deps,
-          run,
-          { ...(kind ? { kind } : {}), ...(site ? { site } : {}), ...(query ? { query } : {}) },
-          person,
-          VAULT_LIST_MAX,
-        );
-        const name = person.personId ? await nameOf(ctx, person.personId) : null;
-        const places = await listVaultPlaces(deps, run, person);
-        const unreached = await listUnreachedConnections(deps, run, person);
+        const [items, name, places, unreached] = await Promise.all([
+          listUsableVault(
+            deps,
+            run,
+            { ...(kind ? { kind } : {}), ...(site ? { site } : {}), ...(query ? { query } : {}) },
+            person,
+            VAULT_LIST_MAX,
+          ),
+          person.personId ? nameOf(ctx, person.personId) : Promise.resolve(null),
+          listVaultPlaces(deps, run, person),
+          listUnreachedConnections(deps, run, person),
+        ]);
         return {
           content: vaultListText(
             items,

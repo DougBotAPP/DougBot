@@ -586,7 +586,13 @@ export async function applyWidgetUpdate(
   const [done] = await db
     .select({ id: dashboardWidgetUpdates.id })
     .from(dashboardWidgetUpdates)
-    .where(and(eq(dashboardWidgetUpdates.orgId, orgId), eq(dashboardWidgetUpdates.routineRunId, rr.id)))
+    .where(
+      and(
+        eq(dashboardWidgetUpdates.orgId, orgId),
+        eq(dashboardWidgetUpdates.widgetId, widget.id),
+        eq(dashboardWidgetUpdates.routineRunId, rr.id),
+      ),
+    )
     .limit(1);
   if (done || rr.finishedAt || !OPEN_RUN.includes(rr.status)) {
     throw new ConflictError("This run already updated its widget", "widget.already_updated");

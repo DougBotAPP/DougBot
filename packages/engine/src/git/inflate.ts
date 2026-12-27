@@ -1,10 +1,15 @@
+import { inflateRawSync, inflateSync } from "node:zlib";
+
 /**
- * A small DEFLATE decoder (RFC 1951, after zlib's `puff`). Node's zlib can't
- * tell how many input bytes a stream used, and a git pack is many zlib
- * streams back to back with no lengths, so walking a pack needs this.
- * With `keep: false` only the last 32 KiB are kept (enough for back
- * references): blobs are skipped without holding them in memory.
+ * DEFLATE/zlib decoding for git packs, reporting exact input bytes consumed so
+ * back-to-back streams can be walked without lengths. Uses native `node:zlib`
+ * (`info: true`, `maxOutputLength`) for speed, keeping a small RFC 1951 (`puff`)
+ * 32 KiB sliding-window fallback when skipping (`keep: false`) large blobs over
+ * `NATIVE_SKIP_LIMIT` without holding them in memory.
  */
+
+const NATIVE_SKIP_LIMIT = 2 * 1024 * 1024;
+const DEFAULT_MAX_OUT = 512 * 1024 * 1024;
 
 const LENS = [
   3, 4, 5, 6, 7, 8, 9, 10, 11, 13, 15, 17, 19, 23, 27, 31, 35, 43, 51, 59, 67, 83, 99, 115, 131, 163, 195, 227, 258,
@@ -173,9 +178,13 @@ function dynamic(s: State) {
   codes(s, construct(all, nlen), construct(all, ndist, nlen));
 }
 
-/** Raw DEFLATE from `start`: the output (or, with `keep: false`, only its size) and where the stream ended. */
-export function inflateRaw(src: Uint8Array, start: number, options: { keep?: boolean; maxOut?: number } = {}) {
-  const s = new State(src, start, options.keep ?? true, options.maxOut ?? 512 * 1024 * 1024);
+interface NativeInflateInfo {
+  buffer: Buffer;
+  engine: { bytesWritten: number };
+}
+
+function inflateRawJs(src: Uint8Array, start: number, keep: boolean, maxOut: number) {
+  const s = new State(src, start, keep, maxOut);
   let last = 0;
   do {
     last = s.bits(1);
@@ -188,6 +197,40 @@ export function inflateRaw(src: Uint8Array, start: number, options: { keep?: boo
   return { data: s.keep ? s.out.subarray(0, s.n) : null, size: s.n, end: s.pos };
 }
 
+function inflateNative(
+  fn: typeof inflateSync,
+  src: Uint8Array,
+  start: number,
+  keep: boolean,
+  maxOut: number,
+): { data: Uint8Array | null; size: number; end: number } {
+  try {
+    const res = fn(src.subarray(start), {
+      info: true,
+      maxOutputLength: Math.max(maxOut, 1),
+    }) as unknown as NativeInflateInfo;
+    const size = res.buffer.length;
+    if (size > maxOut) throw new InflateError("object too large");
+    return {
+      data: keep ? new Uint8Array(res.buffer.buffer, res.buffer.byteOffset, size) : null,
+      size,
+      end: start + res.engine.bytesWritten,
+    };
+  } catch (err) {
+    if (err instanceof InflateError) throw err;
+    throw new InflateError(err instanceof Error ? err.message : String(err));
+  }
+}
+
+/** Raw DEFLATE from `start`: the output (or, with `keep: false`, only its size) and where the stream ended. */
+export function inflateRaw(src: Uint8Array, start: number, options: { keep?: boolean; maxOut?: number } = {}) {
+  const keep = options.keep ?? true;
+  const maxOut = options.maxOut ?? DEFAULT_MAX_OUT;
+  if (start < 0 || start >= src.length) throw new InflateError("unexpected end of data");
+  if (!keep && maxOut > NATIVE_SKIP_LIMIT) return inflateRawJs(src, start, keep, maxOut);
+  return inflateNative(inflateRawSync, src, start, keep, maxOut);
+}
+
 /** A zlib stream (2-byte header, DEFLATE, 4-byte Adler-32): output and the offset right after it. */
 export function inflateZlib(src: Uint8Array, start: number, options: { keep?: boolean; maxOut?: number } = {}) {
   const cmf = src[start];
@@ -196,6 +239,11 @@ export function inflateZlib(src: Uint8Array, start: number, options: { keep?: bo
     throw new InflateError("not a zlib stream");
   }
   if (flg & 0x20) throw new InflateError("zlib dictionaries are not used by git");
-  const raw = inflateRaw(src, start + 2, options);
-  return { ...raw, end: raw.end + 4 };
+  const keep = options.keep ?? true;
+  const maxOut = options.maxOut ?? DEFAULT_MAX_OUT;
+  if (!keep && maxOut > NATIVE_SKIP_LIMIT) {
+    const raw = inflateRawJs(src, start + 2, keep, maxOut);
+    return { ...raw, end: raw.end + 4 };
+  }
+  return inflateNative(inflateSync, src, start, keep, maxOut);
 }
