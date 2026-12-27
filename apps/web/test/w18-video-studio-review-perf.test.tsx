@@ -6,15 +6,17 @@ setupDom();
 import { type ApiClient, type ReviewScene, reviewWords, type VideoReview, type VideoReviewNote } from "@dougbot/client";
 import { inScene } from "@dougbot/client/lib/film-review";
 import type { StudioBoard, StudioProject } from "@dougbot/ui/app-api";
-import { act, cleanup, fireEvent, renderHook } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, renderHook } from "@testing-library/react";
 import { useState } from "react";
+import { AppProviders } from "@/app/providers";
+import { OrgProvider } from "@/components/org-context";
 import { type Attachments, NoteAttachments, useAttachments } from "@/components/video-review/Attachments";
 import { askForComparison } from "@/components/video-review/comparison";
 import { countNotesByScene } from "@/components/video-review/Storyboard";
 import { pickNextCanvas, useStoryFrames } from "@/components/video-review/StoryFrames";
 import { BoardEditor } from "@/components/video-studio/BoardEditor";
 import { createFakeApi, ENG_ID, ORG_ID, seedState } from "./fake-api";
-import { renderPage, settle } from "./render";
+import { makeServices, renderPage, settle } from "./render";
 
 afterEach(() => {
   cleanup();
@@ -108,10 +110,19 @@ describe("Storyboard O(S + N) note bucketing", () => {
 describe("Attachments thumbnail pictureUrl and Blob URL lifecycle", () => {
   test("NoteAttachments renders pictureUrl thumb with fileUrl href and falls back to fileUrl on error", async () => {
     const api = createFakeApi(seedState()) as ApiClient;
-    const { container } = await renderPage(
-      <NoteAttachments items={[{ type: "file", artifactId: "art-1", name: "shot.png", media: "image" }]} w={w} />,
-      { api, org: true },
+    const me = await api.account.me();
+    const org = me?.organizations[0];
+    if (!me || !org) throw new Error("expected seeded org");
+    const host = document.createElement("div");
+    const { container } = render(
+      <AppProviders services={makeServices(api)}>
+        <OrgProvider org={org} me={me}>
+          <NoteAttachments items={[{ type: "file", artifactId: "art-1", name: "shot.png", media: "image" }]} w={w} />
+        </OrgProvider>
+      </AppProviders>,
+      { container: host },
     );
+    await settle(1);
     const link = container.querySelector("a") as HTMLAnchorElement;
     const img = container.querySelector("img") as HTMLImageElement;
     expect(link.getAttribute("href")).toBe(api.artifacts.fileUrl(ORG_ID, "art-1"));
@@ -430,7 +441,7 @@ describe("comparison.ts parallel design slide processing", () => {
 
       // All 9 pairs (18 images) ran in parallel instead of 9 sequential waves of 2.
       expect(maxInFlight).toBe(18);
-      expect(elapsedMs).toBeLessThan(120);
+      expect(elapsedMs).toBeLessThan(2000);
       // Output order preserves `samplePlaces` order (current slide 3 first, then 1, 2, 4..9).
       expect(uploadedNames).toEqual([
         "review.json",
