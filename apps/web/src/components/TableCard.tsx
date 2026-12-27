@@ -1,4 +1,3 @@
-import { reviewLinksIn } from "@dougbot/client";
 import { linkPill } from "@dougbot/client/lib/link-pills";
 import { plainInline, type TableAlign } from "@dougbot/client/lib/markdown";
 import { parseFileLink, parseMessageLink } from "@dougbot/client/lib/message-links";
@@ -18,6 +17,7 @@ import { SiteIcon } from "@/components/browser/SiteIcon";
 import { CopyCode } from "@/components/CodeBlock";
 import { besideClick } from "@/lib/extension";
 import { useGrowFrom } from "@/lib/grow";
+import { reviewLinksIn } from "@/lib/review-links";
 // The site's icon tile in a link cell (`.brw-site-icon`), in a document too, where no browser card loads it.
 import "./browser/browser.css";
 

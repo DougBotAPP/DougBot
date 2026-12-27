@@ -1,4 +1,5 @@
-import { installLiquidGlass, sight } from "@dougbot/ui/boot";
+import { installLiquidGlass } from "@dougbot/ui";
+import { sight } from "@dougbot/ui/boot";
 import { installBeat } from "@dougbot/ui/motion/beat";
 import { installHoverPill } from "@dougbot/ui/motion/hover-pill";
 import type { QueryClient } from "@tanstack/react-query";

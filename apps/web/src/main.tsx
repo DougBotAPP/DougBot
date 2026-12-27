@@ -433,13 +433,26 @@ void arrived
     const loadDeferredCss = () => {
       const list = (window as { __agentesDeferredCss?: unknown }).__agentesDeferredCss;
       if (!Array.isArray(list) || list.length === 0) return;
+      // Once the self-contained deferred sheet is loaded, retire the duplicate critical sheet to cut style recalc cost.
+      const retireCritical = () => {
+        for (const el of document.querySelectorAll<HTMLLinkElement>('link[rel="stylesheet"][href*="app-critical-"]')) {
+          el.disabled = true;
+          el.remove();
+        }
+      };
       for (const item of list) {
         if (typeof item !== "string" || !item) continue;
-        if (document.querySelector(`link[rel="stylesheet"][href="${item}"]`)) continue;
+        const existing = document.querySelector<HTMLLinkElement>(`link[rel="stylesheet"][href="${item}"]`);
+        if (existing) {
+          if (existing.sheet) retireCritical();
+          else existing.addEventListener("load", retireCritical, { once: true });
+          continue;
+        }
         const link = document.createElement("link");
         link.rel = "stylesheet";
         link.crossOrigin = "";
         link.href = item;
+        link.addEventListener("load", retireCritical, { once: true });
         document.head.appendChild(link);
       }
     };

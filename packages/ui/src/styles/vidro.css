@@ -3670,8 +3670,6 @@ html:not([data-pointer]) .vd-tabbar.ac-tabbar .ac-tabbar__item:focus-visible {
   border: 1px solid var(--vd-edge);
   border-radius: 17px;
   background: var(--vd-pane-sheen), var(--vd-pane);
-  -webkit-backdrop-filter: blur(24px) saturate(190%);
-  backdrop-filter: blur(24px) saturate(190%);
   box-shadow: var(--vd-chip-shadow);
   font-size: 12.5px;
   line-height: 16px;
@@ -4807,8 +4805,6 @@ html:not([data-pointer]) .sidebar__below:focus-visible {
     border: 1px solid;
     border-color: var(--vd-edge);
     background: var(--vd-grain), var(--vd-pane-sheen), var(--vd-pane);
-    -webkit-backdrop-filter: blur(40px) saturate(180%);
-    backdrop-filter: blur(40px) saturate(180%);
     box-shadow: var(--vd-pane-shadow);
   }
   [data-theme] .dm-side:not(.dm-side--float) {
@@ -4821,8 +4817,6 @@ html:not([data-pointer]) .sidebar__below:focus-visible {
     border: 1px solid;
     border-color: var(--vd-edge);
     background: var(--vd-grain), var(--vd-pane-sheen), var(--vd-pane);
-    -webkit-backdrop-filter: blur(40px) saturate(180%);
-    backdrop-filter: blur(40px) saturate(180%);
     box-shadow: var(--vd-pane-shadow);
   }
   [data-theme] .thread-panel--docked {
@@ -4838,10 +4832,9 @@ html:not([data-pointer]) .sidebar__below:focus-visible {
   inset: -1px;
   z-index: -1;
   border-radius: inherit;
-  /* The grain and the sheen on the blur's own layer: painted on the panel they would sit under it and be frosted away. */
+  /* Over the still background ground, the grain, sheen and pane tint paint the glass without a full-viewport 40px blur
+     layer; the floating composer keeps its own backdrop-filter rule below over moving messages. */
   background: var(--vd-grain), var(--vd-pane-sheen), var(--vd-pane);
-  -webkit-backdrop-filter: blur(40px) saturate(180%);
-  backdrop-filter: blur(40px) saturate(180%);
   pointer-events: none;
 }
 /* The composer is the one glass over moving words: clearer than the panels, a brighter rim, and focus lights the border

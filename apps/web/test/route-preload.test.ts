@@ -92,6 +92,41 @@ describe("a route's page loads beside the app (vite-route-preload.ts)", () => {
     expect(of("/login")).toEqual([]);
   });
 
+  test("deduplicates shared CSS within a route and skips empty boot-style placeholders", () => {
+    const plugin = preloadRoutes();
+    (plugin.configResolved as unknown as (config: { base: string }) => void)({ base: "/" });
+    const chunk = (fileName: string, facadeModuleId: string | null, imports: string[] = [], css: string[] = []) => ({
+      type: "chunk",
+      fileName,
+      facadeModuleId,
+      imports,
+      isEntry: false,
+      viteMetadata: { importedCss: new Set(css) },
+    });
+    const R = "/srv/app/apps/web/src/routes/";
+    const bundle = {
+      main: chunk("assets/main-1.js", "/srv/app/apps/web/index.html", []),
+      shell: chunk(
+        "assets/shell-3.js",
+        `${R}org.$orgId.tsx?tsr-split=component`,
+        ["assets/kit-4.js"],
+        ["assets/shared.css", "assets/_doug-boot-style-abc.css"],
+      ),
+      kit: chunk("assets/kit-4.js", null, [], ["assets/shared.css", "assets/empty.css"]),
+      bootCss: { type: "asset", fileName: "assets/_doug-boot-style-abc.css", source: "\n" },
+      emptyCss: { type: "asset", fileName: "assets/empty.css", source: "   " },
+      sharedCss: { type: "asset", fileName: "assets/shared.css", source: ".a{color:red}" },
+    };
+    const hook = plugin.transformIndexHtml as unknown as {
+      handler: (html: string, ctx: { bundle: typeof bundle; chunk: { fileName: string } }) => string;
+    };
+    const out = hook.handler(`x(${ROUTE_FILES})`, { bundle, chunk: { fileName: "assets/main-1.js" } });
+    const list = JSON.parse(out.slice(2, -1)) as { files: string[]; routes: [string, number[]][] };
+    const [, indices] = list.routes[0] ?? ["", []];
+    const resolved = indices.map((i) => list.files[i]);
+    expect(resolved).toEqual(["/assets/shell-3.js", "/assets/shared.css", "/assets/kit-4.js"]);
+  });
+
   test("index.html preloads the files of the routes the address opens, once each, and none elsewhere", () => {
     const pages = {
       files: ["/assets/shell.js", "/assets/kit.js", "/assets/chat.js", "/assets/shell.css"],

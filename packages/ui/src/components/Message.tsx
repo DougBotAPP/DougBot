@@ -191,7 +191,8 @@ export function Message({
     if (!menuOpen) return;
     // The menu follows its row and closes when the row leaves the screen: a phone's keyboard going down resizes the
     // page, the list scrolls, or a row above changes height (a reply still being written).
-    let frame = requestAnimationFrame(function follow() {
+    let frame = 0;
+    const follow = () => {
       const next = row.current && menuPlace(row.current, tap.current);
       setMenuAt((at) =>
         at && next && at.x === next.x && at.y === next.y && at.width === next.width && at.height === next.height
@@ -199,7 +200,8 @@ export function Message({
           : next,
       );
       frame = requestAnimationFrame(follow);
-    });
+    };
+    frame = requestAnimationFrame(follow);
     return () => cancelAnimationFrame(frame);
   }, [menuOpen]);
   const clock = meta ? (

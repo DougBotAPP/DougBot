@@ -68,8 +68,14 @@ export function preloadRoutes(): Plugin {
       order: "post",
       handler(html, ctx) {
         const chunks = new Map<string, BundleChunk>();
-        for (const out of Object.values(ctx.bundle ?? {}))
+        const emptyCss = new Set<string>();
+        for (const out of Object.values(ctx.bundle ?? {})) {
           if (out.type === "chunk") chunks.set(out.fileName, out as unknown as BundleChunk);
+          else if (out.type === "asset" && out.fileName.endsWith(".css")) {
+            const raw = typeof out.source === "string" ? out.source : "";
+            if (out.fileName.includes("_doug-boot-style") || raw.trim().length === 0) emptyCss.add(out.fileName);
+          }
+        }
         // What the first load has already: the page's entry and everything it imports.
         const entry = ctx.chunk && chunks.get(ctx.chunk.fileName);
         const first = new Set<string>();
@@ -108,11 +114,15 @@ export function preloadRoutes(): Plugin {
             own.clear();
             own.add(chunk.fileName);
           }
-          const mine = [...own].flatMap((name) => [
-            at(base + name),
-            ...[...(chunks.get(name)?.viteMetadata?.importedCss ?? [])].map((css) => at(base + css)),
-          ]);
-          routes.push([pattern, mine]);
+          const mineSet = new Set<number>();
+          for (const name of own) {
+            mineSet.add(at(base + name));
+            for (const css of chunks.get(name)?.viteMetadata?.importedCss ?? []) {
+              if (emptyCss.has(css) || css.includes("_doug-boot-style")) continue;
+              mineSet.add(at(base + css));
+            }
+          }
+          routes.push([pattern, [...mineSet]]);
         }
         routes.sort((a, b) => a[0].localeCompare(b[0]));
         return html.replace(ROUTE_FILES, JSON.stringify({ files, routes }));

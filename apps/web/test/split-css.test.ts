@@ -29,9 +29,10 @@ test("the first layout reserves the entire chat and its dock before deferred sty
     expect(isCriticalSelector(selector)).toBe(true);
 });
 
-test("keeps Inter Variable @font-face subsets in critical without splitting, defers secondary fonts and grain, and deduplicates @keyframes", () => {
+test("keeps Inter Variable @font-face subsets in critical and makes deferred self-contained so critical can retire on load", () => {
   const sampleCss = [
     "@layer base;",
+    "@property --ac-fade-start{syntax:'<length>';inherits:false;initial-value:0px}",
     "@font-face{font-family:Inter Variable;src:url(/assets/inter-latin.woff2) format('woff2');unicode-range:U+??,U+2000;}",
     "@font-face{font-family:Inter Variable;src:url(/assets/inter-cyrillic.woff2) format('woff2');unicode-range:U+400-45F;}",
     "@font-face{font-family:Manrope Variable;src:url(/assets/manrope-latin.woff2) format('woff2');unicode-range:U+??;}",
@@ -47,6 +48,7 @@ test("keeps Inter Variable @font-face subsets in critical without splitting, def
 
   expect(critical).toContain("@layer base;");
   expect(critical).not.toContain("boot-deferred");
+  expect(critical).toContain("@property --ac-fade-start");
   expect(critical).toContain("--vd-grain:none");
   expect(critical).toContain(".ac-btn{padding:8px}");
   expect(critical).toContain("@keyframes boot-pulse");
@@ -61,11 +63,12 @@ test("keeps Inter Variable @font-face subsets in critical without splitting, def
   expect(critical).not.toContain("unused-spin");
   expect(critical).not.toContain(".unused-page");
 
-  expect(deferred).not.toContain("inter-latin.woff2");
-  expect(deferred).not.toContain("inter-cyrillic.woff2");
+  expect(deferred).toContain("inter-latin.woff2");
+  expect(deferred).toContain("inter-cyrillic.woff2");
+  expect(deferred).toContain("@property --ac-fade-start");
+  expect(deferred).toContain("@keyframes boot-pulse");
   expect(deferred).toContain("manrope-latin.woff2");
   expect(deferred).toContain("jb-latin.woff2");
-  expect(deferred).not.toContain("@keyframes boot-pulse");
   expect(deferred).toContain('@media (min-width:769px){:root,[data-theme=dark]{--vd-grain:url("/assets/grain.png")}}');
   expect(deferred).toContain(".rare-widget{color:red}");
   expect(deferred).toContain("@keyframes unused-spin");
@@ -157,9 +160,13 @@ test("splitCss rewrites removed initial CSS references in JS chunks and ROUTE_FI
   expect(outHtml).toContain(`<noscript><link rel="stylesheet" crossorigin href="/${def!.fileName}"></noscript>`);
 });
 
-test("splitCss keeps @font-face in app-critical without emitting competing font preloads", () => {
+test("splitCss preloads Inter Variable latin subset only (never latin-ext) alongside app-critical", () => {
   const emitted: Array<{ fileName: string; source: string }> = [];
-  const bigCss = `@font-face{font-family:Inter Variable;src:url(/assets/inter-latin-wght-normal-XYZ.woff2) format("woff2")}.auth{display:grid}.unused{${"color:blue;".repeat(4000)}}`;
+  const bigCss = [
+    '@font-face{font-family:Inter Variable;src:url(/assets/inter-latin-ext-wght-normal-EXT.woff2) format("woff2")}',
+    '@font-face{font-family:Inter Variable;src:url(/assets/inter-latin-wght-normal-XYZ.woff2) format("woff2")}',
+    `.auth{display:grid}.unused{${"color:blue;".repeat(4000)}}`,
+  ].join("");
   const bundle: Record<string, unknown> = {
     "index.html": {
       type: "asset",
@@ -192,12 +199,18 @@ test("splitCss keeps @font-face in app-critical without emitting competing font 
   );
 
   const crit = emitted.find((e) => e.fileName.includes("app-critical-"));
+  const def = emitted.find((e) => e.fileName.includes("app-deferred-"));
   expect(crit).toBeDefined();
+  expect(def).toBeDefined();
   expect(crit!.source).toContain("inter-latin-wght-normal-XYZ.woff2");
+  expect(def!.source).toContain("inter-latin-wght-normal-XYZ.woff2");
   const outHtml = (bundle["index.html"] as { source: string }).source;
   const critTag = `<link rel="stylesheet" crossorigin href="/${crit!.fileName}" fetchpriority="high">`;
+  const fontPreload =
+    '<link rel="preload" as="font" type="font/woff2" href="/assets/inter-latin-wght-normal-XYZ.woff2" crossorigin>';
   expect(outHtml).toContain(critTag);
-  expect(outHtml).not.toContain('as="font"');
+  expect(outHtml).toContain(fontPreload);
+  expect(outHtml).not.toContain("inter-latin-ext-wght-normal-EXT.woff2");
 });
 
 test("links the deferred stylesheet at once on a first screen the critical one wasn't cut for", () => {
