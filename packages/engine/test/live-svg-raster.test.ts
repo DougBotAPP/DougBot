@@ -14,4 +14,15 @@ test("a sanitized SVG draws as a PNG with the brand fonts", async () => {
   const png = await rasterPicture({ bytes: svg.bytes, contentType: "image/svg+xml" });
   expect(png?.contentType).toBe("image/png");
   expect([...(png?.bytes.slice(0, 4) ?? [])]).toEqual([0x89, 0x50, 0x4e, 0x47]);
+
+  // Non-text SVGs skip font buffer loading while still producing a valid PNG.
+  const iconSvg = sanitizeSvg(
+    new TextEncoder().encode(
+      '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><rect width="64" height="64" rx="8" fill="#1a73e8"/><circle cx="32" cy="32" r="16" fill="#fff"/></svg>',
+    ),
+  );
+  const iconPng = await rasterPicture({ bytes: iconSvg.bytes, contentType: "image/svg+xml" });
+  expect(iconPng?.contentType).toBe("image/png");
+  expect([...(iconPng?.bytes.slice(0, 4) ?? [])]).toEqual([0x89, 0x50, 0x4e, 0x47]);
+  expect(iconPng?.bytes.byteLength).toBeGreaterThan(100);
 });

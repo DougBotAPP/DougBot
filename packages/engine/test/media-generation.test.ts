@@ -2,6 +2,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, test } from "bun:tes
 import type { MediaGeneration, MediaModel, MediaRequest, ZimMedia } from "@dougbot/adapters";
 import { ZimMediaError } from "@dougbot/adapters";
 import { eq, schema } from "@dougbot/db";
+import { fakeImagePng } from "@dougbot/providers/testing";
 import {
   agentMonthSpent,
   approvalView,
@@ -21,6 +22,7 @@ import {
   mediaCatalog,
   mediaPollHandler,
   mediaRefType,
+  mediaRequestWithFiles,
   modelInputs,
   modelModes,
   quoteCredits,
@@ -929,5 +931,92 @@ describe("a catalog v2 (docs/adr/doug-0168-media-catalog-in-the-cloud.md)", () =
     expect((await mediaCatalog(down, f.db)).models.length).toBe(MODELS.length);
     const [row] = await f.db.select().from(schema.instanceMediaCatalog);
     expect(row?.id).toBe(1);
+  });
+
+  test("mediaRequestWithFiles uploads Drive refs in bounded parallel preserving exact input order", async () => {
+    const png = fakeImagePng("ref", "1:1");
+    const ids: string[] = [];
+    for (let i = 0; i < 12; i++) {
+      const art = await createFileArtifact(f.artifactDeps, { type: "person", userId: f.owner.id }, f.org.id, {
+        title: `Frame ${i}`,
+        name: `frame-${i}.png`,
+        contentType: "image/png",
+        bytes: png,
+      });
+      ids.push(art.id);
+    }
+    let seq = 0;
+    let inFlight = 0;
+    let peak = 0;
+    const zim = {
+      uploadRef: async (_orgId: string, _bytes: Uint8Array, _ct: string) => {
+        const my = ++seq;
+        inFlight++;
+        if (inFlight > peak) peak = inFlight;
+        try {
+          // Reverse-order sleep so out-of-order completions still verify slot preservation.
+          await Bun.sleep(((14 - my) % 5) * 6);
+          return { ref: `tok-${my}`, expiresAt: new Date(Date.now() + 3600_000).toISOString() };
+        } finally {
+          inFlight--;
+        }
+      },
+    } as unknown as Parameters<typeof mediaRequestWithFiles>[0]["zimMedia"];
+    // Map each artifact id deterministically by wrapping blobs to embed the index in the ref.
+    const refBySize = new Map<number, string>();
+    const taggedIds: string[] = [];
+    for (let i = 0; i < 12; i++) {
+      const tagged = new Uint8Array(png.byteLength + i + 1);
+      tagged.set(png, 0);
+      refBySize.set(tagged.byteLength, `idx-${i}`);
+      const art = await createFileArtifact(f.artifactDeps, { type: "person", userId: f.owner.id }, f.org.id, {
+        title: `Tagged ${i}`,
+        name: `tagged-${i}.png`,
+        contentType: "image/png",
+        bytes: tagged,
+      });
+      taggedIds.push(art.id);
+    }
+    const orderedZim = {
+      ...zim,
+      uploadRef: async (_orgId: string, bytes: Uint8Array) => {
+        inFlight++;
+        if (inFlight > peak) peak = inFlight;
+        try {
+          const tag = refBySize.get(bytes.byteLength) ?? "unknown";
+          const n = Number(tag.slice(4));
+          await Bun.sleep((12 - n) * 4);
+          return { ref: tag, expiresAt: new Date(Date.now() + 3600_000).toISOString() };
+        } finally {
+          inFlight--;
+        }
+      },
+    } as unknown as Parameters<typeof mediaRequestWithFiles>[0]["zimMedia"];
+
+    const req = await mediaRequestWithFiles(
+      { db: f.db, artifacts: f.artifactDeps, zimMedia: orderedZim },
+      f.org.id,
+      { type: "person", userId: f.owner.id },
+      { model: "veo", prompt: "test" },
+      { refs: taggedIds.slice(0, 10), firstFrame: taggedIds[10], lastFrame: taggedIds[11] },
+      { refs: ["own-tail"] },
+    );
+    expect(peak).toBeGreaterThan(1);
+    expect(peak).toBeLessThanOrEqual(10); // 8 workers for refs + 1 firstFrame + 1 lastFrame
+    expect(req.refs).toEqual([
+      "idx-0",
+      "idx-1",
+      "idx-2",
+      "idx-3",
+      "idx-4",
+      "idx-5",
+      "idx-6",
+      "idx-7",
+      "idx-8",
+      "idx-9",
+      "own-tail",
+    ]);
+    expect(req.firstFrame).toBe("idx-10");
+    expect(req.lastFrame).toBe("idx-11");
   });
 });

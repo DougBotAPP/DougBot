@@ -9,7 +9,7 @@ import type {
   SearchKind,
   WebPushSender,
 } from "@dougbot/adapters";
-import { and, count, eq, inArray, isNull, ne, queryTrace, schema, sql } from "@dougbot/db";
+import { and, count, eq, gte, inArray, isNull, lte, ne, queryTrace, schema, sql } from "@dougbot/db";
 import { ACCOUNT_CONTACT_JOB, saveAccountContact } from "./account-contacts";
 import { AGENT_MEDIA_JOB, enqueueAgentMedia, maybeSendAgentMedia } from "./agent-media";
 import { aiConnectIntent, type ConnectIntent } from "./ai-intent";
@@ -122,6 +122,7 @@ import {
   runMarketplaceListingSync,
 } from "./marketplace/sync";
 import { isMediaAfterReply, isMediaOnly } from "./media";
+import { PLACE_KEPT_MS, uuidV7Floor, uuidV7Window } from "./message-place";
 import { getMessage, type Message, referencedOf } from "./messages";
 import { checkMissionDone } from "./mission-delivery";
 import { onMissionTaskEnded, syncMissionFiles } from "./mission-sync";
@@ -200,10 +201,17 @@ import { ORG_RESET_JOB, type ResetDeps, resetWorkspace } from "./workspace-reset
 async function maybeEnqueueReflection(deps: JobDeps, orgId: string, threadId: string) {
   if ((await memoryReviewSettingsOf(deps.db, orgId)).interval > 0) return;
   const every = deps.context?.reflect?.everyMessages ?? REFLECT_DEFAULTS.everyMessages;
+  const floor = uuidV7Floor(threadId);
   const [row] = await deps.db
     .select({ n: count() })
     .from(schema.messages)
-    .where(and(eq(schema.messages.orgId, orgId), eq(schema.messages.threadId, threadId)));
+    .where(
+      and(
+        eq(schema.messages.orgId, orgId),
+        eq(schema.messages.threadId, threadId),
+        ...(floor ? [gte(schema.messages.createdAt, floor)] : []),
+      ),
+    );
   const n = Number(row?.n ?? 0);
   if (n === 0 || n % every !== 0) return;
   // No model to reflect with: a job would only fail (ADR 0167).
@@ -587,50 +595,63 @@ export function createJobHandlers(deps: JobDeps): JobHandlers {
       : [];
     const runIds = [...new Set([ownRunId, routineRun?.agentRunId].filter((id): id is string => !!id))];
     const steps = schema.agentRunSteps;
-    const [tried, shown] = await Promise.all([
-      deps.db
-        .select({ agentId: sql<string>`${steps.data} -> 'data' -> 'reach' ->> 'agentId'` })
-        .from(steps)
-        .where(
-          and(
-            eq(steps.orgId, message.orgId),
-            inArray(steps.runId, runIds),
-            eq(steps.kind, "tool_result"),
-            sql`${steps.data} -> 'data' ? 'reach'`,
-          ),
+    const tried = await deps.db
+      .select({ agentId: sql<string>`${steps.data} -> 'data' -> 'reach' ->> 'agentId'` })
+      .from(steps)
+      .where(
+        and(
+          eq(steps.orgId, message.orgId),
+          inArray(steps.runId, runIds),
+          eq(steps.kind, "tool_result"),
+          sql`${steps.data} -> 'data' ? 'reach'`,
         ),
-      deps.db
-        .select({ meta: schema.messages.meta })
-        .from(schema.messages)
-        .where(
-          and(
-            eq(schema.messages.orgId, message.orgId),
-            eq(schema.messages.channelId, message.channelId),
-            inArray(schema.messages.agentRunId, runIds),
-            ne(schema.messages.id, message.id),
-            sql`${schema.messages.meta} ? 'reach'`,
-          ),
+      );
+    const candidates = [...new Set(tried.map((t) => t.agentId))].filter((id): id is string => !!id);
+    if (candidates.length === 0) return [];
+    const runFloors = runIds.map((id) => uuidV7Floor(id));
+    const floor = runFloors.every((d): d is Date => d !== null)
+      ? new Date(Math.min(...runFloors.map((d) => d.getTime()), message.createdAt.getTime() - PLACE_KEPT_MS))
+      : null;
+    const shown = await deps.db
+      .select({ meta: schema.messages.meta })
+      .from(schema.messages)
+      .where(
+        and(
+          eq(schema.messages.orgId, message.orgId),
+          eq(schema.messages.channelId, message.channelId),
+          inArray(schema.messages.agentRunId, runIds),
+          ne(schema.messages.id, message.id),
+          sql`${schema.messages.meta} ? 'reach'`,
+          ...(floor ? [gte(schema.messages.createdAt, floor)] : []),
         ),
-    ]);
+      );
     const done = new Set(shown.flatMap((m) => reachOf(m.meta).map((e) => e.agentId)));
-    return [...new Set(tried.map((t) => t.agentId))].filter((id) => !!id && !done.has(id));
+    return candidates.filter((id) => !done.has(id));
   }
 
   /** The message an agent's message answers: the trigger of the run that wrote it (its start), for the judge. */
   async function answeredBy(message: NonNullable<Awaited<ReturnType<typeof getMessage>>>) {
     if (!message.agentRunId) return null;
-    const [row] = await deps.db
-      .select({ body: schema.messages.body, authorType: schema.messages.authorType, handle: schema.agents.handle })
+    const [run] = await deps.db
+      .select({ triggerMessageId: schema.agentRuns.triggerMessageId })
       .from(schema.agentRuns)
-      .innerJoin(
-        schema.messages,
-        and(
-          eq(schema.messages.orgId, schema.agentRuns.orgId),
-          eq(schema.messages.id, schema.agentRuns.triggerMessageId),
-        ),
-      )
-      .leftJoin(schema.agents, eq(schema.agents.id, schema.messages.authorAgentId))
       .where(and(eq(schema.agentRuns.orgId, message.orgId), eq(schema.agentRuns.id, message.agentRunId)));
+    if (!run?.triggerMessageId) return null;
+    const bounds = uuidV7Window(run.triggerMessageId);
+    const loadTrigger = (window: { from: Date; to: Date } | null) =>
+      deps.db
+        .select({ body: schema.messages.body, authorType: schema.messages.authorType, handle: schema.agents.handle })
+        .from(schema.messages)
+        .leftJoin(schema.agents, eq(schema.agents.id, schema.messages.authorAgentId))
+        .where(
+          and(
+            eq(schema.messages.orgId, message.orgId),
+            eq(schema.messages.id, run.triggerMessageId),
+            ...(window ? [gte(schema.messages.createdAt, window.from), lte(schema.messages.createdAt, window.to)] : []),
+          ),
+        );
+    let [row] = await loadTrigger(bounds);
+    if (!row && bounds) [row] = await loadTrigger(null);
     if (!row) return null;
     return {
       from: row.authorType === "person" ? "a person" : row.handle ? `@${row.handle}` : "an agent",

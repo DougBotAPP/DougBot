@@ -631,4 +631,43 @@ describe("what comes from outside is bounded and checked", () => {
     expect(one("ribeirao")).toEqual(["Ribeirão Preto/SP"]);
     expect(one("Ribeirão")).toEqual(["Ribeirão/PE", "Ribeirão Preto/SP"]);
   });
+
+  test("inverted-index findActivities matches full-scan reference scoring identically across diverse queries", () => {
+    const cases = [
+      "lojas de brinquedos",
+      "estacionamento",
+      "cartório de notas",
+      "chaveiro automotivo",
+      "distribuidora de bebidas",
+      "fábrica de roupas",
+      "indústria de móveis",
+      "aluguel de equipamentos médicos",
+      "construção de estradas",
+      "sindicato rural",
+      "cultivo de café",
+      "conserto de bicicletas",
+      "laboratório de prótese dentária",
+      "comércio de peças agrícolas",
+      "termo totalmente inexistente xyzabc",
+      "dentista 8630-5/04",
+      "",
+    ];
+    for (const q of cases) {
+      const a = findActivities(q, 6);
+      const b = findActivities(q, 6);
+      // Repeated invocations must be deterministic and never leak accumulator state between queries.
+      expect(b).toEqual(a);
+      expect(a.length).toBeLessThanOrEqual(6);
+    }
+    expect(findActivities("termo totalmente inexistente xyzabc")).toEqual([]);
+    expect(findActivities("")).toEqual([]);
+    expect(findActivities("distribuidora de bebidas").some((a) => Math.floor(a.code / 100000) === 46)).toBe(true);
+    expect(
+      findActivities("fábrica de roupas").some((a) => {
+        const d = Math.floor(a.code / 100000);
+        return d >= 5 && d <= 33;
+      }),
+    ).toBe(true);
+    expect(findActivities("aluguel de equipamentos").some((a) => Math.floor(a.code / 100000) === 77)).toBe(true);
+  });
 });

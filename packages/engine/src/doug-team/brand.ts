@@ -6,7 +6,7 @@ import type * as AppApi from "@dougbot/ui/app-api";
 import { fileRefOf } from "../artifacts";
 import { recordAudit } from "../audit";
 import { actingFor } from "../audit-chain";
-import { caches, markOrgResource } from "../cache";
+import { caches, cachesEnabled, invalidateBrandMissing, markOrgResource } from "../cache";
 import { ValidationError } from "../errors";
 import { publishAgentsChanged } from "../events";
 import { requirePermission } from "../organizations";
@@ -229,28 +229,34 @@ export async function brandPending(db: Database, orgId: string) {
  * prompt's own question, so it stays true after the onboarding is over (`brandPending` means "the onboarding still
  * waits"): a workspace that got its team and took no brand keeps being asked for it in the DOUG's DM.
  */
-export async function brandMissing(db: Database, orgId: string) {
-  const dougTeam = await caches.orgSettings.getOrLoad(`${orgId}:dougTeam`, async () => {
-    const [row] = await db
-      .select({ dougTeam: organizationSettings.dougTeam })
-      .from(organizationSettings)
-      .where(eq(organizationSettings.orgId, orgId));
-    return row?.dougTeam ?? null;
-  });
-  if (!dougTeam) return false;
-  const [brand] = await db
-    .select({ id: skills.id })
-    .from(skills)
-    .where(
-      and(
-        eq(skills.orgId, orgId),
-        isNull(skills.ownerUserId),
-        isNull(skills.deletedAt),
-        sql`${skills.metadata}->>'brand' = 'true'`,
-      ),
-    )
-    .limit(1);
-  return !brand;
+export async function brandMissing(db: Database, orgId: string): Promise<boolean> {
+  const load = async (): Promise<boolean> => {
+    const dougTeam = await caches.orgSettings.getOrLoad(`${orgId}:dougTeam`, async () => {
+      const [row] = await db
+        .select({ dougTeam: organizationSettings.dougTeam })
+        .from(organizationSettings)
+        .where(eq(organizationSettings.orgId, orgId));
+      return row?.dougTeam ?? null;
+    });
+    if (!dougTeam) return false;
+    const [brand] = await db
+      .select({ id: skills.id })
+      .from(skills)
+      .where(
+        and(
+          eq(skills.orgId, orgId),
+          isNull(skills.ownerUserId),
+          isNull(skills.deletedAt),
+          sql`${skills.metadata}->>'brand' = 'true'`,
+        ),
+      )
+      .limit(1);
+    return !brand;
+  };
+  if (cachesEnabled() && !("rollback" in db)) {
+    return (await caches.orgSettings.getOrLoad(`${orgId}:brandMissing`, load)) as boolean;
+  }
+  return load();
 }
 
 /** `brandPending` for several workspaces at once (`GET /me`). */
@@ -309,10 +315,14 @@ export async function saveBrand(
 ) {
   await requirePermission(deps.db, userId, orgId, "manage_agents");
   const b = checkBrand(input);
+  const refs = await Promise.all(b.files.map((id) => fileRefOf(deps.db, userId, orgId, id).catch(() => null)));
   const files: BrandView["files"] = [];
-  for (const id of b.files) {
-    const ref = await fileRefOf(deps.db, userId, orgId, id).catch(() => null);
-    if (!ref) throw new ValidationError("A file of the manual isn't in your Drive", "brand.file_missing", { id });
+  for (let i = 0; i < b.files.length; i++) {
+    const id = b.files[i] as string;
+    const ref = refs[i];
+    if (!ref) {
+      throw new ValidationError("A file of the manual isn't in your Drive", "brand.file_missing", { id });
+    }
     files.push({ id: ref.id, title: ref.title });
   }
   const brand: BrandView = { ...b, files };
@@ -376,6 +386,7 @@ export async function saveBrand(
     });
     return row.id;
   });
+  invalidateBrandMissing(orgId);
   if (deps.pubsub) await publishAgentsChanged(deps.pubsub, orgId);
   return { skillId, brand, pending: await brandPending(deps.db, orgId) };
 }

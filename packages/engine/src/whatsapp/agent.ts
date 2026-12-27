@@ -43,7 +43,14 @@ import {
 } from "../common-instructions";
 import type { ContextDeps } from "../context/summaries";
 import { retrieveForRun, teamMemoryForPrompt } from "../context/tools";
-import { agentInstructions, HOUSE_SECRECY, houseAwayBlock, skillBodyOf } from "../doug-team/protected";
+import {
+  agentInstructions,
+  HOUSE_SECRECY,
+  houseAwayBlock,
+  houseSkillBody,
+  skillBodyOf,
+  withMissingSkills,
+} from "../doug-team/protected";
 import {
   BudgetExceededError,
   ConflictError,
@@ -474,28 +481,103 @@ async function knowledgeFor(deps: WhatsAppAgentDeps, agent: Agent, conversation:
     enabledSkills(db, agent.orgId, agent.id)
       .then(async (list) => {
         if (list.length === 0) return [];
-        const bodies = await db
-          .select({ id: schema.skills.id, body: schema.skills.body, houseSkill: schema.skills.houseSkill })
-          .from(schema.skills)
-          .where(
-            and(
-              eq(schema.skills.orgId, agent.orgId),
-              inArray(
-                schema.skills.id,
-                list.map((s) => s.id),
-              ),
-            ),
+        const trimmed = sql`btrim(${schema.skills.body}, E' \\t\\r\\n\\f\\v')`;
+        const fetchBodies = async (ids: string[]) => {
+          if (ids.length === 0) return new Map<string, string>();
+          const rows = await db
+            .select({
+              id: schema.skills.id,
+              body: sql<string>`left(${trimmed}, ${SKILL_CHARS})`,
+              clipped: sql<boolean>`char_length(${trimmed}) > ${SKILL_CHARS}`,
+              houseSkill: schema.skills.houseSkill,
+            })
+            .from(schema.skills)
+            .where(and(eq(schema.skills.orgId, agent.orgId), inArray(schema.skills.id, ids)));
+          return new Map(
+            rows.map((b) => [b.id, skillBodyOf({ houseSkill: b.houseSkill, body: b.clipped ? `${b.body}x` : b.body })]),
           );
-        const byId = new Map(bodies.map((b) => [b.id, skillBodyOf(b)]));
-        return skillsForChat(
-          list.map((s) => ({
-            name: s.name,
-            description: s.description,
-            body: byId.get(s.id) ?? "",
-            ...(s.houseSkill ? { house: true } : {}),
-          })),
-          conversation,
-        );
+        };
+        if (list.length <= 12) {
+          const byId = await fetchBodies(list.map((s) => s.id));
+          return skillsForChat(
+            list.map((s) => ({
+              name: s.name,
+              description: s.description,
+              body: byId.get(s.id) ?? "",
+              ...(s.houseSkill ? { house: true } : {}),
+            })),
+            conversation,
+          );
+        }
+        const said = wordsOf(conversation);
+        const scored = list.map((s, i) => ({
+          s,
+          i,
+          score: [...wordsOf(`${s.name} ${s.description}`)].filter((w) => said.has(w)).length,
+        }));
+        const matched = scored.filter((x) => x.score > 0);
+        const unmatched = scored.filter((x) => x.score === 0);
+        const byId = await fetchBodies(matched.map((x) => x.s.id));
+        const clippedLen = (text: string) => clip(text.trim(), SKILL_CHARS).length;
+        const matchedTotal = matched.reduce((sum, x) => sum + clippedLen(byId.get(x.s.id) ?? ""), 0);
+        let allFit = false;
+        if (unmatched.length === 0) {
+          allFit = matchedTotal <= WHATSAPP_SKILLS_CHARS;
+        } else if (matchedTotal <= WHATSAPP_SKILLS_CHARS) {
+          let unmatchedMin = 0;
+          const nonHouseUnmatchedIds: string[] = [];
+          for (const { s } of unmatched) {
+            if (s.houseSkill) {
+              unmatchedMin += clippedLen(withMissingSkills(houseSkillBody(s.houseSkill)));
+            } else {
+              nonHouseUnmatchedIds.push(s.id);
+            }
+          }
+          if (matchedTotal + unmatchedMin <= WHATSAPP_SKILLS_CHARS) {
+            let nonHouseTotal = 0;
+            if (nonHouseUnmatchedIds.length > 0) {
+              const cutLen = SKILL_CHARS + "\n[… cut]".length;
+              const [agg] = await db
+                .select({
+                  total: sql<number>`coalesce(sum(case when char_length(${trimmed}) > ${SKILL_CHARS} then ${cutLen} else char_length(${trimmed}) end), 0)::int`,
+                })
+                .from(schema.skills)
+                .where(and(eq(schema.skills.orgId, agent.orgId), inArray(schema.skills.id, nonHouseUnmatchedIds)));
+              nonHouseTotal = Number(agg?.total ?? 0);
+            }
+            if (matchedTotal + unmatchedMin + nonHouseTotal <= WHATSAPP_SKILLS_CHARS) {
+              const rest = await fetchBodies(unmatched.map((x) => x.s.id));
+              for (const [id, body] of rest) byId.set(id, body);
+              allFit = true;
+            }
+          }
+        }
+        if (allFit) {
+          return skillsForChat(
+            list.map((s) => ({
+              name: s.name,
+              description: s.description,
+              body: byId.get(s.id) ?? "",
+              ...(s.houseSkill ? { house: true } : {}),
+            })),
+            conversation,
+          );
+        }
+        const rankedMatched = [...matched].sort((a, b) => b.score - a.score);
+        const whole = new Map<number, string>();
+        let used = 0;
+        for (const { s, i } of rankedMatched) {
+          const text = clip((byId.get(s.id) ?? "").trim(), SKILL_CHARS);
+          if (used + text.length > WHATSAPP_SKILLS_CHARS) continue;
+          whole.set(i, text);
+          used += text.length;
+        }
+        return list.map((s, i) => ({
+          name: s.name,
+          description: s.description,
+          body: whole.get(i) ?? null,
+          ...(s.houseSkill ? { house: true } : {}),
+        }));
       })
       .catch(() => []),
     houseAwayBlock(db, agent).catch(() => ""),

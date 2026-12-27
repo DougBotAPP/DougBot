@@ -346,6 +346,66 @@ describe("edits", () => {
     expect(seen).toContain(1);
   });
 
+  test("a progressive edit with no human viewer skips sleeping and caps headless writes to two", async () => {
+    const file = await makeLiveFile(f);
+    const a = process("a", { timing: { progressiveMs: 3000, stepMs: 120 } });
+    const started = performance.now();
+    const { seq, result } = await a.edit(
+      f.org.id,
+      file.id,
+      agentOrigin(f.agent.id, crypto.randomUUID()),
+      async (doc, step) => {
+        for (let r = 0; r < 20; r++) {
+          setCell(doc, r, 0, r);
+          await step();
+        }
+        return "coalesced";
+      },
+      { progressive: true },
+    );
+    const elapsed = performance.now() - started;
+    expect(result).toBe("coalesced");
+    expect(seq).toBe(2);
+    expect(await stored(file.id)).toHaveLength(2);
+    expect(elapsed).toBeLessThan(1500);
+    const { doc } = await a.read(f.org.id, file.id);
+    expect(cellValue(doc, 0, 0)).toBe(0);
+    expect(cellValue(doc, 19, 0)).toBe(19);
+    doc.destroy();
+  });
+
+  test("a progressive edit paces for a remote replica's human viewer and coalesces steps past deadline", async () => {
+    const file = await makeLiveFile(f);
+    const a = process("a", { timing: { progressiveMs: 80, stepMs: 35 } });
+    const b = process("b");
+    const remoteViewer = await app(b, file.id);
+    remoteViewer.awareness.setLocalState({ user: { kind: "person", id: f.owner.id }, mode: "viewing" });
+    await until(
+      () =>
+        a
+          .presenceOf([file.id])
+          .get(file.id)
+          ?.some((p) => p.kind === "person") ?? false,
+      "replica a learns about remote human viewer",
+    );
+    const { seq } = await a.edit(
+      f.org.id,
+      file.id,
+      agentOrigin(f.agent.id, crypto.randomUUID()),
+      async (doc, step) => {
+        for (let r = 0; r < 12; r++) {
+          setCell(doc, r, 0, r);
+          await step();
+        }
+      },
+      { progressive: true },
+    );
+    // Remote viewer gets progressive steps before deadline, then remaining steps coalesce after deadline.
+    expect(seq).toBeGreaterThan(1);
+    expect(seq).toBeLessThan(12);
+    await until(() => cellValue(remoteViewer.doc, 11, 0) === 11, "remote viewer receives final cell");
+  });
+
   test("what an edit changed before it failed is stored all the same; the failure goes up", async () => {
     const file = await makeLiveFile(f);
     const a = process("a");

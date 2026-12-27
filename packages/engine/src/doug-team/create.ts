@@ -7,7 +7,7 @@ import { type Agent, createAgent, freeHandle, NEW_AGENT_DEFAULTS, takenHandles }
 import { recordAudit } from "../audit";
 import { actingFor } from "../audit-chain";
 import { setAgentBrain } from "../brain-settings";
-import { caches, invalidateOrg } from "../cache";
+import { caches, invalidateBrandMissing, invalidateOrg } from "../cache";
 import { addChannelMember, CHANNEL_NAME_PATTERN, createChannel, joinChannel, unarchiveChannel } from "../channels";
 import type { ContextDeps } from "../context/summaries";
 import { queuePlanWaiting } from "../email";
@@ -788,6 +788,7 @@ export async function useDougTeam(
         .values({ orgId, dougTeam })
         .onConflictDoUpdate({ target: organizationSettings.orgId, set: { dougTeam } });
       caches.orgSettings.delete(`${orgId}:dougTeam`);
+      invalidateBrandMissing(orgId);
       caches.orgResources.delete(`${orgId}:houseSkills`);
       caches.orgResources.delete(`${orgId}:skills`);
       return out;

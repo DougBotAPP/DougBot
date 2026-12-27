@@ -451,6 +451,8 @@ const KIND_WORDS: Record<MediaRefKind, string> = {
   audio: "an MP3, WAV, M4A, AAC or OGG audio",
 };
 
+const UPLOAD_REFS_CONCURRENCY = 8;
+
 /** Files from the Drive become references the service can hand its provider (they expire there in a day). */
 async function uploadRefs(
   deps: MediaDeps,
@@ -459,9 +461,23 @@ async function uploadRefs(
   actor: ArtifactActor,
   artifactIds: string[],
   kind: MediaRefKind,
-) {
-  const tokens: string[] = [];
-  for (const id of artifactIds) tokens.push((await driveFileRef(deps, zim, orgId, actor, id, kind)).ref);
+): Promise<string[]> {
+  if (artifactIds.length === 0) return [];
+  if (artifactIds.length === 1) {
+    return [(await driveFileRef(deps, zim, orgId, actor, artifactIds[0] as string, kind)).ref];
+  }
+  const tokens = new Array<string>(artifactIds.length);
+  let next = 0;
+  const workers = Math.min(UPLOAD_REFS_CONCURRENCY, artifactIds.length);
+  await Promise.all(
+    Array.from({ length: workers }, async () => {
+      for (;;) {
+        const i = next++;
+        if (i >= artifactIds.length) return;
+        tokens[i] = (await driveFileRef(deps, zim, orgId, actor, artifactIds[i] as string, kind)).ref;
+      }
+    }),
+  );
   return tokens;
 }
 
@@ -588,11 +604,13 @@ export async function mediaRequestWithFiles(
     ...(own ?? []),
   ];
   const one = async (id: string | undefined, own: string | undefined) => (id ? (await send([id], "image"))[0] : own);
-  const refs = await many(drive.refs, tokens.refs, "image");
-  const firstFrame = await one(drive.firstFrame, tokens.firstFrame);
-  const lastFrame = await one(drive.lastFrame, tokens.lastFrame);
-  const videoRefs = await many(drive.videoRefs, tokens.videoRefs, "video");
-  const audioRefs = await many(drive.audioRefs, tokens.audioRefs, "audio");
+  const [refs, firstFrame, lastFrame, videoRefs, audioRefs] = await Promise.all([
+    many(drive.refs, tokens.refs, "image"),
+    one(drive.firstFrame, tokens.firstFrame),
+    one(drive.lastFrame, tokens.lastFrame),
+    many(drive.videoRefs, tokens.videoRefs, "video"),
+    many(drive.audioRefs, tokens.audioRefs, "audio"),
+  ]);
   return {
     ...request,
     ...(refs.length ? { refs } : {}),

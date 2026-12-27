@@ -9,7 +9,7 @@ import { recordAudit } from "./audit";
 import { actingFor } from "./audit-chain";
 import { runAuthorityById } from "./authority";
 import { mapInBatches } from "./batches";
-import { cachesEnabled, hasOrgResource, markOrgResource } from "./cache";
+import { cachesEnabled, hasOrgResource, invalidateBrandMissing, markOrgResource } from "./cache";
 import { activeConnections, type ConnectorDeps } from "./connectors/connections";
 import { holdsPersonRules } from "./context/skill-rules";
 import { SKILL_FILES } from "./doug-team/files.gen";
@@ -698,6 +698,7 @@ export async function saveSkill(
       .returning();
     if (!updated) throw new Error("skill update returned nothing");
     row = updated;
+    if (!owner) invalidateBrandMissing(orgId);
     if (existing.deletedAt && (input.source === "url" || input.resetDeletedAssignments))
       await deps.db.update(agentSkills).set({ enabled: false }).where(eq(agentSkills.skillId, existing.id));
   } else {
@@ -723,6 +724,7 @@ export async function saveSkill(
       .returning();
     if (!created) throw taken();
     markOrgResource(orgId, "skills");
+    if (!owner) invalidateBrandMissing(orgId);
     row = created;
     if (owner && input.autoEnablePersonal !== false) {
       const own = await deps.db
@@ -1875,6 +1877,7 @@ export async function deleteSkill(db: Database, actorId: string, orgId: string, 
   // Soft delete: agents stop seeing it at once. Their assignments come back when it is restored or saved again under
   // its name, except by an install from a link (`saveSkill`).
   await db.update(skills).set({ deletedAt: new Date() }).where(eq(skills.id, s.id));
+  if (!s.ownerUserId) invalidateBrandMissing(orgId);
   await recordAudit(db, {
     orgId,
     ...actingFor(actorId),
@@ -1906,6 +1909,7 @@ export async function writeSkillVersion(
     .where(eq(skills.id, s.id))
     .returning();
   if (!row) throw new NotFoundError("Skill not found");
+  if (!s.ownerUserId && text.metadata !== undefined) invalidateBrandMissing(s.orgId);
   await db.execute(sql`insert into skill_files (org_id, skill_id, version, path, size, mime, status, storage_config_id, blob_key)
     select org_id, skill_id, ${row.version}, path, size, mime, status, storage_config_id, blob_key
     from skill_files where skill_id = ${s.id}::uuid and version = ${filesOf}`);
@@ -2073,6 +2077,7 @@ export async function restoreSkill(db: Database, actorId: string, orgId: string,
     .where(and(eq(skills.id, id), eq(skills.orgId, orgId)))
     .returning();
   if (!s) throw new NotFoundError("Skill not found");
+  if (!s.ownerUserId) invalidateBrandMissing(orgId);
   await recordAudit(db, {
     orgId,
     ...actingFor(actorId),
