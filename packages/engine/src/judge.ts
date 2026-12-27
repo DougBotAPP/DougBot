@@ -226,22 +226,24 @@ export function createJevJudge(options: {
         });
       const inputTokens = body.usage?.input_tokens ?? 0;
       const costNanoUsd = jevCostOf(body.usage);
-      await way.paid(costNanoUsd);
-      await options.gateway
-        .recordExternalUsage({
-          orgId: request.orgId,
-          agentId: request.agentId,
-          runId: request.runId,
-          kind: "router",
-          provider: "typesafe",
-          model: body.model ?? model,
-          inputTokens,
-          outputTokens: body.usage?.output_tokens ?? 0,
-          costNanoUsd,
-          // A workspace's Doug Wallet paid it: never the platform's (docs/adr/doug-0135-doug-wallet.md §7).
-          ...(way.billedTo === "wallet" ? { billedTo: "wallet" as const } : {}),
-        })
-        .catch(() => {});
+      await Promise.all([
+        way.paid(costNanoUsd),
+        options.gateway
+          .recordExternalUsage({
+            orgId: request.orgId,
+            agentId: request.agentId,
+            runId: request.runId,
+            kind: "router",
+            provider: "typesafe",
+            model: body.model ?? model,
+            inputTokens,
+            outputTokens: body.usage?.output_tokens ?? 0,
+            costNanoUsd,
+            // A workspace's Doug Wallet paid it: never the platform's (docs/adr/doug-0135-doug-wallet.md §7).
+            ...(way.billedTo === "wallet" ? { billedTo: "wallet" as const } : {}),
+          })
+          .catch(() => {}),
+      ]);
       const out: Record<string, JudgeAnswer> = {};
       for (const [id, q] of Object.entries(request.questions)) {
         const a = body.answers?.[id];

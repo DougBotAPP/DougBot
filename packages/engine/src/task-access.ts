@@ -183,10 +183,12 @@ export async function taskReadersAmong(db: Executor, issueId: string, userIds: r
  */
 export const taskAgentSql = (channelId: SQL) => sql`(select coalesce(
     (select ta.id from ${issueAssignees} tia
-      join ${agents} ta on ta.id::text = tia.assignee_id and ta.org_id = ti.org_id and ta.archived_at is null
+      join ${agents} ta on ta.id = (case when tia.assignee_id ~ '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$' then tia.assignee_id::uuid end)
+        and ta.org_id = ti.org_id and ta.archived_at is null
       where tia.issue_id = ti.id and tia.assignee_type = 'agent'
       order by tia.position, tia.created_at limit 1),
-    (select ta.id from ${agents} ta where ti.created_by_type = 'agent' and ta.id::text = ti.created_by_id
+    (select ta.id from ${agents} ta where ti.created_by_type = 'agent'
+      and ta.id = (case when ti.created_by_id ~ '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$' then ti.created_by_id::uuid end)
       and ta.org_id = ti.org_id and ta.archived_at is null),
     (select tm.author_agent_id from ${schema.messages} tm
       join ${agents} ta on ta.id = tm.author_agent_id and ta.archived_at is null
@@ -223,8 +225,8 @@ export async function admitTaskAgents(
       where a.org_id = ${orgId}::uuid and a.archived_at is null
         and (a.id = any(${`{${ids.join(",")}}`}::uuid[])
           or (${taskAgent}::boolean and a.id = ${taskAgentSql(sql`${channelId}::uuid`)})
-          or (${assigned}::boolean and exists (select 1 from ${issueAssignees} ia where ia.issue_id = i.id
-            and ia.assignee_type = 'agent' and ia.assignee_id = a.id::text))
+          or (${assigned}::boolean and a.id in (select (case when ia.assignee_id ~ '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$' then ia.assignee_id::uuid end) from ${issueAssignees} ia where ia.issue_id = i.id
+            and ia.assignee_type = 'agent'))
           or (a.handle = any(${`{${handles.join(",")}}`}::text[]) and (i.restricted or i.channel_id is null
             or exists (select 1 from ${channelMembers} am where am.channel_id = i.channel_id and am.agent_id = a.id)
             or exists (select 1 from ${channels} ac where ac.id = i.channel_id and ac.visibility = 'public'

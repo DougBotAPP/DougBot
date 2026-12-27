@@ -46,6 +46,17 @@ describe("migrations", () => {
       "whatsapp_messages_chat_order",
       "agent_runs_ended_inbox_idx",
       "portal_post_notes_draft_idx",
+      "agent_run_steps_run_tool_result_ok_idx",
+      "agent_run_steps_run_tool_call_idx",
+      "agent_run_steps_org_tool_call_name_idx",
+      "agent_run_steps_run_tool_legacy_idx",
+      "agent_actions_memory_saved_idx",
+      "issues_org_portal_open_idx",
+      "issue_activity_agent_asked_issue_idx",
+      "issue_activity_agent_asked_msg_idx",
+      "outbox_portal_parked_idx",
+      "agent_runs_active_thread_idx",
+      "message_reactions_org_user_vote_idx",
     ];
     const rows = rowsOf<{ indexname: string }>(
       await db.execute(sql`
@@ -56,7 +67,18 @@ describe("migrations", () => {
             'whatsapp_messages_sender_name',
             'whatsapp_messages_chat_order',
             'agent_runs_ended_inbox_idx',
-            'portal_post_notes_draft_idx'
+            'portal_post_notes_draft_idx',
+            'agent_run_steps_run_tool_result_ok_idx',
+            'agent_run_steps_run_tool_call_idx',
+            'agent_run_steps_org_tool_call_name_idx',
+            'agent_run_steps_run_tool_legacy_idx',
+            'agent_actions_memory_saved_idx',
+            'issues_org_portal_open_idx',
+            'issue_activity_agent_asked_issue_idx',
+            'issue_activity_agent_asked_msg_idx',
+            'outbox_portal_parked_idx',
+            'agent_runs_active_thread_idx',
+            'message_reactions_org_user_vote_idx'
           )
         order by indexname`),
     );

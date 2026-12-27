@@ -15,55 +15,61 @@ const PARKED_JOB = "agent_inbox.deliver";
 /** No production day sorts after every day. */
 const NO_DAY = "9999-12-31";
 
-/**
- * Each open portal task with an agent at work on it or waiting for it, by task id. Read from the agent's last start on
- * the task (`agent_asked`): its runs in that conversation and its parked wake. Only the task's lead counts.
- */
-export async function portalAgentWork(db: Executor, orgId: string): Promise<Map<string, PortalAgentWork>> {
-  const rows = rowsOf<{
-    issue_id: string;
-    agent_id: string;
-    due: string | null;
-    asked_at: string;
-    run_state: "working" | "line" | null;
-    parked: boolean;
-  }>(
-    await db.execute(sql`
-      with lead as (
-        select distinct on (ia.issue_id) ia.issue_id, ia.assignee_id::text as agent_id
-        from issue_assignees ia
-        join issues i on i.id = ia.issue_id
-        where i.org_id = ${orgId}::uuid and i.source->>'type' = 'portal' and i.status not in ('done', 'canceled')
-        order by ia.issue_id, ia.position, ia.created_at
-      ), asked as (
-        select distinct on (a.issue_id) a.issue_id, l.agent_id, a.data->>'channelId' as channel_id,
-          coalesce(a.data->>'threadId', a.data->>'messageId') as root_id, a.data->>'messageId' as message_id,
-          a.created_at as asked_at
-        from issue_activity a
-        join lead l on l.issue_id = a.issue_id and l.agent_id = a.data->>'agentId'
-        where a.org_id = ${orgId}::uuid and a.event = 'agent_asked'
-        order by a.issue_id, a.created_at desc
-      )
-      select asked.issue_id, asked.agent_id, i.due_date::text as due, asked.asked_at::text as asked_at,
-        (select case when bool_or(coalesce(r.transcript->'waitingForBrain'->>'code', '') <> 'busy') then 'working'
-                     else 'line' end
-           from agent_runs r
-           where r.org_id = ${orgId}::uuid and r.agent_id::text = asked.agent_id
-             and r.channel_id::text = asked.channel_id and r.thread_root_id::text = asked.root_id
-             and r.status in ('queued', 'running')
-           having count(*) > 0) as run_state,
+interface PortalWorkRow {
+  issue_id: string;
+  agent_id: string;
+  assignee_type: string;
+  due: string | null;
+  asked_at: string;
+  run_state: "working" | "line" | null;
+  parked: boolean;
+}
+
+/** Shared LATERAL tail: per-task latest `agent_asked`, SARGable UUID active-run probe, and parked outbox check. */
+function portalWorkSelect(orgId: string) {
+  return sql`
+      select l.issue_id, l.agent_id, l.assignee_type, l.due, asked.asked_at::text as asked_at,
+        run_info.run_state,
         exists (select 1 from outbox o
            where o.org_id = ${orgId}::uuid and o.kind = ${PARKED_JOB} and o.status in ('pending', 'processing')
-             and o.payload->>'agentId' = asked.agent_id and o.payload->>'messageId' = asked.message_id) as parked
-      from asked join issues i on i.id = asked.issue_id`),
-  );
+             and o.payload->>'agentId' = l.agent_id and o.payload->>'messageId' = asked.message_id) as parked
+      from lead l
+      cross join lateral (
+        select a.data->>'channelId' as channel_id,
+          coalesce(a.data->>'threadId', a.data->>'messageId') as root_id,
+          a.data->>'messageId' as message_id,
+          a.created_at as asked_at
+        from issue_activity a
+        where a.org_id = ${orgId}::uuid
+          and a.issue_id = l.issue_id
+          and a.event = 'agent_asked'
+          and a.data->>'agentId' = l.agent_id
+        order by a.created_at desc
+        limit 1
+      ) asked
+      left join lateral (
+        select case when bool_or(coalesce(r.transcript->'waitingForBrain'->>'code', '') <> 'busy') then 'working'
+                    else 'line' end as run_state
+        from agent_runs r
+        where r.org_id = ${orgId}::uuid
+          and r.status in ('queued', 'running')
+          and r.agent_id = (case when l.agent_id ~ '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$' then l.agent_id::uuid end)
+          and r.channel_id = (case when asked.channel_id ~ '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$' then asked.channel_id::uuid end)
+          and r.thread_root_id = (case when asked.root_id ~ '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$' then asked.root_id::uuid end)
+        having count(*) > 0
+      ) run_info on true`;
+}
+
+function rankPortalWork(rows: readonly PortalWorkRow[]): Map<string, PortalAgentWork> {
   const out = new Map<string, PortalAgentWork>();
-  const waiting = new Map<string, typeof rows>();
+  const waiting = new Map<string, PortalWorkRow[]>();
   for (const row of rows) {
     if (row.run_state === "working") {
       out.set(row.issue_id, { agentId: row.agent_id, state: "working", place: null });
     } else if (row.run_state === "line" || row.parked) {
-      waiting.set(row.agent_id, [...(waiting.get(row.agent_id) ?? []), row]);
+      const list = waiting.get(row.agent_id);
+      if (list) list.push(row);
+      else waiting.set(row.agent_id, [row]);
     }
   }
   for (const [agentId, list] of waiting) {
@@ -77,9 +83,73 @@ export async function portalAgentWork(db: Executor, orgId: string): Promise<Map<
   return out;
 }
 
-/** One task's standing (see `portalAgentWork`), or null when no agent is on it or waiting for it. */
-export async function portalTaskWork(db: Executor, orgId: string, issueId: string) {
-  return (await portalAgentWork(db, orgId)).get(issueId) ?? null;
+/**
+ * Each open portal task with an agent at work on it or waiting for it, by task id. Read from the agent's last start on
+ * the task (`agent_asked`): its runs in that conversation and its parked wake. Only the task's lead counts.
+ */
+export async function portalAgentWork(db: Executor, orgId: string): Promise<Map<string, PortalAgentWork>> {
+  const rows = rowsOf<PortalWorkRow>(
+    await db.execute(sql`
+      with lead as (
+        select distinct on (ia.issue_id) ia.issue_id, ia.assignee_id::text as agent_id,
+          ia.assignee_type, i.due_date::text as due
+        from issues i
+        join issue_assignees ia on ia.issue_id = i.id
+        where i.org_id = ${orgId}::uuid and i.source->>'type' = 'portal' and i.status not in ('done', 'canceled')
+        order by ia.issue_id, ia.position, ia.created_at
+      )
+      ${portalWorkSelect(orgId)}`),
+  );
+  return rankPortalWork(rows);
+}
+
+/**
+ * One task's standing (see `portalAgentWork`), or null when no agent is on it or waiting for it.
+ * Probes the single `issueId` first and only queries its lead agent's open portal tasks when queued.
+ */
+export async function portalTaskWork(db: Executor, orgId: string, issueId: string): Promise<PortalAgentWork | null> {
+  const [one] = rowsOf<PortalWorkRow>(
+    await db.execute(sql`
+      with lead as (
+        select distinct on (ia.issue_id) ia.issue_id, ia.assignee_id::text as agent_id,
+          ia.assignee_type, i.due_date::text as due
+        from issues i
+        join issue_assignees ia on ia.issue_id = i.id
+        where i.org_id = ${orgId}::uuid and i.id = ${issueId}::uuid
+          and i.source->>'type' = 'portal' and i.status not in ('done', 'canceled')
+        order by ia.issue_id, ia.position, ia.created_at
+      )
+      ${portalWorkSelect(orgId)}`),
+  );
+  if (!one) return null;
+  if (one.run_state === "working") return { agentId: one.agent_id, state: "working", place: null };
+  if (one.run_state !== "line" && !one.parked) return null;
+  const rows = rowsOf<PortalWorkRow>(
+    await db.execute(sql`
+      with candidate_issues as (
+        select distinct i.id, i.due_date::text as due
+        from issue_assignees mine
+        join issues i on i.id = mine.issue_id
+        where mine.org_id = ${orgId}::uuid
+          and mine.assignee_type = ${one.assignee_type}
+          and mine.assignee_id = ${one.agent_id}
+          and i.org_id = ${orgId}::uuid
+          and i.source->>'type' = 'portal'
+          and i.status not in ('done', 'canceled')
+      ), all_leads as (
+        select distinct on (ia.issue_id) ia.issue_id, ia.assignee_id::text as agent_id,
+          ia.assignee_type, c.due
+        from candidate_issues c
+        join issue_assignees ia on ia.issue_id = c.id
+        order by ia.issue_id, ia.position, ia.created_at
+      ), lead as (
+        select issue_id, agent_id, assignee_type, due
+        from all_leads
+        where agent_id = ${one.agent_id}
+      )
+      ${portalWorkSelect(orgId)}`),
+  );
+  return rankPortalWork(rows).get(issueId) ?? null;
 }
 
 /**
@@ -109,7 +179,7 @@ export async function portalTaskWaitsBehind(
         join issues i on i.id = a.issue_id
         where o.org_id = ${orgId}::uuid and o.kind = ${PARKED_JOB} and o.status = 'pending'
           and o.payload->>'agentId' = ${agentId} and o.payload->>'messageId' <> ${messageId}
-          and i.source->>'type' = 'portal' and i.status not in ('done', 'canceled')
+          and i.org_id = ${orgId}::uuid and i.source->>'type' = 'portal' and i.status not in ('done', 'canceled')
           and (coalesce(i.due_date::text, ${NO_DAY}), a.created_at) < (mine.due, mine.created_at)
       ) as ahead`),
   );

@@ -138,8 +138,8 @@ export function planTurnContext(
     };
   }
   const now = contextSections(current);
-  const own = sectionHashes(delivered.system);
-  const opened = sectionHashes(delivered.opening ?? "");
+  let own: Record<string, string> | undefined;
+  let opened: Record<string, string> | undefined;
   const before = delivered.updates ?? { count: 0, sections: {} };
   const count = before.count + 1;
   const given: Record<string, Record<string, number>> = { ...before.sections };
@@ -155,19 +155,22 @@ export function planTurnContext(
       continue;
     }
     if (delivered.sections[heading] === hash) continue;
-    const update = updatesStay ? given[heading]?.[hash] : undefined;
-    const place =
-      own[heading] === hash
-        ? "your system prompt"
-        : opened[heading] === hash && updatesStay
-          ? "the start of this conversation"
-          : update
-            ? `context update ${update}`
-            : null;
     // The preamble has no heading to point at, and a short section costs no more than the pointer.
-    if (place && heading !== PREAMBLE && text.length > AGAIN_MIN_CHARS) {
-      again.set(place, [...(again.get(place) ?? []), heading]);
-      continue;
+    if (heading !== PREAMBLE && text.length > AGAIN_MIN_CHARS) {
+      own ??= sectionHashes(delivered.system);
+      const update = updatesStay ? given[heading]?.[hash] : undefined;
+      let place: string | null = null;
+      if (own[heading] === hash) {
+        place = "your system prompt";
+      } else if (updatesStay && delivered.opening) {
+        opened ??= sectionHashes(delivered.opening);
+        if (opened[heading] === hash) place = "the start of this conversation";
+      }
+      if (!place && update) place = `context update ${update}`;
+      if (place) {
+        again.set(place, [...(again.get(place) ?? []), heading]);
+        continue;
+      }
     }
     changed.push(text);
     given[heading] = { ...given[heading], [hash]: count };
@@ -231,6 +234,7 @@ async function memoryTold(
   resume: boolean,
   essential: readonly MemoryLine[],
   text: string,
+  prefetchedSaved?: readonly string[] | null,
 ): Promise<{ held?: HeldMemory; news?: string }> {
   const heading = essentialSection();
   const section = contextSections(text).get(heading);
@@ -240,7 +244,8 @@ async function memoryTold(
   if (!section && before.sections[heading]) return {};
   const had = before.memory;
   if (!had) return section ? { held: heldIn(lines, section) } : {};
-  const mine = await savedHere(db, { ...turn, conversation: binding.conversation }, new Date(had.at));
+  const mine =
+    prefetchedSaved ?? (await savedHere(db, { ...turn, conversation: binding.conversation }, new Date(had.at)));
   const current = await currentMemoryLines(db, turn, [...Object.keys(had.held), ...mine], lines);
   const holds = holding(had.held, mine, current);
   // With no essential block there is nowhere to say what changed: the next recall of the item says it.
@@ -356,12 +361,19 @@ export async function cliSessionTurn<T extends TurnText>(
     bindingOfSession(db, turn.orgId, turn.agentId, session.id),
   );
   if (!binding) return none;
+  const held = binding.delivered && options?.compactFirst ? resendContext(binding.delivered) : binding.delivered;
+  // A brain that folds its history without saying so may have lost what an earlier turn said: it reads all of it.
+  const saysCompaction = SAYS_COMPACTION.has(binding.brain);
+  const hadMemory = session.resume && saysCompaction && !options?.withheldFrom ? held?.memory : undefined;
+  const at = new Date();
   // Lean (§12): the agent's instructions and essential memory first, the product's mechanics as room allows.
-  const [memory, dbSkills] = await Promise.all([
+  // Run `savedHere` concurrently with `essentialMemory` + `jobSkills` on resumed turns to save a serial DB round-trip.
+  const [memory, dbSkills, prefetchedSaved] = await Promise.all([
     options?.withheldFrom
       ? null
       : essentialMemory(db, { orgId: turn.orgId, agentId: turn.agentId, channelId: turn.channelId }),
     jobSkills(db, turn.orgId, turn.agentId, options?.withheldFrom),
+    hadMemory ? savedHere(db, { ...turn, conversation: binding.conversation }, new Date(hadMemory.at)) : null,
   ]);
   const canLoadSkill = turn.tools?.some((t) => t.name === "load_skill") === true;
   const dbSlugs = new Set(dbSkills.map((s) => s.slug.toLowerCase()));
@@ -420,16 +432,12 @@ export async function cliSessionTurn<T extends TurnText>(
       keepSkillsList,
     },
   );
-  const held = binding.delivered && options?.compactFirst ? resendContext(binding.delivered) : binding.delivered;
   const shortSession = session.resume
     ? held?.shortText === true || held?.readAnswer === true
     : options?.shortText === true;
-  // A brain that folds its history without saying so may have lost what an earlier turn said: it reads all of it.
-  const saysCompaction = SAYS_COMPACTION.has(binding.brain);
-  const at = new Date();
   const known =
     saysCompaction && !options?.withheldFrom
-      ? await memoryTold(db, turn, binding, held, session.resume, memory?.lines ?? [], lean.text)
+      ? await memoryTold(db, turn, binding, held, session.resume, memory?.lines ?? [], lean.text, prefetchedSaved)
       : null;
   const plan = planTurnContext(
     held,

@@ -543,12 +543,21 @@ const SUPPORT_EMAIL_MAX = 254;
 export const modeStamp = async (db: Executor, orgId: string): Promise<{ personal?: true }> =>
   (await isPersonalWorkspace(db, orgId)) ? { personal: true } : {};
 
+const personalModeCache = new WeakMap<object, object>();
+
 /**
  * A word group as the email says it: a personal workspace's own words (its `personal`) over the team's. A job with no
  * stamp, every one queued before the mode existed among them, reads as a team's.
  */
-const inMode = <G extends { personal: object }>(group: G, personal: boolean | undefined): G =>
-  personal ? deepMerge(group, group.personal) : group;
+const inMode = <G extends { personal: object }>(group: G, personal: boolean | undefined): G => {
+  if (!personal) return group;
+  let merged = personalModeCache.get(group) as G | undefined;
+  if (!merged) {
+    merged = deepMerge(group, group.personal);
+    personalModeCache.set(group, merged);
+  }
+  return merged;
+};
 
 const LINE_BREAKS = new Set(["\n", "\r", "\u2028", "\u2029"]);
 

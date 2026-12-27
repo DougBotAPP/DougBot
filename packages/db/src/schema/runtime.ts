@@ -225,6 +225,10 @@ export const agentRuns = pgTable(
       .where(
         sql`${t.status} in ('done', 'failed', 'canceled') and (cardinality(${t.pendingMessageIds}) + cardinality(${t.afterMessageIds})) > 0`,
       ),
+    // Active queued/running runs by conversation thread (`portalAgentWork`; `EXTRA_COLUMNS`).
+    index("agent_runs_active_thread_idx")
+      .on(t.orgId, t.agentId, t.channelId, t.threadRootId)
+      .where(sql`${t.status} in ('queued', 'running')`),
   ],
 );
 
@@ -347,6 +351,10 @@ export const agentRunSteps = pgTable(
     seq: integer().notNull(),
     kind: agentRunStepKindEnum().notNull(),
     data: jsonb().$type<Record<string, unknown>>().notNull(),
+    /** Mirrored `data->>'name'` for `tool_call`/`tool_result` steps (`EXTRA_COLUMNS`). */
+    toolName: text(),
+    /** Mirrored `(data->>'isError')::boolean` for `tool_result` steps (`EXTRA_COLUMNS`). */
+    toolError: boolean(),
     createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [
@@ -356,6 +364,19 @@ export const agentRunSteps = pgTable(
     // A workspace's tool calls in a range of dates, for the operator API (only those steps are indexed). Built
     // concurrently: every step of every run is a row here, and a plain build keeps them all waiting until it ends.
     index("agent_run_steps_tool_calls_idx").on(t.orgId, t.createdAt).where(sql`${t.kind} = 'tool_call'`).concurrently(),
+    // Covering partial indexes for TOAST-free tool lookups (`EXTRA_COLUMNS`).
+    index("agent_run_steps_run_tool_result_ok_idx")
+      .on(t.runId, t.orgId, t.toolName)
+      .where(sql`${t.kind} = 'tool_result' and ${t.toolError} = false and ${t.toolName} is not null`),
+    index("agent_run_steps_run_tool_call_idx")
+      .on(t.runId, t.orgId, t.toolName)
+      .where(sql`${t.kind} = 'tool_call' and ${t.toolName} is not null`),
+    index("agent_run_steps_org_tool_call_name_idx")
+      .on(t.orgId, t.toolName, t.runId)
+      .where(sql`${t.kind} = 'tool_call' and ${t.toolName} is not null`),
+    index("agent_run_steps_run_tool_legacy_idx")
+      .on(t.runId, t.orgId, t.kind)
+      .where(sql`${t.kind} in ('tool_call', 'tool_result') and ${t.toolName} is null`),
   ],
 );
 
@@ -923,6 +944,10 @@ export const agentActions = pgTable(
     index().on(t.runId),
     // A skill's page lists the agents' changes to it.
     index().on(t.orgId, t.targetId),
+    // Resumed CLI session turns probe recent `memory.saved` receipts per agent (`EXTRA_COLUMNS`).
+    index("agent_actions_memory_saved_idx")
+      .on(t.orgId, t.agentId, t.createdAt)
+      .where(sql`${t.kind} = 'memory.saved' and ${t.undoneAt} is null`),
   ],
 );
 

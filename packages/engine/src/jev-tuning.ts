@@ -166,11 +166,16 @@ export async function labelJudgmentTruths(db: Executor, now = new Date()) {
   const acks = await db.execute(sql`
     WITH due AS (
       SELECT j.id, r.finished_at - r.created_at AS elapsed,
-        EXISTS (SELECT 1 FROM agent_run_steps s WHERE s.org_id = r.org_id AND s.run_id = r.id
-          AND s.kind = 'tool_result' AND s.data->>'isError' = 'false'
-          AND s.data->>'name' NOT IN ('say_now','pass','react','set_status','set_goal','find_tools')) AS worked,
-        EXISTS (SELECT 1 FROM agent_run_steps s WHERE s.org_id = r.org_id AND s.run_id = r.id
-          AND s.kind = 'tool_call') AS called
+        (EXISTS (SELECT 1 FROM agent_run_steps s WHERE s.org_id = r.org_id AND s.run_id = r.id
+          AND s.kind = 'tool_result' AND s.tool_error = false AND s.tool_name IS NOT NULL
+          AND s.tool_name NOT IN ('say_now','pass','react','set_status','set_goal','find_tools'))
+        OR EXISTS (SELECT 1 FROM agent_run_steps s WHERE s.org_id = r.org_id AND s.run_id = r.id
+          AND s.kind = 'tool_result' AND s.tool_name IS NULL AND s.data->>'isError' = 'false'
+          AND s.data->>'name' NOT IN ('say_now','pass','react','set_status','set_goal','find_tools'))) AS worked,
+        (EXISTS (SELECT 1 FROM agent_run_steps s WHERE s.org_id = r.org_id AND s.run_id = r.id
+          AND s.kind = 'tool_call' AND s.tool_name IS NOT NULL)
+        OR EXISTS (SELECT 1 FROM agent_run_steps s WHERE s.org_id = r.org_id AND s.run_id = r.id
+          AND s.kind = 'tool_call' AND s.tool_name IS NULL)) AS called
       FROM jev_judgments j JOIN agent_runs r ON r.org_id = j.org_id AND r.id = j.run_id
       WHERE j.kind = 'quick_ack' AND j.truth IS NULL AND j.error IS NULL AND j.answers ? 'work'
         AND r.status = 'done' AND j.created_at < ${windowEnd} AND j.created_at >= ${horizon}

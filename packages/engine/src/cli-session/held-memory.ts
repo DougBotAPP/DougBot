@@ -134,7 +134,10 @@ export async function savedHere(
     .innerJoin(agentRuns, and(eq(agentRuns.id, agentActions.runId), eq(agentRuns.orgId, agentActions.orgId)))
     .innerJoin(
       contextItems,
-      and(eq(contextItems.orgId, agentActions.orgId), sql`${contextItems.id}::text = ${agentActions.targetId}`),
+      and(
+        eq(contextItems.orgId, agentActions.orgId),
+        sql`${contextItems.id} = (case when ${agentActions.targetId} ~ '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$' then ${agentActions.targetId}::uuid end)`,
+      ),
     )
     .where(
       and(
@@ -145,10 +148,7 @@ export async function savedHere(
         isNull(agentActions.undoneAt),
         sql`${contextItems.updatedAt} <= ${agentActions.createdAt}`,
         eq(agentRuns.channelId, where.channelId),
-        or(
-          eq(agentRuns.threadRootId, where.conversation),
-          and(isNull(agentRuns.threadRootId), eq(agentRuns.channelId, where.conversation)),
-        ),
+        eq(agentRuns.threadRootId, where.conversation),
       ),
     );
   return rows.map((r) => r.id);
