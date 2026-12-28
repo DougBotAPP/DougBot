@@ -1,5 +1,5 @@
 import { AsyncLocalStorage } from "node:async_hooks";
-import { randomBytes, sign as signWithKey } from "node:crypto";
+import { createHmac, randomBytes, sign as signWithKey, timingSafeEqual } from "node:crypto";
 import { expo } from "@better-auth/expo";
 import type { HumanAction, HumanCheck, PubSub, RateLimiter } from "@dougbot/adapters";
 import { jwtClaims, nameIsPassword } from "@dougbot/client/lib/text";
@@ -160,7 +160,15 @@ export function createAuth(deps: {
     return startedAt !== null && (await undoneSince(db, userId, startedAt));
   };
 
-  return betterAuth({
+  const sessionSecret = deriveSecret(config.DOUGBOT_SECRET, "sessions");
+  const sessionCookieName = managedOrigin(config)
+    ? "__Host-better-auth.session_token"
+    : config.PUBLIC_URL.startsWith("https://")
+      ? "__Secure-better-auth.session_token"
+      : "better-auth.session_token";
+  const rateLimitStorage = createBoundedAuthRateLimitStorage();
+
+  const auth = betterAuth({
     appName: BRAND_NAME,
     baseURL: config.PUBLIC_URL,
     basePath: "/api/auth",
@@ -182,7 +190,7 @@ export function createAuth(deps: {
       LEAVE_DEVICE_SESSION,
     ],
     // Derived from DOUGBOT_SECRET so self-hosters manage a single secret.
-    secret: deriveSecret(config.DOUGBOT_SECRET, "sessions"),
+    secret: sessionSecret,
     // Apple posts the sign-in result back from its own origin (`response_mode=form_post`).
     // `EXTRA_TRUSTED_ORIGINS` is for an instance opened at more than one address (a LAN IP, a tunnel hostname) besides
     // `PUBLIC_URL`; each is already an origin, as Better Auth compares them.
@@ -358,6 +366,8 @@ export function createAuth(deps: {
     },
     rateLimit: {
       enabled: config.NODE_ENV !== "test",
+      // Bounded O(1) store replacing Better Auth's built-in memory store (which scans all entries per request).
+      customStorage: rateLimitStorage as never,
       customRules: {
         "/sign-in/email": { window: 60, max: 10 },
         "/sign-up/email": { window: 15 * 60, max: 10 },
@@ -553,6 +563,77 @@ export function createAuth(deps: {
       },
     },
   });
+  authRuntimes.set(auth, {
+    db,
+    secret: sessionSecret,
+    sessionCookieName,
+    expiresInMs: DEFAULT_SESSION_EXPIRES_IN_MS,
+    updateAgeMs: DEFAULT_SESSION_UPDATE_AGE_MS,
+  });
+  return auth;
+}
+
+/** Better Auth default session lifetime (7 days) and renewal interval (1 day). */
+const DEFAULT_SESSION_EXPIRES_IN_MS = 7 * 24 * 3600 * 1000;
+const DEFAULT_SESSION_UPDATE_AGE_MS = 24 * 3600 * 1000;
+
+interface AuthRuntime {
+  db: Database;
+  secret: string;
+  sessionCookieName: string;
+  expiresInMs: number;
+  updateAgeMs: number;
+}
+
+const authRuntimes = new WeakMap<object, AuthRuntime>();
+
+const AUTH_RATE_LIMIT_MAX_ENTRIES = 100_000;
+const AUTH_RATE_LIMIT_PRUNE_BUDGET = 4;
+
+/**
+ * O(1) bounded in-memory rate-limit storage for Better Auth, replacing its default memory store whose
+ * `pruneMemoryStore()` linearly scans up to 100k entries on every `/api/auth/*` request.
+ */
+export function createBoundedAuthRateLimitStorage(
+  maxEntries = AUTH_RATE_LIMIT_MAX_ENTRIES,
+  now: () => number = Date.now,
+) {
+  const entries = new Map<string, { count: number; lastRequest: number; expiresAt: number }>();
+  const cap = Math.max(1, maxEntries);
+  return {
+    async consume(key: string, rule: { window: number; max: number }) {
+      const at = now();
+      let pruned = 0;
+      for (const [k, item] of entries) {
+        if (item.expiresAt > at) break;
+        entries.delete(k);
+        if (++pruned >= AUTH_RATE_LIMIT_PRUNE_BUDGET) break;
+      }
+      const windowMs = rule.window * 1000;
+      const existing = entries.get(key);
+      if (!existing || at >= existing.expiresAt || at - existing.lastRequest >= windowMs) {
+        if (existing) entries.delete(key);
+        while (entries.size >= cap) {
+          const oldest = entries.keys().next().value;
+          if (oldest === undefined) break;
+          entries.delete(oldest);
+        }
+        entries.set(key, { count: 1, lastRequest: at, expiresAt: at + windowMs });
+        return { allowed: true, retryAfter: null };
+      }
+      if (existing.count >= rule.max) {
+        const retryAfter = Math.max(1, Math.ceil((existing.lastRequest + windowMs - at) / 1000));
+        return { allowed: false, retryAfter };
+      }
+      existing.count += 1;
+      existing.lastRequest = at;
+      existing.expiresAt = at + windowMs;
+      entries.delete(key);
+      entries.set(key, existing);
+      return { allowed: true, retryAfter: null };
+    },
+    size: () => entries.size,
+  };
 }
 
 export type Auth = ReturnType<typeof createAuth>;
@@ -891,10 +972,130 @@ function sessionCacheOf(auth: Auth): SessionCache {
   return cache;
 }
 
+/** Extracts a single named cookie value from a `Cookie` header without building a full Map (last match wins). */
+function cookieValue(header: string, targetName: string): string | null {
+  let i = 0;
+  const len = header.length;
+  let found: string | null = null;
+  while (i < len) {
+    while (i < len && (header.charCodeAt(i) === 32 || header.charCodeAt(i) === 9 || header.charCodeAt(i) === 59)) i++;
+    if (i >= len) break;
+    const eq = header.indexOf("=", i);
+    if (eq === -1) break;
+    const semi = header.indexOf(";", eq + 1);
+    const end = semi === -1 ? len : semi;
+    if (eq - i === targetName.length && header.startsWith(targetName, i)) {
+      let valStart = eq + 1;
+      let valEnd = end;
+      while (valEnd > valStart && (header.charCodeAt(valEnd - 1) === 32 || header.charCodeAt(valEnd - 1) === 9))
+        valEnd--;
+      if (valEnd - valStart >= 2 && header.charCodeAt(valStart) === 34 && header.charCodeAt(valEnd - 1) === 34) {
+        valStart++;
+        valEnd--;
+      }
+      const raw = header.slice(valStart, valEnd);
+      if (!raw.includes("%")) {
+        found = raw;
+      } else {
+        try {
+          found = decodeURIComponent(raw);
+        } catch {
+          found = raw;
+        }
+      }
+    }
+    i = end + 1;
+  }
+  return found;
+}
+
+/**
+ * Verifies Better Auth's HMAC-SHA256 signed session cookie (`<token>.<base64-sig>`) via native `node:crypto`
+ * with constant-time comparison, returning the raw session token or null.
+ */
+function verifySignedSessionCookie(signedValue: string, secret: string): string | null {
+  const dot = signedValue.lastIndexOf(".");
+  if (dot <= 0) return null;
+  const token = signedValue.slice(0, dot);
+  const signature = signedValue.slice(dot + 1);
+  if (signature.length !== 44 || !signature.endsWith("=")) return null;
+  const expected = createHmac("sha256", secret).update(token).digest("base64");
+  const givenBuf = Buffer.from(signature);
+  const expectedBuf = Buffer.from(expected);
+  if (givenBuf.length !== expectedBuf.length || !timingSafeEqual(givenBuf, expectedBuf)) return null;
+  return token;
+}
+
+/**
+ * Fast 1-SQL `INNER JOIN` session lookup with native `node:crypto` HMAC cookie verification. Preserves immediate DB
+ * revocation semantics (blocked accounts, sign-out, password reset) and delegates to `auth.api.getSession` when an
+ * `Authorization` header is used, the session is expired (for DB cleanup), or the daily renewal window is reached.
+ */
+async function fetchSessionDirect(
+  auth: Auth,
+  headers: Headers,
+): Promise<{ read: SessionRead; blockedOrDeleting: boolean }> {
+  const runtime = authRuntimes.get(auth);
+  if (!runtime || headers.has("authorization")) {
+    return { read: await auth.api.getSession({ headers }), blockedOrDeleting: false };
+  }
+  const cookieHeader = headers.get("cookie");
+  if (!cookieHeader) return { read: null, blockedOrDeleting: false };
+  const rawCookie = cookieValue(cookieHeader, runtime.sessionCookieName);
+  if (!rawCookie) return { read: null, blockedOrDeleting: false };
+  const token = verifySignedSessionCookie(rawCookie, runtime.secret);
+  if (!token) return { read: null, blockedOrDeleting: false };
+  const [row] = await runtime.db
+    .select({
+      session: {
+        id: schema.sessions.id,
+        expiresAt: schema.sessions.expiresAt,
+        token: schema.sessions.token,
+        createdAt: schema.sessions.createdAt,
+        updatedAt: schema.sessions.updatedAt,
+        ipAddress: schema.sessions.ipAddress,
+        userAgent: schema.sessions.userAgent,
+        userId: schema.sessions.userId,
+        activeOrganizationId: schema.sessions.activeOrganizationId,
+      },
+      user: {
+        id: schema.users.id,
+        name: schema.users.name,
+        email: schema.users.email,
+        emailVerified: schema.users.emailVerified,
+        image: schema.users.image,
+        createdAt: schema.users.createdAt,
+        updatedAt: schema.users.updatedAt,
+        locale: schema.users.locale,
+      },
+      blockedAt: schema.users.blockedAt,
+      deletionDueAt: schema.users.deletionDueAt,
+    })
+    .from(schema.sessions)
+    .innerJoin(schema.users, eq(schema.sessions.userId, schema.users.id))
+    .where(eq(schema.sessions.token, token))
+    .limit(1);
+  if (!row) return { read: null, blockedOrDeleting: false };
+  if (row.blockedAt) return { read: null, blockedOrDeleting: true };
+  const now = Date.now();
+  const expiresAtMs = row.session.expiresAt.getTime();
+  // Delegate expired sessions (DB cleanup) and daily session refresh to Better Auth's full endpoint.
+  if (expiresAtMs <= now || expiresAtMs - runtime.expiresInMs + runtime.updateAgeMs <= now) {
+    return {
+      read: await auth.api.getSession({ headers }),
+      blockedOrDeleting: Boolean(row.blockedAt || row.deletionDueAt),
+    };
+  }
+  return {
+    read: { session: row.session, user: row.user } as NonNullable<SessionRead>,
+    blockedOrDeleting: Boolean(row.blockedAt || row.deletionDueAt),
+  };
+}
+
 /**
  * What names the request's session: its session cookies' values, or a SHA-256 digest of the `Authorization` header.
  */
-function sessionCacheKey(headers: Headers): string | null {
+function sessionCacheKey(headers: Headers, auth?: Auth): string | null {
   const authz = headers.get("authorization");
   if (authz) {
     const hash = new Bun.CryptoHasher("sha256").update(authz).digest("hex");
@@ -902,6 +1103,11 @@ function sessionCacheKey(headers: Headers): string | null {
   }
   const cookie = headers.get("cookie");
   if (!cookie) return null;
+  const runtime = auth ? authRuntimes.get(auth) : undefined;
+  if (runtime) {
+    const val = cookieValue(cookie, runtime.sessionCookieName);
+    return val ? `${runtime.sessionCookieName}=${val}` : null;
+  }
   const tokens: string[] = [];
   for (const [name, value] of parseCookies(cookie))
     if (/(?:^|\.)session_token$/.test(name)) tokens.push(`${name}=${value}`);
@@ -933,22 +1139,22 @@ export function invalidateAuthSessionCache(auth: Auth, userId?: string) {
 }
 
 /** Whether a session read may be kept: a live session of an account neither blocked nor waiting for its deletion. */
-function keepable(read: SessionRead, now: number): read is NonNullable<SessionRead> {
-  if (!read?.session || !read.user) return false;
+function keepable(read: SessionRead, now: number, blockedOrDeleting = false): read is NonNullable<SessionRead> {
+  if (blockedOrDeleting || !read?.session || !read.user) return false;
   const user = read.user as { blockedAt?: unknown; deletionDueAt?: unknown };
   if (user.blockedAt || user.deletionDueAt) return false;
   return new Date(read.session.expiresAt).getTime() > now + SESSION_CACHE_TTL_MS;
 }
 
 /**
- * The session for these headers: kept for `SESSION_CACHE_TTL_MS` by its cookie once Better Auth found it valid, so a
- * burst of reads (a workspace's first screen, a page of lists) reads it from the database once. Only while the
- * server's caches are on (`cachesEnabled`): tests write sessions directly. A failed or empty read is never kept, and
- * every way a session ends forgets it at once (`invalidateAuthSessionCache`); the short life covers another process.
+ * The session for these headers: kept for `SESSION_CACHE_TTL_MS` by its cookie once verified, so a burst of reads
+ * (a workspace's first screen, a page of lists) reads it from the database once. Only while the server's caches are
+ * on (`cachesEnabled`): tests write sessions directly. A failed or empty read is never kept, and every way a session
+ * ends forgets it at once (`invalidateAuthSessionCache`); the short life covers another process.
  */
 function readSession(auth: Auth, headers: Headers): Promise<SessionRead> {
-  const key = cachesEnabled() ? sessionCacheKey(headers) : null;
-  if (!key) return auth.api.getSession({ headers });
+  const key = cachesEnabled() ? sessionCacheKey(headers, auth) : null;
+  if (!key) return fetchSessionDirect(auth, headers).then((r) => r.read);
   const cache = sessionCacheOf(auth);
   const now = Date.now();
   const kept = cache.entries.get(key);
@@ -962,16 +1168,16 @@ function readSession(auth: Auth, headers: Headers): Promise<SessionRead> {
   const inflight = cache.loading.get(key);
   if (inflight && inflight.generation === generation) return inflight.promise;
   const startedSeq = cache.seq;
-  const read = auth.api.getSession({ headers });
+  const read = fetchSessionDirect(auth, headers);
   const entry = {
     generation,
     promise: read.then(
-      (session) => {
+      ({ read: session, blockedOrDeleting }) => {
         if (cache.loading.get(key) === entry) cache.loading.delete(key);
         const at = Date.now();
         if (
           cache.generation === generation &&
-          keepable(session, at) &&
+          keepable(session, at, blockedOrDeleting) &&
           (cache.userSeq.get(session.user.id) ?? 0) <= startedSeq
         ) {
           cache.entries.set(key, { read: session, userId: session.user.id, expires: at + SESSION_CACHE_TTL_MS });

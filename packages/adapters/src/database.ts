@@ -142,7 +142,8 @@ export function createPostgresDatabaseDriver(
           let out: Awaited<ReturnType<typeof fn>> | undefined;
           try {
             await sql.begin("read only", async (tx) => {
-              for (const s of readOnlySettings(limits)) await tx.unsafe(s);
+              // Coalesce all `set local` statements into one simple-protocol roundtrip instead of 4-5 sequential RTTs.
+              await tx.unsafe(readOnlySettings(limits).join("; "));
               out = await fn(async (text, params) => {
                 const result = await tx
                   .unsafe(text, (params ?? []) as postgres.ParameterOrJSON<never>[], ONE_STATEMENT)
@@ -210,7 +211,7 @@ export function createFakeDatabaseDriver(o: {
           return serial(async () => {
             await o.db.exec("begin transaction read only");
             try {
-              for (const s of readOnlySettings(limits)) await o.db.exec(s);
+              await o.db.exec(readOnlySettings(limits).join("; "));
               return await fn(async (text, params) => {
                 const answered = o.answer?.(text, params ?? [], target);
                 if (answered) return answered;

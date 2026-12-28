@@ -34,7 +34,7 @@ const MAX_ENTRY_BYTES = 2 * 1024 * 1024;
 const utf8 = new TextDecoder();
 
 type Scope = "public" | "user" | "org";
-type OrgPartKind = "list" | "static" | "channel" | "reads" | "artifacts";
+type OrgPartKind = "boot" | "list" | "static" | "channel" | "reads" | "artifacts";
 interface Rule {
   scope: Scope;
   ttlMs: number;
@@ -54,7 +54,6 @@ const USER_RULES = new Map<string, Rule>([
   ["/api/app/me/unread", { scope: "user", ttlMs: 30_000 }],
 ]);
 const ORG_LIST_PARTS = new Set([
-  "boot",
   "channels",
   "dms",
   "agent-status",
@@ -124,7 +123,8 @@ export function readCacheRule(pathname: string): MatchedRule | null {
       ttlMs: ttl,
       orgId,
       part: rest,
-      partKind: rest === "artifacts" ? "artifacts" : ORG_LIST_PARTS.has(rest) ? "list" : "static",
+      partKind:
+        rest === "boot" ? "boot" : rest === "artifacts" ? "artifacts" : ORG_LIST_PARTS.has(rest) ? "list" : "static",
     };
   }
   const artifactDetail = ARTIFACT_DETAIL_PATH.exec(rest);
@@ -453,6 +453,12 @@ export function createReadCache(options: ReadCacheOptions) {
     if (rule.partKind === "artifacts") {
       const ae = epochOf(orgArtifactsEpochs, rule.orgId);
       return `a|${globalEpoch}|${globalListEpoch}|${ue}|${oe}|${ae}|${user.id}|${rule.orgId}|${tail}`;
+    }
+    if (rule.partKind === "boot") {
+      // Decoupled from `orgListEpochs` / `globalListEpoch` so ordinary chat messages in one channel do not bust
+      // `/boot` org-wide for every other member; structural org/channel/agent/member/settings mutations still bump
+      // `oe`, and the viewer's own messages/reads/notifications/sidebar changes still bump `ue` or `ule`.
+      return `b|${globalEpoch}|${ue}|${ule}|${oe}|${user.id}|${rule.orgId}|${tail}`;
     }
     if (rule.partKind === "list") {
       const le = epochOf(orgListEpochs, rule.orgId);

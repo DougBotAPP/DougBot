@@ -16,8 +16,7 @@
  * - Key derivations (Argon2id is pure JS, in the server's memory) run one at a time per workspace and two at most
  *   across the process, so one workspace's account can't hold everyone else's up.
  */
-import { hmac } from "@noble/hashes/hmac.js";
-import { sha256 } from "@noble/hashes/sha2.js";
+import { createHash, createHmac } from "node:crypto";
 import { OutboundAddressError } from "../outbound-url";
 import { readCapped } from "../read-capped";
 import {
@@ -32,7 +31,6 @@ import {
   encryptString,
   isCoseKey,
   parseSealedCipherBlobEnvelope,
-  toBase64,
   toHex,
 } from "./bitwarden-crypto";
 import { type VaultMatch, vaultOrigin } from "./site";
@@ -60,11 +58,15 @@ export interface BitwardenSourceOptions {
   now?: () => number;
   /** Per request; 15 s by default. */
   timeoutMs?: number;
+  /** Maximum lifetime of a cached unlocked user key in memory; defaults to `KEY_TTL_MS` (10 min, ADR 0144). */
+  keyTtlMs?: number;
 }
 
 const TIMEOUT_MS = 15_000;
-/** The longest the user key stays in memory for one connection (ADR 0144). */
-const KEY_TTL_MS = 10 * 60_000;
+/** The longest the user key stays in memory for one connection by default (ADR 0144). */
+export const BITWARDEN_KEY_TTL_MS = 10 * 60_000;
+const KEY_TTL_MS = BITWARDEN_KEY_TTL_MS;
+const utf8Decoder = new TextDecoder();
 /** An access token is not reused in its last minute. */
 const TOKEN_MARGIN_MS = 60_000;
 const DEFAULT_RETRY_MS = 60_000;
@@ -282,7 +284,7 @@ async function send(http: Http, url: string, init: RequestInit, maxBytes: number
   let body: unknown;
   if (bytes.length > 0) {
     try {
-      body = JSON.parse(new TextDecoder().decode(bytes));
+      body = JSON.parse(utf8Decoder.decode(bytes));
     } catch {
       body = undefined;
     }
@@ -686,7 +688,7 @@ function newCipher(login: VaultNewLogin, folderId: string, userKey: BitwardenKey
         ? [
             {
               uri: enc(login.website),
-              uriChecksum: enc(toBase64(sha256(new TextEncoder().encode(login.website)))),
+              uriChecksum: enc(createHash("sha256").update(login.website, "utf8").digest("base64")),
               match: login.match === "site" ? MATCH_BASE_DOMAIN : MATCH_HOST,
             },
           ]
@@ -753,6 +755,7 @@ export function createBitwardenSource(options: BitwardenSourceOptions = {}): Vau
     now: options.now ?? Date.now,
     timeoutMs: options.timeoutMs ?? TIMEOUT_MS,
   };
+  const keyTtlMs = options.keyTtlMs ?? KEY_TTL_MS;
   const queue = derivationQueue();
   const sessions = new Map<string, Session>();
   const opening = new Map<string, Promise<Session>>();
@@ -769,9 +772,7 @@ export function createBitwardenSource(options: BitwardenSourceOptions = {}): Vau
       credentials.clientSecret,
       credentials.masterPassword,
     ]);
-    return Array.from(hmac(sha256, fingerprintKey, new TextEncoder().encode(material)), (b) =>
-      b.toString(16).padStart(2, "0"),
-    ).join("");
+    return createHmac("sha256", fingerprintKey).update(material, "utf8").digest("hex");
   };
 
   const forget = (connectionId: string, session?: Session) => {
@@ -792,8 +793,8 @@ export function createBitwardenSource(options: BitwardenSourceOptions = {}): Vau
     // Read each time the account is opened: the email is the key derivation's salt and may have changed.
     const email = await profileEmail(http, settings.endpoints.apiUrl, token.accessToken);
     const userKey = await openUserKey(queue, connection.orgId, token, email, settings.credentials.masterPassword);
-    const expiresAt = Math.min(http.now() + KEY_TTL_MS, token.expiresAt - TOKEN_MARGIN_MS);
-    const lifetime = Math.max(0, Math.min(KEY_TTL_MS, expiresAt - http.now()));
+    const expiresAt = Math.min(http.now() + keyTtlMs, token.expiresAt - TOKEN_MARGIN_MS);
+    const lifetime = Math.max(0, Math.min(keyTtlMs, expiresAt - http.now()));
     const session: Session = {
       fingerprint: print,
       accessToken: token.accessToken,

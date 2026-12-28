@@ -70,6 +70,9 @@ export class EmailError extends Error {
   }
 }
 
+/** Default timeout for MillionSend HTTP requests so a hung socket never stalls the outbox worker indefinitely. */
+export const MILLIONSEND_TIMEOUT_MS = 30_000;
+
 /**
  * MillionSend over its REST API (`POST {baseURL}/emails`, bearer key), the
  * documented Resend-compatible fields. 429 (quota) and 5xx retry; 4xx don't.
@@ -81,9 +84,11 @@ export function createMillionSendSender(options: {
   replyTo?: string;
   baseURL?: string;
   fetch?: typeof fetch;
+  timeoutMs?: number;
 }): EmailSender {
   const http = options.fetch ?? fetch;
   const base = (options.baseURL ?? "https://api.millionsend.com").replace(/\/$/, "");
+  const timeoutMs = options.timeoutMs ?? MILLIONSEND_TIMEOUT_MS;
   return {
     id: "millionsend",
     delivers: true,
@@ -97,6 +102,7 @@ export function createMillionSendSender(options: {
             "content-type": "application/json",
             "idempotency-key": message.idempotencyKey.slice(0, 256),
           },
+          signal: AbortSignal.timeout(timeoutMs),
           body: JSON.stringify({
             from: message.from ?? options.from,
             to: message.to,
@@ -130,7 +136,10 @@ export function createMillionSendSender(options: {
       } catch (error) {
         throw new EmailError(`could not reach MillionSend: ${String(error)}`, true);
       }
-      if (res.status === 409) return { id: `duplicate:${message.idempotencyKey}` };
+      if (res.status === 409) {
+        await res.body?.cancel().catch(() => undefined);
+        return { id: `duplicate:${message.idempotencyKey}` };
+      }
       const body = (await res.json().catch(() => ({}))) as { id?: string; message?: string; name?: string };
       if (!res.ok || !body.id) {
         throw new EmailError(
@@ -151,6 +160,7 @@ export function createMillionSendSender(options: {
           return await http(`${base}${path}`, {
             method,
             headers: { authorization: `Bearer ${options.apiKey}`, "content-type": "application/json" },
+            signal: AbortSignal.timeout(timeoutMs),
             body: JSON.stringify(body),
           });
         } catch (error) {
@@ -163,8 +173,14 @@ export function createMillionSendSender(options: {
       let res = removes
         ? await patch()
         : await call("POST", "/contacts", { email: contact.email, properties: contact.properties });
-      if (res.status === 409) res = await patch();
-      if (removes && res.status === 404) return;
+      if (res.status === 409) {
+        await res.body?.cancel().catch(() => undefined);
+        res = await patch();
+      }
+      if (removes && res.status === 404) {
+        await res.body?.cancel().catch(() => undefined);
+        return;
+      }
       if (!res.ok) {
         const body = (await res.json().catch(() => ({}))) as { message?: string; name?: string };
         throw new EmailError(
@@ -173,6 +189,7 @@ export function createMillionSendSender(options: {
           res.status,
         );
       }
+      await res.body?.cancel().catch(() => undefined);
     },
   };
 }

@@ -169,27 +169,49 @@ function signingKey(vapid: Pick<VapidKeys, "publicKey" | "privateKey">): Promise
   return key;
 }
 
+/** Refresh cached VAPID JWTs 1 h before their 12 h expiry so every push keeps plenty of lifetime margin. */
+const VAPID_JWT_CACHE_REFRESH_MARGIN_MS = 3600 * 1000;
+const VAPID_JWT_CACHE_MAX = 64;
+const VAPID_JWT_HEADER = b64u(JSON.stringify({ typ: "JWT", alg: "ES256" }));
+const vapidJwtCache = new Map<string, { header: string; issuedAtMs: number; refreshAtMs: number }>();
+
 /**
  * The `Authorization` header of one push (RFC 8292 §3): `vapid t=<ES256 JWT>, k=<public key>`, the JWT
- * for the endpoint's origin, valid 12 h.
+ * for the endpoint's origin, valid 12 h. Cached per `(origin, subject, key pair)` until 1 h before expiry.
  */
 export async function vapidAuthorization(endpoint: string, vapid: VapidKeys, now = Date.now()): Promise<string> {
-  const header = b64u(JSON.stringify({ typ: "JWT", alg: "ES256" }));
+  const origin = new URL(endpoint).origin;
+  const pubKey = vapid.publicKey.replace(/=+$/, "");
+  const cacheKey = `${origin}\0${vapid.subject}\0${pubKey}\0${vapid.privateKey}`;
+  const cached = vapidJwtCache.get(cacheKey);
+  if (cached && now >= cached.issuedAtMs && now < cached.refreshAtMs) {
+    return cached.header;
+  }
   const claims = b64u(
     JSON.stringify({
-      aud: new URL(endpoint).origin,
+      aud: origin,
       exp: Math.floor(now / 1000) + VAPID_JWT_TTL_SECONDS,
       sub: vapid.subject,
     }),
   );
-  const input = `${header}.${claims}`;
+  const input = `${VAPID_JWT_HEADER}.${claims}`;
   // WebCrypto's ECDSA signature is already JWS's form (r ‖ s, 64 bytes).
   const signature = await crypto.subtle.sign(
     { name: "ECDSA", hash: "SHA-256" },
     await signingKey(vapid),
     new TextEncoder().encode(input),
   );
-  return `vapid t=${input}.${b64u(new Uint8Array(signature))}, k=${vapid.publicKey.replace(/=+$/, "")}`;
+  const header = `vapid t=${input}.${b64u(new Uint8Array(signature))}, k=${pubKey}`;
+  if (vapidJwtCache.size >= VAPID_JWT_CACHE_MAX && !vapidJwtCache.has(cacheKey)) {
+    const oldest = vapidJwtCache.keys().next().value;
+    if (oldest !== undefined) vapidJwtCache.delete(oldest);
+  }
+  vapidJwtCache.set(cacheKey, {
+    header,
+    issuedAtMs: now,
+    refreshAtMs: now + VAPID_JWT_TTL_SECONDS * 1000 - VAPID_JWT_CACHE_REFRESH_MARGIN_MS,
+  });
+  return header;
 }
 
 /** What a push service's answer means for the subscription. */
@@ -282,7 +304,11 @@ export function createWebPushSender(options: {
         const why = `could not reach the push service: ${String(error)}`;
         return { ok: false, gone: false, retryable: true, error: why };
       }
-      const detail = res.ok ? "" : (await res.text().catch(() => "")).replace(/\s+/g, " ").trim().slice(0, 200);
+      if (res.ok) {
+        await res.body?.cancel().catch(() => undefined);
+        return webPushResultOf(res.status);
+      }
+      const detail = (await res.text().catch(() => "")).replace(/\s+/g, " ").trim().slice(0, 200);
       return webPushResultOf(res.status, detail);
     },
   };
