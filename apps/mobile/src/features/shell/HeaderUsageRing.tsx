@@ -1,162 +1,56 @@
-import { useAiAccounts, usePlanUsage } from "@dougbot/client";
-import { groupUsageAccounts } from "@dougbot/client/lib/plan-usage";
-import { useMemo } from "react";
+import type { OrgSummary } from "@dougbot/client";
 import { useTranslation } from "react-i18next";
 import { StyleSheet, View } from "react-native";
-import Svg, { Circle, G } from "react-native-svg";
 import { useOrg } from "@/providers/org";
-import { Glass, ICON_BUTTON_SIZE, ProviderLogo, usePlateEdge, useTheme } from "@/ui";
-import { glassInk } from "@/ui/glass-look";
+import { IconButton, useTheme } from "@/ui";
 import { router } from "@/ui/navigation";
-import { PressScale } from "@/ui/PressScale";
-import { useNow } from "../shared/hooks";
-import {
-  ringStrokeDashoffset,
-  ringToneColor,
-  selectHeaderUsage,
-  USAGE_RING_GEOMETRY,
-  USAGE_RING_HIT_SLOP,
-  usageRingWords,
-} from "./usage-ring";
-
-const BOX = ICON_BUTTON_SIZE;
-const CENTER = BOX / 2;
-const OUTER_R = USAGE_RING_GEOMETRY.outerR;
-const INNER_R = USAGE_RING_GEOMETRY.innerR;
+import { useConnectedUsage } from "../usage/useConnectedUsage";
+import { ringToneColor, USAGE_DOT_SIZE, usageButtonLabel } from "./usage-ring";
 
 /**
- * Compact 40x40 concentric AI-usage ring in the top-right header bar showing the tightest active plan's primary +
- * secondary windows around its provider mark. Tapping opens its glance as a sheet (`UsageSheet`; the owner, 4 December
- * 2026), whose "Ver tudo" leads to `/usage`. Renders nothing when no plan accounts exist.
+ * Connected AIs' usage button in the top-right header bar and iPad rail (mirrors the web's `RailUsage`): one usage
+ * icon (`chart`) inside the same glass plate as `NoticesButton`, with a corner status dot only when an account or API
+ * budget runs low. Tapping opens `UsageSheet` listing every connected AI and its usage. Renders nothing when no AIs,
+ * API spend, or credits exist.
  */
 export function HeaderUsageRing() {
-  const { orgId } = useOrg();
+  const { orgId, org } = useOrg();
   if (!orgId) return null;
-  return <HeaderUsageRingInner orgId={orgId} />;
+  return <HeaderUsageRingInner orgId={orgId} org={org} />;
 }
 
-function HeaderUsageRingInner({ orgId }: { orgId: string }) {
-  const { i18n } = useTranslation();
-  const { scheme } = useTheme();
-  const edge = usePlateEdge();
-  const ink = glassInk(scheme);
-  const w = usageRingWords(i18n.language);
+function HeaderUsageRingInner({ orgId, org }: { orgId: string; org: OrgSummary | null }) {
+  const { t, i18n } = useTranslation();
+  const { colors, scheme } = useTheme();
+  const { rows, apiSummary, level, hasAny, now } = useConnectedUsage(orgId, org);
 
-  const usage = usePlanUsage(orgId);
-  const mine = useAiAccounts(orgId);
+  if (!hasAny) return null;
 
-  const now = useNow(60_000);
-  const summary = useMemo(() => {
-    if (!usage.data?.accounts.length) return null;
-    const grouped = groupUsageAccounts(usage.data.accounts, mine.data);
-    return selectHeaderUsage(grouped, now);
-  }, [usage.data, mine.data, now]);
-
-  if (!summary) return null;
-
-  const tone = ringToneColor(summary.level, scheme);
-  const trackColor = scheme === "dark" ? "rgba(255, 255, 255, 0.12)" : "rgba(13, 14, 12, 0.11)";
-  const outer = ringStrokeDashoffset(summary.outerPercent, OUTER_R);
-  const inner = summary.innerPercent !== null ? ringStrokeDashoffset(summary.innerPercent, INNER_R) : null;
+  const label = usageButtonLabel(t, i18n.language, { rows, apiSummary, now });
 
   return (
-    <PressScale
-      to={0.9}
-      onPress={() => router.push("/usage-sheet")}
-      accessibilityRole="button"
-      accessibilityLabel={w.a11y(summary.brand, Math.round(summary.outerPercent))}
-      hitSlop={USAGE_RING_HIT_SLOP}
-      style={styles.button}
-      contentStyle={styles.buttonIn}
-    >
-      <Glass liquid intensity={40} style={[styles.plate, edge]}>
-        <View style={[StyleSheet.absoluteFill, styles.ringLayer]} pointerEvents="none">
-          <Svg width={BOX} height={BOX} viewBox={`0 0 ${BOX} ${BOX}`} pointerEvents="none">
-            <Circle
-              cx={CENTER}
-              cy={CENTER}
-              r={OUTER_R}
-              stroke={trackColor}
-              strokeWidth={USAGE_RING_GEOMETRY.outerStroke}
-              fill="none"
-            />
-            {inner ? (
-              <Circle
-                cx={CENTER}
-                cy={CENTER}
-                r={INNER_R}
-                stroke={trackColor}
-                strokeWidth={USAGE_RING_GEOMETRY.innerStroke}
-                fill="none"
-              />
-            ) : null}
-            <G rotation={-90} originX={CENTER} originY={CENTER}>
-              {summary.outerPercent > 0 ? (
-                <Circle
-                  cx={CENTER}
-                  cy={CENTER}
-                  r={OUTER_R}
-                  stroke={tone}
-                  strokeWidth={USAGE_RING_GEOMETRY.outerStroke}
-                  strokeDasharray={`${outer.circumference} ${outer.circumference}`}
-                  strokeDashoffset={outer.dashOffset}
-                  strokeLinecap="round"
-                  fill="none"
-                />
-              ) : null}
-              {inner && summary.innerPercent !== null && summary.innerPercent > 0 ? (
-                <Circle
-                  cx={CENTER}
-                  cy={CENTER}
-                  r={INNER_R}
-                  stroke={ink.ink2}
-                  strokeWidth={USAGE_RING_GEOMETRY.innerStroke}
-                  strokeDasharray={`${inner.circumference} ${inner.circumference}`}
-                  strokeDashoffset={inner.dashOffset}
-                  strokeLinecap="round"
-                  fill="none"
-                />
-              ) : null}
-            </G>
-          </Svg>
-        </View>
-        <View style={styles.logoWrap} pointerEvents="none">
-          <ProviderLogo id={summary.markId} size="xs" />
-        </View>
-      </Glass>
-    </PressScale>
+    <View>
+      <IconButton plate icon="chart" label={label} onPress={() => router.push("/usage-sheet")} />
+      {level !== "ok" ? (
+        <View
+          pointerEvents="none"
+          accessibilityElementsHidden
+          importantForAccessibility="no-hide-descendants"
+          style={[styles.dot, { backgroundColor: ringToneColor(level, scheme), borderColor: colors.bg }]}
+        />
+      ) : null}
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
-  button: {
-    width: BOX,
-    height: BOX,
-    borderRadius: BOX / 2,
-  },
-  buttonIn: {
-    flex: 1,
-    width: "100%",
-    height: "100%",
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  plate: {
-    flex: 1,
-    width: "100%",
-    height: "100%",
-    borderRadius: BOX / 2,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  ringLayer: {
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  logoWrap: {
-    width: 14,
-    height: 14,
-    alignItems: "center",
-    justifyContent: "center",
+  dot: {
+    position: "absolute",
+    top: 1,
+    right: 1,
+    width: USAGE_DOT_SIZE,
+    height: USAGE_DOT_SIZE,
+    borderRadius: USAGE_DOT_SIZE / 2,
+    borderWidth: 2,
   },
 });

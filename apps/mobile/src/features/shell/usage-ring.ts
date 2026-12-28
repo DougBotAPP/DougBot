@@ -1,90 +1,62 @@
-import type { PlanAccountUsage } from "@dougbot/client";
-import { brandOf } from "@dougbot/client/lib/plan-usage";
-import { type PlanLevel, planLevel, planState, planSummaryWindows } from "@dougbot/ui/plan-state";
+import { planMeterText } from "@dougbot/client/lib/plan-usage";
+import { type ApiSpendSummary, hasModelLimits, leftOf, type RailAiRow, resetIn } from "@dougbot/client/lib/rail-usage";
+import { type PlanLevel, planWindows } from "@dougbot/ui/plan-state";
+import type { TFunction } from "i18next";
 import type { Scheme } from "@/ui/palette";
-import { tightestAccount } from "../usage/sheet-logic";
 
-/** Pure selection and concentric-ring arc geometry for `HeaderUsageRing`. */
+/** Pure presentation helpers for the header AI usage button (`HeaderUsageRing`). */
 
-/**
- * Concentric ring geometry for `HeaderUsageRing`: matches `ICON_BUTTON_SIZE` (40 pt) so the usage button aligns with
- * `NoticesButton` and the account avatar in `TabTop`, with clean radial clearance between the two rings and the 14 pt
- * centered provider mark.
- */
-export const USAGE_RING_GEOMETRY = {
-  box: 40,
-  center: 20,
-  outerR: 16.5,
-  innerR: 12.8,
-  outerStroke: 2.3,
-  innerStroke: 1.8,
-} as const;
-
-/**
- * Touch slop for `HeaderUsageRing`: keeps the 40 pt circle at or above Apple's 44 pt touch target (`40 + 2 + 2 = 44`
- * horizontally, `40 + 4 + 4 = 48` vertically) while leaving a 2 pt dead zone before the adjacent `NoticesButton`
- * (`hitSlop = 4`, `gap = 8` in `TabScreen`: `2 + 4 = 6 < 8`).
- */
-export const USAGE_RING_HIT_SLOP = { top: 4, bottom: 4, left: 2, right: 2 } as const;
-
-export interface HeaderUsageSummary {
-  markId: string;
-  brand: string;
-  outerPercent: number;
-  innerPercent: number | null;
-  level: PlanLevel;
-}
-
-export interface UsageRingWords {
-  a11y: (brand: string, percent: number) => string;
-}
-
-const WORDS: Record<"pt" | "en", UsageRingWords> = {
-  pt: { a11y: (brand, percent) => `Uso de IA: ${brand}, ${percent}%` },
-  en: { a11y: (brand, percent) => `AI usage: ${brand}, ${percent}%` },
-};
-
-export function usageRingWords(lang: string | undefined): UsageRingWords {
-  return lang?.toLowerCase().startsWith("pt") ? WORDS.pt : WORDS.en;
-}
-
-function clampPercent(v: number): number {
-  if (typeof v !== "number" || !Number.isFinite(v)) return 0;
-  return Math.max(0, Math.min(100, v));
-}
-
-/**
- * The tightest signed-in AI plan account with active usage windows (`tightestAccount`, the sheet's too): its primary +
- * optional secondary window percentages for concentric rings. Returns `null` when no usage data is present.
- */
-export function selectHeaderUsage(accounts: readonly PlanAccountUsage[], now = Date.now()): HeaderUsageSummary | null {
-  const account = tightestAccount(accounts, now);
-  if (!account?.usage) return null;
-  const windows = planSummaryWindows(account.usage, now);
-  const first = windows[0];
-  if (!first) return null;
-  const outerPercent = clampPercent(first.used);
-  const second = windows.length > 1 ? windows[1] : undefined;
-  return {
-    markId: account.provider ?? account.kind,
-    brand: brandOf(account),
-    outerPercent,
-    innerPercent: second ? clampPercent(second.used) : null,
-    level: planLevel(outerPercent, planState(account.usage, now).state === "limited"),
-  };
-}
-
-export function ringStrokeDashoffset(percent: number, radius: number): { circumference: number; dashOffset: number } {
-  const r = typeof radius === "number" && Number.isFinite(radius) && radius > 0 ? radius : 1;
-  const pct = clampPercent(percent);
-  const circumference = 2 * Math.PI * r;
-  const dashOffset = circumference * (1 - pct / 100);
-  return { circumference, dashOffset };
-}
+/** Corner status dot diameter when any connected AI or API budget runs low. */
+export const USAGE_DOT_SIZE = 10;
 
 export function ringToneColor(level: PlanLevel, scheme: Scheme): string {
   const dark = scheme === "dark";
   if (level === "limited" || level === "critical") return dark ? "#FF5A5F" : "#DC2626";
   if (level === "almost") return dark ? "#F59E0B" : "#B45309";
   return dark ? "#9CFA05" : "#4A8C00";
+}
+
+/** Accessible label for the header usage icon button, mirroring the web rail's `RailUsage`. */
+export function usageButtonLabel(
+  t: TFunction,
+  locale: string,
+  {
+    rows,
+    apiSummary,
+    now = Date.now(),
+  }: {
+    rows: readonly RailAiRow[];
+    apiSummary: ApiSpendSummary | null;
+    now?: number;
+  },
+): string {
+  if (rows.length > 0) {
+    const text = planMeterText(t, locale, new Date(now));
+    const plans = rows
+      .map((r) => {
+        const left = r.usage
+          ? planWindows(r.usage, now).map((w) => {
+              const reset = resetIn(t, w.resetsAt, now);
+              const pct = t("lab.aiUsageLeft", { percent: leftOf(w.used) });
+              return reset ? `${text.window(w)} ${pct} (${reset})` : `${text.window(w)} ${pct}`;
+            })
+          : [];
+        return [
+          r.name,
+          ...(left.length
+            ? left
+            : [
+                r.apiKey
+                  ? t("lab.aiUsageNoReading")
+                  : r.usage?.limited || hasModelLimits(r.usage, r.provider, now)
+                    ? text.limited(null)
+                    : t("lab.aiUsageNoLimit"),
+              ]),
+        ].join(", ");
+      })
+      .join(", ");
+    return `${t("lab.usage")} · ${t("lab.aiUsageOf", { plans })}`;
+  }
+  if (apiSummary !== null) return `${t("lab.usage")} · ${t("usageViews.api.title")}`;
+  return t("lab.usage");
 }
