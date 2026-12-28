@@ -1,6 +1,6 @@
-import { InfoHint } from "@dougbot/ui";
+import { InfoHint, Switch } from "@dougbot/ui";
 import type { TFunction } from "i18next";
-import type { ReactNode } from "react";
+import { Fragment, isValidElement, type ReactNode } from "react";
 
 /** An ⓘ's accessible name ("About Show the agents in the notch") and the plain sentences it holds. */
 export type Hint = { name: string; text: ReactNode };
@@ -42,6 +42,26 @@ export const PrefCard = ({ children, padded }: { children: ReactNode; padded?: b
   </div>
 );
 
+function isDirectSwitch(node: ReactNode): boolean {
+  if (!isValidElement<{ children?: ReactNode }>(node)) return false;
+  if (node.type === Switch) return true;
+  if (node.type === Fragment) {
+    const children = node.props.children;
+    return Array.isArray(children) ? children.some(isDirectSwitch) : isDirectSwitch(children);
+  }
+  return false;
+}
+
+function hasShortcutActions(node: ReactNode): boolean {
+  if (Array.isArray(node)) return node.some(hasShortcutActions);
+  if (!isValidElement<{ className?: string; children?: ReactNode }>(node)) return false;
+  const cls = node.props.className;
+  if (typeof cls === "string" && (cls === "dk-shortcut-actions" || cls.split(" ").includes("dk-shortcut-actions"))) {
+    return true;
+  }
+  return node.props.children !== undefined && hasShortcutActions(node.props.children);
+}
+
 /**
  * One row: optional lead, a title with its ⓘ and one line under it, the control at the end. The line under the
  * title is for a state ("Turn on reach first."); what a setting does goes in the ⓘ.
@@ -80,8 +100,10 @@ export function PrefRow({
     ) : (
       <b className="dk-crow__title">{title}</b>
     );
+  const directSwitch = isDirectSwitch(end);
+  const wideEnd = !directSwitch && hasShortcutActions(end);
   return (
-    <div className="dk-crow" data-top={top || undefined}>
+    <div className="dk-crow" data-top={top || undefined} data-switch={directSwitch ? "" : undefined}>
       {lead}
       <span className="dk-crow__text">
         {/* The ⓘ sits outside the label: the label stays the control's name, and a press on the ⓘ never
@@ -101,7 +123,11 @@ export function PrefRow({
         )}
         {desc && <small>{desc}</small>}
       </span>
-      {end && <span className="dk-crow__end">{end}</span>}
+      {end && (
+        <span className="dk-crow__end" data-wide={wideEnd ? "" : undefined}>
+          {end}
+        </span>
+      )}
       {under && <div className="dk-crow__under">{under}</div>}
     </div>
   );

@@ -1,6 +1,6 @@
 import type { ControlConfig, ControlConfigPatch } from "@dougbot/adapters/runner-control";
 import { Button, Segmented } from "@dougbot/ui";
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useHost, useSnapshot, useStore } from "../../app";
 import type { Platform } from "../../control/platform";
@@ -10,19 +10,33 @@ import { CardTitle, hintFor, PrefCard, PrefHead, PrefRow } from "../../ui/settin
 import { useToast } from "../../ui/Toast";
 import { shortPath } from "../../ui/time";
 
+type RunnerLimits = Required<Omit<ControlConfigPatch, "name" | "keepAwakeOnAc">>;
+
+const LINUX_LIMITS: RunnerLimits = {
+  maxConcurrentTasks: 3,
+  taskMaxSeconds: 4 * 3600,
+  brainMaxProcesses: 2,
+  brainIdleMinutes: 20,
+};
+
+const DEFAULT_LIMITS: RunnerLimits = {
+  maxConcurrentTasks: 3,
+  taskMaxSeconds: 4 * 3600,
+  brainMaxProcesses: 1,
+  brainIdleMinutes: 3,
+};
+
 /**
  * The runner's defaults (the same numbers `agentes-runner`'s `DEFAULT_LIMITS` uses when the config has none): on
  * Linux, where it reads free memory and closes idle conversations for a turn that needs room, they stay open longer.
  */
-export const defaultLimits = (platform: Platform): Required<Omit<ControlConfigPatch, "name" | "keepAwakeOnAc">> => ({
-  maxConcurrentTasks: 3,
-  taskMaxSeconds: 4 * 3600,
-  brainMaxProcesses: platform === "linux" ? 2 : 1,
-  brainIdleMinutes: platform === "linux" ? 20 : 3,
-});
+export const defaultLimits = (platform: Platform): RunnerLimits =>
+  platform === "linux" ? LINUX_LIMITS : DEFAULT_LIMITS;
 
 const TASK_MAX = ["3600", "14400", "28800"] as const;
-const idleChoices = (platform: Platform) => (platform === "linux" ? ["3", "10", "20", "30"] : ["3", "5", "10", "30"]);
+const LINUX_IDLE = ["3", "10", "20", "30"] as const;
+const DEFAULT_IDLE = ["3", "5", "10", "30"] as const;
+const idleChoices = (platform: Platform) => (platform === "linux" ? LINUX_IDLE : DEFAULT_IDLE);
 
 export function Advanced() {
   const { t } = useTranslation();
@@ -49,6 +63,22 @@ export function Advanced() {
   const defaults = defaultLimits(host.platform);
   const idle = idleChoices(host.platform);
   const limits = { ...defaults, ...(config ?? {}) };
+  const taskMaxOptions = useMemo(
+    () =>
+      TASK_MAX.map((s) => ({
+        value: s as string,
+        label: t("desktop.common.hours", { count: Number(s) / 3600 }),
+      })),
+    [t],
+  );
+  const idleOptions = useMemo(
+    () =>
+      idle.map((m) => ({
+        value: m as string,
+        label: t("desktop.common.minutes", { count: Number(m) }),
+      })),
+    [t, idle],
+  );
 
   // Limits apply to each organization: the same numbers go to every one.
   const change = async (patch: ControlConfigPatch, done?: string) => {
@@ -107,10 +137,7 @@ export function Advanced() {
                   : ""
               }
               onValueChange={(v) => void change({ taskMaxSeconds: Number(v) })}
-              options={TASK_MAX.map((s) => ({
-                value: s as string,
-                label: t("desktop.common.hours", { count: Number(s) / 3600 }),
-              }))}
+              options={taskMaxOptions}
             />
           }
         />
@@ -137,12 +164,13 @@ export function Advanced() {
             <Segmented
               size="sm"
               label={t("desktop.prefs.advanced.brainIdle")}
-              value={idle.includes(String(limits.brainIdleMinutes)) ? String(limits.brainIdleMinutes) : ""}
+              value={
+                (idle as readonly string[]).includes(String(limits.brainIdleMinutes))
+                  ? String(limits.brainIdleMinutes)
+                  : ""
+              }
               onValueChange={(v) => void change({ brainIdleMinutes: Number(v) })}
-              options={idle.map((m) => ({
-                value: m,
-                label: t("desktop.common.minutes", { count: Number(m) }),
-              }))}
+              options={idleOptions}
             />
           }
         />

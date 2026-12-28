@@ -1,4 +1,3 @@
-import { checkServer } from "@dougbot/client/lib/server";
 import type { PointerShortcutSettings } from "../../electron/shared/pointer-shortcut";
 import type { Candidate } from "../control/first-run";
 import type {
@@ -101,7 +100,7 @@ export function createElectronHost(): Host {
     addWorkspace: () => invoke<void>("welcome_add"),
     discover: () => invoke<Candidate[]>("discover"),
     // From the web view itself: every server answers `/api/instance` to any origin (it is public).
-    checkServer: (server) => checkServer(server),
+    checkServer: (server) => import("@dougbot/client/lib/server").then(({ checkServer }) => checkServer(server)),
     takeLink: () => invoke<string | null>("link_take"),
     onLink: (cb) => subscribe<null>("link://pending", () => cb()),
     revealFolder: (path) => invoke<void>("reveal_folder", { path }),

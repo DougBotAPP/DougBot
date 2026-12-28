@@ -1,7 +1,7 @@
 import type { ControlAgent, ControlStatus } from "@dougbot/adapters/runner-control";
-import { helpUrl } from "@dougbot/client/lib/server";
 import type { HelpSlug } from "@dougbot/i18n/help";
 import {
+  type AgentAppearance,
   type AgentState,
   Avatar,
   Button,
@@ -12,10 +12,11 @@ import {
   type Expression,
   Icon,
   type IconName,
+  Kbd,
   LogoMark,
   normalizeAppearance,
 } from "@dougbot/ui";
-import { type CSSProperties, type ReactNode, useEffect, useState } from "react";
+import { type CSSProperties, isValidElement, memo, type ReactNode, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useHost } from "../app";
 
@@ -81,7 +82,11 @@ export function HelpLink({ slug, section, children }: { slug: HelpSlug; section?
     <button
       type="button"
       className="ac-link ac-link--muted dk-link"
-      onClick={() => void host.openExternal(helpUrl(slug, i18n.language, section)).catch(() => {})}
+      onClick={() =>
+        void import("@dougbot/client/lib/server")
+          .then(({ helpUrl }) => host.openExternal(helpUrl(slug, i18n.language, section)))
+          .catch(() => {})
+      }
     >
       {children}
     </button>
@@ -94,7 +99,13 @@ const ORG_TILE_PX = { sm: 16, md: 20, lg: 30 };
  * An organization's tile: its logo when it has one (a `data:` URL from the runner), otherwise the pixel mark, as the
  * web and the phone show a workspace with no logo.
  */
-export function OrgTile({ logo, size = "md" }: { logo?: string | null; size?: "sm" | "md" | "lg" }) {
+export const OrgTile = memo(function OrgTile({
+  logo,
+  size = "md",
+}: {
+  logo?: string | null;
+  size?: "sm" | "md" | "lg";
+}) {
   const [broken, setBroken] = useState<string | null>(null);
   if (logo && broken !== logo) {
     return (
@@ -110,34 +121,65 @@ export function OrgTile({ logo, size = "md" }: { logo?: string | null; size?: "s
     );
   }
   return <LogoMark className="dk-orgmark" size={ORG_TILE_PX[size]} />;
+});
+
+const EMPTY_APPEARANCE: AgentAppearance = Object.freeze(normalizeAppearance(undefined));
+const normalizedLookCache = new WeakMap<object, AgentAppearance>();
+
+function appearanceOf(look: ControlAgent["look"] | null | undefined): AgentAppearance {
+  if (!look || typeof look !== "object") return EMPTY_APPEARANCE;
+  let cached = normalizedLookCache.get(look);
+  if (!cached) {
+    cached = normalizeAppearance(look);
+    normalizedLookCache.set(look, cached);
+  }
+  return cached;
 }
 
-/** An agent drawn by the shared engine, from the look the server sends with the agents frame. */
-export function AgentFace({
-  agent,
-  size = "sm",
-  state,
-  expression,
-  staticSvg,
-}: {
+function sameAppearance(a: AgentAppearance, b: AgentAppearance): boolean {
+  return (
+    a === b ||
+    (a.color === b.color &&
+      a.eyes === b.eyes &&
+      a.accessory === b.accessory &&
+      a.shape === b.shape &&
+      a.figure === b.figure &&
+      a.material === b.material)
+  );
+}
+
+interface AgentFaceProps {
   agent: { name: string; look?: ControlAgent["look"] };
   size?: "xs" | "sm" | "md" | "lg";
   state?: AgentState;
   expression?: Expression;
   staticSvg?: boolean;
-}) {
-  return (
-    <Avatar
-      kind="agent"
-      name={agent.name}
-      size={size}
-      appearance={normalizeAppearance(agent.look)}
-      state={state}
-      expression={expression}
-      staticSvg={staticSvg}
-    />
-  );
 }
+
+/** An agent drawn by the shared engine, from the look the server sends with the agents frame. */
+export const AgentFace = memo(
+  function AgentFace({ agent, size = "sm", state, expression, staticSvg }: AgentFaceProps) {
+    return (
+      <Avatar
+        kind="agent"
+        name={agent.name}
+        size={size}
+        appearance={appearanceOf(agent.look)}
+        state={state}
+        expression={expression}
+        staticSvg={staticSvg}
+      />
+    );
+  },
+  (prev, next) =>
+    prev.size === next.size &&
+    prev.state === next.state &&
+    prev.expression === next.expression &&
+    prev.staticSvg === next.staticSvg &&
+    prev.agent.name === next.agent.name &&
+    (prev.agent.look === next.agent.look ||
+      sameAppearance(appearanceOf(prev.agent.look), appearanceOf(next.agent.look))),
+);
 
 /** Each size's side, as the kit's avatars (`Avatar`'s). */
 const BRAND_PX = { xs: 18, sm: 24, md: 36, lg: 56, xl: 112 } as const;
@@ -146,9 +188,14 @@ const BRAND_PX = { xs: 18, sm: 24, md: 36, lg: 56, xl: 112 } as const;
  * The app's own mark: the official logo, the green glass with the Doug peeking from its corner
  * (docs/adr/doug-0055-redesign-vidro.md). `state` is kept for the callers; the logo holds still.
  */
-export function BrandFace({ size = "sm" }: { size?: "xs" | "sm" | "md" | "lg" | "xl"; state?: AgentState }) {
+export const BrandFace = memo(function BrandFace({
+  size = "sm",
+}: {
+  size?: "xs" | "sm" | "md" | "lg" | "xl";
+  state?: AgentState;
+}) {
   return <DougLogoImage size={BRAND_PX[size]} className="dk-brandface" />;
-}
+});
 
 /**
  * This Mac's portrait: a glass tile with the computer in silver and a dot for its state (lime when it serves, silver
@@ -159,8 +206,14 @@ export function MacPortrait({ state, size = 48 }: { state: ComputerState; size?:
   return <DevicePortrait icon="computer" state={state} size={size} />;
 }
 
+const DEVICE_PORTRAIT_STYLE: Record<48 | 96 | 144, CSSProperties> = {
+  48: { "--dk-mac": "48px" } as CSSProperties,
+  96: { "--dk-mac": "96px" } as CSSProperties,
+  144: { "--dk-mac": "144px" } as CSSProperties,
+};
+
 /** A device's portrait (this Mac, a phone plugged into it): its glass tile and its state's dot. */
-export function DevicePortrait({
+export const DevicePortrait = memo(function DevicePortrait({
   icon,
   state,
   size = 48,
@@ -179,19 +232,19 @@ export function DevicePortrait({
       className={className ? `dk-mac ${className}` : "dk-mac"}
       data-state={state}
       data-kind={kind}
-      style={{ "--dk-mac": `${size}px` } as CSSProperties}
+      style={DEVICE_PORTRAIT_STYLE[size]}
       aria-hidden="true"
     >
       <Icon name={icon} size={20} />
       <i className="dk-mac__dot" />
     </span>
   );
-}
+});
 
 const SYSTEM_ICON = { mac: "computerMac", windows: "computerWindows", linux: "computerLinux" } as const;
 
 /** A computer's portrait by its system: the glass tile with that system's computer. */
-export function SystemPortrait({
+export const SystemPortrait = memo(function SystemPortrait({
   kind,
   state,
   size = 96,
@@ -203,13 +256,13 @@ export function SystemPortrait({
   className?: string;
 }) {
   return <DevicePortrait icon={SYSTEM_ICON[kind]} kind={kind} state={state} size={size} className={className} />;
-}
+});
 
 /**
  * Where the agents work, as the first run's art (docs/adr/doug-0055-redesign-vidro.md, no pixel scene): the redesign's
  * ground with a soft lime light and one glass tile, the cloud, this computer or one that is always on (a Linux box).
  */
-export function PlaceArt({
+export const PlaceArt = memo(function PlaceArt({
   place,
   computer,
   shape,
@@ -227,20 +280,31 @@ export function PlaceArt({
       )}
     </div>
   );
+});
+
+const SPINNER_STYLES = new Map<number, CSSProperties>();
+
+function spinnerStyle(size: number): CSSProperties {
+  let style = SPINNER_STYLES.get(size);
+  if (!style) {
+    style = { width: size, height: size };
+    if (SPINNER_STYLES.size < 32) SPINNER_STYLES.set(size, style);
+  }
+  return style;
 }
 
 /**
  * Something running: a smooth ring turning (the redesign has no pixel look). `color` is kept for the callers that
  * pass an agent's; the ring is the brand's lime on its silver track whatever it says.
  */
-export function Spinner({ size = 16, label }: { size?: number; color?: string; label?: string }) {
-  const style = { width: size, height: size };
+export const Spinner = memo(function Spinner({ size = 16, label }: { size?: number; color?: string; label?: string }) {
+  const style = spinnerStyle(size);
   return label ? (
     <span className="dk-spin" style={style} role="img" aria-label={label} />
   ) : (
     <span className="dk-spin" style={style} aria-hidden="true" />
   );
-}
+});
 
 /** A number with − and + (custom, never a native input). */
 export function Stepper({
@@ -312,6 +376,13 @@ export function Banner({
   );
 }
 
+function hasKbd(node: ReactNode): boolean {
+  if (Array.isArray(node)) return node.some(hasKbd);
+  if (!isValidElement<{ children?: ReactNode }>(node)) return false;
+  if (node.type === Kbd) return true;
+  return node.props.children !== undefined && hasKbd(node.props.children);
+}
+
 /** A row of the popover's menu. */
 export function MenuRow({
   icon,
@@ -345,7 +416,11 @@ export function MenuRow({
     >
       {lead ?? (icon && <Icon name={icon} size={16} />)}
       <span className="dk-mi__label">{children}</span>
-      {trailing && <span className="dk-mi__end">{trailing}</span>}
+      {trailing && (
+        <span className="dk-mi__end" data-kbd={hasKbd(trailing) ? "" : undefined}>
+          {trailing}
+        </span>
+      )}
     </button>
   );
 }
@@ -354,36 +429,43 @@ export function MenuRow({
 export const Count = ({ n }: { n: number }) => (n > 0 ? <CountChip size="sm">{n}</CountChip> : null);
 
 /** How an organization's connection reads, as a chip with an icon (never a colored dot). */
-export function ConnectionChip({ status, running }: { status: ControlStatus | null; running: boolean }) {
-  const { t } = useTranslation();
-  if (!running || !status) return <Chip icon="spinner">{t("desktop.status.starting")}</Chip>;
-  if (status.paused.paused) return <Chip icon="pause">{t("desktop.status.paused")}</Chip>;
-  switch (status.connection) {
-    case "online":
-      return (
-        <Chip icon="check" tone="done">
-          {t("desktop.status.connected")}
-        </Chip>
-      );
-    case "connecting":
-      return <Chip icon="spinner">{t("desktop.status.connecting")}</Chip>;
-    case "refused":
-      return (
-        <Chip icon="alert" tone="waiting">
-          {t("desktop.status.refused")}
-        </Chip>
-      );
-    case "outdated":
-      return (
-        <Chip icon="download" tone="waiting">
-          {t("desktop.status.outdated")}
-        </Chip>
-      );
-    default:
-      return (
-        <Chip icon="cloud" tone="waiting">
-          {t("desktop.status.offline")}
-        </Chip>
-      );
-  }
-}
+export const ConnectionChip = memo(
+  function ConnectionChip({ status, running }: { status: ControlStatus | null; running: boolean }) {
+    const { t } = useTranslation();
+    if (!running || !status) return <Chip icon="spinner">{t("desktop.status.starting")}</Chip>;
+    if (status.paused.paused) return <Chip icon="pause">{t("desktop.status.paused")}</Chip>;
+    switch (status.connection) {
+      case "online":
+        return (
+          <Chip icon="check" tone="done">
+            {t("desktop.status.connected")}
+          </Chip>
+        );
+      case "connecting":
+        return <Chip icon="spinner">{t("desktop.status.connecting")}</Chip>;
+      case "refused":
+        return (
+          <Chip icon="alert" tone="waiting">
+            {t("desktop.status.refused")}
+          </Chip>
+        );
+      case "outdated":
+        return (
+          <Chip icon="download" tone="waiting">
+            {t("desktop.status.outdated")}
+          </Chip>
+        );
+      default:
+        return (
+          <Chip icon="cloud" tone="waiting">
+            {t("desktop.status.offline")}
+          </Chip>
+        );
+    }
+  },
+  (prev, next) =>
+    prev.running === next.running &&
+    Boolean(prev.status) === Boolean(next.status) &&
+    prev.status?.paused.paused === next.status?.paused.paused &&
+    prev.status?.connection === next.status?.connection,
+);

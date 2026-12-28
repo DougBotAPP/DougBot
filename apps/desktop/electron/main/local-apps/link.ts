@@ -28,6 +28,7 @@ export function buildLocalAppLink(input: { orgId: string; appId: string; window?
 }
 
 export function parseLocalAppLink(raw: string | URL): ParsedLocalAppLink | null {
+  if (typeof raw === "string" && raw.length > MAX_LINK_LENGTH) return null;
   let url: URL;
   try {
     url = typeof raw === "string" ? new URL(raw) : raw;

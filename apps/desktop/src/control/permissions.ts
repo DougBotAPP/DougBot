@@ -117,13 +117,20 @@ export interface PermissionAsk {
 }
 
 /** Every wait of every paired home, in the homes' order. */
-export const permissionAsks = (homes: readonly Home[]): PermissionAsk[] =>
-  homes.flatMap((h) =>
-    (h.status?.permissions ?? []).map((need) => {
-      const agent = need.agentId ? h.status?.agents.find((a) => a.id === need.agentId)?.name : undefined;
-      return { homeId: h.homeId, need, ...(agent ? { agent } : {}) };
-    }),
-  );
+export function permissionAsks(homes: readonly Home[]): PermissionAsk[] {
+  let out: PermissionAsk[] | null = null;
+  for (const h of homes) {
+    const perms = h.status?.permissions;
+    if (!perms || perms.length === 0) continue;
+    const agents = h.status?.agents;
+    out ??= [];
+    for (const need of perms) {
+      const agent = need.agentId && agents ? agents.find((a) => a.id === need.agentId)?.name : undefined;
+      out.push({ homeId: h.homeId, need, ...(agent ? { agent } : {}) });
+    }
+  }
+  return out ?? [];
+}
 
 export const askKey = (a: PermissionAsk) => `${a.homeId}:${a.need.permission}`;
 

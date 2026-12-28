@@ -39,6 +39,10 @@ export const POPOVER_ACTIONS: readonly string[] = [
   "hereRestart",
 ];
 
+const POPOVER_ACTION_SET = new Set(POPOVER_ACTIONS);
+const OWNED_CTX_RE = /^ctx@(\d+):/;
+let siteActionSet: Set<string> | null = null;
+
 /** The server window a choice acts on: the one in front, else the last to come forward. */
 const target = () => currentServerWindow();
 
@@ -57,7 +61,7 @@ function toSite(js: string): void {
 /** A menu bar, tray or right-click choice. */
 export function onEvent(id: string): void {
   // `ctx@<window>:…`: the page that asked, by its window; plain `ctx:…`: the window in front.
-  const owned = /^ctx@(\d+):/.exec(id);
+  const owned = OWNED_CTX_RE.exec(id);
   if (owned || id.startsWith("ctx:")) {
     const rest = owned ? id.slice(owned[0].length) : id.slice(4);
     const at = rest.indexOf(":");
@@ -91,7 +95,7 @@ export function onEvent(id: string): void {
   }
   if (!id.startsWith("app:")) return;
   const action = id.slice(4);
-  if (POPOVER_ACTIONS.includes(action)) {
+  if (POPOVER_ACTION_SET.has(action)) {
     // The popover is where these are answered: made (hidden) if it isn't there yet.
     ui.ensurePopover();
     emitTo("popover", "menu://action", action);
@@ -138,6 +142,7 @@ export function onEvent(id: string): void {
       main.applyZoom(0);
       return;
     default:
-      if (SITE_ACTIONS.some(([name]) => name === action)) toSite(siteCall("__agentesMenu", [action]));
+      siteActionSet ??= new Set(SITE_ACTIONS.map(([name]) => name));
+      if (siteActionSet.has(action)) toSite(siteCall("__agentesMenu", [action]));
   }
 }

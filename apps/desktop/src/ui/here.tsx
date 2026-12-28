@@ -4,7 +4,7 @@
  * and a server's tile by where it runs.
  */
 import { Button, Icon, type IconName, OptionList, Switch } from "@dougbot/ui";
-import { type ReactNode, useState } from "react";
+import { memo, type ReactNode, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useHost } from "../app";
 import {
@@ -35,23 +35,23 @@ const KIND_ICON: Record<Exclude<ServerKind, "tailnet">, IconName> = { cloud: "cl
  * press kit's tile (the squircle) is that logo's own edge, so the tile is 48 px and the mark sits in it as in the
  * squircle (`.dk-tailscale`). Lists that can show one draw every row's tile at that size.
  */
-export function ServerTile({ kind }: { kind: ServerKind }) {
+const TAILSCALE_MARK = (
+  <svg className="dk-tailscale" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+    <path d="M4.331 14.556C5.737 14.556 6.888 13.406 6.888 12C6.888 10.594 5.737 9.444 4.331 9.444C2.925 9.444 1.775 10.594 1.775 12C1.775 13.406 2.925 14.556 4.331 14.556ZM12 14.556C13.406 14.556 14.556 13.406 14.556 12C14.556 10.594 13.406 9.444 12 9.444C10.594 9.444 9.444 10.594 9.444 12C9.444 13.406 10.594 14.556 12 14.556ZM12 22.225C13.406 22.225 14.556 21.075 14.556 19.669C14.556 18.263 13.406 17.112 12 17.112C10.594 17.112 9.444 18.263 9.444 19.669C9.444 21.075 10.594 22.225 12 22.225ZM19.669 14.556C21.075 14.556 22.225 13.406 22.225 12C22.225 10.594 21.075 9.444 19.669 9.444C18.263 9.444 17.112 10.594 17.112 12C17.112 13.406 18.263 14.556 19.669 14.556Z" />
+    <path
+      d="M4.331 22.225C5.737 22.225 6.888 21.075 6.888 19.669C6.888 18.263 5.737 17.112 4.331 17.112C2.925 17.112 1.775 18.263 1.775 19.669C1.775 21.075 2.925 22.225 4.331 22.225ZM19.669 22.225C21.075 22.225 22.225 21.075 22.225 19.669C22.225 18.263 21.075 17.112 19.669 17.112C18.263 17.112 17.112 18.263 17.112 19.669C17.112 21.075 18.263 22.225 19.669 22.225ZM4.331 6.888C5.737 6.888 6.888 5.737 6.888 4.331C6.888 2.925 5.737 1.775 4.331 1.775C2.925 1.775 1.775 2.925 1.775 4.331C1.775 5.737 2.925 6.888 4.331 6.888ZM12 6.888C13.406 6.888 14.556 5.737 14.556 4.331C14.556 2.925 13.406 1.775 12 1.775C10.594 1.775 9.444 2.925 9.444 4.331C9.444 5.737 10.594 6.888 12 6.888ZM19.669 6.888C21.075 6.888 22.225 5.737 22.225 4.331C22.225 2.925 21.075 1.775 19.669 1.775C18.263 1.775 17.112 2.925 17.112 4.331C17.112 5.737 18.263 6.888 19.669 6.888Z"
+      fillOpacity={0.4}
+    />
+  </svg>
+);
+
+export const ServerTile = memo(function ServerTile({ kind }: { kind: ServerKind }) {
   return (
     <span className="dk-logo dk-logo--soft dk-logo--lg" aria-hidden="true">
-      {kind === "tailnet" ? (
-        <svg className="dk-tailscale" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-          <path d="M4.331 14.556C5.737 14.556 6.888 13.406 6.888 12C6.888 10.594 5.737 9.444 4.331 9.444C2.925 9.444 1.775 10.594 1.775 12C1.775 13.406 2.925 14.556 4.331 14.556ZM12 14.556C13.406 14.556 14.556 13.406 14.556 12C14.556 10.594 13.406 9.444 12 9.444C10.594 9.444 9.444 10.594 9.444 12C9.444 13.406 10.594 14.556 12 14.556ZM12 22.225C13.406 22.225 14.556 21.075 14.556 19.669C14.556 18.263 13.406 17.112 12 17.112C10.594 17.112 9.444 18.263 9.444 19.669C9.444 21.075 10.594 22.225 12 22.225ZM19.669 14.556C21.075 14.556 22.225 13.406 22.225 12C22.225 10.594 21.075 9.444 19.669 9.444C18.263 9.444 17.112 10.594 17.112 12C17.112 13.406 18.263 14.556 19.669 14.556Z" />
-          <path
-            d="M4.331 22.225C5.737 22.225 6.888 21.075 6.888 19.669C6.888 18.263 5.737 17.112 4.331 17.112C2.925 17.112 1.775 18.263 1.775 19.669C1.775 21.075 2.925 22.225 4.331 22.225ZM19.669 22.225C21.075 22.225 22.225 21.075 22.225 19.669C22.225 18.263 21.075 17.112 19.669 17.112C18.263 17.112 17.112 18.263 17.112 19.669C17.112 21.075 18.263 22.225 19.669 22.225ZM4.331 6.888C5.737 6.888 6.888 5.737 6.888 4.331C6.888 2.925 5.737 1.775 4.331 1.775C2.925 1.775 1.775 2.925 1.775 4.331C1.775 5.737 2.925 6.888 4.331 6.888ZM12 6.888C13.406 6.888 14.556 5.737 14.556 4.331C14.556 2.925 13.406 1.775 12 1.775C10.594 1.775 9.444 2.925 9.444 4.331C9.444 5.737 10.594 6.888 12 6.888ZM19.669 6.888C21.075 6.888 22.225 5.737 22.225 4.331C22.225 2.925 21.075 1.775 19.669 1.775C18.263 1.775 17.112 2.925 17.112 4.331C17.112 5.737 18.263 6.888 19.669 6.888Z"
-            fillOpacity={0.4}
-          />
-        </svg>
-      ) : (
-        <Icon name={KIND_ICON[kind]} size={20} />
-      )}
+      {kind === "tailnet" ? TAILSCALE_MARK : <Icon name={KIND_ICON[kind]} size={20} />}
     </span>
   );
-}
+});
 
 export function ReachRow({
   on,
@@ -76,6 +76,17 @@ export function ReachRow({
   const tailnet = useTailnet(!on && method === "tailscale");
   const usable = method === "managed" || tailnet?.state === "on" || !!on;
   const missing = tailnet?.state === "missing";
+  const reachOptions = useMemo(
+    () => [
+      { value: "managed" as const, title: t("desktop.here.managed"), description: t("desktop.here.managedText") },
+      {
+        value: "tailscale" as const,
+        title: t("desktop.here.privateNetwork"),
+        description: t("desktop.here.privateNetworkText"),
+      },
+    ],
+    [t],
+  );
   const from = tailscaleFrom(host.platform, tailnet);
   const fromTerminal = !usable && !missing && from === "terminal";
   let line: ReactNode = null;
@@ -136,14 +147,7 @@ export function ReachRow({
               onMethodChange?.();
             }}
             disabled={busy}
-            options={[
-              { value: "managed", title: t("desktop.here.managed"), description: t("desktop.here.managedText") },
-              {
-                value: "tailscale",
-                title: t("desktop.here.privateNetwork"),
-                description: t("desktop.here.privateNetworkText"),
-              },
-            ]}
+            options={reachOptions}
           />
         )
       }

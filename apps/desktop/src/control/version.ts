@@ -42,8 +42,13 @@ interface Parsed {
   pre: string[];
 }
 
+const SEMVER_RE = /^v?(\d+(?:\.\d+)*)(?:-([0-9A-Za-z.-]+))?(?:\+.*)?$/;
+const DIGITS_RE = /^\d+$/;
+const LINE_SPLIT_RE = /\r?\n/;
+const BULLET_PREFIX_RE = /^\s*[-*•]\s*/;
+
 function parse(v: string): Parsed | null {
-  const m = /^v?(\d+(?:\.\d+)*)(?:-([0-9A-Za-z.-]+))?(?:\+.*)?$/.exec(v.trim());
+  const m = SEMVER_RE.exec(v.trim());
   if (!m?.[1]) return null;
   return { nums: m[1].split(".").map(Number), pre: m[2] ? m[2].split(".") : [] };
 }
@@ -65,8 +70,8 @@ export function compareVersions(a: string, b: string): number {
     const y = pb.pre[i];
     if (x === undefined) return -1;
     if (y === undefined) return 1;
-    const xn = /^\d+$/.test(x);
-    const yn = /^\d+$/.test(y);
+    const xn = DIGITS_RE.test(x);
+    const yn = DIGITS_RE.test(y);
     if (xn && yn) {
       if (Number(x) !== Number(y)) return Number(x) < Number(y) ? -1 : 1;
     } else if (xn !== yn) return xn ? -1 : 1;
@@ -113,8 +118,8 @@ export function updateStateOf(current: string, latest: LatestRelease | null): Up
 /** The notes as list items: one per non-empty line, without a leading "-" or "*". */
 export function noteLines(notes: string | undefined): string[] {
   return (notes ?? "")
-    .split(/\r?\n/)
-    .map((l) => l.replace(/^\s*[-*•]\s*/, "").trim())
+    .split(LINE_SPLIT_RE)
+    .map((l) => l.replace(BULLET_PREFIX_RE, "").trim())
     .filter((l) => l.length > 0 && !l.startsWith("#"));
 }
 

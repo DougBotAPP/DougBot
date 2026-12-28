@@ -17,6 +17,8 @@ export const ACCOUNT_POLL_MS = 2_000;
 /** A runner from before accounts answers `bad_request` to the new requests: the cards stay hidden. */
 export const isUnsupported = (err: unknown) => err instanceof ControlError && err.code === "bad_request";
 
+const COLLATOR = new Intl.Collator();
+
 /** The accounts of one CLI, the signed-in ones first, then by email. */
 export function accountsOf(list: readonly RunnerAccountInfo[], kind: AccountKind): RunnerAccountInfo[] {
   return list
@@ -24,8 +26,8 @@ export function accountsOf(list: readonly RunnerAccountInfo[], kind: AccountKind
     .sort(
       (a, b) =>
         Number(b.loggedIn) - Number(a.loggedIn) ||
-        (a.email ?? "￿").localeCompare(b.email ?? "￿") ||
-        a.id.localeCompare(b.id),
+        COLLATOR.compare(a.email ?? "￿", b.email ?? "￿") ||
+        COLLATOR.compare(a.id, b.id),
     );
 }
 

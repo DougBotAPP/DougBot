@@ -32,18 +32,37 @@ export function computerUseView(
   uses: readonly ControlAppUse[],
   browsers: readonly ControlBrowser[],
 ): ComputerUseView {
-  if (!listed) return { agents: [], uses: [...uses], browsers: [...browsers] };
-  const inBrowser = new Set(browsers.map((b) => b.agentId));
-  const agents = listed.filter((a) => !(inBrowser.has(a.agentId) && a.using.every((u) => u === "browser")));
-  const shown = new Set(agents.map((a) => a.agentId));
-  return { agents, uses: uses.filter((u) => !shown.has(u.agentId)), browsers: [...browsers] };
+  if (!listed || listed.length === 0) return { agents: [], uses: [...uses], browsers: [...browsers] };
+  let inBrowser: Set<string> | null = null;
+  if (browsers.length > 0) {
+    inBrowser = new Set<string>();
+    for (const b of browsers) inBrowser.add(b.agentId);
+  }
+  const agents: ComputerUseAgent[] = [];
+  let shown: Set<string> | null = null;
+  for (const a of listed) {
+    if (inBrowser?.has(a.agentId) && a.using.every((u) => u === "browser")) continue;
+    agents.push(a);
+    if (uses.length > 0) {
+      if (!shown) shown = new Set<string>();
+      shown.add(a.agentId);
+    }
+  }
+  const filteredUses = shown ? uses.filter((u) => !shown.has(u.agentId)) : [...uses];
+  return { agents, uses: filteredUses, browsers: [...browsers] };
 }
 
 /** The same lists, compared by what a row shows (so a poll that found nothing new renders nothing). */
 export function sameComputerUse(a: readonly ComputerUseAgent[], b: readonly ComputerUseAgent[]): boolean {
   if (a.length !== b.length) return false;
-  return a.every((x, i) => {
+  for (let i = 0; i < a.length; i++) {
+    const x = a[i];
     const y = b[i];
-    return !!y && x.agentId === y.agentId && x.agentName === y.agentName && x.using.join() === y.using.join();
-  });
+    if (!x || !y || x.agentId !== y.agentId || x.agentName !== y.agentName) return false;
+    if (x.using.length !== y.using.length) return false;
+    for (let j = 0; j < x.using.length; j++) {
+      if (x.using[j] !== y.using[j]) return false;
+    }
+  }
+  return true;
 }

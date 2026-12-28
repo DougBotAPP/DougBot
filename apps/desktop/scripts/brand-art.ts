@@ -43,7 +43,11 @@ export function picture(w: number, h: number, bg: string, body: string, k = K): 
   const img = new Resvg(svg, { fitTo: { mode: "width", value: w * k }, font: { loadSystemFonts: false } }).render();
   const p = new Picture(img.width, img.height, k);
   const rgba = img.pixels;
-  for (let i = 0; i < img.width * img.height; i++)
-    for (let c = 0; c < 3; c++) p.px[i * 3 + c] = rgba[i * 4 + c] as number;
+  const px = p.px;
+  for (let s = 0, d = 0, end = img.width * img.height * 4; s < end; s += 4, d += 3) {
+    px[d] = rgba[s] as number;
+    px[d + 1] = rgba[s + 1] as number;
+    px[d + 2] = rgba[s + 2] as number;
+  }
   return p;
 }

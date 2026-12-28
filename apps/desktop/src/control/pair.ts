@@ -53,22 +53,32 @@ export function parsePairLink(raw: string): { server: string; code: string } | n
  * here, and the person may pair a computer with it.
  */
 export function unpairedWorkspaces(list: readonly ServerWorkspaces[], snap: Snapshot): PairTarget[] {
-  const paired = new Set(
-    snap.homes
-      .filter(isPairedHome)
-      .map((h) => targetKey({ server: homeServer(h) ?? "", orgId: h.status?.org?.id ?? "" })),
-  );
-  return list.flatMap((s) =>
-    s.signedIn && s.agentsHere
-      ? s.orgs
-          .filter((o) => o.pair && !paired.has(targetKey({ server: s.server, orgId: o.id })))
-          .map((o) => ({ server: s.server, orgId: o.id, name: o.name, logo: o.logo }))
-      : [],
-  );
+  const paired = new Set<string>();
+  for (const h of snap.homes) {
+    if (isPairedHome(h)) {
+      paired.add(targetKey({ server: homeServer(h) ?? "", orgId: h.status?.org?.id ?? "" }));
+    }
+  }
+  const out: PairTarget[] = [];
+  for (const s of list) {
+    if (!s.signedIn || !s.agentsHere) continue;
+    for (const o of s.orgs) {
+      if (o.pair && !paired.has(`${s.server} ${o.id}`)) {
+        out.push({ server: s.server, orgId: o.id, name: o.name, logo: o.logo });
+      }
+    }
+  }
+  return out;
 }
 
-const signedIn = (list: readonly ServerWorkspaces[]) =>
-  new Set(list.flatMap((s) => (s.signedIn ? s.orgs.map((o) => targetKey({ server: s.server, orgId: o.id })) : [])));
+function signedIn(list: readonly ServerWorkspaces[]): Set<string> {
+  const out = new Set<string>();
+  for (const s of list) {
+    if (!s.signedIn) continue;
+    for (const o of s.orgs) out.add(`${s.server} ${o.id}`);
+  }
+  return out;
+}
 
 /**
  * The next workspace to offer this computer to once, if any: one the person signed in to (or made) since the list
@@ -84,7 +94,12 @@ export function nextOffer(
 ) {
   if (!before || !snap.loaded || snap.homes.some((h) => h.running && !h.status)) return null;
   const had = signedIn(before);
-  return unpairedWorkspaces(list, snap).find((t) => !had.has(targetKey(t)) && !offered.includes(targetKey(t))) ?? null;
+  const offeredSet = offered.length > 0 ? new Set(offered) : null;
+  for (const t of unpairedWorkspaces(list, snap)) {
+    const key = targetKey(t);
+    if (!had.has(key) && !offeredSet?.has(key)) return t;
+  }
+  return null;
 }
 
 /**

@@ -51,15 +51,19 @@ const LISTED_PROBLEMS: ReadonlySet<ServerProblem> = new Set(["server-too-old", "
  */
 export function foundServers(candidates: readonly Candidate[], checks: readonly (ServerCheck | null)[]): Found[] {
   const out: Found[] = [];
-  candidates.forEach((c, i) => {
+  const seen = new Set<string>();
+  for (let i = 0; i < candidates.length; i++) {
+    const c = candidates[i];
     const check = checks[i];
-    if (!check || out.some((f) => f.server === check.server)) return;
+    if (!c || !check || seen.has(check.server)) continue;
     if (check.ok) {
+      seen.add(check.server);
       out.push({ server: check.server, where: c.where, ...(check.instance.ownerClaim ? { problem: "no-owner" } : {}) });
     } else if (LISTED_PROBLEMS.has(check.problem)) {
+      seen.add(check.server);
       out.push({ server: check.server, where: c.where, problem: check.problem });
     }
-  });
+  }
   return out;
 }
 
@@ -138,14 +142,14 @@ export function connectOutcome(asked: string, check: ServerCheck, own: readonly 
 export const ownAddresses = (status: { url: string | null; publicUrl: string | null } | null): string[] =>
   status ? [status.url, status.publicUrl].filter((u): u is string => !!u) : [];
 
+const DEFAULT_DATA_DIR = /^(\/Users\/[^/]+|\/home\/[^/]+|\/root|~)\/\.dougbot$|^[A-Za-z]:\\Users\\[^\\]+\\\.dougbot$/;
+
 /**
  * How to start the DougBot installed from the terminal in `dir`, for a person to copy: the default folder in
  * the home (`~/.dougbot` on a Mac or Linux, `%USERPROFILE%\.dougbot` on Windows) needs no `--data`.
  */
 export const terminalStartCommand = (dir: string) =>
-  !dir || /^(\/Users\/[^/]+|\/home\/[^/]+|\/root|~)\/\.dougbot$|^[A-Za-z]:\\Users\\[^\\]+\\\.dougbot$/.test(dir)
-    ? "dougbot-server"
-    : `dougbot-server --data "${dir}"`;
+  !dir || DEFAULT_DATA_DIR.test(dir) ? "dougbot-server" : `dougbot-server --data "${dir}"`;
 
 /** The page the main window opens on a server for a link's one-time sign-in or owner claim. */
 export const handoverPath = (token: string) => `/desktop/handover#token=${token}`;

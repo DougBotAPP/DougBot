@@ -218,6 +218,7 @@ function onlyWorlds(file: string, run: Run, names: string[]) {
 }
 
 // The app's windows: each one's own table, and the events.
+const ALL_WINDOW_COMMANDS = [...new Set(Object.values(WINDOW_COMMANDS).flat())];
 for (const label of APP_WINDOWS) {
   const file = "app.cjs";
   const app = run(file, { [CHANNELS.windowLabel]: label });
@@ -234,8 +235,9 @@ for (const label of APP_WINDOWS) {
   if (typeof bridge?.invoke !== "function") fail(`${file} (${label}): invoke is missing.`);
   else {
     const allowed = WINDOW_COMMANDS[label];
+    const allowedSet = new Set(allowed);
     for (const cmd of allowed) await passes(`${file} (${label})`, bridge.invoke, app, cmd, CHANNELS.invoke);
-    const forbidden = [...new Set(Object.values(WINDOW_COMMANDS).flat())].filter((cmd) => !allowed.includes(cmd));
+    const forbidden = ALL_WINDOW_COMMANDS.filter((cmd) => !allowedSet.has(cmd));
     for (const bad of [...forbidden.slice(0, 5), "this_mac", "page_ready", "cover_hide", "constructor", 7, undefined]) {
       await refuses(`${file} (${label})`, bridge.invoke, app, bad);
     }

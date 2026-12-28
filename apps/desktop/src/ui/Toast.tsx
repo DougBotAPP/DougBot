@@ -30,6 +30,12 @@ export function ToastProvider({ children }: { children: ReactNode }) {
     const timer = setTimeout(() => setOn(false), toast.action ? 8000 : 2600);
     return () => clearTimeout(timer);
   }, [toast]);
+  // Release the toast's action closure once the hide transition has finished.
+  useEffect(() => {
+    if (on || !toast) return;
+    const timer = setTimeout(() => setToast(null), 400);
+    return () => clearTimeout(timer);
+  }, [on, toast]);
   return (
     <ToastContext.Provider value={show}>
       {children}

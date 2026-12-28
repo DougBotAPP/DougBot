@@ -231,7 +231,7 @@ body {
   color: var(--faint);
 }
 /* A shortcut reads as a Mac menu's: "⌘O" in quiet type after the words, no keycaps. */
-.dk-mi__end:has(.ac-kbd) {
+.dk-mi__end[data-kbd] {
   gap: 1px;
 }
 .dk-mi__end .ac-kbd {
@@ -391,7 +391,7 @@ body {
   line-height: 22px;
   font-weight: 500;
 }
-.dk-crow:has(> .dk-crow__end > .ac-switch) .dk-crow__title {
+.dk-crow[data-switch] .dk-crow__title {
   font-weight: 400;
 }
 .dk-crow__text small {
