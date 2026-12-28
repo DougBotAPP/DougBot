@@ -220,6 +220,7 @@ export async function openLocalAppWindow(input: {
       contextIsolation: true,
       nodeIntegration: false,
       webSecurity: true,
+      v8CacheOptions: "bypassHeatCheck",
       devTools: inspectorBuild(),
       spellcheck: true,
       ...(partition !== DEFAULT_PARTITION ? { partition } : {}),

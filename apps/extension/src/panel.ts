@@ -221,16 +221,85 @@ function showSignIn(origin: string) {
   );
 }
 
-/** The panel stays open beside the sign-in tab: it looks for the session itself, so nobody has to say they're in. */
+/** The panel stays open beside the sign-in tab: it watches navigation/visibility and backs off so idle panels stay quiet. */
 function watchSignIn(origin: string) {
   const seq = startSeq;
-  const timer = setInterval(async () => {
-    if (seq !== startSeq) return clearInterval(timer);
+  let delay = 2_500;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  let checking = false;
+  let stopped = false;
+
+  const cleanup = () => {
+    if (stopped) return;
+    stopped = true;
+    if (timer !== undefined) clearTimeout(timer);
+    chrome.tabs?.onUpdated?.removeListener(onTabUpdated);
+    document.removeEventListener("visibilitychange", onWake);
+    window.removeEventListener("focus", onWake);
+  };
+
+  const schedule = () => {
+    if (stopped) return;
+    if (timer !== undefined) clearTimeout(timer);
     if (document.hidden) return;
-    if ((await signedIn(origin)) !== true || seq !== startSeq) return;
-    clearInterval(timer);
-    void start();
-  }, 2500);
+    timer = setTimeout(() => void check(), delay);
+    delay = Math.min(delay * 2, 60_000);
+  };
+
+  const check = async () => {
+    if (stopped || seq !== startSeq) {
+      cleanup();
+      return;
+    }
+    if (document.hidden || checking) return;
+    checking = true;
+    try {
+      if ((await signedIn(origin)) === true && seq === startSeq) {
+        cleanup();
+        void start();
+        return;
+      }
+    } finally {
+      checking = false;
+    }
+    if (seq !== startSeq) {
+      cleanup();
+      return;
+    }
+    schedule();
+  };
+
+  const onTabUpdated = (_tabId: number, change: { status?: string; url?: string }, tab: chrome.tabs.Tab) => {
+    if (stopped || seq !== startSeq) {
+      cleanup();
+      return;
+    }
+    if (change.status !== "complete") return;
+    if (!tab?.url?.startsWith(origin)) return;
+    delay = 2_500;
+    void check();
+  };
+
+  const onWake = () => {
+    if (stopped || seq !== startSeq) {
+      cleanup();
+      return;
+    }
+    if (document.hidden) {
+      if (timer !== undefined) {
+        clearTimeout(timer);
+        timer = undefined;
+      }
+      return;
+    }
+    delay = 2_500;
+    void check();
+  };
+
+  chrome.tabs?.onUpdated?.addListener(onTabUpdated);
+  document.addEventListener("visibilitychange", onWake);
+  window.addEventListener("focus", onWake);
+  schedule();
 }
 
 function showNote(text: string) {

@@ -29,6 +29,7 @@ import { isMainLabel, mainLabelFor, type ServerWindowLabel } from "../shared/com
 import { api } from "./api";
 import * as appIcon from "./app-icon";
 import * as appUpdate from "./app-update";
+import { bootInfo } from "./boot-info";
 import * as cover from "./cover";
 import { withOwnScheme } from "./deep-link";
 import { servedHere } from "./discover";
@@ -68,6 +69,8 @@ import * as workspaces from "./workspaces";
 
 /** The kind of label every server window's is (`main:<id>`; `isMainLabel`). */
 export const LABEL = "main";
+/** Argument prefix carrying serialized `BootInfo` to `preload/main-window.ts` without a synchronous IPC roundtrip. */
+export const BOOT_INFO_ARG = "--dougbot-boot-info=";
 
 /** The site sends social sign-in here: it must open in the browser, never in the window. */
 export const BROWSER_SIGN_IN = "/desktop/sign-in";
@@ -990,6 +993,7 @@ export function windowOptions(
       // Hidden, the page keeps running, as Slack's: conversations stay live, the Dock badge stays right, and coming back finds it as it was.
       backgroundThrottling: false,
       v8CacheOptions: "bypassHeatCheck",
+      additionalArguments: [`${BOOT_INFO_ARG}${encodeURIComponent(JSON.stringify(bootInfo()))}`],
       devTools: inspectorBuild(),
       spellcheck: true,
       // The default session for every server but one on this computer's loopback beside the server here (sessions.ts).

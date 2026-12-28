@@ -128,13 +128,21 @@ function resetPanels() {
   sumPanels();
 }
 
-/** Forgets what any panel said of that tab: its approval wait and its notes. */
-function forgetTabInPanels(tabId: number) {
+/** Forgets what any panel said of that tab: its approval wait and its notes. Returns true when any state changed. */
+function forgetTabInPanels(tabId: number): boolean {
+  let changed = false;
   for (const p of panelStates.values()) {
-    if (p.waiting?.tabId === tabId) p.waiting = null;
-    if (p.annotating?.tabId === tabId) p.annotating = null;
+    if (p.waiting?.tabId === tabId) {
+      p.waiting = null;
+      changed = true;
+    }
+    if (p.annotating?.tabId === tabId) {
+      p.annotating = null;
+      changed = true;
+    }
   }
-  sumPanels();
+  if (changed) sumPanels();
+  return changed;
 }
 
 function panelTabOf(port: chrome.runtime.Port): number | null {
@@ -206,7 +214,9 @@ async function buildSnapshot(checkServer = false): Promise<WorkerSnapshot> {
 }
 
 function broadcastSnapshot(checkServer = false) {
+  if (statusPorts.size === 0) return;
   void buildSnapshot(checkServer).then((snapshot) => {
+    if (statusPorts.size === 0) return;
     const message: ToStatusPage = { type: "snapshot", snapshot };
     for (const port of statusPorts) {
       try {
@@ -218,7 +228,20 @@ function broadcastSnapshot(checkServer = false) {
   });
 }
 
+let lastBadgeKey: string | null = null;
+
+function badgeKey(): string {
+  if (waitingApproval) return `wait:${waitingApproval.agentName}:${waitingApproval.label}`;
+  if (annotating) return `pin:${annotating.count}`;
+  if (workingAgent) return `work:${workingAgent}`;
+  if (agentAllowed) return "allow";
+  return "idle";
+}
+
 function syncBadge() {
+  const next = badgeKey();
+  if (next === lastBadgeKey) return;
+  lastBadgeKey = next;
   void applyToolbarBadge({
     agentAllowed,
     workingAgent,
@@ -314,9 +337,14 @@ async function openOnboardingTab(query = "") {
 
 chrome.runtime.onInstalled.addListener(({ reason }) => {
   recordEvent("extension.installed", { reason });
+  void syncXScript();
   if (reason === "install") {
     void openOnboardingTab("?first-run");
   }
+});
+
+chrome.runtime.onStartup.addListener(() => {
+  void syncXScript();
 });
 
 installDebuggerHubListeners();
@@ -348,29 +376,33 @@ chrome.tabs.onRemoved.addListener((tabId) => {
     void setTabSession(tabId, null);
     void forgetSessionColor(gone.key);
   });
-  activeStatusTabs.delete(tabId);
-  if (waitingIn(tabId)) void clearApprovalNotice(tabId);
-  forgetTabInPanels(tabId);
-  syncBadge();
+  const wasStatus = activeStatusTabs.delete(tabId);
+  const wasWaiting = waitingIn(tabId);
+  if (wasWaiting) void clearApprovalNotice(tabId);
+  const panelChanged = forgetTabInPanels(tabId);
+  if (wasStatus || wasWaiting || panelChanged) syncBadge();
   broadcastSnapshot(false);
 });
 
-// Re-apply toolbar badge & status pill after navigation inside an active tab.
+// Re-apply toolbar badge & status pill after navigation inside an active agent tab.
 chrome.tabs.onUpdated.addListener((tabId, change) => {
-  if (change.status === "complete") {
-    // The tab's own panel says who works there (no one, when it went quiet); a tab no panel holds, the one at work.
-    const own = [...panelStates.values()].find((p) => p.tabId === tabId);
-    const here = own ? own.working : workingAgent;
-    // A question on that page stays: the working notch would cover it.
-    if (here && activeStatusTabs.has(tabId) && !waitingIn(tabId)) {
-      void pushPageStatus(tabId, { mode: "working", agentName: here });
-    }
-    syncBadge();
+  if (change.status !== "complete" || !activeStatusTabs.has(tabId)) return;
+  // The tab's own panel says who works there (no one, when it went quiet); a tab no panel holds, the one at work.
+  const own = [...panelStates.values()].find((p) => p.tabId === tabId);
+  const here = own ? own.working : workingAgent;
+  // A question on that page stays: the working notch would cover it.
+  if (here && !waitingIn(tabId)) {
+    void pushPageStatus(tabId, { mode: "working", agentName: here });
   }
+  syncBadge();
 });
 
 chrome.storage.onChanged.addListener((changes, area) => {
   if (area !== "local") return;
+  if (SERVER_KEY in changes) {
+    lastServer = null;
+    lastConnection = "unconfigured";
+  }
   broadcastSnapshot(SERVER_KEY in changes);
 });
 
@@ -536,7 +568,6 @@ async function syncXScript() {
     await chrome.scripting.unregisterContentScripts({ ids: [X_SCRIPT_ID] }).catch(() => undefined);
   }
 }
-void syncXScript();
 chrome.permissions.onAdded.addListener(() => void syncXScript());
 chrome.permissions.onRemoved.addListener(() => void syncXScript());
 

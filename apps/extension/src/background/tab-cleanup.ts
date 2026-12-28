@@ -68,6 +68,22 @@ export function wasClaimedByUser(
   return false;
 }
 
+type AlarmsWithClear = typeof chrome.alarms & { clear?: (name: string) => Promise<boolean> };
+
+/** Keeps the 5-minute cleanup alarm scheduled only while at least one agent tab is tracked. */
+async function syncCleanupAlarm(): Promise<void> {
+  const alarms = chrome.alarms as AlarmsWithClear | undefined;
+  if (!alarms) return;
+  if (tracked.size > 0) {
+    const existing = await alarms.get(CLEANUP_ALARM).catch(() => undefined);
+    if (!existing) {
+      await alarms.create(CLEANUP_ALARM, { periodInMinutes: 5 }).catch(() => undefined);
+    }
+    return;
+  }
+  await alarms.clear?.(CLEANUP_ALARM)?.catch(() => undefined);
+}
+
 function persist() {
   const list = Array.from(tracked.values());
   return serialize(async () => {
@@ -103,6 +119,7 @@ export function restore(): Promise<void> {
       });
     }
     if (changed) await persist();
+    if (tracked.size > 0) void syncCleanupAlarm();
   })();
   return restored;
 }
@@ -130,6 +147,7 @@ export async function trackAgentTab(tabId: number, groupId = chrome.tabGroups.TA
   });
   recordEvent("tabs.tracked", { tabId, groupId, mutedByUs });
   await persist();
+  await syncCleanupAlarm();
   onChange?.();
 }
 
@@ -194,13 +212,17 @@ async function safeRemoveTabs(tabIds: number[]): Promise<number> {
     tracked.delete(tabId);
   }
   await persist();
+  if (tracked.size === 0) void syncCleanupAlarm();
   onChange?.();
   return closed;
 }
 
 export async function sweepIdleTabs(busyTabIds: ReadonlySet<number>): Promise<number> {
   await restore();
-  if (tracked.size === 0) return 0;
+  if (tracked.size === 0) {
+    void syncCleanupAlarm();
+    return 0;
+  }
   const idleMinutes = parseAgentIdleClose(await readStorageKey(AGENT_IDLE_CLOSE_KEY));
   const expired = selectExpiredTabs(tracked.values(), idleMinutes, Date.now(), busyTabIds);
   if (expired.length === 0) return 0;
@@ -221,6 +243,7 @@ export function installTabCleanupListeners(getBusyTabIds: () => ReadonlySet<numb
   chrome.tabs.onRemoved.addListener((tabId) => {
     if (!tracked.delete(tabId)) return;
     void persist();
+    if (tracked.size === 0) void syncCleanupAlarm();
     onChange?.();
   });
 
@@ -231,6 +254,7 @@ export function installTabCleanupListeners(getBusyTabIds: () => ReadonlySet<numb
       tracked.delete(tabId);
       recordEvent("tabs.claimedByUser", { tabId });
       void persist();
+      if (tracked.size === 0) void syncCleanupAlarm();
       onChange?.();
     }
   });
@@ -252,12 +276,7 @@ export function installTabCleanupListeners(getBusyTabIds: () => ReadonlySet<numb
   chrome.runtime.onStartup.addListener(() => {
     tracked.clear();
     void chrome.storage.local.remove(STORAGE_KEY).catch(() => undefined);
-  });
-
-  void chrome.alarms.get(CLEANUP_ALARM).then((existing) => {
-    if (!existing) {
-      void chrome.alarms.create(CLEANUP_ALARM, { periodInMinutes: 5 }).catch(() => undefined);
-    }
+    void syncCleanupAlarm();
   });
 
   void restore();

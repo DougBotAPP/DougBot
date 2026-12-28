@@ -38,10 +38,13 @@ export function labelOf(contents: { readonly id: number }): PageLabel | null {
   return null;
 }
 
-/** Every app window hears `event` (the server windows' remote pages and their covers hear nothing). */
+/**
+ * Every app window with store/shell state hears `event` (the server windows' remote pages, their covers, and the
+ * standalone `pointer` overlay hear nothing from broadcasts; targeted events still reach `pointer` via `emitTo`).
+ */
 export function emit(event: string, payload?: unknown): void {
   for (const [label, page] of pages) {
-    if (isMainLabel(label) || isCoverLabel(label) || page.isDestroyed()) continue;
+    if (isMainLabel(label) || isCoverLabel(label) || label === "pointer" || page.isDestroyed()) continue;
     page.send(CHANNELS.event, { event, payload: payload ?? null });
   }
 }

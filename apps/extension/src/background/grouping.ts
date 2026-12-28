@@ -27,6 +27,7 @@ const groups = new Set<number>();
 const agentGroups = new Map<string, number>();
 let sharedGroupId: number | undefined;
 let restored: Promise<void> | undefined;
+let restoredDone = false;
 const keepers: ((tabId: number) => boolean)[] = [];
 
 export function keepGroupOpenWhile(check: (tabId: number) => boolean) {
@@ -68,7 +69,10 @@ function restore(): Promise<void> {
         for (const id of list) if (typeof id === "number") groups.add(id);
       }
     })
-    .catch(() => undefined);
+    .catch(() => undefined)
+    .finally(() => {
+      restoredDone = true;
+    });
   return restored;
 }
 
@@ -189,6 +193,7 @@ export async function groupAgentTab(
 /** Always expands the group holding `tabId` (used on handoff / approval so the user sees it immediately). */
 export async function expandTabGroup(tabId: number): Promise<void> {
   await restore();
+  if (groups.size === 0) return;
   const tab = await chrome.tabs.get(tabId).catch(() => undefined);
   if (tab?.groupId !== undefined && tab.groupId !== chrome.tabGroups.TAB_GROUP_ID_NONE && groups.has(tab.groupId)) {
     await chrome.tabGroups.update(tab.groupId, { collapsed: false }).catch(() => undefined);
@@ -198,6 +203,7 @@ export async function expandTabGroup(tabId: number): Promise<void> {
 /** Folds the tab's group back up once approval finishes (unless active or auto-collapse is off). */
 export async function settleTabGroup(tabId: number): Promise<void> {
   await restore();
+  if (groups.size === 0) return;
   const tab = await chrome.tabs.get(tabId).catch(() => undefined);
   if (tab?.groupId !== undefined && tab.groupId !== chrome.tabGroups.TAB_GROUP_ID_NONE && groups.has(tab.groupId)) {
     await collapseUnlessActive(tab.groupId);
@@ -206,7 +212,9 @@ export async function settleTabGroup(tabId: number): Promise<void> {
 
 export function installGroupingListeners() {
   chrome.tabs.onActivated.addListener(({ tabId, windowId }) => {
+    if (restoredDone && groups.size === 0) return;
     void restore().then(async () => {
+      if (groups.size === 0) return;
       if ((await collapseMode()) === "off") return;
       const tab = await chrome.tabs.get(tabId).catch(() => undefined);
       for (const groupId of groups) {
@@ -238,6 +246,8 @@ export function installGroupingListeners() {
     groups.clear();
     agentGroups.clear();
     sharedGroupId = undefined;
+    restored = Promise.resolve();
+    restoredDone = true;
     void chrome.storage.local.remove(STORAGE_KEY).catch(() => undefined);
   });
 
@@ -339,6 +349,7 @@ async function groupSessionTab(tabId: number, windowId: number, session: { key: 
 /** The session's name changed (a new task in its panel): its group says so. */
 export async function renameSessionGroup(tabId: number, session: { key: string; title: string }): Promise<void> {
   await restore();
+  if (groups.size === 0) return;
   const tab = await chrome.tabs.get(tabId).catch(() => undefined);
   if (!tab || tab.groupId === undefined || !groups.has(tab.groupId)) return;
   const color = await sessionColor(session.key, tab.windowId);
