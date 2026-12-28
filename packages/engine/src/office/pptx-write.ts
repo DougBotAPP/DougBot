@@ -11,7 +11,7 @@ import {
   themeOf,
 } from "@dougbot/live";
 import { imageSize } from "../image-size";
-import { zip } from "../zip";
+import { zipAsync } from "../zip";
 import { type ChartMark, chartMarks } from "./chart-draw";
 import { imageTypeOf } from "./package";
 import { XML_HEAD, xmlAttr, xmlText } from "./xml";
@@ -631,5 +631,5 @@ export async function writePptx(deck: DeckView, media: DeckMediaReader): Promise
     ...pictures.map((p): [string, Uint8Array] => [`ppt/${p.path}`, p.bytes]),
   ];
   // Pictures are compressed already: stored as they are.
-  return zip(files, { store: (path) => path.startsWith("ppt/media/") });
+  return zipAsync(files, { store: (path) => path.startsWith("ppt/media/") });
 }

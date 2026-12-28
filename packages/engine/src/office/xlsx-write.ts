@@ -1,5 +1,5 @@
 import { type CellStyle, colName, type SheetData, type WorkbookData } from "@dougbot/live";
-import { zip } from "../zip";
+import { zip, zipAsync } from "../zip";
 import { addFunctionPrefixes } from "./formulas";
 import { BUILTIN_NUMBER_FORMATS } from "./xlsx-read";
 import { XML_HEAD, xmlAttr, xmlText } from "./xml";
@@ -319,15 +319,14 @@ function worksheetXml(
   ].join("");
 }
 
-/** A workbook as an `.xlsx` file. */
-export function writeXlsx(data: WorkbookData): Uint8Array {
+function xlsxEntries(data: WorkbookData): [string, string][] {
   const sheets = data.sheets.length > 0 ? data.sheets : [{ name: "Sheet1", rows: 1, cols: 1, cells: [] }];
   const names = sheetNames(sheets);
   const styles = styleTable();
   const strings = stringTable();
   const worksheets = sheets.map((sheet, i) => worksheetXml(sheet, i === 0, styles, strings));
   const now = new Date().toISOString().replace(/\.\d+Z$/, "Z");
-  const files: [string, string][] = [
+  return [
     [
       "[Content_Types].xml",
       `${XML_HEAD}<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/>${worksheets.map((_, i) => `<Override PartName="/xl/worksheets/sheet${i + 1}.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>`).join("")}<Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/><Override PartName="/xl/sharedStrings.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sharedStrings+xml"/><Override PartName="/docProps/core.xml" ContentType="application/vnd.openxmlformats-package.core-properties+xml"/><Override PartName="/docProps/app.xml" ContentType="application/vnd.openxmlformats-officedocument.extended-properties+xml"/></Types>`,
@@ -356,5 +355,14 @@ export function writeXlsx(data: WorkbookData): Uint8Array {
     ["xl/styles.xml", styles.xml()],
     ["xl/sharedStrings.xml", strings.xml()],
   ];
-  return zip(files);
+}
+
+/** A workbook as an `.xlsx` file. */
+export function writeXlsx(data: WorkbookData): Uint8Array {
+  return zip(xlsxEntries(data));
+}
+
+/** Async counterpart of `writeXlsx`: deflates the OOXML package on the native thread pool. */
+export function writeXlsxAsync(data: WorkbookData): Promise<Uint8Array> {
+  return zipAsync(xlsxEntries(data));
 }

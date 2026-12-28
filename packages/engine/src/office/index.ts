@@ -1,10 +1,10 @@
 import type { WorkbookData } from "@dougbot/live";
 import { readCsv } from "./csv";
 import { OFFICE_LIMITS, officeTooLarge, officeUnreadable, officeUnsupported } from "./limits";
-import { readOds } from "./ods-read";
+import { readOdsAsync } from "./ods-read";
 import { isCompoundFile, isZipFile } from "./package";
 import { readBiff } from "./xls-read";
-import { readXlsx } from "./xlsx-read";
+import { readXlsxAsync } from "./xlsx-read";
 
 /**
  * Office files on the server (ADR 0198): uploaded workbooks, decks and Word documents read into what the apps draw
@@ -25,13 +25,13 @@ export {
   officeUnreadable,
   officeUnsupported,
 } from "./limits";
-export { odsFormula, readOds } from "./ods-read";
+export { odsFormula, readOds, readOdsAsync } from "./ods-read";
 export { readPptx } from "./pptx-read";
 export { type DeckMediaReader, writePptx } from "./pptx-write";
 export { slidesPdf } from "./slides-pdf";
 export { readBiff, readXls } from "./xls-read";
-export { BUILTIN_NUMBER_FORMATS, readXlsx } from "./xlsx-read";
-export { writeXlsx } from "./xlsx-write";
+export { BUILTIN_NUMBER_FORMATS, readXlsx, readXlsxAsync } from "./xlsx-read";
+export { writeXlsx, writeXlsxAsync } from "./xlsx-write";
 
 /** The Office formats the server reads, by what they are. */
 export type OfficeFormat = "xlsx" | "xls" | "ods" | "csv" | "tsv" | "pptx" | "docx";
@@ -91,7 +91,7 @@ export async function readWorkbook(bytes: Uint8Array, name: string, contentType 
   const format = officeFormatOf(name, contentType);
   if (format === "csv" || format === "tsv") return readCsv(bytes, name);
   if (format === "xlsx" || format === "xls" || format === "ods") {
-    if (isZipFile(bytes)) return format === "ods" ? readOds(bytes) : readXlsx(bytes);
+    if (isZipFile(bytes)) return format === "ods" ? readOdsAsync(bytes) : readXlsxAsync(bytes);
     if (isCompoundFile(bytes)) return readBiff(bytes);
     // Old exports often save their text as `.xls`; anything else under a workbook's name is no workbook.
     if (format === "xls") return readCsv(bytes, name);

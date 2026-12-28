@@ -1,5 +1,5 @@
 import { ValidationError } from "../errors";
-import { inflateZipEntry, listZip, type ZipListing } from "../zip";
+import { inflateZipEntry, inflateZipEntryAsync, listZip, type ZipListing } from "../zip";
 import { OFFICE_LIMITS, officeEncrypted, officeTooLarge, officeUnreadable } from "./limits";
 import { attr, type Element, kids, MAX_PACKAGE_TAGS, parseXml, tagCount } from "./xml";
 
@@ -78,6 +78,8 @@ export class OfficePackage {
   private readonly entries = new Map<string, ZipListing>();
   private readonly xmlCache = new Map<string, Element | null>();
   private readonly relsCache = new Map<string, Map<string, Relationship>>();
+  private readonly inflated = new Map<string, Uint8Array>();
+  private prefetchedBytes = 0;
   private used = 0;
   /** Tags of the parts parsed so far (`MAX_PACKAGE_TAGS`). */
   private tags = 0;
@@ -129,6 +131,8 @@ export class OfficePackage {
     if (!entry) return null;
     if (this.used + entry.size > OFFICE_LIMITS.unpackedBytes) throw officeTooLarge("unpacked");
     this.used += entry.size;
+    const ready = this.inflated.get(key as string);
+    if (ready) return ready;
     try {
       return inflateZipEntry(this.buffer, entry);
     } catch (error) {
@@ -137,13 +141,48 @@ export class OfficePackage {
     }
   }
 
+  /** Async counterpart of `bytes`: inflates on the native thread pool with the same budget and error checks. */
+  async bytesAsync(path: string): Promise<Uint8Array | null> {
+    const key = normalizePath(path)?.toLowerCase();
+    const entry = key ? this.entries.get(key) : undefined;
+    if (!entry) return null;
+    if (this.used + entry.size > OFFICE_LIMITS.unpackedBytes) throw officeTooLarge("unpacked");
+    this.used += entry.size;
+    const ready = this.inflated.get(key as string);
+    if (ready) return ready;
+    try {
+      return await inflateZipEntryAsync(this.buffer, entry);
+    } catch (error) {
+      if (error instanceof ValidationError && /encrypted/i.test(error.message)) throw officeEncrypted();
+      throw officeUnreadable(`${entry.path} is damaged`);
+    }
+  }
+
+  /** Pre-inflates a deflated part within the remaining budget so a later `bytes()` skips sync zlib. */
+  async prefetchAsync(path: string): Promise<void> {
+    const key = normalizePath(path)?.toLowerCase();
+    if (!key || this.inflated.has(key)) return;
+    const entry = this.entries.get(key);
+    if (!entry || entry.method === 0) return;
+    if (this.used + this.prefetchedBytes + entry.size > OFFICE_LIMITS.unpackedBytes) return;
+    this.prefetchedBytes += entry.size;
+    try {
+      this.inflated.set(key, await inflateZipEntryAsync(this.buffer, entry));
+    } catch {
+      // Leave sync `bytes()` to raise the exact error if this part is actually read.
+    }
+  }
+
   /** A part as text (UTF-8, or UTF-16 by its byte order mark); null when there is no such part. */
   text(path: string): string | null {
     const bytes = this.bytes(path);
-    if (!bytes) return null;
-    if (bytes[0] === 0xff && bytes[1] === 0xfe) return new TextDecoder("utf-16le").decode(bytes.subarray(2));
-    if (bytes[0] === 0xfe && bytes[1] === 0xff) return new TextDecoder("utf-16be").decode(bytes.subarray(2));
-    return new TextDecoder().decode(bytes);
+    return bytes ? decodeOfficeText(bytes) : null;
+  }
+
+  /** Async counterpart of `text`: inflates on the native thread pool. */
+  async textAsync(path: string): Promise<string | null> {
+    const bytes = await this.bytesAsync(path);
+    return bytes ? decodeOfficeText(bytes) : null;
   }
 
   /** A part's root element (parsed once); null when there is no such part. */
@@ -160,22 +199,36 @@ export class OfficePackage {
     return root;
   }
 
+  /** Async counterpart of `xml`: inflates on the native thread pool and caches the parsed tree. */
+  async xmlAsync(path: string): Promise<Element | null> {
+    const key = normalizePath(path)?.toLowerCase() ?? "";
+    if (this.xmlCache.has(key)) return this.xmlCache.get(key) ?? null;
+    const text = await this.textAsync(path);
+    if (text !== null) {
+      this.tags += tagCount(text);
+      if (this.tags > MAX_PACKAGE_TAGS) throw officeUnreadable("it is too large to read");
+    }
+    const root = text === null ? null : parseXml(text, path);
+    this.xmlCache.set(key, root);
+    return root;
+  }
+
   /** A part's relationships by id (none when it has no relationships part). */
   rels(part: string): Map<string, Relationship> {
     const key = normalizePath(part)?.toLowerCase() ?? "";
     const cached = this.relsCache.get(key);
     if (cached) return cached;
-    const out = new Map<string, Relationship>();
-    const root = this.xml(relsPathOf(normalizePath(part) ?? part));
-    for (const rel of kids(root, "Relationship")) {
-      const id = attr(rel, "Id");
-      const rawTarget = attr(rel, "Target");
-      if (!id || rawTarget === null) continue;
-      const external = attr(rel, "TargetMode") === "External";
-      const target = external ? rawTarget : resolveTarget(part, rawTarget);
-      if (target === null) continue;
-      out.set(id, { id, type: attr(rel, "Type") ?? "", target, external });
-    }
+    const out = parseRels(part, this.xml(relsPathOf(normalizePath(part) ?? part)));
+    this.relsCache.set(key, out);
+    return out;
+  }
+
+  /** Async counterpart of `rels`: inflates the relationships XML on the native thread pool. */
+  async relsAsync(part: string): Promise<Map<string, Relationship>> {
+    const key = normalizePath(part)?.toLowerCase() ?? "";
+    const cached = this.relsCache.get(key);
+    if (cached) return cached;
+    const out = parseRels(part, await this.xmlAsync(relsPathOf(normalizePath(part) ?? part)));
     this.relsCache.set(key, out);
     return out;
   }
@@ -187,9 +240,22 @@ export class OfficePackage {
     return rel && !rel.external ? rel.target : null;
   }
 
+  /** Async counterpart of `target`. */
+  async targetAsync(part: string, id: string | null): Promise<string | null> {
+    if (!id) return null;
+    const rel = (await this.relsAsync(part)).get(id);
+    return rel && !rel.external ? rel.target : null;
+  }
+
   /** The first relationship of a type (`REL.*`, matched by the end of its URI), or null. */
   relOfType(part: string, type: string): Relationship | null {
     for (const rel of this.rels(part).values()) if (rel.type.endsWith(type)) return rel;
+    return null;
+  }
+
+  /** Async counterpart of `relOfType`. */
+  async relOfTypeAsync(part: string, type: string): Promise<Relationship | null> {
+    for (const rel of (await this.relsAsync(part)).values()) if (rel.type.endsWith(type)) return rel;
     return null;
   }
 
@@ -203,6 +269,32 @@ export class OfficePackage {
     const rel = this.relOfType("", REL.officeDocument);
     return rel && !rel.external && this.has(rel.target) ? rel.target : fallback;
   }
+
+  /** Async counterpart of `mainPart`. */
+  async mainPartAsync(fallback: string): Promise<string> {
+    const rel = await this.relOfTypeAsync("", REL.officeDocument);
+    return rel && !rel.external && this.has(rel.target) ? rel.target : fallback;
+  }
+}
+
+function decodeOfficeText(bytes: Uint8Array): string {
+  if (bytes[0] === 0xff && bytes[1] === 0xfe) return new TextDecoder("utf-16le").decode(bytes.subarray(2));
+  if (bytes[0] === 0xfe && bytes[1] === 0xff) return new TextDecoder("utf-16be").decode(bytes.subarray(2));
+  return new TextDecoder().decode(bytes);
+}
+
+function parseRels(part: string, root: Element | null): Map<string, Relationship> {
+  const out = new Map<string, Relationship>();
+  for (const rel of kids(root, "Relationship")) {
+    const id = attr(rel, "Id");
+    const rawTarget = attr(rel, "Target");
+    if (!id || rawTarget === null) continue;
+    const external = attr(rel, "TargetMode") === "External";
+    const target = external ? rawTarget : resolveTarget(part, rawTarget);
+    if (target === null) continue;
+    out.set(id, { id, type: attr(rel, "Type") ?? "", target, external });
+  }
+  return out;
 }
 
 /** A picture's type by its first bytes (PNG, JPEG, GIF, WebP): the only pictures the apps are given. */

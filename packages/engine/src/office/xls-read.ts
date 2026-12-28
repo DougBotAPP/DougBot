@@ -10,7 +10,7 @@ import { CompoundFile } from "./cfb";
 import { indexedColor } from "./colors";
 import { stripFunctionPrefixes } from "./formulas";
 import { isOfficeError, OFFICE_LIMITS, officeEncrypted, officeTooLarge, officeUnreadable } from "./limits";
-import { readOds } from "./ods-read";
+import { readOdsAsync } from "./ods-read";
 import { isCompoundFile, isZipFile } from "./package";
 import { BIFF_ERRORS, type FormulaContext, FUNCTION_NAME_MARK, formulaText } from "./xls-formula";
 import { BUILTIN_NUMBER_FORMATS, ptToPx, widthToPx } from "./xlsx-read";
@@ -795,7 +795,7 @@ function readBiffBook(bytes: Uint8Array): WorkbookData {
 /** A legacy `.xls` or an `.ods` workbook as data: its visible sheets in order. */
 export async function readXls(bytes: Uint8Array): Promise<WorkbookData> {
   if (bytes.byteLength > OFFICE_LIMITS.inputBytes) throw officeTooLarge("size");
-  if (isZipFile(bytes)) return readOds(bytes);
+  if (isZipFile(bytes)) return readOdsAsync(bytes);
   if (isCompoundFile(bytes)) return readBiff(bytes);
   throw officeUnreadable("it is not a spreadsheet");
 }

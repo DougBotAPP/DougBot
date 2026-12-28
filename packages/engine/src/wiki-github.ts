@@ -2,7 +2,7 @@ import { SECRET_FILE } from "./agent-import";
 import { ValidationError } from "./errors";
 import { can, requirePermission } from "./organizations";
 import { type GithubReadDeps, linkedRepository } from "./skills";
-import { inflateZipEntry, zip } from "./zip";
+import { inflateZipEntryAsync, zipAsync } from "./zip";
 
 /**
  * Notes for the wiki from a GitHub link (a repository, a folder or one Markdown file): what the app's own import
@@ -39,7 +39,7 @@ export async function readGithubNotes(deps: GithubReadDeps, actorId: string, org
     const entry = files.get(target.path);
     if (!entry || !NOTE.test(target.path)) throw new ValidationError("Link a Markdown file, a folder or a repository");
     if (entry.size > WIKI_GITHUB_LIMITS.fileBytes) throw tooLarge();
-    return zip([[target.path.split("/").pop() ?? target.path, inflateZipEntry(archive, entry)]]);
+    return zipAsync([[target.path.split("/").pop() ?? target.path, await inflateZipEntryAsync(archive, entry)]]);
   }
   const base = target.path.replace(/^\/+|\/+$/g, "");
   const prefix = base ? `${base}/` : "";
@@ -54,7 +54,8 @@ export async function readGithubNotes(deps: GithubReadDeps, actorId: string, org
   }
   let total = notes.reduce((n, f) => n + f.entry.size, 0);
   if (notes.length > WIKI_GITHUB_LIMITS.notes || total > WIKI_GITHUB_LIMITS.bytes) throw tooLarge();
-  const read = notes.map((f) => ({ path: f.path, data: inflateZipEntry(archive, f.entry) }));
+  const read: { path: string; data: Uint8Array }[] = [];
+  for (const f of notes) read.push({ path: f.path, data: await inflateZipEntryAsync(archive, f.entry) });
   const text = read.map((f) => new TextDecoder().decode(f.data)).join("\n");
   /** A note names the file, as written or as a link encodes it. */
   const named = (path: string) => text.includes(nameOf(path)) || text.includes(encodeURIComponent(nameOf(path)));
@@ -67,8 +68,7 @@ export async function readGithubNotes(deps: GithubReadDeps, actorId: string, org
       total += f.entry.size;
       return true;
     });
-  return zip([
-    ...read.map((f): [string, Uint8Array] => [f.path, f.data]),
-    ...attachments.map((f): [string, Uint8Array] => [f.path, inflateZipEntry(archive, f.entry)]),
-  ]);
+  const attachmentEntries: [string, Uint8Array][] = [];
+  for (const f of attachments) attachmentEntries.push([f.path, await inflateZipEntryAsync(archive, f.entry)]);
+  return zipAsync([...read.map((f): [string, Uint8Array] => [f.path, f.data]), ...attachmentEntries]);
 }

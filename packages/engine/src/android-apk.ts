@@ -1,4 +1,7 @@
-import { inflateRawSync } from "node:zlib";
+import { promisify } from "node:util";
+import { inflateRaw, inflateRawSync } from "node:zlib";
+
+const inflateRawAsync = promisify(inflateRaw);
 
 /**
  * Zero-config version inspection for the Android APK hosted at `ANDROID_APK_URL`
@@ -113,6 +116,32 @@ export function extractZipLocalFileData(buf: Uint8Array, compressedSize: number,
   if (method === 8) {
     try {
       const inflated = inflateRawSync(compressed, { maxOutputLength: MAX_MANIFEST_UNCOMPRESSED_BYTES });
+      return new Uint8Array(inflated.buffer, inflated.byteOffset, inflated.byteLength);
+    } catch {
+      return null;
+    }
+  }
+  return null;
+}
+
+/** Async counterpart of `extractZipLocalFileData`: inflates on the native thread pool. */
+export async function extractZipLocalFileDataAsync(
+  buf: Uint8Array,
+  compressedSize: number,
+  method: number,
+): Promise<Uint8Array | null> {
+  const sizes = zipLocalHeaderSizes(buf);
+  if (!sizes || compressedSize < 0 || compressedSize > MAX_MANIFEST_COMPRESSED_BYTES) return null;
+  const dataOff = 30 + sizes.nameLen + sizes.extraLen;
+  if (dataOff + compressedSize > buf.length) return null;
+  const compressed = buf.subarray(dataOff, dataOff + compressedSize);
+  if (method === 0) {
+    if (compressed.length > MAX_MANIFEST_UNCOMPRESSED_BYTES) return null;
+    return compressed;
+  }
+  if (method === 8) {
+    try {
+      const inflated = await inflateRawAsync(compressed, { maxOutputLength: MAX_MANIFEST_UNCOMPRESSED_BYTES });
       return new Uint8Array(inflated.buffer, inflated.byteOffset, inflated.byteLength);
     } catch {
       return null;
@@ -377,7 +406,7 @@ export async function readRemoteAndroidApk(options: {
       if (!localBuf) return prev?.value ?? null;
     }
 
-    const xml = extractZipLocalFileData(localBuf, entry.compressedSize, entry.method);
+    const xml = await extractZipLocalFileDataAsync(localBuf, entry.compressedSize, entry.method);
     const manifest = xml ? parseBinaryAndroidManifest(xml) : null;
     if (!manifest) return prev?.value ?? null;
 

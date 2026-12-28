@@ -1,8 +1,13 @@
-import { inflateSync } from "node:zlib";
+import { promisify } from "node:util";
+import { inflate, inflateSync } from "node:zlib";
 import { PDF_MEDIA_TYPE, type ToolImage } from "@dougbot/providers";
 import { MODEL_IMAGE_BYTES, sniffModelImage } from "./avatars";
 import { decodeXmlEntities, formatBytes, tableToCsv, textOfBytes } from "./format";
-import { inflateZipEntry, listZip, type ZipListing } from "./zip";
+import { inflateZipEntry, inflateZipEntryAsync, listZip, type ZipListing } from "./zip";
+
+const inflateAsync = promisify(inflate);
+const toBase64 = (bytes: Uint8Array) =>
+  Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength).toString("base64");
 
 /**
  * Any file as an AI reads it (`fileForModel`, `read_file`): a picture or a PDF as itself, text and code as text,
@@ -88,6 +93,19 @@ function objectStreams(latin1: string): [number, number][] {
   return found;
 }
 
+function countPdfPages(parts: string[]): number {
+  let pages = 1;
+  for (const part of parts) {
+    pages = Math.max(pages, part.match(PAGE_OBJECT)?.length ?? 0);
+    // A page tree's `/Count` sits in the same dictionary as its `/Type /Pages`, with no `>` between them.
+    for (const dict of part.split(">")) {
+      if (!PAGES_TYPE.test(dict)) continue;
+      for (const m of dict.matchAll(COUNT)) pages = Math.max(pages, Number(m[1]));
+    }
+  }
+  return pages;
+}
+
 /**
  * A PDF's pages (at least one): its page objects or its page tree's `/Count`, whichever says more, read in the
  * compressed object streams too (PDF 1.5+, where most generators keep them), so a long PDF never passes as short.
@@ -102,52 +120,29 @@ export function pdfPages(bytes: Uint8Array): number {
       // Not Flate, cut, or too big: its pages go uncounted.
     }
   }
-  let pages = 1;
-  for (const part of parts) {
-    pages = Math.max(pages, part.match(PAGE_OBJECT)?.length ?? 0);
-    // A page tree's `/Count` sits in the same dictionary as its `/Type /Pages`, with no `>` between them.
-    for (const dict of part.split(">")) {
-      if (!PAGES_TYPE.test(dict)) continue;
-      for (const m of dict.matchAll(COUNT)) pages = Math.max(pages, Number(m[1]));
+  return countPdfPages(parts);
+}
+
+/** Async counterpart of `pdfPages`: inflates compressed object streams on the native thread pool. */
+export async function pdfPagesAsync(bytes: Uint8Array): Promise<number> {
+  const latin1 = new TextDecoder("latin1").decode(bytes);
+  const parts = [latin1];
+  for (const [start, end] of objectStreams(latin1)) {
+    try {
+      const inflated = await inflateAsync(bytes.subarray(start, end), { maxOutputLength: OBJECT_STREAM_BYTES });
+      parts.push(inflated.toString("latin1"));
+    } catch {
+      // Not Flate, cut, or too big: its pages go uncounted.
     }
   }
-  return pages;
+  return countPdfPages(parts);
 }
 
 /** What the AI is told of a file past `MODEL_FILE_READ_BYTES`, read by its name and type alone. */
 export const tooBigToReadNote = (name: string, contentType: string, size: number) =>
   `It is a file of ${formatBytes(size)} (${extensionOf(name) ? `.${extensionOf(name)}, ` : ""}${contentType}), too big to open here. Tell the person exactly that. ${WITH_COMPUTER}`;
 
-/** What `readForModel` makes of one file's bytes (an audio file's words are the caller's). */
-export function readForModel(file: { name: string; contentType: string; bytes: Uint8Array }): ModelFile {
-  const { name, contentType, bytes } = file;
-  const ext = extensionOf(name);
-  const size = formatBytes(bytes.byteLength);
-  const picture = sniffModelImage(bytes);
-  if (picture) {
-    if (bytes.byteLength <= MODEL_IMAGE_BYTES) {
-      return {
-        images: [{ mediaType: picture, data: Buffer.from(bytes).toString("base64") }],
-        note: "It is a picture: shown to you with this result.",
-      };
-    }
-    return {
-      note: `It is a picture of ${size}, past the ${formatBytes(MODEL_IMAGE_BYTES)} an AI is shown at once, so it can't be shown to you here. Tell the person exactly that: a screenshot or a smaller copy of it would go through. ${WITH_COMPUTER}`,
-    };
-  }
-  if (isPdf(bytes)) {
-    const pages = pdfPages(bytes);
-    if (bytes.byteLength <= MODEL_PDF_BYTES && pages <= MODEL_PDF_PAGES) {
-      return {
-        images: [{ mediaType: PDF_MEDIA_TYPE, data: Buffer.from(bytes).toString("base64"), pages, name }],
-        note: `It is a PDF (${pages} ${pages === 1 ? "page" : "pages"}): shown to you with this result.`,
-      };
-    }
-    return {
-      note: `It is a PDF of ${size} and ${pages} pages, past the ${formatBytes(MODEL_PDF_BYTES)} and ${MODEL_PDF_PAGES} pages an AI is shown at once, so it can't be shown to you here. Tell the person exactly that: the pages that matter as a smaller PDF would go through. ${WITH_COMPUTER}`,
-    };
-  }
-  if (isZip(bytes)) return zipForModel(ext, bytes, size);
+function readNonZipNonPdf(name: string, contentType: string, bytes: Uint8Array, ext: string, size: string): ModelFile {
   if ((bytes.byteLength <= ANY_TEXT_BYTES || TEXT_TYPE.test(contentType)) && !isAudioFile(name, contentType)) {
     const text = textOfBytes(bytes);
     if (text !== null) return { text, note: "" };
@@ -172,6 +167,80 @@ export function readForModel(file: { name: string; contentType: string; bytes: U
   return {
     note: `It is a binary file (${ext ? `.${ext}, ` : ""}${contentType}, ${size}) that can't be shown to you as it is. Tell the person exactly that. ${WITH_COMPUTER}`,
   };
+}
+
+function pdfModelResult(name: string, bytes: Uint8Array, size: string, pages: number): ModelFile {
+  if (pages <= MODEL_PDF_PAGES) {
+    return {
+      images: [{ mediaType: PDF_MEDIA_TYPE, data: toBase64(bytes), pages, name }],
+      note: `It is a PDF (${pages} ${pages === 1 ? "page" : "pages"}): shown to you with this result.`,
+    };
+  }
+  return {
+    note: `It is a PDF of ${size} and ${pages} pages, past the ${formatBytes(MODEL_PDF_BYTES)} and ${MODEL_PDF_PAGES} pages an AI is shown at once, so it can't be shown to you here. Tell the person exactly that: the pages that matter as a smaller PDF would go through. ${WITH_COMPUTER}`,
+  };
+}
+
+/** What `readForModel` makes of one file's bytes (an audio file's words are the caller's). */
+export function readForModel(file: { name: string; contentType: string; bytes: Uint8Array }): ModelFile {
+  const { name, contentType, bytes } = file;
+  const ext = extensionOf(name);
+  const size = formatBytes(bytes.byteLength);
+  const picture = sniffModelImage(bytes);
+  if (picture) {
+    if (bytes.byteLength <= MODEL_IMAGE_BYTES) {
+      return {
+        images: [{ mediaType: picture, data: toBase64(bytes) }],
+        note: "It is a picture: shown to you with this result.",
+      };
+    }
+    return {
+      note: `It is a picture of ${size}, past the ${formatBytes(MODEL_IMAGE_BYTES)} an AI is shown at once, so it can't be shown to you here. Tell the person exactly that: a screenshot or a smaller copy of it would go through. ${WITH_COMPUTER}`,
+    };
+  }
+  if (isPdf(bytes)) {
+    if (bytes.byteLength > MODEL_PDF_BYTES) {
+      return {
+        note: `It is a PDF of ${size}, past the ${formatBytes(MODEL_PDF_BYTES)} an AI is shown at once, so it can't be shown to you here. Tell the person exactly that: the pages that matter as a smaller PDF would go through. ${WITH_COMPUTER}`,
+      };
+    }
+    return pdfModelResult(name, bytes, size, pdfPages(bytes));
+  }
+  if (isZip(bytes)) return zipForModel(ext, bytes, size);
+  return readNonZipNonPdf(name, contentType, bytes, ext, size);
+}
+
+/** Async counterpart of `readForModel`: inflates PDF object streams and ZIP/Office entries on the native thread pool. */
+export async function readForModelAsync(file: {
+  name: string;
+  contentType: string;
+  bytes: Uint8Array;
+}): Promise<ModelFile> {
+  const { name, contentType, bytes } = file;
+  const ext = extensionOf(name);
+  const size = formatBytes(bytes.byteLength);
+  const picture = sniffModelImage(bytes);
+  if (picture) {
+    if (bytes.byteLength <= MODEL_IMAGE_BYTES) {
+      return {
+        images: [{ mediaType: picture, data: toBase64(bytes) }],
+        note: "It is a picture: shown to you with this result.",
+      };
+    }
+    return {
+      note: `It is a picture of ${size}, past the ${formatBytes(MODEL_IMAGE_BYTES)} an AI is shown at once, so it can't be shown to you here. Tell the person exactly that: a screenshot or a smaller copy of it would go through. ${WITH_COMPUTER}`,
+    };
+  }
+  if (isPdf(bytes)) {
+    if (bytes.byteLength > MODEL_PDF_BYTES) {
+      return {
+        note: `It is a PDF of ${size}, past the ${formatBytes(MODEL_PDF_BYTES)} an AI is shown at once, so it can't be shown to you here. Tell the person exactly that: the pages that matter as a smaller PDF would go through. ${WITH_COMPUTER}`,
+      };
+    }
+    return pdfModelResult(name, bytes, size, await pdfPagesAsync(bytes));
+  }
+  if (isZip(bytes)) return zipForModelAsync(ext, bytes, size);
+  return readNonZipNonPdf(name, contentType, bytes, ext, size);
 }
 
 function zipForModel(ext: string, bytes: Uint8Array, size: string): ModelFile {
@@ -205,6 +274,71 @@ function zipForModel(ext: string, bytes: Uint8Array, size: string): ModelFile {
     }
     if (ext === "xlsx" || ext === "xlsm" || entries.some((e) => e.path === "xl/workbook.xml")) {
       return { text: xlsxText(part), note: "Its sheets follow, each as CSV." };
+    }
+  } catch (error) {
+    return {
+      note: `It is an Office file (${size}) that couldn't be read: ${error instanceof Error ? error.message : String(error)}. Tell the person exactly that. ${WITH_COMPUTER}`,
+    };
+  }
+  const listed = entries
+    .slice(0, ZIP_LIST_MAX)
+    .map((e) => `${e.path} (${formatBytes(e.size)})`)
+    .join("\n");
+  const more = entries.length > ZIP_LIST_MAX ? `\n…and ${entries.length - ZIP_LIST_MAX} more files` : "";
+  return {
+    text: `${listed}${more}`,
+    note: `It is a zip archive (${size}, ${entries.length} files), listed below; their contents aren't shown here. With a computer, import_file copies it there to unpack it.`,
+  };
+}
+
+async function zipForModelAsync(ext: string, bytes: Uint8Array, size: string): Promise<ModelFile> {
+  let entries: ZipListing[];
+  try {
+    entries = listZip(bytes);
+  } catch (error) {
+    return {
+      note: `It is a zip-based file (${size}) that couldn't be opened: ${error instanceof Error ? error.message : String(error)}. Tell the person exactly that. ${WITH_COMPUTER}`,
+    };
+  }
+  const part = async (path: string) => {
+    const e = entries.find((x) => x.path === path);
+    return e && e.size <= OFFICE_PART_BYTES ? decodeUtf8(await inflateZipEntryAsync(bytes, e)) : null;
+  };
+  try {
+    if (ext === "docx" || ext === "docm" || entries.some((e) => e.path === "word/document.xml")) {
+      const xml = await part("word/document.xml");
+      if (xml !== null) return { text: docxText(xml), note: "Its text, read out of the Word document, follows." };
+    }
+    if (ext === "pptx" || entries.some((e) => /^ppt\/slides\/slide\d+\.xml$/.test(e.path))) {
+      const slides = entries
+        .map((e) => ({ e, n: Number(/^ppt\/slides\/slide(\d+)\.xml$/.exec(e.path)?.[1] ?? Number.NaN) }))
+        .filter((s) => Number.isFinite(s.n))
+        .sort((a, b) => a.n - b.n);
+      const chunks: string[] = [];
+      for (const { e, n } of slides) chunks.push(`## Slide ${n}\n${pptxText((await part(e.path)) ?? "")}`);
+      return { text: chunks.join("\n\n").trim(), note: "Its text, slide by slide, follows." };
+    }
+    if (ext === "xlsx" || ext === "xlsm" || entries.some((e) => e.path === "xl/workbook.xml")) {
+      const parts = new Map<string, string | null>();
+      const load = async (path: string) => {
+        if (!parts.has(path)) parts.set(path, await part(path));
+        return parts.get(path) ?? null;
+      };
+      await load("xl/sharedStrings.xml");
+      const relsXml = (await load("xl/_rels/workbook.xml.rels")) ?? "";
+      const rels = new Map(
+        [...relsXml.matchAll(/<Relationship\b[^<>]*>/g)].flatMap((m) => {
+          const id = /\bId="([^"]+)"/.exec(m[0])?.[1];
+          const target = /\bTarget="([^"]+)"/.exec(m[0])?.[1];
+          return id && target ? [[id, target.replace(/^\/?xl\//, "")] as const] : [];
+        }),
+      );
+      const wbXml = (await load("xl/workbook.xml")) ?? "";
+      const targets = [...wbXml.matchAll(/<sheet\b[^<>]*>/g)].map(
+        (m, i) => rels.get(/\br:id="([^"]+)"/.exec(m[0])?.[1] ?? "") ?? `worksheets/sheet${i + 1}.xml`,
+      );
+      for (const target of targets) await load(`xl/${target}`);
+      return { text: xlsxText((path) => parts.get(path) ?? null), note: "Its sheets follow, each as CSV." };
     }
   } catch (error) {
     return {

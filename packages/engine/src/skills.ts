@@ -34,7 +34,7 @@ import { can, type Membership, requirePermission } from "./organizations";
 import { skillWords } from "./skill-name";
 import { vaultPersonOfRun } from "./vault/access";
 import { workingsOpenFor } from "./workings";
-import { inflateZipEntry, listZip, type ZipListing } from "./zip";
+import { inflateZipEntryAsync, listZip, type ZipListing } from "./zip";
 
 const { skills, skillFiles, skillRevisions, agentSkills } = schema;
 
@@ -781,7 +781,7 @@ export async function importSkillZip(
 async function zipSkill(zip: Uint8Array) {
   const entries = listZip(zip).filter((e) => !e.symlink);
   return repositorySkill(
-    async (e) => inflateZipEntry(zip, e),
+    (e) => inflateZipEntryAsync(zip, e),
     "",
     entries.map((e) => [e.path, e]),
   );
@@ -1048,7 +1048,7 @@ function repositoryOf(zip: Uint8Array) {
     const slash = entry.path.indexOf("/");
     if (!entry.symlink && slash > 0) files.set(entry.path.slice(slash + 1), entry);
   }
-  return { zip, files, read: async (entry: ZipListing) => inflateZipEntry(zip, entry) };
+  return { zip, files, read: (entry: ZipListing) => inflateZipEntryAsync(zip, entry) };
 }
 
 /** How a repository is read: without credentials (null when github.com hides it), or with one of the workspace's tokens. */

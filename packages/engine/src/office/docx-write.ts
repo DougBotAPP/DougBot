@@ -1,7 +1,7 @@
 import type { DocBlock, DocCell, DocParagraph, DocRun } from "@dougbot/live";
 import { DOCX_STYLES, docxCore } from "../docx";
 import { imageSize } from "../image-size";
-import { zip } from "../zip";
+import { zipAsync } from "../zip";
 import { imageTypeOf } from "./package";
 
 /**
@@ -258,7 +258,7 @@ export async function writeDocx(
   );
   const rels = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rStyles" Type="${REL}/styles" Target="styles.xml"/><Relationship Id="rNumbering" Type="${REL}/numbering" Target="numbering.xml"/>${links.join("")}${images.join("")}</Relationships>`;
-  return zip(
+  return zipAsync(
     [
       ["[Content_Types].xml", contentTypes(new Set(w.images.map((i) => i.ext)))],
       ["_rels/.rels", ROOT_RELS],
