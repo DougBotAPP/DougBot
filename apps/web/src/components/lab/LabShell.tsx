@@ -2311,11 +2311,16 @@ function useRailPages(): { pages: RailPage[]; byDefault: readonly string[] } {
  * (docs/adr/doug-0045-simple-mode.md, addendum 2026-12-08).
  */
 export function PageRail({ inline = false }: { inline?: boolean }) {
+  const compact = useMediaQuery(COMPACT_QUERY);
+  if (!inline && compact) return null;
+  return <PageRailBody inline={inline} compact={compact} />;
+}
+
+function PageRailBody({ inline, compact }: { inline: boolean; compact: boolean }) {
   const { t } = useTranslation();
   const { org, me } = useOrg();
   const orgId = org.id;
   const navigate = useNavigate();
-  const compact = useMediaQuery(COMPACT_QUERY);
   const unread = useNotificationCount(orgId).data?.unread ?? 0;
   const saved = useSidebarView(orgId);
   const custom = useCustomLayout();
@@ -2343,7 +2348,6 @@ export function PageRail({ inline = false }: { inline?: boolean }) {
     names,
   ]);
   const endLens = useSlidingIndicator(endGroupRef, railSelector, "y", animateRail, [unread, names]);
-  if (!inline && compact) return null;
 
   if (custom?.editing)
     return (

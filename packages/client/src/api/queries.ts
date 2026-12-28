@@ -2725,7 +2725,8 @@ export function useWorkspaceUsesApi(orgId: string) {
   return workspaceUsesApi(agents, ai, overview?.budgetUsedPercent ?? 0);
 }
 
-export const useSettings = (orgId: string) => useApiQuery(keys.settings(orgId), (api) => api.orgs.settings(orgId));
+export const useSettings = (orgId: string, enabled = true) =>
+  useApiQuery(keys.settings(orgId), (api) => api.orgs.settings(orgId), { enabled });
 
 export function useUpdateSettings(orgId: string) {
   return useApiMutation((api: ApiClient, qc: QueryClient) => ({
@@ -5213,8 +5214,9 @@ export const useNotificationCount = (orgId: string) =>
  * "Esperando você" (ADR 0172): what waits on me in this workspace, oldest first. Live through the inbox's own events
  * (`applyNotificationEvent`).
  */
-export const useWaitingOnMe = (orgId: string) =>
+export const useWaitingOnMe = (orgId: string, enabled = true) =>
   useApiQuery(keys.waiting(orgId), (api) => api.notifications.waiting(orgId), {
+    enabled,
     staleTime: 60_000,
     meta: { quiet: true },
   });
@@ -6287,6 +6289,7 @@ export function useTaskManager(
   const qc = useQueryClient();
   const since = options.since ?? null;
   const counted = options.doneToday ?? false;
+  const enabled = (options.enabled ?? true) && Boolean(api.working?.taskManager);
   return useQuery({
     queryKey: [...keys.taskManager(orgId), since, counted],
     queryFn: () => {
@@ -6298,9 +6301,11 @@ export function useTaskManager(
     placeholderData: counted
       ? undefined
       : () => qc.getQueryData<TaskManagerView>([...keys.taskManager(orgId), since, true]),
-    enabled: (options.enabled ?? true) && Boolean(api.working?.taskManager),
+    enabled,
     staleTime: 1_000,
-    refetchInterval: (query) => taskManagerPoll(options.pollMs ?? TASK_MANAGER_POLL_MS, query.state.data),
+    refetchInterval: enabled
+      ? (query) => taskManagerPoll(options.pollMs ?? TASK_MANAGER_POLL_MS, query.state.data)
+      : false,
   });
 }
 

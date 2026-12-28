@@ -7,16 +7,39 @@ import type { TFunction } from "i18next";
 import { useTranslation } from "react-i18next";
 import "./send-checks.css";
 
+const relativeDayFormatters = new Map<string, Intl.RelativeTimeFormat>();
+const weekdayFormatters = new Map<string, Intl.DateTimeFormat>();
+const weekdayDayFormatters = new Map<string, Intl.DateTimeFormat>();
+
+function relativeDayFormatter(locale: string): Intl.RelativeTimeFormat {
+  let fmt = relativeDayFormatters.get(locale);
+  if (!fmt) {
+    fmt = new Intl.RelativeTimeFormat(locale, { numeric: "auto" });
+    relativeDayFormatters.set(locale, fmt);
+  }
+  return fmt;
+}
+
+function dateFormatter(locale: string, withDay: boolean): Intl.DateTimeFormat {
+  const cache = withDay ? weekdayDayFormatters : weekdayFormatters;
+  let fmt = cache.get(locale);
+  if (!fmt) {
+    fmt = new Intl.DateTimeFormat(locale, withDay ? { weekday: "long", day: "numeric" } : { weekday: "long" });
+    cache.set(locale, fmt);
+  }
+  return fmt;
+}
+
 /** "Sexta-feira", "Amanhã", "Hoje": the promised day as the line names it. */
-function dayName(day: string, locale: string) {
+export function dayName(day: string, locale: string) {
   const today = new Date();
   const start = new Date(today.getFullYear(), today.getMonth(), today.getDate());
   const d = new Date(`${day}T12:00:00`);
   const diff = Math.round((d.getTime() - start.getTime()) / 86_400_000);
   const said =
     diff >= 0 && diff <= 1
-      ? new Intl.RelativeTimeFormat(locale, { numeric: "auto" }).format(diff, "day")
-      : new Intl.DateTimeFormat(locale, diff < 7 ? { weekday: "long" } : { weekday: "long", day: "numeric" }).format(d);
+      ? relativeDayFormatter(locale).format(diff, "day")
+      : dateFormatter(locale, diff >= 7).format(d);
   return capitalize(said, locale);
 }
 

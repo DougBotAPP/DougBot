@@ -906,12 +906,15 @@ export function Composer({
   const caretAfter = useRef<number | null>(null);
   // A selection to restore after the text changes (formatting, an emoji).
   const selectAfter = useRef<[number, number] | null>(null);
+  // Deduplicates the `onSelect` event that immediately follows `onChange` at the same `(value, selectionStart)`.
+  const lastChangeTrack = useRef<{ text: string; caret: number } | null>(null);
 
   useAutoGrow(ref, value);
   // Once the text is in: the caret after an inserted mention, or a selection put back.
   useLayoutEffect(() => {
     // The box emptied without a keystroke (the message went out, a draft was cleared): no list stays open over it.
     if (!value) {
+      lastChangeTrack.current = null;
       setToken(null);
       setLinkToken(null);
       setChannelToken(null);
@@ -937,6 +940,7 @@ export function Composer({
 
   /** Replaces the text and selection (formatting, emoji), keeping the focus in the box. */
   const edit = (next: TextEdit) => {
+    lastChangeTrack.current = null;
     const el = ref.current;
     notePicked(next.start, next.end);
     if (next.value === value) {
@@ -1054,6 +1058,7 @@ export function Composer({
   };
 
   const pick = (item: ComposerSuggestion) => {
+    lastChangeTrack.current = null;
     if (isSlash) {
       const command = commands?.list.find((c) => c.key === item.key);
       caretAfter.current = item.insert.length;
@@ -1155,7 +1160,8 @@ export function Composer({
     ref.current?.focus();
   };
 
-  const dismiss = () =>
+  const dismiss = () => {
+    lastChangeTrack.current = null;
     setDismissed(
       isSlash
         ? -1
@@ -1169,6 +1175,7 @@ export function Composer({
               ? (channelToken?.start ?? null)
               : (token?.start ?? null),
     );
+  };
 
   const onKeyDown = (e: KeyboardEvent<HTMLTextAreaElement>) => {
     // Choosing and confirming a word in an input method takes Enter, Tab, Esc and the arrows: none is the box's.
@@ -1465,17 +1472,27 @@ export function Composer({
         // Doug: "->" typed becomes "→" (outside code), the caret right after it.
         const arrow = typedArrow(value, e.target.value, e.target.selectionStart ?? 0);
         if (arrow) {
+          lastChangeTrack.current = null;
           caretAfter.current = arrow.start;
           onChange(arrow.value);
           return;
         }
-        onChange(e.target.value);
-        track(e.target.value, e.target.selectionStart ?? e.target.value.length);
+        const nextText = e.target.value;
+        const nextCaret = e.target.selectionStart ?? nextText.length;
+        onChange(nextText);
+        track(nextText, nextCaret);
+        lastChangeTrack.current = { text: nextText, caret: nextCaret };
         notePicked(e.target.selectionStart ?? 0, e.target.selectionEnd ?? 0);
       }}
       onSelect={(e) => {
-        track(e.currentTarget.value, e.currentTarget.selectionStart ?? 0);
-        notePicked(e.currentTarget.selectionStart ?? 0, e.currentTarget.selectionEnd ?? 0);
+        const nextText = e.currentTarget.value;
+        const nextCaret = e.currentTarget.selectionStart ?? 0;
+        const tracked = lastChangeTrack.current;
+        lastChangeTrack.current = null;
+        if (!tracked || tracked.text !== nextText || tracked.caret !== nextCaret) {
+          track(nextText, nextCaret);
+        }
+        notePicked(nextCaret, e.currentTarget.selectionEnd ?? 0);
       }}
       onFocus={(e) => {
         notePicked(e.currentTarget.selectionStart ?? 0, e.currentTarget.selectionEnd ?? 0);

@@ -441,7 +441,7 @@ import { LiveCodeToggle } from "@/components/LiveCode";
 import { LoadingConversation } from "@/components/LoadingPrimitives";
 import { FileCommentMark, LiveQuoteBar, LiveRefLine } from "@/components/live/TalkBits";
 import { useFileTalk } from "@/components/live/talk";
-import { useMediaTabs } from "@/components/MediaPicker";
+import { type MediaTabs, useMediaTabs } from "@/components/MediaPicker";
 import { MemberPickerRows, memberOf, type PickKey, useMemberRows } from "@/components/MemberPicker";
 import {
   MemoryReviewNotice,
@@ -792,6 +792,22 @@ const still = () => () => {};
 /** The shared clock while `active` (else it holds still). */
 const useSecond = (active: boolean) => useSyncExternalStore(active ? secondClock.subscribe : still, secondClock.get);
 
+function MediaTabsBridge({
+  onSend,
+  onChange,
+}: {
+  onSend: (media: MessageMedia) => void;
+  onChange: (tabs: MediaTabs | null) => void;
+}) {
+  const tabs = useMediaTabs(onSend);
+  useLayoutEffect(() => {
+    onChange(tabs);
+  }, [tabs, onChange]);
+  return null;
+}
+
+const EMPTY_STOP_IDS: readonly string[] = [];
+
 /** Defers secondary queries until after the channel timeline settles its first paint. */
 const SecondaryReadyContext = createContext(false);
 
@@ -1139,14 +1155,14 @@ function ChannelView({
   // Thread view: the thread's root and replies (the channel's page still holds my unsent replies).
   const threadMessages = useThreadMessages(org.id, thread && readable ? channel.id : undefined, thread?.id ?? "");
   const messages = thread ? threadMessages : channelMessages;
-  // Our notifications ask, under the message it follows in the channel's own list (never a thread's, never read only).
-  const topLevel = useMemo(() => channelMessages.data?.filter((m) => !m.threadId), [channelMessages.data]);
-  const pushAsk = usePushAsk(thread || !isMember ? undefined : topLevel);
   // Read from the server (a thread's root the channel held stands in until then: its replies are still unknown).
   const serverRead = messages.isSuccess && !messages.isPlaceholderData;
   // What the conversation shows beside its messages (session, wiki, older threads) comes at the first quiet moment
   // after they are drawn, never a fixed wait behind them.
   const secondaryReady = useQuietAfter(serverRead);
+  // Our notifications ask, under the message it follows in the channel's own list (never a thread's, never read only).
+  const topLevel = useMemo(() => channelMessages.data?.filter((m) => !m.threadId), [channelMessages.data]);
+  const pushAsk = usePushAsk(thread || !isMember ? undefined : topLevel, secondaryReady);
   // The channel's threads: closed lines, context marks, markers (not in a thread view or while adjusting).
   const listsThreads = readable && !thread;
   const openThreads = useChannelThreads(org.id, channel.id, "all", listsThreads);
@@ -1644,7 +1660,7 @@ function ChannelView({
   const queueMachine = useAgentsMachineId(useMemo(() => channelAgents.map((a) => a.id), [channelAgents]));
   const talkable = channelAgents.filter(canTalk);
   const suggestedAgent = talkable.find((a) => !isIdHandle(a.handle)) ?? talkable[0];
-  const aiStatus = useAiStatus(org.id, !org.deletion).data;
+  const aiStatus = useAiStatus(org.id, secondaryReady && !org.deletion).data;
   const showNoAiBanner = Boolean(
     aiStatus &&
       (chrome?.dmAgentId
@@ -2651,7 +2667,7 @@ function ChannelView({
   };
   // …and what waits on me here with its card not loaded (older, or in a thread): the line counts it and goes to the
   // oldest (ADR 0172).
-  const waitingOnMe = useWaitingOnMe(org.id).data?.items;
+  const waitingOnMe = useWaitingOnMe(org.id, secondaryReady && isMember).data?.items;
   const loadedIds = useMemo(
     () => new Set(timeline.flatMap((i) => (i.kind === "message" ? [i.message.id] : []))),
     [timeline],
@@ -2663,7 +2679,10 @@ function ChannelView({
   // Archived or read-only thread: the panel shows its works but cannot stop them; the channel keeps its Stop.
   const workStopsAllowed = !thread || (thread.state !== "archived" && !org.deletion && channel.can?.post !== false);
   // In a thread's conversation the active work strip owns the work's Stop; the line under the anchor hides its copy.
-  const stripStopRunIds = thread ? activeLongWorks.flatMap((w) => (w.runId && workMayStop(w) ? [w.runId] : [])) : [];
+  const stripStopKey = thread
+    ? activeLongWorks.flatMap((w) => (w.runId && workMayStop(w) ? [w.runId] : [])).join("\0")
+    : "";
+  const stripStopRunIds = useMemo(() => (stripStopKey ? stripStopKey.split("\0") : EMPTY_STOP_IDS), [stripStopKey]);
   // Safety net for background works left showing after a missed WebSocket event while the tab stayed visible:
   // reconcile against `/active-runs` once a minute while any active work strip is mounted (zero traffic when none).
   const activeWorkKey = activeLongWorks.map((w) => `${w.id}:${w.runId ?? ""}`).join(",");
@@ -2741,7 +2760,7 @@ function ChannelView({
   // task (3 s). Each ask reads the whole workspace's tasks, and an agent's DM is the screen most often left open.
   const taskView = useTaskManager(org.id, {
     since: todayStart(),
-    enabled: Boolean(tasksAgentId) && isMember,
+    enabled: secondaryReady && Boolean(tasksAgentId) && isMember,
     pollMs: 15_000,
   });
   const agentTasks = useMemo(
@@ -2848,7 +2867,7 @@ function ChannelView({
   }
   const createMission = useCreateMission(org.id);
   const missionControl = useMissionControl(org.id);
-  const agentSkills = useAgentSkills(org.id, commandAgent?.id ?? "", Boolean(commandAgent));
+  const agentSkills = useAgentSkills(org.id, commandAgent?.id ?? "", secondaryReady && Boolean(commandAgent));
   const compactConversation = useCompactConversation(org.id, channel.id);
   const setRonda = useSetRonda(org.id, commandAgent?.id ?? "");
   const slashIcons: Record<SlashCommandId, IconName> = {
@@ -3767,11 +3786,11 @@ function ChannelView({
     send("", thread ? thread.id : null, meta);
   };
   const sendMedia = useCallback((media: MessageMedia) => sendMediaNow.current(media), []);
-  const mediaTabs = useMediaTabs(sendMedia);
+  const [mediaTabs, setMediaTabs] = useState<MediaTabs | null>(null);
   // Voice messages (ADR 0100), where this person can write and the workspace has them; a reply to a mission goes in
   // text, to the mission. The recording goes in the box's thread with what was typed and the finished files, in one
   // message. A key pasted in the text stays in the box for the person to choose (`KeyGuardDialog`).
-  const voiceSettings = useSettings(org.id);
+  const voiceSettings = useSettings(org.id, secondaryReady);
   const voiceOn = Boolean(voiceSettings.data?.voiceAvailable && voiceSettings.data.voiceMessages);
   // Where the workspace has voice messages, the microphone records one, as WhatsApp's does: a wave while it records,
   // and it goes as audio (doug-0055's addendum of 2026-11-27). Elsewhere it dictates: the words go after what is typed,
@@ -4224,6 +4243,7 @@ function ChannelView({
   );
   const page = (
     <SecondaryReadyContext.Provider value={secondaryReady}>
+      {secondaryReady && <MediaTabsBridge onSend={sendMedia} onChange={setMediaTabs} />}
       {reviewId && <ProposalDialog asks={pendingAsks} id={reviewId} select={setReviewId} />}
       {prints.current && <PrintReview key={prints.current.id} request={prints.current} />}
       <PushAskContext.Provider value={pushAsk}>
@@ -5182,9 +5202,13 @@ function ChannelView({
       </PushAskContext.Provider>
     </SecondaryReadyContext.Provider>
   );
-  const composerStopRunIds = [
+  const composerStopKey = [
     ...new Set([composerStopRunId, panelStopRunId, ...panelWorkStopRunIds].filter((id): id is string => Boolean(id))),
-  ];
+  ].join("\0");
+  const composerStopRunIds = useMemo(
+    () => (composerStopKey ? composerStopKey.split("\0") : EMPTY_STOP_IDS),
+    [composerStopKey],
+  );
   return (
     <GoogleDocPanelContext.Provider value={docControl}>
       <WorkStopAllowedContext.Provider value={workStopsAllowed}>
@@ -7207,6 +7231,7 @@ const TimelineRow = memo(function TimelineRow({
 }) {
   const { t, i18n } = useTranslation();
   const { org, me } = useOrg();
+  const secondaryReady = useContext(SecondaryReadyContext);
   const dismissRun = useDismissRun();
   const simple = simpleScreens(org);
   // Doug: copy a failed run's details (error, code, run id) for a report.
@@ -7794,10 +7819,10 @@ const TimelineRow = memo(function TimelineRow({
                   state={live ? agentStateOfRun(live) : "idle"}
                   parado={!live || undefined}
                   reactionKey={live ? undefined : m.id}
-                  presence
+                  presence={secondaryReady}
                 />
               ) : person ? (
-                <PersonAvatar id={person.userId} name={name} presence />
+                <PersonAvatar id={person.userId} name={name} presence={secondaryReady} />
               ) : (
                 <Avatar kind="person" name={name} />
               )}
