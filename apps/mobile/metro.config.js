@@ -29,6 +29,32 @@ config.transformer.getTransformOptions = async (...args) => {
 };
 
 config.watchFolders = [workspaceRoot];
+
+function escapeRegExp(value) {
+  return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
+// Keep Metro from crawling and hashing non-mobile monorepo directories and test suites while
+// preserving Expo's default exclusions (`.expo/types`, `.expo/web/cache`, `/__tests__/`, native builds).
+// Anchored to `workspaceRoot` so `node_modules` packages containing `docs/`, `test/`, or `clients/`
+// paths are never accidentally blocked, and directory-level matches skip entire subtrees during crawl.
+const workspaceRootPattern = escapeRegExp(workspaceRoot).replace(/[/\\]/g, "[/\\\\]");
+const WORKSPACE_BLOCK_LIST = [
+  new RegExp(
+    `^${workspaceRootPattern}[/\\\\](?:apps[/\\\\](?:web|desktop|extension|server)|packages[/\\\\](?:engine|db|cli|setup|config|modules)|deploy|docs|clients|eval|scripts)(?:[/\\\\]|$)`,
+  ),
+  new RegExp(`^${workspaceRootPattern}[/\\\\](?:apps|packages)[/\\\\][^/\\\\]+[/\\\\](?:__tests__|test)(?:[/\\\\]|$)`),
+  new RegExp(
+    `^${workspaceRootPattern}[/\\\\](?:apps|packages)[/\\\\][^/\\\\]+[/\\\\](?!node_modules(?:[/\\\\]|$)).*\\.test\\.[jt]sx?$`,
+  ),
+];
+const defaultBlockList = Array.isArray(config.resolver.blockList)
+  ? config.resolver.blockList
+  : config.resolver.blockList
+    ? [config.resolver.blockList]
+    : [];
+config.resolver.blockList = [...defaultBlockList, ...WORKSPACE_BLOCK_LIST];
+
 config.resolver.nodeModulesPaths = [
   path.resolve(projectRoot, "node_modules"),
   path.resolve(workspaceRoot, "node_modules"),
