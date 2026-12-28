@@ -17,6 +17,8 @@ import { useEffect, useState } from "react";
 import { initReactI18next, useTranslation } from "react-i18next";
 import { useApi } from "@/api/context";
 import { observeDocumentTitle } from "@/lib/title-observer";
+import { LOCALE_PACKS, type LocalePack, packForKey, packsForPathname } from "./locale-pack-map";
+import { hasLocalePacks, loadLocalePack } from "./locale-packs";
 
 export type LocaleCode = AppLocale;
 export { DEFAULT_LOCALE };
@@ -118,6 +120,9 @@ export function savedLocale(
 const retryOnce = <T>(load: () => Promise<T>) => load().catch(() => load());
 
 const fullLocales = new WeakMap<I18n, Set<LocaleCode>>();
+const loadedPacks = new WeakMap<I18n, Map<LocaleCode, Set<LocalePack>>>();
+const loadingPacks = new WeakMap<I18n, Map<string, Promise<void>>>();
+const missingPacks = new WeakMap<I18n, Set<string>>();
 const loadingRest = new WeakMap<I18n, Map<LocaleCode, Promise<void>>>();
 const sawMissing = new WeakSet<I18n>();
 
@@ -130,10 +135,75 @@ function markFull(instance: I18n, code: LocaleCode) {
   set.add(code);
 }
 
-/** Merges the deferred rest-of-app locale namespaces once downloaded, emitting a redraw only if a key missed. */
-export function ensureFullLocale(instance: I18n, code: LocaleCode): Promise<void> {
+function isPackLoaded(instance: I18n, code: LocaleCode, pack: LocalePack): boolean {
+  return fullLocales.get(instance)?.has(code) || loadedPacks.get(instance)?.get(code)?.has(pack) || false;
+}
+
+function markPackLoaded(instance: I18n, code: LocaleCode, pack: LocalePack) {
+  let byLocale = loadedPacks.get(instance);
+  if (!byLocale) {
+    byLocale = new Map();
+    loadedPacks.set(instance, byLocale);
+  }
+  let packs = byLocale.get(code);
+  if (!packs) {
+    packs = new Set();
+    byLocale.set(code, packs);
+  }
+  packs.add(pack);
+  if (packs.size >= LOCALE_PACKS.length) markFull(instance, code);
+}
+
+/** Downloads and merges a single domain pack for a split primary locale (`en` or `pt-BR`). */
+export function ensureLocalePack(instance: I18n, code: LocaleCode, pack: LocalePack): Promise<void> {
+  if (!hasLocalePacks(code) || isPackLoaded(instance, code, pack)) return Promise.resolve();
+  let pending = loadingPacks.get(instance);
+  if (!pending) {
+    pending = new Map();
+    loadingPacks.set(instance, pending);
+  }
+  const key = `${code}:${pack}`;
+  const existing = pending.get(key);
+  if (existing) return existing;
+  const task = retryOnce(() => loadLocalePack(code, pack))
+    .then((strings) => {
+      const branded = brandName() === BRAND_NAME ? strings : brandTree(strings);
+      instance.addResourceBundle(code, "translation", branded, true, false);
+      markPackLoaded(instance, code, pack);
+      if (missingPacks.get(instance)?.delete(key) && instance.language === code) {
+        instance.emit("languageChanged", instance.language);
+      }
+    })
+    .catch(() => {})
+    .finally(() => {
+      pending.delete(key);
+    });
+  pending.set(key, task);
+  return task;
+}
+
+/**
+ * Merges deferred rest-of-app locale namespaces once downloaded, emitting a redraw only if a key missed.
+ *
+ * For split primary locales (`en`, `pt-BR`), only the domain pack(s) required by the current route pathname are
+ * fetched unless `options.all` is set — so switching channels (`#ch1 -> #ch2`) skips downloading unrelated
+ * settings/admin/onboarding/editor namespaces while `missingKeyHandler` still loads any other pack on demand.
+ */
+export function ensureFullLocale(
+  instance: I18n,
+  code: LocaleCode,
+  options?: { all?: boolean; pathname?: string },
+): Promise<void> {
+  if (fullLocales.get(instance)?.has(code)) return Promise.resolve();
+  if (hasLocalePacks(code)) {
+    const pathname = options?.pathname ?? (typeof window !== "undefined" ? window.location.pathname : "");
+    const packs = options?.all ? LOCALE_PACKS : packsForPathname(pathname);
+    const needed = packs.filter((pack) => !isPackLoaded(instance, code, pack));
+    if (needed.length === 0) return Promise.resolve();
+    return Promise.all(needed.map((pack) => ensureLocalePack(instance, code, pack))).then(() => {});
+  }
   const loadRest = loadRestStrings[code];
-  if (!loadRest || fullLocales.get(instance)?.has(code)) return Promise.resolve();
+  if (!loadRest) return Promise.resolve();
   let pending = loadingRest.get(instance);
   if (!pending) {
     pending = new Map();
@@ -162,7 +232,7 @@ export function ensureFullLocale(instance: I18n, code: LocaleCode): Promise<void
 /** Downloads `code` into the instance without switching to it (a page shown in another language). */
 export function loadLocale(code: LocaleCode, instance: I18n = i18n): Promise<void> {
   if (instance.hasResourceBundle(code, "translation")) {
-    return ensureFullLocale(instance, code);
+    return ensureFullLocale(instance, code, { all: true });
   }
   return retryOnce(loadStrings[code]).then((strings) => {
     instance.addResourceBundle(code, "translation", strings);
@@ -268,17 +338,35 @@ export async function loadI18n(lng: LocaleCode): Promise<I18n> {
     ...(bootOnly
       ? {
           saveMissing: true,
-          missingKeyHandler: (_lngs: readonly string[], _ns: string, _key: string, fallbackValue: string) => {
+          missingKeyHandler: (_lngs: readonly string[], _ns: string, key: string, fallbackValue: string) => {
             if (fallbackValue === "") return;
             const cur = instance.language as LocaleCode;
-            if (loadRestStrings[cur] && !fullLocales.get(instance)?.has(cur)) {
+            if (fullLocales.get(instance)?.has(cur)) return;
+            if (hasLocalePacks(cur)) {
+              const pack = packForKey(key);
+              if (isPackLoaded(instance, cur, pack)) return;
+              let missing = missingPacks.get(instance);
+              if (!missing) {
+                missing = new Set();
+                missingPacks.set(instance, missing);
+              }
+              missing.add(`${cur}:${pack}`);
+              void ensureLocalePack(instance, cur, pack);
+              return;
+            }
+            if (loadRestStrings[cur]) {
               sawMissing.add(instance);
               void ensureFullLocale(instance, cur);
             }
           },
         }
       : {}),
-    resources: Object.fromEntries(codes.map((code, i) => [code, { translation: strings[i] ?? {} }])),
+    resources: Object.fromEntries(
+      codes.map((code, i) => {
+        const dict = strings[i] ?? {};
+        return [code, { translation: bootOnly ? structuredClone(dict) : dict }];
+      }),
+    ),
   });
   return instance;
 }
