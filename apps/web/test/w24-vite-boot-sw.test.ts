@@ -1,15 +1,10 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import {
-  DM_CHANNELS_MAX,
-  DM_CHANNELS_STORAGE_KEY,
-  rememberDmChannels,
-  seedBoot,
-  type WorkspaceBoot,
-} from "@dougbot/client/boot";
+import { DM_CHANNELS_MAX, DM_CHANNELS_STORAGE_KEY, seedBoot, type WorkspaceBoot } from "@dougbot/client/boot";
 import { setupDom } from "@dougbot/ui/testing/dom";
 import { QueryClient } from "@tanstack/react-query";
+import { rememberDmChannels } from "../src/routes/org.$orgId";
 import config from "../vite.config";
 import { firstScreenChunks, importLoop } from "../vite-first-screen";
 import { preloadRoutes, ROUTE_FILES } from "../vite-route-preload";

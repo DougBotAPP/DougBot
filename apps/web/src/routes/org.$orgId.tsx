@@ -1,4 +1,13 @@
-import { keys, labShape, type Me, useBoot, useMe } from "@dougbot/client/boot";
+import {
+  DM_CHANNELS_STORAGE_KEY,
+  keys,
+  labShape,
+  type Me,
+  mergeDmChannelsCache,
+  setDmChannelsListener,
+  useBoot,
+  useMe,
+} from "@dougbot/client/boot";
 import { accentColors, paletteColors } from "@dougbot/client/lib/appearance";
 import { simpleModeOf } from "@dougbot/client/lib/chat-look";
 import { membershipIn, settingUp } from "@dougbot/client/lib/guards";
@@ -42,6 +51,22 @@ import { useTheme } from "@/lib/theme";
 import { markFirstRows } from "@/lib/vitals";
 import { DeferredLiveVoiceProvider } from "@/live-voice/DeferredLiveVoiceProvider";
 import { DeferredRealtimeProvider } from "@/realtime/DeferredRealtimeProvider";
+
+/**
+ * Persists `orgId:type:id -> dmChannelId` in `localStorage` so `index.html` can fire DM `/messages` at T=0 in
+ * parallel with `/me` and `/boot` on subsequent cold loads.
+ */
+export function rememberDmChannels(orgId: string, dms: unknown) {
+  if (typeof localStorage === "undefined") return;
+  try {
+    const raw = localStorage.getItem(DM_CHANNELS_STORAGE_KEY);
+    const next = mergeDmChannelsCache(raw, orgId, dms);
+    if (next !== null) localStorage.setItem(DM_CHANNELS_STORAGE_KEY, next);
+  } catch {
+    // Storage unavailable or full; DM cold boot falls back to waiting for /boot.
+  }
+}
+setDmChannelsListener(rememberDmChannels);
 
 /** A live file's own page (`org.$orgId.drive_.$fileId`): `/org/<org>/drive/<file>`. */
 const LIVE_FILE_PATH = /\/drive\/[^/]+\/?$/;

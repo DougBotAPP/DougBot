@@ -96,54 +96,64 @@ const BOOT_FRESH_MS = 30_000;
 export const DM_CHANNELS_STORAGE_KEY = "agentes.dmChannels";
 export const DM_CHANNELS_MAX = 50;
 
+export type DmChannelsListener = (orgId: string, dms: unknown) => void;
+let dmChannelsListener: DmChannelsListener | null = null;
+
 /**
- * Caches `orgId:type:id -> dmChannelId` in `localStorage` (capped at 50 entries) so `index.html` can fire the DM
- * `/messages` request at T=0 in parallel with `/me` and `/boot` on subsequent cold loads.
+ * Registers a platform-specific sink (e.g. web `localStorage`) to cache `orgId:type:id -> dmChannelId`
+ * whenever `/boot` seeds `dms`, keeping `@dougbot/client` strictly platform-neutral.
  */
-export function rememberDmChannels(orgId: string, dms: unknown) {
-  if (typeof localStorage === "undefined" || !orgId || !Array.isArray(dms) || dms.length === 0) return;
-  try {
-    const raw = localStorage.getItem(DM_CHANNELS_STORAGE_KEY);
-    const map: Record<string, string> = {};
-    if (raw) {
+export function setDmChannelsListener(listener: DmChannelsListener | null) {
+  dmChannelsListener = listener;
+}
+
+/**
+ * Merges `orgId:type:id -> dmChannelId` entries into a serialized JSON map capped at `DM_CHANNELS_MAX` entries.
+ * Returns the updated JSON string, or `null` if unchanged / nothing valid to store.
+ */
+export function mergeDmChannelsCache(raw: string | null, orgId: string, dms: unknown): string | null {
+  if (!orgId || !Array.isArray(dms) || dms.length === 0) return null;
+  const map: Record<string, string> = {};
+  if (raw) {
+    try {
       const parsed: unknown = JSON.parse(raw);
       if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
         for (const [k, v] of Object.entries(parsed as Record<string, unknown>)) {
           if (typeof v === "string" && v) map[k] = v;
         }
       }
+    } catch {
+      // Ignore corrupt prior cache and rebuild from fresh boot data.
     }
-    let touched = false;
-    // Walk newest-last so index 0 (the most active DM) stays at the tail when trimming to the last 50 entries.
-    for (let i = dms.length - 1; i >= 0; i--) {
-      const item = dms[i];
-      if (!item || typeof item !== "object") continue;
-      const dm = item as { channelId?: unknown; with?: { type?: unknown; id?: unknown } };
-      const type = dm.with?.type;
-      const id = dm.with?.id;
-      const channelId = dm.channelId;
-      if (
-        (type !== "agent" && type !== "person") ||
-        typeof id !== "string" ||
-        !id ||
-        typeof channelId !== "string" ||
-        !channelId
-      ) {
-        continue;
-      }
-      const key = `${orgId}:${type}:${id}`;
-      delete map[key];
-      map[key] = channelId;
-      touched = true;
-    }
-    if (!touched) return;
-    const entries = Object.entries(map);
-    const trimmed = entries.length > DM_CHANNELS_MAX ? Object.fromEntries(entries.slice(-DM_CHANNELS_MAX)) : map;
-    const next = JSON.stringify(trimmed);
-    if (next !== raw) localStorage.setItem(DM_CHANNELS_STORAGE_KEY, next);
-  } catch {
-    // Storage unavailable or full; DM cold boot falls back to waiting for /boot.
   }
+  let touched = false;
+  // Walk newest-last so index 0 (the most active DM) stays at the tail when trimming to the last 50 entries.
+  for (let i = dms.length - 1; i >= 0; i--) {
+    const item = dms[i];
+    if (!item || typeof item !== "object") continue;
+    const dm = item as { channelId?: unknown; with?: { type?: unknown; id?: unknown } };
+    const type = dm.with?.type;
+    const id = dm.with?.id;
+    const channelId = dm.channelId;
+    if (
+      (type !== "agent" && type !== "person") ||
+      typeof id !== "string" ||
+      !id ||
+      typeof channelId !== "string" ||
+      !channelId
+    ) {
+      continue;
+    }
+    const key = `${orgId}:${type}:${id}`;
+    delete map[key];
+    map[key] = channelId;
+    touched = true;
+  }
+  if (!touched) return null;
+  const entries = Object.entries(map);
+  const trimmed = entries.length > DM_CHANNELS_MAX ? Object.fromEntries(entries.slice(-DM_CHANNELS_MAX)) : map;
+  const next = JSON.stringify(trimmed);
+  return next === raw ? null : next;
 }
 
 const booting = new Map<string, number>();
@@ -222,7 +232,7 @@ export function seedBoot(
       const now = state ? { writes: state.dataUpdateCount, at: state.dataUpdatedAt } : undefined;
       if (!bootMayOverwrite(now, mark?.[name])) continue;
       qc.setQueryData(key, value);
-      if (name === "dms") rememberDmChannels(orgId, value);
+      if (name === "dms") dmChannelsListener?.(orgId, value);
     }
     qc.setQueryData(keys.boot(orgId), Date.now());
   });
