@@ -13,6 +13,7 @@ import { NotFoundError } from "../../errors";
 import { connectorBudgetLeft } from "../../limits";
 import { fireRoutineEvent } from "../../routines";
 import { replyThreadOf } from "../../runs";
+import type { JsonSchema } from "../../tools/json-schema";
 import type { ToolContext, ToolDefinition, ToolOutput, ToolPreview, ToolSource } from "../../tools/types";
 import { CONNECTOR_CATALOG, connectorScope, fillTitle } from "../catalog";
 import {
@@ -31,7 +32,24 @@ import type { MediaLinks } from "./media";
 import { oauthCovers } from "./oauth-scopes";
 import { NATIVE_SERVICES } from "./services";
 import { ingestTelegramUpdates, pollTelegram, type TgUpdate } from "./telegram";
-import { type NativeCall, type NativeConnection, NativeError } from "./types";
+import { type NativeCall, type NativeConnection, NativeError, type NativeTool } from "./types";
+
+const nativeSchemas = new WeakMap<NativeTool, JsonSchema>();
+
+/** Builds a native tool's root JSON Schema once so downstream schema caches hit by object identity. */
+function nativeInputSchema(tool: NativeTool): JsonSchema {
+  let schema = nativeSchemas.get(tool);
+  if (!schema) {
+    schema = {
+      type: "object",
+      properties: tool.input.properties,
+      ...(tool.input.required ? { required: tool.input.required } : {}),
+      additionalProperties: false,
+    };
+    nativeSchemas.set(tool, schema);
+  }
+  return schema;
+}
 
 /** The answer an agent reads for a vendor's refusal: its words and one way out (`data.code`). */
 export async function nativeFailure(
@@ -76,6 +94,54 @@ export function createNativeConnectorToolSource(
   },
 ): ToolSource {
   const http = deps.http ?? fetch;
+  // Team connections' definitions depend only on the connection row and this source; reuse them while the row lives.
+  const teamTools = new WeakMap<ConnectorConnection, ToolDefinition[]>();
+  const buildForConnection = (connection: ConnectorConnection): ToolDefinition[] => {
+    const def = CONNECTOR_CATALOG[connection.connector];
+    const service = NATIVE_SERVICES[connection.connector];
+    if (!def || !service) return [];
+    // `meta-ads_…` would read as two words to the model: tool names take underscores only.
+    const prefix = toolPrefixOfConnection(connection).replace(/-/g, "_");
+    const named = auditLabel(connection);
+    const nativeConn = toNativeConnection(connection);
+    return Object.entries(service.tools).flatMap(([verb, tool]) => {
+      const mapped = def.tools[verb];
+      if (!mapped || !oauthCovers(connection, tool.requiredOAuthScopes)) return [];
+      const built: ToolDefinition = {
+        name: exposedToolName(prefix, verb),
+        description: `[${named}${connection.accountLabel ? ` ${connection.accountLabel}` : ""}] ${tool.description}`,
+        inputSchema: nativeInputSchema(tool),
+        scope: connectorScope(def.id, mapped.scope),
+        connectionId: connection.id,
+        connector: { key: def.id, via: "native", tool: verb },
+        connectorLabel: named,
+        service: def.id,
+        toolPrefix: prefix,
+        // A draft (`drafts`) always asks, and never as "Aprovar sempre" (docs/adr/doug-0140-post-draft-cards.md).
+        sensitive: mapped.sensitive === true || mapped.drafts === true,
+        ...(mapped.sensitive && !mapped.askAlways && !mapped.drafts ? { rememberAs: verb } : {}),
+        ...(mapped.drafts ? { drafts: true as const } : {}),
+        ...(tool.asksNobody ? { asksNobody: (input) => tool.asksNobody!(input, nativeConn) } : {}),
+        // A call that shows what it changes is asked when it runs, never approved ahead of a routine's run: the
+        // text it changes is read then (docs/adr/doug-0233-google-docs-edits.md).
+        ...(tool.preview
+          ? {
+              preview: (input: Record<string, unknown>, c: ToolContext) => previewNative(connection, verb, input, c),
+            }
+          : { ahead: true as const }),
+        ...(tool.rememberTarget ? { rememberAs: verb, rememberTarget: tool.rememberTarget } : {}),
+        ...(tool.external ? { external: true } : {}),
+        describe: (input) => ({
+          title: mapped.title ? fillTitle(mapped.title, input) : `${def.label}: ${verb}`,
+          detail: Object.entries(input)
+            .map(([k, v]) => `${k}=${typeof v === "object" ? JSON.stringify(v) : String(v)}`)
+            .join(" · "),
+        }),
+        execute: (input, c) => runNative(connection, verb, input, c),
+      };
+      return [built];
+    });
+  };
   return {
     name: "native-connectors",
     async tools(ctx) {
@@ -85,55 +151,20 @@ export function createNativeConnectorToolSource(
         all.filter((c) => CONNECTOR_CATALOG[c.connector]?.native && c.status !== "needs_reconnect"),
       );
       return run.connections.flatMap((connection) => {
+        if (!connection.ownerUserId) {
+          let cached = teamTools.get(connection);
+          if (!cached) {
+            cached = buildForConnection(connection);
+            teamTools.set(connection, cached);
+          }
+          return cached;
+        }
         const def = CONNECTOR_CATALOG[connection.connector];
-        const service = NATIVE_SERVICES[connection.connector];
-        if (!def || !service) return [];
-        // `meta-ads_…` would read as two words to the model: tool names take underscores only.
-        const prefix = toolPrefixOfConnection(connection).replace(/-/g, "_");
-        const named = auditLabel(connection);
-        const nativeConn = toNativeConnection(connection);
-        return Object.entries(service.tools).flatMap(([verb, tool]) => {
+        if (!def) return [];
+        return buildForConnection(connection).flatMap((built) => {
+          const verb = built.connector?.tool ?? "";
           const mapped = def.tools[verb];
-          if (!mapped || !oauthCovers(connection, tool.requiredOAuthScopes)) return [];
-          const built: ToolDefinition = {
-            name: exposedToolName(prefix, verb),
-            description: `[${named}${connection.accountLabel ? ` ${connection.accountLabel}` : ""}] ${tool.description}`,
-            inputSchema: {
-              type: "object",
-              properties: tool.input.properties,
-              ...(tool.input.required ? { required: tool.input.required } : {}),
-              additionalProperties: false,
-            },
-            scope: connectorScope(def.id, mapped.scope),
-            connectionId: connection.id,
-            connector: { key: def.id, via: "native", tool: verb },
-            connectorLabel: named,
-            service: def.id,
-            toolPrefix: prefix,
-            // A draft (`drafts`) always asks, and never as "Aprovar sempre" (docs/adr/doug-0140-post-draft-cards.md).
-            sensitive: mapped.sensitive === true || mapped.drafts === true,
-            ...(mapped.sensitive && !mapped.askAlways && !mapped.drafts ? { rememberAs: verb } : {}),
-            ...(mapped.drafts ? { drafts: true as const } : {}),
-            ...(tool.asksNobody ? { asksNobody: (input) => tool.asksNobody!(input, nativeConn) } : {}),
-            // A call that shows what it changes is asked when it runs, never approved ahead of a routine's run: the
-            // text it changes is read then (docs/adr/doug-0233-google-docs-edits.md).
-            ...(tool.preview
-              ? {
-                  preview: (input: Record<string, unknown>, c: ToolContext) =>
-                    previewNative(connection, verb, input, c),
-                }
-              : { ahead: true as const }),
-            ...(tool.rememberTarget ? { rememberAs: verb, rememberTarget: tool.rememberTarget } : {}),
-            ...(tool.external ? { external: true } : {}),
-            describe: (input) => ({
-              title: mapped.title ? fillTitle(mapped.title, input) : `${def.label}: ${verb}`,
-              detail: Object.entries(input)
-                .map(([k, v]) => `${k}=${typeof v === "object" ? JSON.stringify(v) : String(v)}`)
-                .join(" · "),
-            }),
-            execute: (input, c) => runNative(connection, verb, input, c),
-          };
-          const held = personalTool(built, connection, run, mapped.scope.endsWith(".read"));
+          const held = mapped ? personalTool(built, connection, run, mapped.scope.endsWith(".read")) : null;
           return held ? [held] : [];
         });
       });

@@ -1418,15 +1418,29 @@ export function createConnectorToolSource(
     async tools(ctx, purpose) {
       // Only the connections this run may use: the team's, and its person's own (ADR 0099 addendum).
       const run = await usableConnections(ctx, await activeConnections(ctx.db, ctx.orgId));
-      // The tool rows of every custom connection in one read, not one or three per connection.
-      const rows = await connectionToolRows(
-        deps.db,
-        run.connections.filter(isCustom).map((c) => c.id),
-      );
       // Every connection lists at once; the result keeps the connections' order.
       const targets = purpose && listingTargets(run.connections, purpose);
+      const exactNamesOnly = Boolean(purpose?.names && !purpose.queries && targets !== undefined);
+      const customConnections = run.connections.filter(isCustom);
+      const activeCustom = exactNamesOnly
+        ? customConnections.filter((c) => targets?.has(toolPrefixOfConnection(c)))
+        : customConnections;
+      let skippedCustomIds: Set<string> | null = null;
+      if (exactNamesOnly && activeCustom.length < customConnections.length) {
+        if (purpose) purpose.deferred = true;
+        skippedCustomIds = new Set(
+          customConnections.filter((c) => !targets?.has(toolPrefixOfConnection(c))).map((c) => c.id),
+        );
+      }
+      // The tool rows of every active custom connection in one read (cached per db/connectionId),
+      // skipped entirely when an exact-name lookup targets no custom tools.
+      const rows = await connectionToolRows(
+        deps.db,
+        activeCustom.map((c) => c.id),
+      );
       const lists = await Promise.all(
         run.connections.map((connection) => {
+          if (skippedCustomIds?.has(connection.id)) return [];
           const defer = targets && !targets.has(toolPrefixOfConnection(connection)) ? purpose : undefined;
           return toolsOf(connection, run, rows, defer);
         }),

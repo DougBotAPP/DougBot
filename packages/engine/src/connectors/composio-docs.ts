@@ -14,6 +14,7 @@ import { composioUserId } from "../mail/accounts";
 import type { ResolveHost } from "../net-guard";
 import { can, requirePermission } from "../organizations";
 import { replyThreadOf } from "../runs";
+import type { JsonSchema } from "../tools/json-schema";
 import { ALL_TOOLS, grantedScopeKeys, grantKey, isAllowed, toolAccess } from "../tools/scopes";
 import type { ToolContext, ToolDefinition, ToolOutput, ToolPreview, ToolSource } from "../tools/types";
 import { connectorScope } from "./catalog";
@@ -69,6 +70,23 @@ const TITLES: Record<DocsVerb, string> = {
 };
 const ACCOUNT_NOTE =
   "With several Google Docs accounts connected, the account that opens the document is used (tried in turn).";
+
+const docsInputSchema = (verb: DocsVerb): JsonSchema => {
+  const spec = DOCS_SPECS[verb];
+  return {
+    type: "object",
+    properties: spec.input.properties,
+    ...(spec.input.required ? { required: spec.input.required } : {}),
+    additionalProperties: false,
+  };
+};
+
+const DOCS_INPUT_SCHEMAS: Record<DocsVerb, JsonSchema> = {
+  docs_read: docsInputSchema("docs_read"),
+  docs_view: docsInputSchema("docs_view"),
+  docs_edit: docsInputSchema("docs_edit"),
+  docs_undo: docsInputSchema("docs_undo"),
+};
 
 /** A live Google Docs connection through Composio. */
 export const isComposioDocs = (c: ConnectorConnection) =>
@@ -353,6 +371,7 @@ export interface ComposioDocsDeps {
  * someone let in for good ("Aprovar sempre neste documento") shows it already approved.
  */
 export function createComposioDocsToolSource(deps: ComposioDocsDeps): ToolSource {
+  const teamTools = new WeakMap<ConnectorConnection, ToolDefinition[]>();
   return {
     name: "composio-google-docs",
     async tools(ctx) {
@@ -361,8 +380,16 @@ export function createComposioDocsToolSource(deps: ComposioDocsDeps): ToolSource
       const all = (await activeConnections(ctx.db, ctx.orgId)).filter(isComposioDocs);
       if (all.length === 0) return [];
       const run = await usableConnections(ctx, all);
-      return run.connections.flatMap((connection) =>
-        VERBS.flatMap((verb) => {
+      return run.connections.flatMap((connection) => {
+        if (!connection.ownerUserId) {
+          let cached = teamTools.get(connection);
+          if (!cached) {
+            cached = VERBS.map((verb) => definition(composio.client, connection, verb, deps));
+            teamTools.set(connection, cached);
+          }
+          return cached;
+        }
+        return VERBS.flatMap((verb) => {
           const held = personalTool(
             definition(composio.client, connection, verb, deps),
             connection,
@@ -370,8 +397,8 @@ export function createComposioDocsToolSource(deps: ComposioDocsDeps): ToolSource
             READS.has(verb),
           );
           return held ? [held] : [];
-        }),
-      );
+        });
+      });
     },
   };
 }
@@ -393,12 +420,7 @@ function definition(
   return {
     name: exposedToolName(prefix, verb),
     description: `[${named}${account}] ${spec.description} ${ACCOUNT_NOTE}`,
-    inputSchema: {
-      type: "object",
-      properties: spec.input.properties,
-      ...(spec.input.required ? { required: spec.input.required } : {}),
-      additionalProperties: false,
-    },
+    inputSchema: DOCS_INPUT_SCHEMAS[verb],
     scope: scopeOf(connection, verb),
     connectionId: connection.id,
     connector: { key: connectorKeyOf({ toolkit: TOOLKIT }), via: "composio", tool: verb },

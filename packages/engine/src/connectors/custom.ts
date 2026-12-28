@@ -4,7 +4,7 @@ import { and, asc, type Database, type Executor, eq, inArray, isNotNull, isNull,
 import { reachableFromInternet } from "../apps/urls";
 import { recordAudit } from "../audit";
 import { actingFor } from "../audit-chain";
-import { caches } from "../cache";
+import { caches, cachesEnabled } from "../cache";
 import { queueConnectionCheck } from "../connection-check";
 import { type ConnectorEventId, connectorEventsOf } from "../connector-triggers";
 import { randomToken, sealSecret, sha256 } from "../crypto";
@@ -867,6 +867,7 @@ export async function syncCustomTools(deps: CustomDeps, c: ConnectorConnection, 
       .where(eq(connectorConnections.id, c.id));
   });
   caches.connections.delete(`${c.orgId}:active`);
+  invalidateConnectionToolRows(deps.db, c.id);
   if (!prefetched) await refreshServerIcon(deps, c, info).catch(() => {});
 }
 
@@ -1161,6 +1162,7 @@ export async function saveCustomTools(
   });
   caches.connections.delete(`${orgId}:active`);
   caches.scopes.deletePrefix(`${orgId}:`);
+  invalidateConnectionToolRows(deps.db, id);
   return serverView(deps.db, orgId, id);
 }
 
@@ -1198,6 +1200,7 @@ export async function takeSuggested(db: Database, connectionId: string, names: s
     .where(
       and(eq(customTools.connectionId, connectionId), inArray(customTools.name, names), isNull(customTools.access)),
     );
+  invalidateConnectionToolRows(db, connectionId);
 }
 
 /** A connection's listed tools nobody decided about yet. */
@@ -1242,6 +1245,7 @@ export async function levelsFromSource(db: Database, c: ConnectorConnection): Pr
     .insert(customTools)
     .values(tools.map(({ id: _id, firstSeenAt: _seen, ...t }) => ({ ...t, orgId: c.orgId, connectionId: c.id })))
     .onConflictDoNothing();
+  invalidateConnectionToolRows(db, c.id);
   return true;
 }
 
@@ -1259,29 +1263,27 @@ type ListedToolRow = Pick<
   "connectionId" | "name" | "label" | "access" | "sensitive" | "destructiveHint" | "removedAt"
 >;
 
-/**
- * What listing a run's tools reads of each of its connections' tools (`classifiedTools`, `knownToolNames`,
- * `undecidedTools`), for all of them in one read: removed tools too, by name like `toolRows`.
- */
-export async function connectionToolRows(db: Database, connectionIds: string[]) {
-  const byConnection = new Map<string, ListedToolRow[]>(connectionIds.map((id) => [id, []]));
-  const rows =
-    connectionIds.length === 0
-      ? []
-      : await db
-          .select({
-            connectionId: customTools.connectionId,
-            name: customTools.name,
-            label: customTools.label,
-            access: customTools.access,
-            sensitive: customTools.sensitive,
-            destructiveHint: customTools.destructiveHint,
-            removedAt: customTools.removedAt,
-          })
-          .from(customTools)
-          .where(inArray(customTools.connectionId, connectionIds))
-          .orderBy(asc(customTools.name));
-  for (const row of rows) byConnection.get(row.connectionId)?.push(row);
+const TOOL_ROWS_TTL_MS = 30_000;
+const TOOL_ROWS_MAX = 5000;
+
+interface ToolRowsDbCache {
+  entries: Map<string, { rows: ListedToolRow[]; expiresAt: number }>;
+  epoch: number;
+}
+
+/** Per-database cache of listed custom tool rows, keyed on `db` so isolated test databases never share state. */
+const toolRowsByDb = new WeakMap<object, ToolRowsDbCache>();
+
+/** Drops cached `custom_tools` rows for one connection (or the whole database) after a custom-tool mutation. */
+export function invalidateConnectionToolRows(db: Database, connectionId?: string): void {
+  const bucket = toolRowsByDb.get(db);
+  if (!bucket) return;
+  bucket.epoch++;
+  if (connectionId) bucket.entries.delete(connectionId);
+  else bucket.entries.clear();
+}
+
+function buildConnectionToolRows(byConnection: Map<string, ListedToolRow[]>) {
   return {
     classified: (id: string) => classifiedOf(byConnection.get(id) ?? []),
     known: (id: string) => new Set((byConnection.get(id) ?? []).map((r) => r.name)),
@@ -1290,6 +1292,86 @@ export async function connectionToolRows(db: Database, connectionIds: string[]) 
     undecided: (id: string) =>
       (byConnection.get(id) ?? []).filter((r) => r.access === null && r.removedAt === null).map((r) => r.name),
   };
+}
+
+/**
+ * What listing a run's tools reads of each of its connections' tools (`classifiedTools`, `knownToolNames`,
+ * `undecidedTools`), for all of them in one read: removed tools too, by name like `toolRows`.
+ * When engine caches are enabled, caches each connection's rows per `(db, connectionId)` for 30 s and
+ * invalidates on every custom-tool mutation.
+ */
+export async function connectionToolRows(db: Database, connectionIds: string[]) {
+  const byConnection = new Map<string, ListedToolRow[]>(connectionIds.map((id) => [id, []]));
+  if (connectionIds.length === 0) return buildConnectionToolRows(byConnection);
+
+  const canCache = cachesEnabled() && !("rollback" in db);
+  if (!canCache) {
+    if (!cachesEnabled()) toolRowsByDb.delete(db);
+    const rows = await db
+      .select({
+        connectionId: customTools.connectionId,
+        name: customTools.name,
+        label: customTools.label,
+        access: customTools.access,
+        sensitive: customTools.sensitive,
+        destructiveHint: customTools.destructiveHint,
+        removedAt: customTools.removedAt,
+      })
+      .from(customTools)
+      .where(inArray(customTools.connectionId, connectionIds))
+      .orderBy(asc(customTools.name));
+    for (const row of rows) byConnection.get(row.connectionId)?.push(row);
+    return buildConnectionToolRows(byConnection);
+  }
+
+  let bucket = toolRowsByDb.get(db);
+  if (!bucket) {
+    bucket = { entries: new Map(), epoch: 0 };
+    toolRowsByDb.set(db, bucket);
+  }
+  const now = Date.now();
+  const missing: string[] = [];
+  const seenMissing = new Set<string>();
+  for (const id of connectionIds) {
+    const hit = bucket.entries.get(id);
+    if (hit && hit.expiresAt > now) {
+      byConnection.set(id, hit.rows);
+    } else {
+      if (hit) bucket.entries.delete(id);
+      if (!seenMissing.has(id)) {
+        seenMissing.add(id);
+        missing.push(id);
+      }
+    }
+  }
+  if (missing.length > 0) {
+    const startEpoch = bucket.epoch;
+    const rows = await db
+      .select({
+        connectionId: customTools.connectionId,
+        name: customTools.name,
+        label: customTools.label,
+        access: customTools.access,
+        sensitive: customTools.sensitive,
+        destructiveHint: customTools.destructiveHint,
+        removedAt: customTools.removedAt,
+      })
+      .from(customTools)
+      .where(inArray(customTools.connectionId, missing))
+      .orderBy(asc(customTools.name));
+    for (const row of rows) byConnection.get(row.connectionId)?.push(row);
+    if (cachesEnabled() && bucket.epoch === startEpoch) {
+      const expiresAt = Date.now() + TOOL_ROWS_TTL_MS;
+      for (const id of missing) {
+        if (!bucket.entries.has(id) && bucket.entries.size >= TOOL_ROWS_MAX) {
+          const oldest = bucket.entries.keys().next().value;
+          if (oldest !== undefined) bucket.entries.delete(oldest);
+        }
+        bucket.entries.set(id, { rows: byConnection.get(id) ?? [], expiresAt });
+      }
+    }
+  }
+  return buildConnectionToolRows(byConnection);
 }
 
 export type ConnectionToolRows = Awaited<ReturnType<typeof connectionToolRows>>;

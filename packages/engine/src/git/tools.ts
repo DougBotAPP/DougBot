@@ -1,7 +1,7 @@
 import type { PubSub } from "@dougbot/adapters";
 import { getAgentCached } from "../agents";
 import { connectorScope } from "../connectors/catalog";
-import { activeConnections, type ConnectorDeps } from "../connectors/connections";
+import { activeConnections, type ConnectorConnection, type ConnectorDeps } from "../connectors/connections";
 import { publishChannelEvent } from "../events";
 import { computerPreparing } from "../machine-provisioning";
 import { missionOfRun } from "../mission-context";
@@ -10,6 +10,7 @@ import { machineScope, NO_HOME_MESSAGE, toolMachineId } from "../right-hand-seat
 import { replyThreadOf } from "../runs";
 import { NO_COMPUTER_MESSAGE, PREPARING_COMPUTER_MESSAGE, type SandboxDeps } from "../sandbox";
 import { APPROVAL_DETAIL_CHARS } from "../tools/gateway";
+import type { JsonSchema } from "../tools/json-schema";
 import type { CallCheck, ToolContext, ToolDefinition, ToolOutput, ToolSource } from "../tools/types";
 import {
   BRANCH_PUSH_TOOL,
@@ -86,6 +87,59 @@ const BLOCKED: Record<BranchBlock, string> = {
   protected: "protected",
 };
 
+const REPO_INPUT = { type: "string", minLength: 3, maxLength: 200, description: "owner/name" } as const;
+const BRANCH_INPUT = {
+  type: "string",
+  minLength: 1,
+  maxLength: 200,
+  description: "A branch name, not refs/…",
+} as const;
+
+const GIT_CLONE_SCHEMA: JsonSchema = {
+  type: "object",
+  properties: {
+    repo: REPO_INPUT,
+    dir: {
+      type: "string",
+      maxLength: 200,
+      description: "Folder in your workspace (default: repos/<owner>/<name>)",
+    },
+  },
+  required: ["repo"],
+  additionalProperties: false,
+};
+
+const OPEN_PULL_REQUEST_SCHEMA: JsonSchema = {
+  type: "object",
+  properties: {
+    repo: REPO_INPUT,
+    branch: { type: "string", minLength: 1, maxLength: 200 },
+    title: { type: "string", minLength: 1, maxLength: 256 },
+    body: { type: "string", maxLength: 60_000 },
+    base: { type: "string", maxLength: 200, description: "Default: the repository's default branch" },
+    draft: { type: "boolean" },
+  },
+  required: ["repo", "branch", "title"],
+  additionalProperties: false,
+};
+
+const DELETE_BRANCHES_SCHEMA: JsonSchema = {
+  type: "object",
+  properties: {
+    repo: REPO_INPUT,
+    branches: { type: "array", minItems: 1, maxItems: 50, items: BRANCH_INPUT },
+  },
+  required: ["repo", "branches"],
+  additionalProperties: false,
+};
+
+const BRANCH_PUSH_SCHEMA: JsonSchema = {
+  type: "object",
+  properties: { repo: REPO_INPUT, branch: BRANCH_INPUT },
+  required: ["repo", "branch"],
+  additionalProperties: false,
+};
+
 /**
  * Git in the agent's computer (ADR 0024), through our proxy:
  * - `git_clone` (`github:git.read`): on the agent's connected computer, the runner's `git.sync` (protocol 11)
@@ -99,13 +153,14 @@ const BLOCKED: Record<BranchBlock, string> = {
  */
 export function createGitToolSource(deps: GitToolDeps): ToolSource {
   const github = deps.github ?? { apiUrl: "https://api.github.com", fetch };
+  const toolsByConnection = new WeakMap<ConnectorConnection, ToolDefinition[]>();
   return {
     name: "git",
     async tools(ctx: ToolContext): Promise<ToolDefinition[]> {
       const connection = (await activeConnections(ctx.db, ctx.orgId)).find((c) => c.connector === "github");
       if (!connection) return [];
-      const repoInput = { type: "string", minLength: 3, maxLength: 200, description: "owner/name" };
-      const branchInput = { type: "string", minLength: 1, maxLength: 200, description: "A branch name, not refs/…" };
+      const cached = toolsByConnection.get(connection);
+      if (cached) return cached;
       const tokenFor = (c: ToolContext, repo: { owner: string; repo: string }, access: "read" | "write") =>
         githubToken(deps, github, { db: c.db, orgId: c.orgId }, connection, repo, { contents: access });
       /** GitHub's answers on these branches, or why they couldn't be read. */
@@ -191,19 +246,7 @@ export function createGitToolSource(deps: GitToolDeps): ToolSource {
           connector: { key: "github", via: "native", tool: "git_clone" },
           connectorLabel: connection.label,
           service: "github",
-          inputSchema: {
-            type: "object",
-            properties: {
-              repo: repoInput,
-              dir: {
-                type: "string",
-                maxLength: 200,
-                description: "Folder in your workspace (default: repos/<owner>/<name>)",
-              },
-            },
-            required: ["repo"],
-            additionalProperties: false,
-          },
+          inputSchema: GIT_CLONE_SCHEMA,
           async execute(input, c) {
             try {
               const repo = parseRepo(str(input.repo));
@@ -282,19 +325,7 @@ export function createGitToolSource(deps: GitToolDeps): ToolSource {
           connector: { key: "github", via: "native", tool: "open_pull_request" },
           connectorLabel: connection.label,
           service: "github",
-          inputSchema: {
-            type: "object",
-            properties: {
-              repo: repoInput,
-              branch: { type: "string", minLength: 1, maxLength: 200 },
-              title: { type: "string", minLength: 1, maxLength: 256 },
-              body: { type: "string", maxLength: 60_000 },
-              base: { type: "string", maxLength: 200, description: "Default: the repository's default branch" },
-              draft: { type: "boolean" },
-            },
-            required: ["repo", "branch", "title"],
-            additionalProperties: false,
-          },
+          inputSchema: OPEN_PULL_REQUEST_SCHEMA,
           describe: (input) => ({ title: `Open a pull request in ${str(input.repo)}: ${str(input.title)}` }),
           async execute(input, c) {
             try {
@@ -358,15 +389,7 @@ export function createGitToolSource(deps: GitToolDeps): ToolSource {
           connector: { key: "github", via: "native", tool: DELETE_BRANCHES_TOOL },
           connectorLabel: connection.label,
           sensitive: true,
-          inputSchema: {
-            type: "object",
-            properties: {
-              repo: repoInput,
-              branches: { type: "array", minItems: 1, maxItems: 50, items: branchInput },
-            },
-            required: ["repo", "branches"],
-            additionalProperties: false,
-          },
+          inputSchema: DELETE_BRANCHES_SCHEMA,
           describe: (input) => {
             const branches = strings(input.branches);
             return {
@@ -417,12 +440,7 @@ export function createGitToolSource(deps: GitToolDeps): ToolSource {
           connector: { key: "github", via: "native", tool: BRANCH_PUSH_TOOL },
           connectorLabel: connection.label,
           sensitive: true,
-          inputSchema: {
-            type: "object",
-            properties: { repo: repoInput, branch: branchInput },
-            required: ["repo", "branch"],
-            additionalProperties: false,
-          },
+          inputSchema: BRANCH_PUSH_SCHEMA,
           describe: (input) => ({
             title: `Enviar para ${str(input.branch)} em ${str(input.repo)} (24 h, sem force push)`,
           }),
@@ -434,6 +452,7 @@ export function createGitToolSource(deps: GitToolDeps): ToolSource {
           }),
         },
       ];
+      toolsByConnection.set(connection, all);
       return all;
     },
   };

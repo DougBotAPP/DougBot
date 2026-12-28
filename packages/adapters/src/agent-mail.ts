@@ -146,20 +146,40 @@ export async function parseInboundMail(raw: Uint8Array, receivedAt: Date = new D
   };
 }
 
-/** One attachment's bytes, read again from the raw message (`index` as `parseInboundMail` listed it). */
-export async function inboundAttachment(
+export interface InboundAttachmentFile {
+  filename: string;
+  contentType: string;
+  data: Uint8Array;
+}
+
+/**
+ * Several attachments' bytes from one parse of the raw message (`indices` as `parseInboundMail` listed them),
+ * preserving the requested order and skipping out-of-range indices.
+ */
+export async function inboundAttachments(
   raw: Uint8Array,
-  index: number,
-): Promise<{ filename: string; contentType: string; data: Uint8Array } | null> {
-  const parsed = await simpleParser(Buffer.from(raw), { skipImageLinks: true, skipTextToHtml: true });
+  indices: readonly number[],
+): Promise<InboundAttachmentFile[]> {
+  if (indices.length === 0) return [];
+  const buf = Buffer.from(raw.buffer, raw.byteOffset, raw.byteLength);
+  const parsed = await simpleParser(buf, { skipImageLinks: true, skipTextToHtml: true });
   const listed = (parsed.attachments ?? []).filter((a) => a.contentDisposition !== "inline" || !a.contentId);
-  const a = listed[index];
-  if (!a) return null;
-  return {
-    filename: (a.filename || `attachment-${index + 1}`).replace(/[/\\\r\n]/g, "_").slice(0, 200),
-    contentType: a.contentType || "application/octet-stream",
-    data: new Uint8Array(a.content),
-  };
+  const out: InboundAttachmentFile[] = [];
+  for (const index of indices) {
+    const a = listed[index];
+    if (!a) continue;
+    out.push({
+      filename: (a.filename || `attachment-${index + 1}`).replace(/[/\\\r\n]/g, "_").slice(0, 200),
+      contentType: a.contentType || "application/octet-stream",
+      data: new Uint8Array(a.content),
+    });
+  }
+  return out;
+}
+
+/** One attachment's bytes, read again from the raw message (`index` as `parseInboundMail` listed it). */
+export async function inboundAttachment(raw: Uint8Array, index: number): Promise<InboundAttachmentFile | null> {
+  return (await inboundAttachments(raw, [index]))[0] ?? null;
 }
 
 /** Replies and forwards from an agent's mailbox read like the IMAP path's (subjects, thread headers, quoted text). */

@@ -16,7 +16,7 @@ import { enqueue } from "../outbox";
 import { CONNECTOR_ALL } from "../tools/scopes";
 import { CONNECTOR_CATALOG, type ConnectorDefinition } from "./catalog";
 import { type ComposioConnectors, completeComposioOAuth, forgetComposioAccount } from "./composio";
-import { beginMcpOAuth, isCustom, storeCustomConnection } from "./custom";
+import { beginMcpOAuth, invalidateConnectionToolRows, isCustom, storeCustomConnection } from "./custom";
 import { offersCatalog } from "./listing";
 import type { McpConnect } from "./mcp";
 import { mcpFailure } from "./mcp-recovery";
@@ -48,6 +48,38 @@ const {
 } = schema;
 
 export type ConnectorConnection = typeof connectorConnections.$inferSelect;
+export type ListedConnectorConnection = Omit<ConnectorConnection, "secretCiphertext" | "wrappedDataKey" | "kekId">;
+
+const LIST_CONNECTION_COLUMNS = {
+  id: connectorConnections.id,
+  orgId: connectorConnections.orgId,
+  connector: connectorConnections.connector,
+  label: connectorConnections.label,
+  serverUrl: connectorConnections.serverUrl,
+  authType: connectorConnections.authType,
+  tokenExpiresAt: connectorConnections.tokenExpiresAt,
+  accountLabel: connectorConnections.accountLabel,
+  accountId: connectorConnections.accountId,
+  toolPrefix: connectorConnections.toolPrefix,
+  reviewedAt: connectorConnections.reviewedAt,
+  oauthClientId: connectorConnections.oauthClientId,
+  resource: connectorConnections.resource,
+  refreshingUntil: connectorConnections.refreshingUntil,
+  icon: connectorConnections.icon,
+  composioAccountId: connectorConnections.composioAccountId,
+  headerNames: connectorConnections.headerNames,
+  oauthScopes: connectorConnections.oauthScopes,
+  status: connectorConnections.status,
+  lastError: connectorConnections.lastError,
+  signInId: connectorConnections.signInId,
+  carriedFromId: connectorConnections.carriedFromId,
+  composioUserOrgId: connectorConnections.composioUserOrgId,
+  createdByUserId: connectorConnections.createdByUserId,
+  ownerUserId: connectorConnections.ownerUserId,
+  createdAt: connectorConnections.createdAt,
+  updatedAt: connectorConnections.updatedAt,
+  revokedAt: connectorConnections.revokedAt,
+} as const;
 
 /** What connecting did: a new account, a new sign-in for one ("Reconectar"), or the same account again. */
 export type ConnectOutcome = "connected" | "reconnected" | "same_account";
@@ -306,7 +338,7 @@ export function grantedBundlesOf(
 }
 
 /** Public view: no secrets. */
-export const connectionView = (c: ConnectorConnection, oauthApps?: OAuthApps) => {
+export const connectionView = (c: ListedConnectorConnection, oauthApps?: OAuthApps) => {
   const grantedBundles = grantedBundlesOf(c);
   return {
     id: c.id,
@@ -330,7 +362,7 @@ export const connectionView = (c: ConnectorConnection, oauthApps?: OAuthApps) =>
  * never its address, account or sign-in.
  */
 export function connectionViewFor(
-  c: ConnectorConnection,
+  c: ListedConnectorConnection,
   actorId: string,
   agents?: Map<string, string[]>,
   oauthApps?: OAuthApps,
@@ -573,11 +605,11 @@ export async function listConnections(
   actorId: string,
   orgId: string,
   options: { others?: boolean } = {},
-) {
+): Promise<ListedConnectorConnection[]> {
   const membership = await requirePermission(db, actorId, orgId, "read");
   const others = options.others === true && can(membership, "manage_connectors");
   return db
-    .select()
+    .select(LIST_CONNECTION_COLUMNS)
     .from(connectorConnections)
     .where(
       and(
@@ -773,6 +805,7 @@ export async function revokeConnection(
   for (const i of unbound) forgetInstallationTokens(i.installationId);
   caches.connections.delete(`${orgId}:active`);
   caches.scopes.deletePrefix(`${orgId}:`);
+  invalidateConnectionToolRows(db, connectionId);
   if (gone?.composioAccountId && composio && !(await composioAccountInUse(db, gone.composioAccountId))) {
     await forgetComposioAccount(composio.client, gone.composioAccountId);
   }
@@ -1737,29 +1770,42 @@ async function completeMcpOAuth(
   return { ...stored, returnTo: row.returnTo };
 }
 
+const NATIVE_REFRESH_CONCURRENCY = 8;
+
 /**
  * Tokens of our own connectors that renew by a call of their own (Threads' 60 days) and no call renewed in time: each
  * renewed now, on the worker loop (`connectorTokens`). A refusal marks the connection to reconnect.
  */
 export async function refreshNativeTokens(deps: ConnectorDeps, at = new Date()): Promise<number> {
   const due = Object.entries(NATIVE_SERVICES).filter(([, s]) => s.refresh);
-  let renewed = 0;
-  for (const [connector, service] of due) {
-    const rows = await deps.db
-      .select()
-      .from(connectorConnections)
-      .where(
-        and(
-          eq(connectorConnections.connector, connector),
-          isNull(connectorConnections.revokedAt),
-          eq(connectorConnections.status, "active"),
-          lt(connectorConnections.tokenExpiresAt, new Date(at.getTime() + (service.refreshBefore ?? 60_000))),
+  const batches = await Promise.all(
+    due.map(([connector, service]) =>
+      deps.db
+        .select()
+        .from(connectorConnections)
+        .where(
+          and(
+            eq(connectorConnections.connector, connector),
+            isNull(connectorConnections.revokedAt),
+            eq(connectorConnections.status, "active"),
+            lt(connectorConnections.tokenExpiresAt, new Date(at.getTime() + (service.refreshBefore ?? 60_000))),
+          ),
         ),
-      );
-    for (const row of rows) {
-      if (await connectionSecret({ ...deps, now: () => at }, row).catch(() => null)) renewed++;
+    ),
+  );
+  const rows = batches.flat();
+  if (rows.length === 0) return 0;
+  const refreshDeps = { ...deps, now: () => at };
+  let renewed = 0;
+  let next = 0;
+  const worker = async () => {
+    for (;;) {
+      const row = rows[next++];
+      if (!row) return;
+      if (await connectionSecret(refreshDeps, row).catch(() => null)) renewed++;
     }
-  }
+  };
+  await Promise.all(Array.from({ length: Math.min(NATIVE_REFRESH_CONCURRENCY, rows.length) }, worker));
   return renewed;
 }
 
@@ -1786,6 +1832,7 @@ export async function dropVendorAccount(db: Database, connectors: string[], acco
   for (const row of gone) {
     caches.connections.delete(`${row.orgId}:active`);
     caches.scopes.deletePrefix(`${row.orgId}:`);
+    invalidateConnectionToolRows(db, row.id);
   }
   return gone.length;
 }

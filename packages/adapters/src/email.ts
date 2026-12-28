@@ -194,6 +194,7 @@ export function createSmtpEmailSender(options: {
     // Timeouts well under the outbox lease (10 min): a hung server must not get the job claimed and sent twice.
     nodemailer.createTransport({
       url: options.url,
+      pool: true,
       // Without it, smtp:// goes on in plaintext when the server doesn't offer STARTTLS, an offer an
       // on-path attacker can strip. A `?requireTLS=false` in the URL overrides it (nodemailer's precedence).
       requireTLS: true,

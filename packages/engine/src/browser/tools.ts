@@ -1455,6 +1455,7 @@ export function createBrowserToolSource(
     let handedBack = false;
     const rawSurface = browserSurface({
       link: linked.link,
+      signal: ctx.signal,
       secretSite: (name) => sites.get(name) ?? null,
       vaultLogin: (login, field, url) => vaultLogin(ctx, linked.status, linked.profile, login, field, url),
       onLook: (o) => {
@@ -2425,15 +2426,21 @@ export function createBrowserToolSource(
           await leaveMeetingPage(ctx, linked.link, await seenKey(ctx, linked.remoteMachineId ?? undefined));
           return meetingRefusal(ctx, url);
         }
-        const preview = await linked.link.capture({ forAgent: true }).catch(() => null);
-        const images = previewImageOf(preview);
+        const previewPromise = linked.link.capture({ forAgent: true }).catch(() => null);
         const saved: ToolOutput = {
           content: `Saved ${path} in your folder.${emulatedLine(linked.emulated())}`,
           data: { ...(url ? { url } : {}), path },
-          ...(images ? { images } : {}),
         };
-        if (input.share !== true) return { ...saved, content: `${saved.content} ${SHARE_HINT}` };
-        return shareSavedFile(deps, ctx, linked.status.machineId, path, saved);
+        if (input.share !== true) {
+          const images = previewImageOf(await previewPromise);
+          return { ...saved, content: `${saved.content} ${SHARE_HINT}`, ...(images ? { images } : {}) };
+        }
+        const [preview, shared] = await Promise.all([
+          previewPromise,
+          shareSavedFile(deps, ctx, linked.status.machineId, path, saved),
+        ]);
+        const images = previewImageOf(preview);
+        return images ? { ...shared, images } : shared;
       },
     ),
     tool(
@@ -2457,6 +2464,7 @@ export function createBrowserToolSource(
   ];
 
   const baseDefinitions = buildDefinitions(false);
+  const deviceDefinitions = buildDefinitions(true);
 
   /**
    * A page opened and read in the agent's own browser, for `web_search` when no search service answers
@@ -2480,59 +2488,74 @@ export function createBrowserToolSource(
     return { text: dataText(look.data), url: urlOf(look.data) };
   }
 
+  const profileTools = new Map<string, ToolDefinition>();
+  const PROFILE_TOOLS_MAX = 256;
+
   /** `browser_profile` (ADR 0110): one switch for the run instead of a parameter on every tool. */
-  const profileTool = (profiles: { id: string; name: string; machineId: string }[]): ToolDefinition => ({
-    name: "browser_profile",
-    description: `${BROWSER_TOOL_INFO.browser_profile.description} Your next browser calls in this run go to the one you pick: a profile is a shared browser of the workspace, already signed in to its sites, used by one agent at a time (someone else's turn makes you wait, then tells you who has it). Give "own" to go back to your own browser. Yours: ${profiles
-      .map((p) => `"${p.name}"`)
-      .join(", ")}.`,
-    scope: BROWSER_SCOPE,
-    inputSchema: {
-      type: "object",
-      properties: {
-        name: {
-          type: "string",
-          enum: ["own", ...profiles.map((p) => p.name)],
-          description: 'A profile\'s name, or "own".',
+  const profileTool = (profiles: { id: string; name: string; machineId: string }[]): ToolDefinition => {
+    const names = profiles.map((p) => p.name);
+    const key = JSON.stringify(names);
+    const hit = profileTools.get(key);
+    if (hit) return hit;
+    const built: ToolDefinition = {
+      name: "browser_profile",
+      description: `${BROWSER_TOOL_INFO.browser_profile.description} Your next browser calls in this run go to the one you pick: a profile is a shared browser of the workspace, already signed in to its sites, used by one agent at a time (someone else's turn makes you wait, then tells you who has it). Give "own" to go back to your own browser. Yours: ${names
+        .map((n) => `"${n}"`)
+        .join(", ")}.`,
+      scope: BROWSER_SCOPE,
+      inputSchema: {
+        type: "object",
+        properties: {
+          name: {
+            type: "string",
+            enum: ["own", ...names],
+            description: 'A profile\'s name, or "own".',
+          },
         },
+        required: ["name"],
+        additionalProperties: false,
       },
-      required: ["name"],
-      additionalProperties: false,
-    },
-    async execute(input, ctx) {
-      const policy = await channelBrowserVerdict(ctx.db, ctx.orgId, ctx.channelId, ctx.agentId);
-      if (!policy.allowed) return { content: policy.text, isError: true };
-      const name = str(input.name).trim();
-      forgetPage(ctx, await seenKey(ctx));
-      if (name.toLowerCase() === "own") {
-        await switchRunBrowser(ctx.db, ctx.runId, null);
-        return { content: "Your browser calls go to your own browser now." };
-      }
-      // Read again: it may have been taken away (or renamed) since the list was made.
-      const mine = await agentBrowserProfiles(ctx.db, ctx.orgId, ctx.agentId);
-      const p = mine.find((m) => m.name.toLowerCase() === name.toLowerCase());
-      if (!p) {
+      async execute(input, ctx) {
+        const policy = await channelBrowserVerdict(ctx.db, ctx.orgId, ctx.channelId, ctx.agentId);
+        if (!policy.allowed) return { content: policy.text, isError: true };
+        const name = str(input.name).trim();
+        forgetPage(ctx, await seenKey(ctx));
+        if (name.toLowerCase() === "own") {
+          await switchRunBrowser(ctx.db, ctx.runId, null);
+          return { content: "Your browser calls go to your own browser now." };
+        }
+        // Read again: it may have been taken away (or renamed) since the list was made.
+        const mine = await agentBrowserProfiles(ctx.db, ctx.orgId, ctx.agentId);
+        const p = mine.find((m) => m.name.toLowerCase() === name.toLowerCase());
+        if (!p) {
+          return {
+            content: `You can't use a profile named "${name}". Yours: ${mine.map((m) => `"${m.name}"`).join(", ") || "none"}. To get another, ask with request_permission.`,
+            isError: true,
+          };
+        }
+        await switchRunBrowser(ctx.db, ctx.runId, p.id);
+        const row = await getBrowserProfile(ctx.db, ctx.orgId, p.id);
+        const holder = row ? holderOf(row) : null;
+        const state =
+          !holder || (holder.type === "agent" && holder.agentId === ctx.agentId)
+            ? "free"
+            : holder.type === "agent"
+              ? "in use by another agent right now: your first call waits for it (up to a minute)"
+              : "in use by a person right now: your first call waits for them (up to a minute)";
+        if (state === "free" && hub) void warmProfile(ctx, p.id, p.machineId);
         return {
-          content: `You can't use a profile named "${name}". Yours: ${mine.map((m) => `"${m.name}"`).join(", ") || "none"}. To get another, ask with request_permission.`,
-          isError: true,
+          content: `Your browser calls go to the profile "${p.name}" now (${state}). It is already signed in to its sites; start with what you need to do there.`,
+          data: { browserProfile: { id: p.id, name: p.name } },
         };
-      }
-      await switchRunBrowser(ctx.db, ctx.runId, p.id);
-      const row = await getBrowserProfile(ctx.db, ctx.orgId, p.id);
-      const holder = row ? holderOf(row) : null;
-      const state =
-        !holder || (holder.type === "agent" && holder.agentId === ctx.agentId)
-          ? "free"
-          : holder.type === "agent"
-            ? "in use by another agent right now: your first call waits for it (up to a minute)"
-            : "in use by a person right now: your first call waits for them (up to a minute)";
-      if (state === "free" && hub) void warmProfile(ctx, p.id, p.machineId);
-      return {
-        content: `Your browser calls go to the profile "${p.name}" now (${state}). It is already signed in to its sites; start with what you need to do there.`,
-        data: { browserProfile: { id: p.id, name: p.name } },
-      };
-    },
-  });
+      },
+    };
+    if (profileTools.size >= PROFILE_TOOLS_MAX) {
+      const oldest = profileTools.keys().next().value;
+      if (oldest !== undefined) profileTools.delete(oldest);
+    }
+    profileTools.set(key, built);
+    return built;
+  };
 
   /** A switch starts the profile's Chrome while the model writes its first command there. Never waited on. */
   async function warmProfile(ctx: ToolContext, profileId: string, machineId: string) {
@@ -2573,10 +2596,12 @@ export function createBrowserToolSource(
       // gateway keeps these from the agent, and `find_tools` names them as not allowed yet.
       const granted = await grantedScopeKeys(ctx.db, ctx.orgId, ctx.agentId);
       if (!baseDefinitions.some((t) => isAllowed(toolAccess(granted, t)))) return baseDefinitions;
-      const [profiles, status, roster] = await Promise.all([
+      const wantsSandboxCheck = isAllowed(toolAccess(granted, { name: REQUEST_SECRET_TOOL, scope: SANDBOX_SCOPE }));
+      const [profiles, status, roster, sandboxSettings] = await Promise.all([
         agentBrowserProfiles(ctx.db, ctx.orgId, ctx.agentId),
         machineOf(ctx),
         deviceRoster(ctx.db, ctx.orgId),
+        wantsSandboxCheck ? getSandboxSettings(ctx.db, ctx.orgId) : Promise.resolve(null),
       ]);
       const ownMachineId = status.available ? status.machineId : "machineId" in status ? status.machineId : null;
       const { others: devices } = rosterFacts(roster, ownMachineId);
@@ -2597,13 +2622,11 @@ export function createBrowserToolSource(
         }
       }
       if (!status.available && profiles.length === 0 && !hasBrowserDevice) return [];
-      const defs = devices ? buildDefinitions(true) : baseDefinitions;
+      const defs = devices ? deviceDefinitions : baseDefinitions;
       const offered = profiles.length > 0 ? [...defs, profileTool(profiles)] : defs;
       // A browser password needs `request_secret`: the computer's tools offer it when the agent may run code
       // there; otherwise this source does, bound to one site (one tool by that name either way).
-      const sandboxOffers =
-        isAllowed(toolAccess(granted, { name: REQUEST_SECRET_TOOL, scope: SANDBOX_SCOPE })) &&
-        (await getSandboxSettings(ctx.db, ctx.orgId)).enabled;
+      const sandboxOffers = wantsSandboxCheck && sandboxSettings?.enabled === true;
       return sandboxOffers ? offered : [...offered, requestBrowserSecret];
     },
   };

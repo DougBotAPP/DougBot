@@ -3,6 +3,7 @@ import { and, type Database, eq, schema, sql } from "@dougbot/db";
 import { PRESENTATION_RULE } from "../approval-rules";
 import { connectorKeyOf } from "../connector-usage";
 import { composioUserId } from "../mail/accounts";
+import type { JsonSchema } from "../tools/json-schema";
 import { grantedScopeKeys, isAllowed, toolAccess } from "../tools/scopes";
 import type { ToolContext, ToolDefinition, ToolOutput, ToolSource } from "../tools/types";
 import { untrustedBlock } from "../untrusted";
@@ -660,6 +661,22 @@ const SPECS: Record<
 };
 const VERBS = Object.keys(SPECS) as SlidesVerb[];
 
+const slidesInputSchema = (verb: SlidesVerb): JsonSchema => {
+  const spec = SPECS[verb];
+  return {
+    type: "object",
+    properties: spec.properties,
+    required: spec.required,
+    additionalProperties: false,
+  };
+};
+
+const SLIDES_INPUT_SCHEMAS: Record<SlidesVerb, JsonSchema> = {
+  slides_read: slidesInputSchema("slides_read"),
+  slides_edit: slidesInputSchema("slides_edit"),
+  slides_undo: slidesInputSchema("slides_undo"),
+};
+
 const toolName = (c: ConnectorConnection, verb: SlidesVerb) => exposedToolName(toolPrefixOfConnection(c), verb);
 const scopeOf = (c: ConnectorConnection, verb: SlidesVerb) =>
   customScope(c.id, verb === "slides_read" ? "read" : "write");
@@ -667,6 +684,7 @@ const scopeOf = (c: ConnectorConnection, verb: SlidesVerb) =>
 /** The tools of every Google Slides connection through Composio a run may use. An edit and an undo always show a card; an edit's
  *  waits for a person unless one approved that presentation for good (`presentationRuleTarget`). */
 export function createComposioSlidesToolSource(deps: { composio?: ComposioConnectors | null }): ToolSource {
+  const teamTools = new WeakMap<ConnectorConnection, ToolDefinition[]>();
   return {
     name: "composio-google-slides",
     async tools(ctx) {
@@ -675,12 +693,20 @@ export function createComposioSlidesToolSource(deps: { composio?: ComposioConnec
       const all = (await activeConnections(ctx.db, ctx.orgId)).filter(isComposioSlides);
       if (all.length === 0) return [];
       const run = await usableConnections(ctx, all);
-      return run.connections.flatMap((c) =>
-        VERBS.flatMap((verb) => {
+      return run.connections.flatMap((c) => {
+        if (!c.ownerUserId) {
+          let cached = teamTools.get(c);
+          if (!cached) {
+            cached = VERBS.map((verb) => definition(composio.client, c, verb));
+            teamTools.set(c, cached);
+          }
+          return cached;
+        }
+        return VERBS.flatMap((verb) => {
           const held = personalTool(definition(composio.client, c, verb), c, run, verb === "slides_read");
           return held ? [held] : [];
-        }),
-      );
+        });
+      });
     },
   };
 }
@@ -711,12 +737,7 @@ function definition(client: ComposioClient, connection: ConnectorConnection, ver
   return {
     name: toolName(connection, verb),
     description: `[${named}${account}] ${spec.description}`,
-    inputSchema: {
-      type: "object",
-      properties: spec.properties,
-      required: spec.required,
-      additionalProperties: false,
-    },
+    inputSchema: SLIDES_INPUT_SCHEMAS[verb],
     scope: scopeOf(connection, verb),
     connectionId: connection.id,
     connector: { key: connectorKeyOf({ toolkit: TOOLKIT }), via: "composio", tool: verb },

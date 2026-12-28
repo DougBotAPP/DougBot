@@ -2,6 +2,7 @@ import { DatabaseError } from "@dougbot/adapters";
 import { and, type Database, eq, gte, schema, sql } from "@dougbot/db";
 import { sha256 } from "../crypto";
 import { cutText } from "../format";
+import type { JsonSchema } from "../tools/json-schema";
 import type { CallCheck, ToolContext, ToolDefinition, ToolOutput, ToolSource } from "../tools/types";
 import {
   CATALOG_LIMITS,
@@ -57,6 +58,78 @@ from pg_attribute a
 where a.attrelid = to_regclass($1) and a.attnum > 0 and not a.attisdropped
 order by a.attnum`;
 const FOREIGN_KEYS_SQL = `select conname, pg_get_constraintdef(oid) from pg_constraint where conrelid = to_regclass($1) and contype = 'f' order by 1`;
+
+const DATABASE_INPUT = {
+  database: {
+    type: "string",
+    minLength: 1,
+    maxLength: 63,
+    description: "One database of this server (from list_databases). Each call reads only that one.",
+  },
+} as const;
+
+const TABLE_INPUT = {
+  type: "string",
+  minLength: 1,
+  maxLength: 130,
+  description: "schema.table (public.table if no schema).",
+} as const;
+
+const QUERY_INPUTS = {
+  sql: { type: "string", minLength: 1, maxLength: 20_000, description: "One SELECT statement." },
+  params: {
+    type: "array",
+    maxItems: 50,
+    items: { type: ["string", "number", "boolean", "null"] },
+    description: "Values for $1, $2…",
+  },
+} as const;
+
+const LIST_DATABASES_SCHEMA: JsonSchema = {
+  type: "object",
+  additionalProperties: false,
+  properties: {
+    search: { type: "string", maxLength: 63, description: "Only names containing this (any case)." },
+  },
+};
+
+const DB_SCHEMAS = {
+  single: {
+    list_tables: { type: "object", additionalProperties: false, properties: {} } as JsonSchema,
+    describe_table: {
+      type: "object",
+      additionalProperties: false,
+      properties: { table: TABLE_INPUT },
+      required: ["table"],
+    } as JsonSchema,
+    query: {
+      type: "object",
+      additionalProperties: false,
+      properties: { ...QUERY_INPUTS },
+      required: ["sql"],
+    } as JsonSchema,
+  },
+  whole: {
+    list_tables: {
+      type: "object",
+      additionalProperties: false,
+      properties: { ...DATABASE_INPUT },
+      required: ["database"],
+    } as JsonSchema,
+    describe_table: {
+      type: "object",
+      additionalProperties: false,
+      properties: { table: TABLE_INPUT, ...DATABASE_INPUT },
+      required: ["database", "table"],
+    } as JsonSchema,
+    query: {
+      type: "object",
+      additionalProperties: false,
+      properties: { ...QUERY_INPUTS, ...DATABASE_INPUT },
+      required: ["database", "sql"],
+    } as JsonSchema,
+  },
+} as const;
 
 /**
  * The org's databases as tools (ADR 0039): `pg_<slug>_list_tables`,
@@ -169,17 +242,7 @@ export function createDatabaseToolSource(deps: DatabaseToolDeps): ToolSource {
             message: `Not allowed: ${name || "(none)"} is not a database of ${connection.label}. Call pg_${slug}_list_databases.`,
           };
     };
-    const databaseInput = whole
-      ? {
-          database: {
-            type: "string",
-            minLength: 1,
-            maxLength: 63,
-            description: "One database of this server (from list_databases). Each call reads only that one.",
-          },
-        }
-      : {};
-    const databaseRequired = whole ? ["database"] : [];
+    const schemas = whole ? DB_SCHEMAS.whole : DB_SCHEMAS.single;
     const tenantNote = whole
       ? " Each database may belong to a different customer: answer about the database the person asked about and name it. Combine databases only when the person asks."
       : "";
@@ -198,12 +261,12 @@ export function createDatabaseToolSource(deps: DatabaseToolDeps): ToolSource {
     const make = (
       verb: string,
       description: string,
-      inputSchema: Record<string, unknown>,
+      inputSchema: JsonSchema,
       extra: Pick<ToolDefinition, "execute"> & Partial<ToolDefinition>,
     ): ToolDefinition => ({
       name: `pg_${slug}_${verb}`,
       description: `[Database ${connection.label}] ${description}${tenantNote}`.slice(0, 1024),
-      inputSchema: { type: "object", additionalProperties: false, ...inputSchema },
+      inputSchema,
       scope: DATABASE_SCOPE,
       connectionId: connection.id,
       connector: { key: "postgres", via: "native", tool: verb },
@@ -216,7 +279,7 @@ export function createDatabaseToolSource(deps: DatabaseToolDeps): ToolSource {
     const listTables = make(
       "list_tables",
       `List the tables and views this agent may read (schema.name, kind, estimated rows, comment). ${whole ? "Start with list_databases." : "Start here."}`,
-      { properties: { ...databaseInput }, ...(whole ? { required: databaseRequired } : {}) },
+      schemas.list_tables,
       {
         checkCall: async (input, ctx) => {
           const d = await databaseCheck(input, ctx);
@@ -265,18 +328,7 @@ export function createDatabaseToolSource(deps: DatabaseToolDeps): ToolSource {
     const describeTable = make(
       "describe_table",
       "Show a table's columns (type, nullable, comment, primary key) and foreign keys.",
-      {
-        properties: {
-          table: {
-            type: "string",
-            minLength: 1,
-            maxLength: 130,
-            description: "schema.table (public.table if no schema).",
-          },
-          ...databaseInput,
-        },
-        required: [...databaseRequired, "table"],
-      },
+      schemas.describe_table,
       {
         checkCall: async (input, ctx) => {
           const t = tableAllowed(str(input.table));
@@ -334,19 +386,7 @@ export function createDatabaseToolSource(deps: DatabaseToolDeps): ToolSource {
     const query = make(
       "query",
       `Run one read-only SQL query (SELECT, WITH, or EXPLAIN without ANALYZE). At most ${MAX_ROWS} rows come back: aggregate or add a LIMIT. Unqualified tables are public.*. Times out after ${policy.timeoutSeconds} s.`,
-      {
-        properties: {
-          sql: { type: "string", minLength: 1, maxLength: 20_000, description: "One SELECT statement." },
-          params: {
-            type: "array",
-            maxItems: 50,
-            items: { type: ["string", "number", "boolean", "null"] },
-            description: "Values for $1, $2…",
-          },
-          ...databaseInput,
-        },
-        required: [...databaseRequired, "sql"],
-      },
+      schemas.query,
       {
         describe: (input) => ({
           title: whole ? `Query ${connection.label} · ${str(input.database)}` : `Query ${connection.label}`,
@@ -415,11 +455,7 @@ export function createDatabaseToolSource(deps: DatabaseToolDeps): ToolSource {
     const listDatabases = make(
       "list_databases",
       "List the databases of this server this agent may read. Pass one as `database` to the other tools.",
-      {
-        properties: {
-          search: { type: "string", maxLength: 63, description: "Only names containing this (any case)." },
-        },
-      },
+      LIST_DATABASES_SCHEMA,
       {
         checkCall: (_input, ctx) => capCheck(ctx),
         execute: async (input, ctx) => {
