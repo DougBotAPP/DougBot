@@ -14,6 +14,8 @@ export const tagsOf = (text: string, base: string[] = []) =>
     ]),
   ].slice(0, 20);
 
+const FOLDER_COLLATOR = new Intl.Collator();
+
 /** Every folder of the pages, parents included ("Processos/Vendas" also gives "Processos"). */
 function allFolders(folders: string[]) {
   const out = new Set<string>();
@@ -21,7 +23,7 @@ function allFolders(folders: string[]) {
     const parts = f.split("/").filter(Boolean);
     for (let i = 1; i <= parts.length; i++) out.add(parts.slice(0, i).join("/"));
   }
-  return [...out].sort((a, b) => a.localeCompare(b));
+  return [...out].sort(FOLDER_COLLATOR.compare);
 }
 
 /**
@@ -40,10 +42,11 @@ export function WikiFolderPicker({
   const { t } = useTranslation();
   const [open, setOpen] = useState(false);
   const [q, setQ] = useState("");
-  const list = useMemo(() => allFolders([...folders, value].filter(Boolean)), [folders, value]);
+  const list = useMemo(() => (open ? allFolders([...folders, value].filter(Boolean)) : []), [open, folders, value]);
   const query = q.trim().replace(/^\/+|\/+$/g, "");
-  const shown = list.filter((f) => !query || f.toLowerCase().includes(query.toLowerCase()));
-  const creates = query && !list.some((f) => f.toLowerCase() === query.toLowerCase());
+  const qLower = query.toLowerCase();
+  const shown = open ? (qLower ? list.filter((f) => f.toLowerCase().includes(qLower)) : list) : [];
+  const creates = open && Boolean(query) && !list.some((f) => f.toLowerCase() === qLower);
   const pick = (folder: string) => {
     onChange(folder);
     setOpen(false);
@@ -64,61 +67,65 @@ export function WikiFolderPicker({
         </button>
       }
     >
-      <SearchField
-        size="sm"
-        aria-label={t("wiki.props.searchFolder")}
-        placeholder={t("wiki.props.searchFolder")}
-        value={q}
-        onChange={(e) => setQ(e.target.value)}
-        onClear={() => setQ("")}
-        clearLabel={t("filters.clearSearch")}
-        onKeyDown={(e) => {
-          if (e.key === "Enter" && creates) {
-            e.preventDefault();
-            pick(query);
-          }
-        }}
-      />
-      <div className="wiki-folders-pop__list" role="listbox" aria-label={t("wiki.form.folder")}>
-        {!query && (
-          <button
-            type="button"
-            role="option"
-            aria-selected={!value}
-            className="wiki-folders-pop__row"
-            onClick={() => pick("")}
-          >
-            <Icon name="document" size={16} />
-            {t("wiki.props.noFolder")}
-          </button>
-        )}
-        {shown.map((f) => (
-          <button
-            key={f}
-            type="button"
-            role="option"
-            aria-selected={f === value}
-            className="wiki-folders-pop__row"
-            data-depth={f.split("/").length - 1}
-            onClick={() => pick(f)}
-          >
-            <Icon name="drive" size={16} />
-            {f.split("/").pop()}
-          </button>
-        ))}
-        {creates && (
-          <button
-            type="button"
-            role="option"
-            aria-selected={false}
-            className="wiki-folders-pop__row"
-            onClick={() => pick(query)}
-          >
-            <Icon name="plus" size={16} />
-            {t("wiki.props.createFolder", { name: query })}
-          </button>
-        )}
-      </div>
+      {open && (
+        <>
+          <SearchField
+            size="sm"
+            aria-label={t("wiki.props.searchFolder")}
+            placeholder={t("wiki.props.searchFolder")}
+            value={q}
+            onChange={(e) => setQ(e.target.value)}
+            onClear={() => setQ("")}
+            clearLabel={t("filters.clearSearch")}
+            onKeyDown={(e) => {
+              if (e.key === "Enter" && creates) {
+                e.preventDefault();
+                pick(query);
+              }
+            }}
+          />
+          <div className="wiki-folders-pop__list" role="listbox" aria-label={t("wiki.form.folder")}>
+            {!query && (
+              <button
+                type="button"
+                role="option"
+                aria-selected={!value}
+                className="wiki-folders-pop__row"
+                onClick={() => pick("")}
+              >
+                <Icon name="document" size={16} />
+                {t("wiki.props.noFolder")}
+              </button>
+            )}
+            {shown.map((f) => (
+              <button
+                key={f}
+                type="button"
+                role="option"
+                aria-selected={f === value}
+                className="wiki-folders-pop__row"
+                data-depth={f.split("/").length - 1}
+                onClick={() => pick(f)}
+              >
+                <Icon name="drive" size={16} />
+                {f.split("/").pop()}
+              </button>
+            ))}
+            {creates && (
+              <button
+                type="button"
+                role="option"
+                aria-selected={false}
+                className="wiki-folders-pop__row"
+                onClick={() => pick(query)}
+              >
+                <Icon name="plus" size={16} />
+                {t("wiki.props.createFolder", { name: query })}
+              </button>
+            )}
+          </div>
+        </>
+      )}
     </Popover>
   );
 }

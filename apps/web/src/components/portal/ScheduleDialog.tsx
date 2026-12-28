@@ -35,17 +35,22 @@ const zoneKey = (orgId: string, client: string) => `dougbot.portal.zone.${orgId}
  * it, within a few minutes: until then it stays in Approved with its date.
  */
 export function ScheduleDialog({ item, onClose }: { item: PortalItem | null; onClose: () => void }) {
+  if (!item) return null;
+  return <ScheduleDialogShell item={item} onClose={onClose} />;
+}
+
+function ScheduleDialogShell({ item, onClose }: { item: PortalItem; onClose: () => void }) {
   const { t } = useTranslation();
   return (
     <Dialog
-      open={item !== null}
+      open
       onOpenChange={(o) => !o && onClose()}
       title={t("portal.schedule.action")}
       description={t("portal.schedule.text")}
       closeLabel={t("common.close")}
       width={440}
     >
-      {item && <ScheduleForm key={item.id} item={item} onClose={onClose} />}
+      <ScheduleForm key={item.id} item={item} onClose={onClose} />
     </Dialog>
   );
 }

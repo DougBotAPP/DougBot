@@ -32,14 +32,31 @@ export function PromptCacheCard({
   byAgent?: PromptCacheRow[];
   byModel: (PromptCache & { model: string })[];
 }) {
+  if (!cache || !showsPromptCache(cache)) return null;
+  return <PromptCacheCardBody id={id} cache={cache} byAgent={byAgent} byModel={byModel} className={className} />;
+}
+
+function PromptCacheCardBody({
+  id,
+  cache,
+  byAgent,
+  byModel,
+  className,
+}: {
+  id: string;
+  className?: string;
+  cache: PromptCache;
+  byAgent?: PromptCacheRow[];
+  byModel: (PromptCache & { model: string })[];
+}) {
   const { t, i18n } = useTranslation();
   const models = useModels().data?.models ?? [];
   const [by, setBy] = useState<"agent" | "model">(byAgent && byAgent.length > 0 ? "agent" : "model");
-  if (!showsPromptCache(cache)) return null;
   const percent = cachePercent(cache) ?? 0;
+  const modelLabelById = new Map(models.map((x) => [x.id, x.label]));
   const modelRows: PromptCacheRow[] = byModel.map((m) => ({
     key: m.model,
-    name: m.model ? (models.find((x) => x.id === m.model)?.label ?? m.model) : t("usageViews.cache.noModel"),
+    name: m.model ? (modelLabelById.get(m.model) ?? m.model) : t("usageViews.cache.noModel"),
     cache: m,
   }));
   const rows = by === "agent" && byAgent ? byAgent : modelRows;

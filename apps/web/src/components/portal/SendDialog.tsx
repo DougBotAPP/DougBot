@@ -55,26 +55,41 @@ export function SendDialog({
   onClose: () => void;
   clientLinks?: Record<string, string>;
 }) {
+  if (!open) return null;
+  return <SendDialogShell client={client} clients={clients} card={card} onClose={onClose} clientLinks={clientLinks} />;
+}
+
+function SendDialogShell({
+  client,
+  clients,
+  card,
+  onClose,
+  clientLinks,
+}: {
+  client: string | null;
+  clients: string[];
+  card: PortalCard | null;
+  onClose: () => void;
+  clientLinks?: Record<string, string>;
+}) {
   const { t } = useTranslation();
   return (
     <Dialog
-      open={open}
+      open
       onOpenChange={(o) => !o && onClose()}
       title={t("portal.send")}
       description={t("portal.sending.description")}
       closeLabel={t("common.close")}
       width={600}
     >
-      {open && (
-        <SendBody
-          key={card?.id ?? "none"}
-          client={client}
-          clients={clients}
-          card={card}
-          clientLinks={clientLinks}
-          onClose={onClose}
-        />
-      )}
+      <SendBody
+        key={card?.id ?? "none"}
+        client={client}
+        clients={clients}
+        card={card}
+        clientLinks={clientLinks}
+        onClose={onClose}
+      />
     </Dialog>
   );
 }
@@ -94,7 +109,7 @@ function SendBody({
 }) {
   const { t, i18n } = useTranslation();
   const { org } = useOrg();
-  const fallbackLinks = usePortalClientLinks();
+  const fallbackLinks = usePortalClientLinks(clientLinks === undefined);
   const links = clientLinks ?? fallbackLinks;
   const send = useSendForApproval(org.id);
   const [jobId, setJobId] = useState<string | null>(null);

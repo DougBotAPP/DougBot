@@ -28,6 +28,10 @@ import { ChannelName, NoSectors, sectorStyle, useTeamLookups } from "./shared";
 const NOBODY = "none";
 /** Routines listed on a setor's card before "and N more". */
 const CARD_ROUTINES = 3;
+type RoutineItem = NonNullable<ReturnType<typeof useRoutines>["data"]>[number];
+const EMPTY_ROUTINES: readonly RoutineItem[] = [];
+type TeamLookups = ReturnType<typeof useTeamLookups>;
+type PersonOption = { value: string; label: string };
 
 /**
  * Equipe › Setores (ADR 0148): the agent groups (ADR 0083) as setores, one card each: who leads it and who covers,
@@ -41,11 +45,40 @@ export function TeamSectors({ team, groups }: { team: Team; groups: AgentGroup[]
   const { org } = useOrg();
   const navigate = useNavigate();
   const look = useTeamLookups(groups);
+  const routinesQuery = useRoutines(org.id);
   const arranges = can(org, "manage_agents");
   const drag = useAgentDrag(groups);
   const [dialog, setDialog] = useState<GroupDialogFor | null>(null);
   const [deleting, setDeleting] = useState<AgentGroup | null>(null);
   const agents = team.agents.filter((a) => !look.isLodi(a));
+  const agentById = new Map(team.agents.map((a) => [a.id, a]));
+  const personOptions: PersonOption[] = [
+    { value: NOBODY, label: t("team.sectors.nobody") },
+    ...look.dir.members.map((m) => ({ value: m.userId, label: m.name })),
+  ];
+  // Group active routines by sector once in O(A + R) instead of running G observers × O(R × A).
+  const routinesByGroup = new Map<string, RoutineItem[]>();
+  const agentGroups = new Map<string, Set<string>>();
+  for (const g of groups) {
+    for (const id of g.agentIds) {
+      let set = agentGroups.get(id);
+      if (!set) {
+        set = new Set();
+        agentGroups.set(id, set);
+      }
+      set.add(g.id);
+    }
+  }
+  for (const r of routinesQuery.data ?? []) {
+    if (!r.active) continue;
+    const gIds = agentGroups.get(r.agentId);
+    if (!gIds) continue;
+    for (const gId of gIds) {
+      const list = routinesByGroup.get(gId);
+      if (list) list.push(r);
+      else routinesByGroup.set(gId, [r]);
+    }
+  }
   const placed = new Set(groups.flatMap((g) => g.agentIds));
   const outside = agents.filter((a) => !placed.has(a.id));
   const ask = () => {
@@ -82,7 +115,10 @@ export function TeamSectors({ team, groups }: { team: Team; groups: AgentGroup[]
               key={g.id}
               group={g}
               team={team}
-              groups={groups}
+              look={look}
+              agentById={agentById}
+              personOptions={personOptions}
+              routines={routinesByGroup.get(g.id) ?? EMPTY_ROUTINES}
               drag={drag}
               arranges={arranges}
               menu={
@@ -159,28 +195,31 @@ function AgentChips({ agents, drag }: { agents: TeamAgent[]; drag: Drag | null }
 function SectorCard({
   group,
   team,
-  groups,
+  look,
+  agentById,
+  personOptions,
+  routines,
   drag,
   arranges,
   menu,
 }: {
   group: AgentGroup;
   team: Team;
-  groups: AgentGroup[];
+  look: TeamLookups;
+  agentById: ReadonlyMap<string, TeamAgent>;
+  personOptions: PersonOption[];
+  routines: readonly RoutineItem[];
   drag: Drag;
   arranges: boolean;
   menu: ReactNode;
 }) {
   const { t } = useTranslation();
   const { org } = useOrg();
-  const look = useTeamLookups(groups);
   const action = useAgentGroupAction(org.id);
   const toast = useToast();
   const when = useWhen();
-  const routines = (useRoutines(org.id).data ?? []).filter((r) => r.active && group.agentIds.includes(r.agentId));
   const reach = sectorReach(group, team.agents);
   const gap = sectorGap(group);
-  const people = look.dir.members;
   const pick = (key: "leadUserId" | "backupUserId", value: string) => {
     const id = value === NOBODY ? null : value;
     action.mutate(
@@ -197,10 +236,7 @@ function SectorCard({
           aria-label={t(key === "leadUserId" ? "team.sectors.leadOf" : "team.sectors.backupOf", { name: group.name })}
           value={id ?? NOBODY}
           onValueChange={(v) => pick(key, v)}
-          options={[
-            { value: NOBODY, label: t("team.sectors.nobody") },
-            ...people.map((m) => ({ value: m.userId, label: m.name })),
-          ]}
+          options={personOptions}
         />
       );
     return id ? (
@@ -241,7 +277,7 @@ function SectorCard({
         </dd>
         <dt>{t("team.sectors.supervisor")}</dt>
         <dd>
-          <SectorSupervisor group={group} team={team} groups={groups} arranges={arranges} />
+          <SectorSupervisor group={group} team={team} look={look} agentById={agentById} arranges={arranges} />
         </dd>
         <dt>{t("team.list.agents")}</dt>
         <dd>
@@ -329,22 +365,23 @@ function SectorCard({
 function SectorSupervisor({
   group,
   team,
-  groups,
+  look,
+  agentById,
   arranges,
 }: {
   group: AgentGroup;
   team: Team;
-  groups: AgentGroup[];
+  look: TeamLookups;
+  agentById: ReadonlyMap<string, TeamAgent>;
   arranges: boolean;
 }) {
   const { t } = useTranslation();
-  const look = useTeamLookups(groups);
   const setReportsTo = useSetReportsTo();
   const now = sectorSupervisor(group, team.agents);
   const apply = (supervisorId: string | null) => {
     const changes = sectorLineChanges(group, team.agents, supervisorId, now?.supervisor.id);
     if (changes.length === 0) return;
-    const name = supervisorId ? (team.agents.find((a) => a.id === supervisorId)?.name ?? "") : "";
+    const name = supervisorId ? (agentById.get(supervisorId)?.name ?? "") : "";
     setReportsTo(
       changes,
       supervisorId
@@ -353,7 +390,7 @@ function SectorSupervisor({
     );
   };
   const off = now?.off.length ?? 0;
-  const mine = group.agentIds.flatMap((id) => team.agents.find((a) => a.id === id) ?? []);
+  const mine = group.agentIds.flatMap((id) => agentById.get(id) ?? []);
   const picks = arranges && mine.every((a) => managesAgent(a));
   const applies = arranges && !!now && managesAgent(now.supervisor) && now.off.every((a) => managesAgent(a));
   // What a department's agents may go under: agents I manage, the one they go under now kept so the picker names it.

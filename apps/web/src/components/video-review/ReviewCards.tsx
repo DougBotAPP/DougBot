@@ -9,7 +9,7 @@ import {
 import { postActions, postAspect, postProfile, showsAsPost, tallPost } from "@dougbot/client/lib/instagram-post";
 import { Button, Chip, type ChipTone, Icon } from "@dougbot/ui";
 import { Link, useNavigate } from "@tanstack/react-router";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useApi } from "@/api/context";
 import { IgActions, IgAvatar, IgCaption, IgHead } from "@/components/instagram/InstagramPost";
 import { useOrg } from "@/components/org-context";
@@ -46,8 +46,13 @@ export function reviewIdsOf(message: Pick<Message, "body" | "meta">, orgId: stri
 export function ReviewCards({ message }: { message: Pick<Message, "body" | "meta"> }) {
   const { org } = useOrg();
   const ids = reviewIdsOf(message, org.id);
+  if (ids.length === 0) return null;
+  return <ReviewCardsBody orgId={org.id} ids={ids} />;
+}
+
+function ReviewCardsBody({ orgId, ids }: { orgId: string; ids: readonly string[] }) {
   // One read for every card on the page: the list, shared with the dock's count.
-  const reviews = useVideoReviews(ids.length > 0 ? org.id : "");
+  const reviews = useVideoReviews(orgId);
   const w = useReviewWords();
   const found = ids.flatMap((id) => reviews.data?.find((r) => r.id === id) ?? []);
   if (found.length === 0) return null;
@@ -140,7 +145,14 @@ function DesignPost({ review, w }: { review: VideoReviewSummary; w: ReviewWords 
   const toast = useToast();
   const d = w.design;
   const strip = useRef<HTMLDivElement>(null);
+  const scrollRaf = useRef<number | null>(null);
   const [page, setPage] = useState(1);
+  useEffect(
+    () => () => {
+      if (scrollRaf.current !== null) cancelAnimationFrame(scrollRaf.current);
+    },
+    [],
+  );
   const [aspect, setAspect] = useState(0.8);
   const count = review.pageCount ?? 0;
   const version = review.coverVersion ?? review.version;
@@ -174,9 +186,13 @@ function DesignPost({ review, w }: { review: VideoReviewSummary; w: ReviewWords 
           <div
             ref={strip}
             className="ig-strip"
-            onScroll={(e) => {
-              const el = e.currentTarget;
-              setPage(Math.round(el.scrollLeft / Math.max(1, el.clientWidth)) + 1);
+            onScroll={() => {
+              if (scrollRaf.current !== null) return;
+              scrollRaf.current = requestAnimationFrame(() => {
+                scrollRaf.current = null;
+                const el = strip.current;
+                if (el) setPage(Math.round(el.scrollLeft / Math.max(1, el.clientWidth)) + 1);
+              });
             }}
           >
             {Array.from({ length: count }, (_, i) => (

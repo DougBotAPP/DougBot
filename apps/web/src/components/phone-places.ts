@@ -22,9 +22,11 @@ export function countToSchedule(items: readonly Pick<PortalItem, "status" | "rel
   return items.filter((item) => item.status === "approved" && !item.released).length;
 }
 
+const NOTIFICATIONS_RE = /^\/org\/[^/]+\/notifications(?:\/|$)/;
+const WAITING_RE = /^\/org\/[^/]+\/waiting(?:\/|$)/;
+
 /** The bell's page is open (`noticesTo`). */
-export const onNoticesPage = (pathname: string, lab: boolean) =>
-  new RegExp(`^/org/[^/]+/${lab ? "notifications" : "waiting"}(?:/|$)`).test(pathname);
+export const onNoticesPage = (pathname: string, lab: boolean) => (lab ? NOTIFICATIONS_RE : WAITING_RE).test(pathname);
 
 /**
  * The top bar's bell on a phone browser, as the app's (`noticesButton`): Notificações in the lab's shape, Decisões'

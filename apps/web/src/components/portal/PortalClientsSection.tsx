@@ -29,10 +29,13 @@ import { useToast } from "@/lib/toast";
 import { PortalBrandButton } from "./PortalBrand";
 import "@/pages/portal-clients.css";
 
+let localeNativeByCode: Map<string, string> | null = null;
+
 /** A language's own name, as its registry says it (`Deutsch`, `Português (Brasil)`); the code itself when unknown. */
 function languageName(code: string | null, fallback: string): string {
   if (!code) return fallback;
-  return readyLocales().find((l) => l.code === code)?.native ?? code;
+  localeNativeByCode ??= new Map(readyLocales().map((l) => [l.code, l.native]));
+  return localeNativeByCode.get(code) ?? code;
 }
 
 /**
@@ -64,6 +67,7 @@ function PortalClients() {
   const clients = useQuery({
     queryKey: key,
     queryFn: () => portal.clients(org.id),
+    staleTime: 60_000,
   });
   // The clients' links come from the same answer, by the client's id, and only for who may manage the portal.
   const links = changes ? (clients.data?.links ?? {}) : {};
@@ -79,6 +83,7 @@ function PortalClients() {
   const notices = useQuery({
     queryKey: noticesKey,
     queryFn: () => portal.noticeSettings(org.id),
+    staleTime: 60_000,
   });
   const setNumber = useMutation({
     mutationFn: (number: string | null) => portal.setNoticeNumber(org.id, number),
@@ -140,6 +145,10 @@ function PortalClients() {
   };
 
   const list = clients.data?.clients ?? [];
+  const policyOptions = PORTAL_POLICIES.map((value) => ({
+    value,
+    label: t(`portal.policy.${value}`),
+  }));
 
   return (
     <div className="ac-groups portal-clients">
@@ -220,10 +229,7 @@ function PortalClients() {
                           },
                         )
                       }
-                      options={PORTAL_POLICIES.map((value) => ({
-                        value,
-                        label: t(`portal.policy.${value}`),
-                      }))}
+                      options={policyOptions}
                     />
                   </Field>
                 </div>
@@ -307,27 +313,25 @@ function PortalClients() {
           onClose={() => setEditing(null)}
         />
       )}
-      <Dialog
-        open={removing !== null}
-        onOpenChange={(o) => !o && !remove.isPending && setRemoving(null)}
-        title={t("portalClients.removeTitle")}
-        description={t("portalClients.removeText")}
-        closeLabel={t("common.close")}
-        width={440}
-      >
-        <DialogFooter>
-          <Button disabled={remove.isPending} onClick={() => setRemoving(null)}>
-            {t("common.cancel")}
-          </Button>
-          <Button
-            variant="danger"
-            loading={remove.isPending}
-            onClick={() => removing && remove.mutate(removing.client)}
-          >
-            {t("portalClients.remove")}
-          </Button>
-        </DialogFooter>
-      </Dialog>
+      {removing !== null && (
+        <Dialog
+          open
+          onOpenChange={(o) => !o && !remove.isPending && setRemoving(null)}
+          title={t("portalClients.removeTitle")}
+          description={t("portalClients.removeText")}
+          closeLabel={t("common.close")}
+          width={440}
+        >
+          <DialogFooter>
+            <Button disabled={remove.isPending} onClick={() => setRemoving(null)}>
+              {t("common.cancel")}
+            </Button>
+            <Button variant="danger" loading={remove.isPending} onClick={() => remove.mutate(removing.client)}>
+              {t("portalClients.remove")}
+            </Button>
+          </DialogFooter>
+        </Dialog>
+      )}
     </div>
   );
 }

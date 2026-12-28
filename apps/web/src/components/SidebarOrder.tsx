@@ -38,6 +38,7 @@ export function useSectionOrder(orgId: string, personal = false, teamFirst = fal
   const order = saved ? stored.order : [...defaults];
   const save = useSetSidebarOrder(orgId, personal);
   const dragging = useRef<SidebarSection | null>(null);
+  const hoverMid = useRef<{ id: SidebarSection; midY: number } | null>(null);
   const [mark, setMark] = useState<{ id: SidebarSection; where: "before" | "after" } | null>(null);
   const put = (next: SidebarSection[]) => {
     if (!sameOrder(next, order)) save.mutate(sameOrder(next, defaults) ? null : next);
@@ -76,6 +77,7 @@ export function useSectionOrder(orgId: string, personal = false, teamFirst = fal
 
   const end = () => {
     dragging.current = null;
+    hoverMid.current = null;
     setMark(null);
   };
   /** A section's own box: it takes a dragged section before or after it. */
@@ -86,13 +88,26 @@ export function useSectionOrder(orgId: string, personal = false, teamFirst = fal
       className="sidebar__block"
       data-section={id}
       data-drop={mark?.id === id ? mark.where : undefined}
+      onDragEnter={(e: DragEvent) => {
+        const from = dragging.current;
+        if (!from || from === id || hoverMid.current?.id === id) return;
+        const r = e.currentTarget.getBoundingClientRect();
+        hoverMid.current = { id, midY: r.top + r.height / 2 };
+      }}
       onDragOver={(e: DragEvent) => {
         const from = dragging.current;
         if (!from || from === id) return;
         e.preventDefault();
         e.dataTransfer.dropEffect = "move";
-        const r = e.currentTarget.getBoundingClientRect();
-        const where = e.clientY > r.top + r.height / 2 ? "after" : "before";
+        let midY: number;
+        if (hoverMid.current?.id === id) {
+          midY = hoverMid.current.midY;
+        } else {
+          const r = e.currentTarget.getBoundingClientRect();
+          midY = r.top + r.height / 2;
+          hoverMid.current = { id, midY };
+        }
+        const where = e.clientY > midY ? "after" : "before";
         if (mark?.id !== id || mark.where !== where) setMark({ id, where });
       }}
       onDrop={(e: DragEvent) => {

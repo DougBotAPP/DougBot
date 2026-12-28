@@ -53,14 +53,18 @@ function Joined({ step }: { step: 0 | 1 }) {
 
 /** The two steps, or what is set up: the agent, "Abrir conversa" and "Desligar". */
 export function XRepliesFlow({ open, onClose }: { open: boolean; onClose: () => void }) {
+  if (!open) return null;
+  return <XRepliesFlowBody onClose={onClose} />;
+}
+
+function XRepliesFlowBody({ onClose }: { onClose: () => void }) {
   const { t, i18n } = useTranslation();
   const { org } = useOrg();
-  const view = useXReplies(org.id, open);
+  const view = useXReplies(org.id, true);
   const set = useSetXReplies(org.id);
   const toast = useToast();
   const navigate = useNavigate();
   const [step, setStep] = useState<0 | 1>(0);
-  if (!open) return null;
   const close = () => {
     setStep(0);
     onClose();

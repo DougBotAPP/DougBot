@@ -1,7 +1,6 @@
 import { authConfigQuery, invitationQuery, meQuery } from "@dougbot/client/boot";
 import { bugInviteAccess, safeRedirect, signInFor } from "@dougbot/client/lib/guards";
 import { createFileRoute, redirect } from "@tanstack/react-router";
-import { fallBackToAccount } from "@/lib/accounts";
 import { AuthPage } from "@/pages/AuthPage";
 import { resolvePostAuthRedirect } from "@/pages/auth-redirect";
 
@@ -31,8 +30,11 @@ export const Route = createFileRoute("/login")({
     }
     // Signed out, with another of the browser's accounts still in (ADR 0183): the app opens as that one. The page
     // is loading again by then, so this one waits.
-    if (!me && !search.add && !config.firstRun && (await fallBackToAccount(context.api, search.redirect ?? "/"))) {
-      await new Promise(() => {});
+    if (!me && !search.add && !config.firstRun) {
+      const { fallBackToAccount } = await import("@/lib/accounts");
+      if (await fallBackToAccount(context.api, search.redirect ?? "/")) {
+        await new Promise(() => {});
+      }
     }
     // A brand-new instance has nobody to sign in: go straight to the first account.
     if (config.firstRun) throw redirect({ to: "/signup", search: { redirect: search.redirect } });

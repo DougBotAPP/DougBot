@@ -82,11 +82,25 @@ export function UsageQueueDialog({
   /** The list it opens on, when both have something. */
   tab?: UsageQueueTab;
 }) {
+  if (!open) return null;
+  return <UsageQueueDialogBody agentId={agentId} onOpenChange={onOpenChange} tab={initialTab} />;
+}
+
+function UsageQueueDialogBody({
+  agentId,
+  onOpenChange,
+  tab: initialTab = "queued",
+}: {
+  agentId: string;
+  onOpenChange: (open: boolean) => void;
+  tab?: UsageQueueTab;
+}) {
   const { t, i18n } = useTranslation();
   const { org } = useOrg();
   const dir = useDirectory(org.id);
-  const q = useUsageQueue(org.id, agentId, open);
-  const now = useNow(open ? 60_000 : false);
+  const q = useUsageQueue(org.id, agentId, true);
+  const now = useNow(60_000);
+  const nowDate = new Date(now);
   const agent = dir.agentById.get(agentId)?.name ?? t("channel.unknownAgent");
   const queue = q.data;
   const waiting = queue ? queue.rows.length + queue.hidden : 0;
@@ -97,7 +111,7 @@ export function UsageQueueDialog({
   const leave = () => onOpenChange(false);
   // "Não rodar nenhuma?" asked in place takes the whole footer.
   const [asking, setAsking] = useState(false);
-  const title = queue ? usageQueueTitle(t, i18n.language, agent, queue, new Date(now)) : agent;
+  const title = queue ? usageQueueTitle(t, i18n.language, agent, queue, nowDate) : agent;
   // Behind the ⓘ: every account of its order at its limit (the title's time is the first reset), then who shares the line.
   const shared = queue
     ? [
@@ -113,7 +127,7 @@ export function UsageQueueDialog({
     : null;
   return (
     <Dialog
-      open={open}
+      open
       onOpenChange={onOpenChange}
       title={
         shared ? (
@@ -159,9 +173,9 @@ export function UsageQueueDialog({
             {waiting === 0 && skipped === 0 ? (
               <p className="cq__empty">{t("usageQueue.empty")}</p>
             ) : tab === "queued" ? (
-              <WaitingRows queue={queue} agentId={agentId} now={now} onLeave={leave} />
+              <WaitingRows queue={queue} agentId={agentId} nowDate={nowDate} onLeave={leave} />
             ) : (
-              <SkippedRows rows={queue.closed} agentId={agentId} now={now} onLeave={leave} />
+              <SkippedRows rows={queue.closed} agentId={agentId} nowDate={nowDate} onLeave={leave} />
             )}
           </div>
         ) : q.isError ? (
@@ -229,12 +243,12 @@ function useOpenConversation(onLeave: () => void) {
 function WaitingRows({
   queue,
   agentId,
-  now,
+  nowDate,
   onLeave,
 }: {
   queue: UsageQueue;
   agentId: string;
-  now: number;
+  nowDate: Date;
   onLeave: () => void;
 }) {
   const { t, i18n } = useTranslation();
@@ -248,16 +262,12 @@ function WaitingRows({
       {queue.rows.length > 0 && (
         <ol className="uq__rows">
           {queue.rows.map((row, i) => (
-            <li
-              key={row.runId}
-              className="uq__row"
-              title={usageQueueMeta(t, i18n.language, row, person, new Date(now))}
-            >
+            <li key={row.runId} className="uq__row" title={usageQueueMeta(t, i18n.language, row, person, nowDate)}>
               <button type="button" className="uq__open" onClick={() => openConversation(row)}>
                 <span className="uq__n">{i + 1}</span>
                 <span className="uq__what">
                   <b>{usageQueueWhere(t, row, me.user.id, person)}</b>
-                  <span className="uq__meta">{` · ${usageQueueWho(t, i18n.language, row, person, new Date(now))}`}</span>
+                  <span className="uq__meta">{` · ${usageQueueWho(t, i18n.language, row, person, nowDate)}`}</span>
                 </span>
               </button>
               <span className="uq__act">
@@ -286,12 +296,12 @@ function WaitingRows({
 function SkippedRows({
   rows,
   agentId,
-  now,
+  nowDate,
   onLeave,
 }: {
   rows: UsageQueueClosedRow[];
   agentId: string;
-  now: number;
+  nowDate: Date;
   onLeave: () => void;
 }) {
   const { t, i18n } = useTranslation();
@@ -303,7 +313,7 @@ function SkippedRows({
           <button type="button" className="uq__open" onClick={() => openConversation(row)}>
             <span className="uq__what">
               <b>{usageQueueSkippedWhere(t, row)}</b>
-              <span className="uq__meta">{` · ${relativeTime(t, i18n.language, row.closed.at, new Date(now))}`}</span>
+              <span className="uq__meta">{` · ${relativeTime(t, i18n.language, row.closed.at, nowDate)}`}</span>
               <span className="uq__why">{usageQueueSkipReason(t, row.closed)}</span>
             </span>
           </button>

@@ -1,4 +1,5 @@
 import type { Availability, StatusInput } from "@dougbot/client";
+import { useSetMyStatus } from "@dougbot/client";
 import { useSaveStatus } from "./save-status";
 
 export { useSaveStatus };
@@ -32,6 +33,7 @@ import { StatusLine } from "@/components/Presence";
 import { useEmojiLabels } from "@/components/Reactions";
 import { useDirectory } from "@/hooks/useDirectory";
 import { availabilityOf, type PersonPresence, STATUS_EMOJI, usePersonPresence } from "@/hooks/usePresence";
+import { useToast } from "@/lib/toast";
 import "./presence.css";
 
 /** When the line clears: a choice, or the end it already has ("keep", shown as "Some às 15:00"). */
@@ -57,17 +59,32 @@ const draftOf = (mine: PersonPresence | null): Draft => ({
  * busy or hidden). Saving shows at once (`useSetMyStatus` is optimistic); the server's answer follows.
  */
 export function SetStatusDialog({ open, onClose }: { open: boolean; onClose: () => void }) {
+  if (!open) return null;
+  return <SetStatusDialogBody onClose={onClose} />;
+}
+
+function SetStatusDialogBody({ onClose }: { onClose: () => void }) {
   const { t } = useTranslation();
-  const { me } = useOrg();
+  const { org, me } = useOrg();
+  const toast = useToast();
   const mine = usePersonPresence(me.user.id);
-  const saveStatus = useSaveStatus();
+  const setStatus = useSetMyStatus(org.id, me.user.id);
   const save = (input: StatusInput) => {
     onClose();
-    saveStatus(input);
+    // Use mutateAsync so the toast still fires after SetStatusDialogBody unmounts on close.
+    void setStatus.mutateAsync(input).then(
+      (person) =>
+        toast.show(
+          person.status
+            ? t("presence.saved")
+            : t("presence.appearsAs", { presence: t(`presence.lower.${person.presence}`) }),
+        ),
+      () => {},
+    );
   };
   return (
     <Dialog
-      open={open}
+      open
       onOpenChange={(o) => !o && onClose()}
       title={t("presence.title")}
       closeLabel={t("common.close")}

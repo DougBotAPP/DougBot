@@ -75,7 +75,16 @@ export function useRefresh() {
 export type BrainMachine = { machineId: string; name: string; online: boolean; options: BrainOption[] };
 export function homeFor(kind: BrainKind, current: string, machines: readonly BrainMachine[]) {
   const has = (m: BrainMachine) => m.options.some((o) => o.kind === kind && o.available);
-  const here = machines.find((m) => m.machineId === current);
-  if (here && has(here)) return here;
-  return machines.filter(has).sort((a, b) => Number(b.online) - Number(a.online))[0] ?? null;
+  let firstOnline: BrainMachine | null = null;
+  let firstOffline: BrainMachine | null = null;
+  for (const m of machines) {
+    if (!has(m)) continue;
+    if (m.machineId === current) return m;
+    if (m.online) {
+      if (!firstOnline) firstOnline = m;
+    } else if (!firstOffline) {
+      firstOffline = m;
+    }
+  }
+  return firstOnline ?? firstOffline;
 }

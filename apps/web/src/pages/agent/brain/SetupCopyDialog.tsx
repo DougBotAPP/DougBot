@@ -54,13 +54,14 @@ export function SetupCopyDialog({
   const can = takers(results);
   const chosen = can.filter((id) => picked.has(id));
   const byId = new Map(others.map((a) => [a.id, a]));
+  const modelLabelById = new Map((models.data?.models ?? []).map((m) => [m.id, m.label]));
   const shown = results.filter((r) => !query || byId.get(r.agentId)?.name.toLowerCase().includes(query));
   const nowOf = (a: Agent) =>
     a.brain && a.brain.kind !== "model"
       ? brainLine(t, a.brain, "").text
       : isAuto(a.model)
         ? t("brain.auto.label")
-        : (models.data?.models.find((m) => m.id === a.model)?.label ?? a.model);
+        : (modelLabelById.get(a.model) ?? a.model);
   const ownerOf = (a: Agent) => {
     const name = a.ownerUserId ? dir.memberById.get(a.ownerUserId)?.name : undefined;
     return name ? firstName(name) : undefined;

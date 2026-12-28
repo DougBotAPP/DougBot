@@ -6,10 +6,11 @@ import { labelIsName } from "@dougbot/client/lib/tool-labels";
 import { partsOf, type ReviewTool, reviewTool, toolName } from "@dougbot/client/lib/tool-review";
 import { Button, DetailsDialog, GroupHeading, Icon } from "@dougbot/ui";
 import type { TFunction } from "i18next";
-import { useState } from "react";
+import { lazy, Suspense, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ResourceIcon, resourceName } from "@/components/AccessLevels";
-import { ToolLevelsView } from "@/components/ToolReview";
+
+const LazyToolLevelsView = lazy(() => import("@/components/ToolReview").then((m) => ({ default: m.ToolLevelsView })));
 
 /**
  * What an agent can use, per connector, in the tool review's read-only view
@@ -51,9 +52,19 @@ export function agentConnectorTools(
   return connectors.map((r) => {
     const granted = toolsAt(r, levels[r.id] ?? "none");
     const server = r.connectionId ? items.get(r.connectionId)?.server : null;
+    const serverTools = server?.tools;
+    const serverByName = serverTools ? new Map(serverTools.map((x) => [x.name, x])) : null;
     const tools = granted.map((at) => {
       // A server by address: its reviewed tool (readable name, subject, level) when we find it.
-      const st = server?.tools.find((x) => at.name === x.name || at.name.endsWith(`_${x.name}`));
+      let st = serverByName?.get(at.name);
+      if (!st && serverTools) {
+        for (const x of serverTools) {
+          if (at.name.endsWith(`_${x.name}`)) {
+            st = x;
+            break;
+          }
+        }
+      }
       if (st) {
         const rt = reviewTool(t, st);
         return at.sensitive && rt.level !== "approval" && rt.level !== "off"
@@ -92,7 +103,7 @@ export function AgentAsksLine({
   const [open, setOpen] = useState(false);
   const total = groups.reduce((a, g) => a + g.asks, 0);
   if (total === 0) return null;
-  const shown = groups.filter((g) => g.tools.length > 0);
+  const shown = open ? groups.filter((g) => g.tools.length > 0) : [];
   return (
     <>
       <p className="small muted agp-asks ac-iconline">
@@ -109,44 +120,48 @@ export function AgentAsksLine({
           </button>
         </span>
       </p>
-      <DetailsDialog
-        open={open}
-        onOpenChange={setOpen}
-        title={t("toolReview.agentTitle", { name: agentName })}
-        subtitle={t("toolReview.agentSub")}
-        closeLabel={t("common.close")}
-        actions={
-          canChange ? (
-            <Button
-              variant="link"
-              onClick={() => {
-                setOpen(false);
-                onChange();
-              }}
-            >
-              {t("agentPage.overview.changeAccess")}
-            </Button>
-          ) : null
-        }
-      >
-        <div className="agp-tools">
-          {shown.map((g) => (
-            <section key={g.resource.id} className="agp-tools__conn" aria-label={g.name}>
-              <GroupHeading
-                level={3}
-                title={
-                  <>
-                    <ResourceIcon resource={g.resource} items={items} name={g.name} />
-                    {g.name}
-                  </>
-                }
-                aside={g.asks > 0 && t("toolReview.many.approval", { count: g.asks })}
-              />
-              <ToolLevelsView tools={g.tools} />
-            </section>
-          ))}
-        </div>
-      </DetailsDialog>
+      {open && (
+        <DetailsDialog
+          open
+          onOpenChange={setOpen}
+          title={t("toolReview.agentTitle", { name: agentName })}
+          subtitle={t("toolReview.agentSub")}
+          closeLabel={t("common.close")}
+          actions={
+            canChange ? (
+              <Button
+                variant="link"
+                onClick={() => {
+                  setOpen(false);
+                  onChange();
+                }}
+              >
+                {t("agentPage.overview.changeAccess")}
+              </Button>
+            ) : null
+          }
+        >
+          <div className="agp-tools">
+            <Suspense fallback={null}>
+              {shown.map((g) => (
+                <section key={g.resource.id} className="agp-tools__conn" aria-label={g.name}>
+                  <GroupHeading
+                    level={3}
+                    title={
+                      <>
+                        <ResourceIcon resource={g.resource} items={items} name={g.name} />
+                        {g.name}
+                      </>
+                    }
+                    aside={g.asks > 0 && t("toolReview.many.approval", { count: g.asks })}
+                  />
+                  <LazyToolLevelsView tools={g.tools} />
+                </section>
+              ))}
+            </Suspense>
+          </div>
+        </DetailsDialog>
+      )}
     </>
   );
 }

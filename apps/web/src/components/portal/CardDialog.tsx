@@ -53,27 +53,42 @@ export function CardDialog({
   title?: string;
   onClose: () => void;
 }) {
+  if (!open) return null;
+  return <CardDialogShell client={client} clients={clients} card={card} title={title} onClose={onClose} />;
+}
+
+function CardDialogShell({
+  client,
+  clients,
+  card,
+  title,
+  onClose,
+}: {
+  client: string | null;
+  clients: string[];
+  card: PortalCard | null;
+  title?: string;
+  onClose: () => void;
+}) {
   const { t } = useTranslation();
   const titleRef = useRef<HTMLInputElement>(null);
   return (
     <Dialog
-      open={open}
+      open
       onOpenChange={(o) => !o && onClose()}
       title={title ?? t(card ? "portal.card.editTitle" : "portal.card.newTitle")}
       closeLabel={t("common.close")}
       width={600}
       initialFocus={titleRef}
     >
-      {open && (
-        <CardForm
-          key={card?.id ?? "new"}
-          titleRef={titleRef}
-          client={client}
-          clients={clients}
-          card={card}
-          onClose={onClose}
-        />
-      )}
+      <CardForm
+        key={card?.id ?? "new"}
+        titleRef={titleRef}
+        client={client}
+        clients={clients}
+        card={card}
+        onClose={onClose}
+      />
     </Dialog>
   );
 }

@@ -28,9 +28,14 @@ export function frameBoxOf(video: HTMLVideoElement | null): FrameBox | null {
 
 const clamp = (n: number, inset = 0) => Math.min(1 - inset, Math.max(inset, n));
 
-export function pointOnFrame(event: MouseEvent<HTMLDivElement>, frame: FrameBox | null, clip = false) {
+export function pointOnFrame(
+  event: MouseEvent<HTMLDivElement>,
+  frame: FrameBox | null,
+  clip = false,
+  cachedBox?: Pick<DOMRect, "left" | "top">,
+) {
   if (!frame) return null;
-  const box = event.currentTarget.getBoundingClientRect();
+  const box = cachedBox ?? event.currentTarget.getBoundingClientRect();
   const x = (event.clientX - box.left - frame.left) / frame.width;
   const y = (event.clientY - box.top - frame.top) / frame.height;
   if (!clip && (x < 0 || y < 0 || x > 1 || y > 1)) return null;
@@ -44,7 +49,7 @@ function rectangle(start: Point, end: Point, frame: FrameBox): FrameSpot | null 
   return { x: (start.x + end.x) / 2, y: (start.y + end.y) / 2, areaWidth, areaHeight };
 }
 
-type Drag = { id: number; start: Point; resume: boolean };
+type Drag = { id: number; start: Point; resume: boolean; box: Pick<DOMRect, "left" | "top"> };
 type Cursor = Point & { areaWidth?: number; areaHeight?: number };
 
 export function cursorLabel({ x, y, areaWidth, areaHeight }: Cursor, w: ReviewWords) {
@@ -117,17 +122,18 @@ export function useFrameSelection(
       skipClick.current = false;
       setCursor(null);
       if (!enabled || !video || e.pointerType !== "mouse" || e.button !== 0 || e.ctrlKey) return;
-      const start = pointOnFrame(e, frame);
+      const box = e.currentTarget.getBoundingClientRect();
+      const start = pointOnFrame(e, frame, false, box);
       if (!start) return;
       e.preventDefault();
       e.currentTarget.setPointerCapture?.(e.pointerId);
-      drag.current = { id: e.pointerId, start, resume: !video.paused };
+      drag.current = { id: e.pointerId, start, resume: !video.paused, box };
       video.pause();
     },
     onPointerMove(e: PointerEvent<HTMLDivElement>) {
       const current = drag.current;
       if (!current || current.id !== e.pointerId || !frame) return;
-      const end = pointOnFrame(e, frame, true);
+      const end = pointOnFrame(e, frame, true, current.box);
       if (end) setPreview(rectangle(current.start, end, frame));
     },
     onPointerUp(e: PointerEvent<HTMLDivElement>) {
@@ -135,7 +141,7 @@ export function useFrameSelection(
       if (!current || current.id !== e.pointerId) return;
       drag.current = null;
       setPreview(null);
-      const end = pointOnFrame(e, frame, true);
+      const end = pointOnFrame(e, frame, true, current.box);
       const area = frame && end && rectangle(current.start, end, frame);
       if (!area) return;
       skipClick.current = true;

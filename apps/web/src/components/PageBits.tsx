@@ -24,7 +24,7 @@ import {
   useExtensionAnnotate,
   useExtensionPage,
 } from "@/lib/extension";
-import { useRealtimeConnection } from "@/realtime/context";
+import { useRealtimeConnection } from "@/realtime/live-context";
 
 /*
  * The web page beside the conversation in the browser extension's side panel (docs/adr/doug-0078-browser-extension.md)

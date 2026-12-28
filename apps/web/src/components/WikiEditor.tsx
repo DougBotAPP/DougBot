@@ -53,12 +53,25 @@ export function WikiEditor({
   });
 
   const q = token?.query.trim().toLowerCase() ?? "";
-  const suggestions = token
-    ? pages
-        .filter((p) => !q || p.title.toLowerCase().includes(q))
-        .sort((a, b) => Number(!a.title.toLowerCase().startsWith(q)) - Number(!b.title.toLowerCase().startsWith(q)))
-        .slice(0, 8)
-    : [];
+  let suggestions: WikiPageSummary[] = [];
+  if (token) {
+    if (!q) {
+      suggestions = pages.slice(0, 8);
+    } else {
+      const prefix: WikiPageSummary[] = [];
+      const rest: WikiPageSummary[] = [];
+      for (const p of pages) {
+        const lower = p.title.toLowerCase();
+        if (lower.startsWith(q)) {
+          prefix.push(p);
+          if (prefix.length === 8) break;
+        } else if (rest.length < 8 && lower.includes(q)) {
+          rest.push(p);
+        }
+      }
+      suggestions = prefix.length === 8 ? prefix : [...prefix, ...rest].slice(0, 8);
+    }
+  }
   const open = suggestions.length > 0;
   const current = Math.min(active, Math.max(0, suggestions.length - 1));
 

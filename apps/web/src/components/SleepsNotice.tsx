@@ -27,8 +27,8 @@ export function thisComputerKind(userAgent: string): ComputerKind {
  */
 export function SleepsNotice() {
   const { t } = useTranslation();
-  const instance = useQuery(instanceQuery(useApi()));
   const [hidden, setHidden] = useState(() => storage.get(STORAGE_KEYS.sleepsNotice) === "1");
+  const instance = useQuery({ ...instanceQuery(useApi()), enabled: !hidden });
   if (hidden || !instance.data?.personalComputer) return null;
   const hide = () => {
     storage.set(STORAGE_KEYS.sleepsNotice, "1");

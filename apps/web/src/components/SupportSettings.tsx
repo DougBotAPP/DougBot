@@ -43,7 +43,8 @@ export function SupportSection() {
   const dir = useDirectory(org.id);
   const config = useAuthConfig().data;
   const contact = supportContactOf(config, useMe().data);
-  const instance = useQuery(instanceQuery(useApi())).data;
+  const instance = useQuery({ ...instanceQuery(useApi()), enabled: Boolean(contact) }).data;
+  if (!contact) return null;
   const doug = rightHandOf(dir.agents);
   // The draft speaks the app's language: the words come from `t()`, not from the guide's own English.
   const words: SupportDraftWords = {
@@ -57,7 +58,6 @@ export function SupportSection() {
           : t("settings.support.draftPage", { page: value }),
     ask: t("settings.support.draftAsk"),
   };
-  if (!contact) return null;
   const askable = doug && mayAsk(org, doug);
   const ask = () => {
     if (!askable || !doug) return;

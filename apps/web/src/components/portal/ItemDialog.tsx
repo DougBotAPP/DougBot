@@ -12,16 +12,21 @@ import { useToast } from "@/lib/toast";
  * Its date isn't here: a post gets one only when a person schedules it (ADR 9001, addendum 2026-11-17).
  */
 export function ItemDialog({ item, onClose }: { item: PortalItem | null; onClose: () => void }) {
+  if (!item) return null;
+  return <ItemDialogShell item={item} onClose={onClose} />;
+}
+
+function ItemDialogShell({ item, onClose }: { item: PortalItem; onClose: () => void }) {
   const { t } = useTranslation();
   return (
     <Dialog
-      open={item !== null}
+      open
       onOpenChange={(o) => !o && onClose()}
       title={t("portal.post.editTitle")}
       closeLabel={t("common.close")}
       width={600}
     >
-      {item && <ItemForm key={item.id} item={item} onClose={onClose} />}
+      <ItemForm key={item.id} item={item} onClose={onClose} />
     </Dialog>
   );
 }

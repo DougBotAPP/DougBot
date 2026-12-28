@@ -1,8 +1,11 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { useEffect } from "react";
-import { useChannelsKept } from "@/chat/channel-keep-alive";
+import { Suspense, useEffect } from "react";
+import { ChannelSkeleton } from "@/chat/ChannelSkeleton";
+import { LazyDmPage, loadDmPage, useChannelsKept } from "@/chat/channel-keep-alive";
+// Keep dm-guide.css shared across both DM routes so Rolldown emits it as a standalone CSS chunk rather than inside
+// DmPage's dynamic facade (which would create a chat -> DmPage -> chat chunk cycle with firstScreenOpens).
+import "@/components/dm-guide.css";
 import { agentPanelSearch, threadSearch } from "@/lib/open-param";
-import { DmPage } from "@/pages/DmPage";
 import { requestRealtime } from "@/realtime/DeferredRealtimeProvider";
 
 /** Direct message with a person (sidebar "Mensagens diretas"), drawn by the kept conversations as an agent's is. */
@@ -19,6 +22,7 @@ export const Route = createFileRoute("/org/$orgId/dm/person/$userId")({
     ...(typeof search.m === "string" && search.m ? { m: search.m } : {}),
   }),
   loader: ({ context: { queryClient, api }, params: { orgId, userId } }) => {
+    void loadDmPage();
     void import("@/lib/chat-route-prefetch").then((m) => m.prefetchDmRoute(queryClient, api, orgId, "person", userId));
   },
   component: function PersonDm() {
@@ -28,6 +32,10 @@ export const Route = createFileRoute("/org/$orgId/dm/person/$userId")({
     useEffect(() => {
       requestRealtime();
     }, []);
-    return kept ? null : <DmPage key={userId} target={{ userId }} focusMessageId={m} />;
+    return kept ? null : (
+      <Suspense fallback={<ChannelSkeleton dm="person" delayMs={0} />}>
+        <LazyDmPage key={userId} target={{ userId }} focusMessageId={m} />
+      </Suspense>
+    );
   },
 });

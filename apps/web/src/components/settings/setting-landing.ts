@@ -32,6 +32,7 @@ export function useSettingLanding(body: RefObject<HTMLElement | null>, anchorOf:
     const anchor = anchorOf(wanted);
     let place: HTMLElement | null = null;
     let timer: ReturnType<typeof setTimeout> | undefined;
+    let rafId: number | null = null;
     const done = () => setWanted(null);
     const align = () => {
       if (!place?.isConnected) {
@@ -44,8 +45,15 @@ export function useSettingLanding(body: RefObject<HTMLElement | null>, anchorOf:
       // A card taller than the screen starts at its top; anything else goes to the middle.
       place.scrollIntoView({ block: place.offsetHeight > window.innerHeight * 0.6 ? "start" : "center" });
     };
-    const changes = new MutationObserver(align);
-    const sizes = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(align);
+    const scheduleAlign = () => {
+      if (rafId !== null) return;
+      rafId = requestAnimationFrame(() => {
+        rafId = null;
+        align();
+      });
+    };
+    const changes = new MutationObserver(scheduleAlign);
+    const sizes = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(scheduleAlign);
     const taken = () => {
       if (place) done();
     };
@@ -59,6 +67,7 @@ export function useSettingLanding(body: RefObject<HTMLElement | null>, anchorOf:
     });
     align();
     return () => {
+      if (rafId !== null) cancelAnimationFrame(rafId);
       clearTimeout(timer);
       clearTimeout(listen);
       changes.disconnect();

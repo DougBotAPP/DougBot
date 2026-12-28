@@ -16,9 +16,24 @@ import { Link, useNavigate } from "@tanstack/react-router";
 import { type KeyboardEvent, type ReactNode, useEffect, useId, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { usePersonalView } from "@/hooks/usePersonalView";
-import { findSettings, type SettingsFacts, type SettingsPlace, settingsIndex } from "@/pages/settings-index";
+import type { SettingsFacts, SettingsPlace } from "@/pages/settings-index";
 import { useOrg } from "../org-context";
 import "./settings-finder.css";
+
+type SettingsIndexModule = typeof import("@/pages/settings-index");
+let settingsIndexCache: SettingsIndexModule | null = null;
+let settingsIndexPromise: Promise<SettingsIndexModule> | null = null;
+
+function loadSettingsIndex(): Promise<SettingsIndexModule> {
+  if (settingsIndexCache) return Promise.resolve(settingsIndexCache);
+  if (!settingsIndexPromise) {
+    settingsIndexPromise = import("@/pages/settings-index").then((m) => {
+      settingsIndexCache = m;
+      return m;
+    });
+  }
+  return settingsIndexPromise;
+}
 
 /**
  * "Buscar configuração", over the settings' list (`children`): what is typed swaps the list for the sections and the
@@ -36,12 +51,26 @@ export function SettingsFinder({ children }: { children: ReactNode }) {
   const [query, setQuery] = useState("");
   const [active, setActive] = useState(0);
   const [facts, setFacts] = useState<SettingsFacts>({});
+  const [indexMod, setIndexMod] = useState<SettingsIndexModule | null>(() => settingsIndexCache);
   const searching = query.trim() !== "";
+  useEffect(() => {
+    if (!searching || indexMod) return;
+    let alive = true;
+    void loadSettingsIndex().then((m) => {
+      if (alive) setIndexMod(m);
+    });
+    return () => {
+      alive = false;
+    };
+  }, [searching, indexMod]);
   const index = useMemo(
-    () => (searching ? settingsIndex({ t, org, server, others, hasPassword: me.user.hasPassword, facts }) : []),
-    [searching, t, org, server, others, me.user.hasPassword, facts],
+    () =>
+      searching && indexMod
+        ? indexMod.settingsIndex({ t, org, server, others, hasPassword: me.user.hasPassword, facts })
+        : [],
+    [searching, indexMod, t, org, server, others, me.user.hasPassword, facts],
   );
-  const found = useMemo(() => findSettings(index, query), [index, query]);
+  const found = useMemo(() => (indexMod ? indexMod.findSettings(index, query) : []), [indexMod, index, query]);
   const at = Math.min(active, found.length - 1);
   const current = found[at];
   const optionId = (place: SettingsPlace) => `${id}-${place.key}`;
@@ -83,6 +112,9 @@ export function SettingsFinder({ children }: { children: ReactNode }) {
         aria-activedescendant={current ? optionId(current) : undefined}
         aria-autocomplete="list"
         value={query}
+        onFocus={() => {
+          if (!indexMod) void loadSettingsIndex().then(setIndexMod);
+        }}
         onChange={(e) => ask(e.target.value)}
         onClear={() => ask("")}
         clearLabel={t("filters.clearSearch")}
@@ -117,7 +149,7 @@ export function SettingsFinder({ children }: { children: ReactNode }) {
           ))}
         </div>
       )}
-      {searching && found.length === 0 && (
+      {searching && indexMod !== null && found.length === 0 && (
         <p className="settings-find__empty" role="status">
           {t("settingsFinder.empty", { query: query.trim() })}
         </p>
@@ -135,7 +167,7 @@ function Facts({ onFacts }: { onFacts: (facts: SettingsFacts) => void }) {
   const { org } = useOrg();
   const holdsKeys = can(org, "manage_credentials");
   const credentials = useCredentials(org.id, holdsKeys).data;
-  const accounts = useAiAccounts(org.id).data?.accounts.length ?? 0;
+  const accounts = useAiAccounts(org.id, holdsKeys).data?.accounts.length ?? 0;
   const telemetry = Boolean(useServerTelemetry().data);
   const keys = holdsKeys && (shownKeys(credentials ?? []).length > 0 || accounts === 0);
   const usesApi = useWorkspaceUsesApi(org.id);
