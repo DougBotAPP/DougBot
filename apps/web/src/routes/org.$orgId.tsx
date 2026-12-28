@@ -5,7 +5,7 @@ import { membershipIn, settingUp } from "@dougbot/client/lib/guards";
 import { can } from "@dougbot/client/lib/permissions";
 import { useQueryClient } from "@tanstack/react-query";
 import { createFileRoute, Outlet, redirect, useNavigate, useRouterState } from "@tanstack/react-router";
-import { lazy, type ReactNode, Suspense, useEffect, useInsertionEffect, useRef, useState } from "react";
+import { lazy, type ReactNode, Suspense, useEffect, useInsertionEffect, useLayoutEffect, useState } from "react";
 import { requireUserIn } from "@/app/guards";
 import { conversationReady, KeptChannels } from "@/chat/channel-keep-alive";
 import { usePageTextSize } from "@/chat/page-text-size";
@@ -250,6 +250,20 @@ function WorkspacePending() {
   return <ShellGhost />;
 }
 
+/** Tracks route side-effects in an isolated leaf so channel/query changes never re-render `OrgLayout`. */
+function OrgRouteEffects({ membershipId }: { membershipId: string | null }) {
+  const path = useRouterState({ select: (s) => s.location.pathname });
+  const href = useRouterState({ select: (s) => s.location.href });
+  useEffect(() => {
+    if (membershipId) rememberPlace(membershipId, path);
+  }, [membershipId, path]);
+  // Where "Criar agente" and the other flows go back to when left.
+  useEffect(() => notePlace(href), [href]);
+  // …and where the settings' "Voltar" goes.
+  useEffect(() => rememberNonSettings(href), [href]);
+  return null;
+}
+
 function OrgLayout() {
   const loaded = Route.useRouteContext();
   const { orgId } = Route.useParams();
@@ -276,13 +290,15 @@ function OrgLayout() {
     });
     return off;
   }, [membership, orgId, queryClient]);
-  const path = useRouterState({ select: (s) => s.location.pathname });
-  const href = useRouterState({ select: (s) => s.location.href });
   // "Criar agente" is a focused flow with its own rail: no sidebar while it's open (admins only; others see why not).
   // A live file's page is a page of the app with the sidebar (ADR 0199), but presenting takes the whole window.
-  const focused =
-    (/\/agents\/new\/?$/.test(path) && can(membership, "create_agents")) ||
-    (LIVE_FILE_PATH.test(path) && PRESENTING.test(href));
+  const canCreateAgents = can(membership, "create_agents");
+  const focused = useRouterState({
+    select: (s) =>
+      (/\/agents\/new\/?$/.test(s.location.pathname) && canCreateAgents) ||
+      (LIVE_FILE_PATH.test(s.location.pathname) && PRESENTING.test(s.location.href)),
+  });
+  const isOnboarding = useRouterState({ select: (s) => s.location.pathname === `/org/${orgId}/onboarding` });
   // Notifications in this browser (ADR 0071), when already on: the server hears of them again, quietly.
   useWebPushRefresh(me.user.id);
   useServerLocale(me.user);
@@ -297,26 +313,31 @@ function OrgLayout() {
     storage.set(STORAGE_KEYS.lastOrg, membership.id);
     // Where "Onde você parou" opens, and the workspace on screen: its bare address now means Início (ADR 0108).
     showWorkspace(membership.id);
-    rememberPlace(membership.id, path);
-  }, [membership, orgId, path]);
-  // Where "Criar agente" and the other flows go back to when left.
-  useEffect(() => notePlace(href), [href]);
-  // …and where the settings' "Voltar" goes.
-  useEffect(() => rememberNonSettings(href), [href]);
+  }, [membership, orgId]);
+  // Remember the last seen workspace in state (updated in a layout effect, never via render-time refs) so a workspace
+  // deleted or revoked from `GET /me` redirects or explains itself without flashing an unrelated screen.
+  const [seenOrg, setSeenOrg] = useState<{ id: string; name: string; deleting: boolean } | null>(() =>
+    membership ? { id: orgId, name: membership.name, deleting: Boolean(membership.deletion) } : null,
+  );
+  useLayoutEffect(() => {
+    if (!membership) return;
+    const deleting = Boolean(membership.deletion);
+    setSeenOrg((prev) =>
+      prev && prev.id === orgId && prev.name === membership.name && prev.deleting === deleting
+        ? prev
+        : { id: orgId, name: membership.name, deleting },
+    );
+  }, [membership, orgId]);
   // A workspace shown as being deleted that leaves `GET /me` was deleted for good: on to the person's start.
-  const closing = useRef<string | null>(null);
-  if (membership) closing.current = membership.deletion ? orgId : null;
-  const gone = !membership && closing.current === orgId;
+  const gone = !membership && seenOrg?.id === orgId && seenOrg.deleting;
   // A workspace on screen that leaves `GET /me` otherwise: they were taken out of it (`membership_revoked`).
-  const shown = useRef<{ id: string; name: string } | null>(null);
-  if (membership) shown.current = { id: orgId, name: membership.name };
-  const removedFrom = !membership && shown.current?.id === orgId ? shown.current.name : null;
+  const removedFrom = !membership && seenOrg?.id === orgId && !seenOrg.deleting ? seenOrg.name : null;
   const navigate = useNavigate();
   useEffect(() => {
     if (gone) void navigate({ to: "/", replace: true });
   }, [gone, navigate]);
   // A workspace its owner reset (`org.reset` reads `GET /me` again) is theirs to set up again, as opening it would be.
-  const restart = Boolean(membership && settingUp(membership)) && path !== `/org/${orgId}/onboarding`;
+  const restart = Boolean(membership && settingUp(membership)) && !isOnboarding;
   useEffect(() => {
     if (restart) void navigate({ to: "/onboarding", replace: true });
   }, [restart, navigate]);
@@ -379,12 +400,23 @@ function OrgLayout() {
     </Suspense>
   );
 
-  if (gone) return strip || null;
+  const routeEffects = <OrgRouteEffects membershipId={membership?.id ?? null} />;
+
+  if (gone)
+    return (
+      <>
+        {routeEffects}
+        {strip || null}
+      </>
+    );
   if (!membership) {
     return (
-      <Suspense fallback={null}>
-        <LazyNotMember me={me} orgId={orgId} removedFrom={removedFrom} strip={strip} />
-      </Suspense>
+      <>
+        {routeEffects}
+        <Suspense fallback={null}>
+          <LazyNotMember me={me} orgId={orgId} removedFrom={removedFrom} strip={strip} />
+        </Suspense>
+      </>
     );
   }
 
@@ -392,6 +424,7 @@ function OrgLayout() {
   if (membership.standing?.state === "suspended") {
     return (
       <OrgProvider org={membership} me={me}>
+        {routeEffects}
         <DeferredRealtimeProvider orgId={membership.id}>
           {strip}
           <Suspense fallback={null}>
@@ -404,6 +437,7 @@ function OrgLayout() {
 
   return (
     <OrgProvider org={membership} me={me}>
+      {routeEffects}
       <DeferredRealtimeProvider orgId={membership.id}>
         {inExtension() && (
           <Suspense fallback={null}>

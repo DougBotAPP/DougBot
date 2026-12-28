@@ -13,6 +13,7 @@ import type {
   MemoryUpdate,
   MessageMedia,
   Message as MessageType,
+  ReactionCount,
   ReplyRef,
   RunConsultation,
   ScreenKind,
@@ -55,6 +56,7 @@ import {
   useAiStatus,
   useApproval,
   useApprovals,
+  useBlockedPeople,
   useCachedMessages,
   useCardApprovals,
   useChannelCategories,
@@ -78,6 +80,7 @@ import {
   useOlderPages,
   usePlaceChannel,
   usePostMessage,
+  useReactions,
   useRoster,
   useSendVoice,
   useSessions,
@@ -162,7 +165,7 @@ import { googleFileLinkOf, openGoogleFileOf } from "@dougbot/client/lib/google-d
 import { agentGrammar } from "@dougbot/client/lib/grammar";
 import { handoffOf } from "@dougbot/client/lib/handoff";
 import { useHeldWhile } from "@dougbot/client/lib/hold";
-import { issueTakenOf, issueWorkOf, taskConversationOf } from "@dougbot/client/lib/issues";
+import { handedTasksOf, issueTakenOf, issueWorkOf, taskConversationOf } from "@dougbot/client/lib/issues";
 import {
   conversationWorks,
   workAnchorBody,
@@ -222,6 +225,7 @@ import {
 } from "@dougbot/client/lib/routines";
 import { picksForMe, replyAloneKey } from "@dougbot/client/lib/routing";
 import { planPosition } from "@dougbot/client/lib/run-plan";
+import { fromBlocked } from "@dougbot/client/lib/safety";
 import { fileDigest, groupUploads, reuseOrUpload, type SameUploadRef } from "@dougbot/client/lib/same-upload";
 import { screenRefOf } from "@dougbot/client/lib/screen-ref";
 import { ConversationSeat } from "@dougbot/client/lib/seat-context";
@@ -301,6 +305,7 @@ import {
   type VoiceTake,
 } from "@dougbot/ui";
 import { answerRefs, withoutStrayDirectives } from "@dougbot/ui/answer/cards";
+import { onSight, sight } from "@dougbot/ui/boot";
 import { clipWhole } from "@dougbot/ui/clip";
 import { plainLine } from "@dougbot/ui/markdown";
 import { insertQuotes, quotesIn, removeQuote, withoutQuotes } from "@dougbot/ui/quote";
@@ -317,6 +322,7 @@ import {
   lazy,
   memo,
   type ReactElement,
+  type MouseEvent as ReactMouseEvent,
   type ReactNode,
   type RefObject,
   type SetStateAction,
@@ -449,8 +455,7 @@ import {
   SkillSuggestionCard,
   skillSuggestionOf,
 } from "@/components/MemoryReviewChat";
-import { MessageFeedback } from "@/components/MessageFeedback";
-import { MessageMoreMenu, PersonMessageActions, ReplyButton, useMessageMenu } from "@/components/MessageMore";
+import { ReplyButton, useMessageMenu } from "@/components/MessageMore";
 import { MessageReceipts, SeenMark } from "@/components/MessageReceipts";
 import { MissionPanelProvider, useNow } from "@/components/missions/mission-panel";
 import { COMPACT_QUERY, useMediaQuery } from "@/components/NavDrawer";
@@ -464,7 +469,7 @@ import { PrintReview } from "@/components/PrintReview";
 import { ChannelPhoto } from "@/components/ProfilePhotoView";
 import { ProfileTrigger } from "@/components/ProfileTrigger";
 import { ProofLine } from "@/components/ProofLine";
-import { MessageReactions } from "@/components/Reactions";
+import { MessageReactions, reactionOf, useMessageReactions } from "@/components/Reactions";
 import { ReplyCard, ReplyCardAction, ReplyLine } from "@/components/ReplyCard";
 import {
   type AskRegistry,
@@ -538,6 +543,7 @@ import { useDictation } from "@/hooks/useDictation";
 import { useDirectory } from "@/hooks/useDirectory";
 import { frontDmTab } from "@/hooks/useDmTabs";
 import { useDockPanels } from "@/hooks/useDockPanels";
+import { matchesNow, TOUCH } from "@/hooks/useMatchMedia";
 import { useDmSidebar, useMembersColumn } from "@/hooks/useMembersColumn";
 import { useMentionSearch } from "@/hooks/useMentionSearch";
 import { usePrefersReducedMotion } from "@/hooks/usePrefersReducedMotion";
@@ -551,7 +557,7 @@ import { onAgentPanel, takeAgentPanel } from "@/lib/agent-panel-ask";
 import { dropPendingAnnotatedPage, usePendingAnnotatedPage } from "@/lib/annotations";
 import { takeTypeAhead } from "@/lib/arrival-typing";
 import { onChannelDetails, takeChannelDetails } from "@/lib/channel-details";
-import { copyText, selectingIn } from "@/lib/context-menu";
+import { contextMenusOn, copyText, keepsSystemMenu, selectingIn } from "@/lib/context-menu";
 import { useDocumentTitle } from "@/lib/desktop";
 import { dropBesidePage, inExtension, useExtensionPage } from "@/lib/extension";
 import { holdOnScreen } from "@/lib/island";
@@ -741,6 +747,80 @@ const LazyReviewDecisionHead = lazy(() =>
 );
 const LazyErrorState = lazy(() => import("@/components/Loading").then((m) => ({ default: m.ErrorState })));
 const LazyRunPeek = lazy(() => import("@/components/tasks/RunPeek").then((m) => ({ default: m.RunPeek })));
+const loadReactionsPopover = () => import("@/components/ReactionsPopover");
+const LazyReactionsPopover = lazy(() => loadReactionsPopover().then((m) => ({ default: m.ReactionsPopover })));
+
+const EMPTY_STRINGS: string[] = [];
+
+const SLASH_ICONS: Record<SlashCommandId, IconName> = {
+  new: "edit",
+  compact: "layers",
+  autocompact: "settings",
+  context: "layers",
+  skill: "sparkle",
+  "reload-skills": "refresh",
+  fast: "bolt",
+  model: "cog",
+  effort: "bolt",
+  mcp: "plug",
+  watch: "clock",
+  clear: "edit",
+  side: "message",
+  usage: "database",
+  cost: "database",
+  goal: "flag",
+  bug: "alert",
+};
+const IMMEDIATE_SLASH = new Set<SlashCommandId>([
+  "new",
+  "context",
+  "reload-skills",
+  "model",
+  "effort",
+  "mcp",
+  "watch",
+  "clear",
+  "usage",
+  "cost",
+  "goal",
+  "bug",
+]);
+const AGENT_REQUIRED_SLASH = new Set<SlashCommandId>(["autocompact", "skill", "fast", "model", "effort", "watch"]);
+const SESSION_REQUIRED_SLASH = new Set<SlashCommandId>(["new", "clear"]);
+
+const conjunctionFormats = new Map<string, Intl.ListFormat>();
+function conjunctionFormat(language: string): Intl.ListFormat {
+  let fmt = conjunctionFormats.get(language);
+  if (!fmt) {
+    fmt = new Intl.ListFormat(language, { type: "conjunction" });
+    conjunctionFormats.set(language, fmt);
+  }
+  return fmt;
+}
+
+/** Shared visibility gate (ADR 0228) backed by a single `onSight` subscriber for this module. */
+const pageVisible = () => sight() !== "hidden" && (typeof document === "undefined" || !document.hidden);
+const visibilitySubs = new Set<() => void>();
+let visibilityListening = false;
+function onPageVisibleChange(fn: () => void): () => void {
+  visibilitySubs.add(fn);
+  if (!visibilityListening) {
+    visibilityListening = true;
+    const notify = () => {
+      for (const f of visibilitySubs) f();
+    };
+    const sync = () => {
+      const current = sight();
+      if (current) notify();
+    };
+    sync();
+    onSight(() => notify());
+    if (typeof document !== "undefined") document.addEventListener("visibilitychange", notify);
+  }
+  return () => {
+    visibilitySubs.delete(fn);
+  };
+}
 
 function HeldBrowserGate({
   agentId,
@@ -766,22 +846,40 @@ function HeldBrowserGate({
 const secondClock = (() => {
   let now = Date.now();
   let timer: ReturnType<typeof setInterval> | null = null;
+  let offVis: (() => void) | null = null;
   const subs = new Set<() => void>();
+  const tick = () => {
+    now = Date.now();
+    for (const f of subs) f();
+  };
+  const syncTimer = () => {
+    if (subs.size > 0 && pageVisible()) {
+      if (!timer) {
+        tick();
+        timer = setInterval(tick, 1000);
+      }
+    } else if (timer) {
+      clearInterval(timer);
+      timer = null;
+    }
+  };
   return {
     subscribe(fn: () => void) {
       subs.add(fn);
-      if (!timer) {
+      if (!offVis) offVis = onPageVisibleChange(syncTimer);
+      if (!timer && pageVisible()) {
         now = Date.now();
-        timer = setInterval(() => {
-          now = Date.now();
-          for (const f of subs) f();
-        }, 1000);
+        timer = setInterval(tick, 1000);
       }
       return () => {
         subs.delete(fn);
-        if (subs.size === 0 && timer) {
-          clearInterval(timer);
-          timer = null;
+        if (subs.size === 0) {
+          if (timer) {
+            clearInterval(timer);
+            timer = null;
+          }
+          offVis?.();
+          offVis = null;
         }
       };
     },
@@ -1248,10 +1346,13 @@ function ChannelView({
   // its own Stop. Read the panel's thread messages here too so the channel's covered Stop hides when the panel shows
   // the same run's Stop, without hiding it when the panel cannot stop it (archived, read-only).
   const panelMessages = useThreadMessages(org.id, openPanelId && readable ? channel.id : undefined, openPanelId ?? "");
-  const workMayStop = (w: Pick<WorkView, "agentId" | "requestedByUserId">) => {
-    const agent = dir.agentById.get(w.agentId);
-    return managesAgent(agent) || agent?.ownerUserId === me.user.id || w.requestedByUserId === me.user.id;
-  };
+  const workMayStop = useCallback(
+    (w: Pick<WorkView, "agentId" | "requestedByUserId">) => {
+      const agent = dir.agentById.get(w.agentId);
+      return managesAgent(agent) || agent?.ownerUserId === me.user.id || w.requestedByUserId === me.user.id;
+    },
+    [dir.agentById, me.user.id],
+  );
   // The panel is another mounted conversation: its composer can show a Stop for a run of the thread while this
   // channel's strip still lists the same run as background work. Include the run the panel composer stops in the
   // context read by the strips/work lines, so one run never gets two Stops across the channel and its panel.
@@ -1281,9 +1382,11 @@ function ChannelView({
     [openPanelId, panelMessages.data],
   );
   const panelStopRunId = panelPageOpen ? panelStopTarget?.runId : undefined;
-  const panelWorkStopRunIds = panelPageOpen
-    ? panelWorks.flatMap((w) => (w.runId && workMayStop(w) ? [w.runId] : []))
-    : [];
+  const panelWorkStopRunIds = useMemo(() => {
+    if (!panelPageOpen) return EMPTY_STRINGS;
+    const ids = panelWorks.flatMap((w) => (w.runId && workMayStop(w) ? [w.runId] : []));
+    return ids.length > 0 ? ids : EMPTY_STRINGS;
+  }, [panelPageOpen, panelWorks, workMayStop]);
   // "Responder" in a DM or thread: the next message from here answers this one (`meta.replyTo`).
   const [quote, setQuote] = useState<MessageType | null>(null);
   // Before the panel's Esc, whose close the bar holds back (`data-esc-layer`): spent here, it sees it taken.
@@ -1604,22 +1707,34 @@ function ChannelView({
     });
   }, [prefill?.key]);
   // "Sobre C2:D6 em Custos" over the composer, as "Respondendo a" shows; × drops it.
-  const aboutBar = fileHere?.about ? (
-    <LiveQuoteBar
-      kind={fileHere.kind}
-      selection={fileHere.about}
-      onDrop={() => {
-        fileHere.dropAbout();
-        composer.current?.focus();
-      }}
-    />
-  ) : null;
+  const fileAbout = fileHere?.about;
+  const fileKind = fileHere?.kind;
+  const dropFileAboutRef = useRef(fileHere?.dropAbout);
+  dropFileAboutRef.current = fileHere?.dropAbout;
+  const aboutBar = useMemo(
+    () =>
+      fileAbout && fileKind ? (
+        <LiveQuoteBar
+          kind={fileKind}
+          selection={fileAbout}
+          onDrop={() => {
+            dropFileAboutRef.current?.();
+            composer.current?.focus();
+          }}
+        />
+      ) : null,
+    [fileAbout, fileKind],
+  );
   // The page beside the extension's side panel (docs/adr/doug-0078-browser-extension.md) or visually annotated page
   // from either the extension or Agent Browser (docs/adr/doug-0087-browser-annotation-mode.md).
   const besidePage = useExtensionPage();
   const pendingAnnotated = usePendingAnnotatedPage();
   const [sendingAnnotated, setSendingAnnotated] = useState(false);
-  const pageBar = inExtension() || pendingAnnotated ? <PageBar onDrop={() => composer.current?.focus()} /> : null;
+  const showPageBar = inExtension() || Boolean(pendingAnnotated);
+  const pageBar = useMemo(
+    () => (showPageBar ? <PageBar onDrop={() => composer.current?.focus()} /> : null),
+    [showPageBar],
+  );
   const formatLabels: ComposerFormatLabels = useMemo(
     () => ({
       ...(Object.fromEntries(FORMAT_KINDS.map((k) => [k, t(`composer.format.${k}`)])) as Record<FormatKind, string>),
@@ -2663,16 +2778,34 @@ function ChannelView({
   // Archived or read-only thread: the panel shows its works but cannot stop them; the channel keeps its Stop.
   const workStopsAllowed = !thread || (thread.state !== "archived" && !org.deletion && channel.can?.post !== false);
   // In a thread's conversation the active work strip owns the work's Stop; the line under the anchor hides its copy.
-  const stripStopRunIds = thread ? activeLongWorks.flatMap((w) => (w.runId && workMayStop(w) ? [w.runId] : [])) : [];
+  const stripStopRunIds = useMemo(() => {
+    if (!thread) return EMPTY_STRINGS;
+    const ids = activeLongWorks.flatMap((w) => (w.runId && workMayStop(w) ? [w.runId] : []));
+    return ids.length > 0 ? ids : EMPTY_STRINGS;
+  }, [thread, activeLongWorks, workMayStop]);
   // Safety net for background works left showing after a missed WebSocket event while the tab stayed visible:
-  // reconcile against `/active-runs` once a minute while any active work strip is mounted (zero traffic when none).
+  // reconcile against `/active-runs` once a minute while any active work strip is mounted (zero traffic when none or hidden).
   const activeWorkKey = activeLongWorks.map((w) => `${w.id}:${w.runId ?? ""}`).join(",");
   useEffect(() => {
     if (!activeWorkKey) return;
-    const timer = setInterval(() => {
-      void reconcileChannelRuns(api, live, org.id, channel.id, undefined, qc);
-    }, 60_000);
-    return () => clearInterval(timer);
+    let timer: ReturnType<typeof setInterval> | null = null;
+    const run = () => {
+      if (pageVisible()) void reconcileChannelRuns(api, live, org.id, channel.id, undefined, qc);
+    };
+    const sync = () => {
+      if (pageVisible()) {
+        if (!timer) timer = setInterval(run, 60_000);
+      } else if (timer) {
+        clearInterval(timer);
+        timer = null;
+      }
+    };
+    sync();
+    const off = onPageVisibleChange(sync);
+    return () => {
+      off();
+      if (timer) clearInterval(timer);
+    };
   }, [activeWorkKey, api, live, org.id, channel.id, qc]);
   const startSession = useStartSession(org.id, channel.id);
   const waitingHere = useMemo(
@@ -2719,15 +2852,19 @@ function ChannelView({
   }, [openGoogleTarget, dismissedGoogleFileKey]);
   const activeOpenGoogleFile =
     openGoogleTarget && dismissedGoogleFileKey !== openGoogleTarget.key ? openGoogleTarget : null;
-  const googleFileBar = activeOpenGoogleFile ? (
-    <GoogleFileOpenBar
-      file={activeOpenGoogleFile}
-      onDrop={() => {
-        setDismissedGoogleFileKey(activeOpenGoogleFile.key);
-        composer.current?.focus();
-      }}
-    />
-  ) : null;
+  const googleFileBar = useMemo(
+    () =>
+      activeOpenGoogleFile ? (
+        <GoogleFileOpenBar
+          file={activeOpenGoogleFile}
+          onDrop={() => {
+            setDismissedGoogleFileKey(activeOpenGoogleFile.key);
+            composer.current?.focus();
+          }}
+        />
+      ) : null,
+    [activeOpenGoogleFile],
+  );
   const panelDocked =
     useDockPanels() &&
     Boolean(
@@ -2784,126 +2921,108 @@ function ChannelView({
   const commandAgent = dmAgent ?? suggestedAgent;
   const navigateTo = useNavigate();
   const commandPrefix = dmAgent || !commandAgent ? "" : `@${commandAgent.handle} `;
-  const cg = agentGrammar(commandAgent?.name ?? "");
-  const commands: ComposerCommand[] = commandAgent
-    ? [
-        {
-          key: "report",
-          label: t("composer.report"),
-          description: t("composer.reportText", cg),
-          leading: <Icon name="document" size={16} />,
-          insert: `${commandPrefix}${t("composer.reportInsert")}`,
-        },
-        {
-          key: "routine",
-          label: t("composer.routine"),
-          description: t("composer.routineText"),
-          leading: <Icon name="routines" size={16} />,
-          // The command's names before the lay words (`/rotina`, `/routine`) still find it for people used to them.
-          aliases: ["/rotina", "/routine"],
-          insert: "",
-          onPick: () => void navigateTo({ to: "/org/$orgId/routines", params: { orgId: org.id } }),
-        },
-        {
-          key: "pc",
-          label: t("composer.pc"),
-          description: t("composer.pcText", cg),
-          leading: <Icon name="code" size={16} />,
-          insert: `${commandPrefix}${t("composer.pcInsert")}`,
-        },
-      ]
-    : [];
   // Mission commands (English, like the server's): `/mission` anywhere with an agent; the rest in a mission's thread.
   const threadMission = useThreadMission(org.id, thread?.id);
   const homeMission = threadMission.data && isOpenMission(threadMission.data) ? threadMission.data : null;
-  if (commandAgent && !homeMission) {
-    commands.push({
-      key: "mission",
-      label: "/mission",
-      description: t("missions.commands.mission"),
-      leading: <Icon name="flag" size={16} />,
-      insert: "/mission ",
-    });
-  }
-  if (homeMission) {
-    const run = (text: string) => () => void runCommand(text);
-    const can = homeMission.canAct;
-    commands.push(
-      ...[
-        { key: "summary" as const, icon: "layers" as const, show: true },
-        { key: "plan" as const, icon: "document" as const, show: true },
-        { key: "pause" as const, icon: "pause" as const, show: can && homeMission.status === "active" },
-        { key: "resume" as const, icon: "play" as const, show: can && homeMission.status === "paused" },
-        { key: "stop" as const, icon: "stop" as const, show: can && homeMission.status !== "proposed" },
-      ]
-        .filter((c) => c.show)
-        .map((c) => ({
-          key: c.key,
-          label: `/${c.key}`,
-          description: t(`missions.commands.${c.key}`),
-          leading: <Icon name={c.icon} size={16} />,
-          ...(c.key === "stop" ? { insert: "/stop" } : { insert: "", onPick: run(`/${c.key}`) }),
-        })),
-    );
-  }
   const createMission = useCreateMission(org.id);
   const missionControl = useMissionControl(org.id);
   const agentSkills = useAgentSkills(org.id, commandAgent?.id ?? "", Boolean(commandAgent));
   const compactConversation = useCompactConversation(org.id, channel.id);
   const setRonda = useSetRonda(org.id, commandAgent?.id ?? "");
-  const slashIcons: Record<SlashCommandId, IconName> = {
-    new: "edit",
-    compact: "layers",
-    autocompact: "settings",
-    context: "layers",
-    skill: "sparkle",
-    "reload-skills": "refresh",
-    fast: "bolt",
-    model: "cog",
-    effort: "bolt",
-    mcp: "plug",
-    watch: "clock",
-    clear: "edit",
-    side: "message",
-    usage: "database",
-    cost: "database",
-    goal: "flag",
-    bug: "alert",
-  };
-  const immediateSlash = new Set<SlashCommandId>([
-    "new",
-    "context",
-    "reload-skills",
-    "model",
-    "effort",
-    "mcp",
-    "watch",
-    "clear",
-    "usage",
-    "cost",
-    "goal",
-    "bug",
+  const runCommandRef = useRef<(text: string) => Promise<boolean>>(async () => false);
+  const commandAgentName = commandAgent?.name ?? "";
+  const hasCommandAgent = Boolean(commandAgent);
+  const homeMissionCanAct = homeMission?.canAct ?? false;
+  const homeMissionStatus = homeMission?.status ?? null;
+  const commands = useMemo<ComposerCommand[]>(() => {
+    const cg = agentGrammar(commandAgentName);
+    const list: ComposerCommand[] = hasCommandAgent
+      ? [
+          {
+            key: "report",
+            label: t("composer.report"),
+            description: t("composer.reportText", cg),
+            leading: <Icon name="document" size={16} />,
+            insert: `${commandPrefix}${t("composer.reportInsert")}`,
+          },
+          {
+            key: "routine",
+            label: t("composer.routine"),
+            description: t("composer.routineText"),
+            leading: <Icon name="routines" size={16} />,
+            // The command's names before the lay words (`/rotina`, `/routine`) still find it for people used to them.
+            aliases: ["/rotina", "/routine"],
+            insert: "",
+            onPick: () => void navigateTo({ to: "/org/$orgId/routines", params: { orgId: org.id } }),
+          },
+          {
+            key: "pc",
+            label: t("composer.pc"),
+            description: t("composer.pcText", cg),
+            leading: <Icon name="code" size={16} />,
+            insert: `${commandPrefix}${t("composer.pcInsert")}`,
+          },
+        ]
+      : [];
+    if (hasCommandAgent && homeMissionStatus === null) {
+      list.push({
+        key: "mission",
+        label: "/mission",
+        description: t("missions.commands.mission"),
+        leading: <Icon name="flag" size={16} />,
+        insert: "/mission ",
+      });
+    }
+    if (homeMissionStatus !== null) {
+      const run = (text: string) => () => void runCommandRef.current(text);
+      list.push(
+        ...[
+          { key: "summary" as const, icon: "layers" as const, show: true },
+          { key: "plan" as const, icon: "document" as const, show: true },
+          { key: "pause" as const, icon: "pause" as const, show: homeMissionCanAct && homeMissionStatus === "active" },
+          { key: "resume" as const, icon: "play" as const, show: homeMissionCanAct && homeMissionStatus === "paused" },
+          { key: "stop" as const, icon: "stop" as const, show: homeMissionCanAct && homeMissionStatus !== "proposed" },
+        ]
+          .filter((c) => c.show)
+          .map((c) => ({
+            key: c.key,
+            label: `/${c.key}`,
+            description: t(`missions.commands.${c.key}`),
+            leading: <Icon name={c.icon} size={16} />,
+            ...(c.key === "stop" ? { insert: "/stop" } : { insert: "", onPick: run(`/${c.key}`) }),
+          })),
+      );
+    }
+    for (const meta of COMPOSER_SLASH_COMMANDS) {
+      if (AGENT_REQUIRED_SLASH.has(meta.id) && !hasCommandAgent) continue;
+      if (SESSION_REQUIRED_SLASH.has(meta.id) && !hasAgents) continue;
+      list.push({
+        key: `slash:${meta.id}`,
+        label: meta.command,
+        description: t(`composer.slash.${meta.id}`),
+        leading: <Icon name={SLASH_ICONS[meta.id]} size={16} />,
+        ...(meta.argsHint ? { hint: meta.argsHint } : {}),
+        ...(meta.aliases ? { aliases: [...meta.aliases] } : {}),
+        ...(meta.keywords ? { keywords: [...meta.keywords] } : {}),
+        ...(meta.id === "skill"
+          ? { insert: "/skill:", keepOpen: true }
+          : IMMEDIATE_SLASH.has(meta.id)
+            ? { insert: "", onPick: () => void runCommandRef.current(meta.command) }
+            : { insert: `${meta.command} ` }),
+      });
+    }
+    return list;
+  }, [
+    commandAgentName,
+    hasCommandAgent,
+    commandPrefix,
+    t,
+    navigateTo,
+    org.id,
+    homeMissionStatus,
+    homeMissionCanAct,
+    hasAgents,
   ]);
-  const agentRequiredSlash = new Set<SlashCommandId>(["autocompact", "skill", "fast", "model", "effort", "watch"]);
-  const sessionRequiredSlash = new Set<SlashCommandId>(["new", "clear"]);
-  for (const meta of COMPOSER_SLASH_COMMANDS) {
-    if (agentRequiredSlash.has(meta.id) && !commandAgent) continue;
-    if (sessionRequiredSlash.has(meta.id) && !hasAgents) continue;
-    commands.push({
-      key: `slash:${meta.id}`,
-      label: meta.command,
-      description: t(`composer.slash.${meta.id}`),
-      leading: <Icon name={slashIcons[meta.id]} size={16} />,
-      ...(meta.argsHint ? { hint: meta.argsHint } : {}),
-      ...(meta.aliases ? { aliases: [...meta.aliases] } : {}),
-      ...(meta.keywords ? { keywords: [...meta.keywords] } : {}),
-      ...(meta.id === "skill"
-        ? { insert: "/skill:", keepOpen: true }
-        : immediateSlash.has(meta.id)
-          ? { insert: "", onPick: () => void runCommand(meta.command) }
-          : { insert: `${meta.command} ` }),
-    });
-  }
   const reloadSkillsNow = () => {
     void qc.invalidateQueries({ queryKey: keys.skills(org.id) });
     if (commandAgent) void qc.invalidateQueries({ queryKey: keys.agentSkills(org.id, commandAgent.id) });
@@ -3819,36 +3938,9 @@ function ChannelView({
     if (sentFiles.length > 0) dropFiles((f) => !sentFiles.includes(f));
   };
   const voiceNotice = useVoiceNotice();
-  const voice: ComposerVoice | undefined =
-    voiceOn && !chrome?.locked && !missionReply
-      ? {
-          scope: `${channel.id}:${thread?.id ?? ""}`,
-          allowed: async () => {
-            const { allowed } = await api.voice.allowed(org.id).catch(() => ({ allowed: true }));
-            if (!allowed) toast.show(t("voice.limit"));
-            return allowed;
-          },
-          // "gravando áudio…" for the others while it records and while it uploads (then the server keeps it until the
-          // message comes); the throttle makes it one frame every 3 s, and holds the upload's while they write.
-          onRecording: () => sendTyping(undefined, "voice"),
-          onTake: (take) => sendTake(take),
-          onNotice: voiceNotice,
-          labels: { ...voiceLabels(t), review: t("voiceReview.open") },
-          onReview: (take) => setReviewTake(take),
-        }
-      : undefined;
   // While an agent works here: the send button stays Send; a message sent with ↵ joins what it does, with ⌘↵ stops
   // it to be read now (anyone who writes, the dedicated stop button only for who may stop it, always visible).
   const stopName = stopTarget ? (dir.agentById.get(stopTarget.agentId)?.name ?? t("channel.unknownAgent")) : "";
-  const stopGrammar = agentGrammar(stopName);
-  const working = stopTarget
-    ? {
-        stopLabel: t("run.stopAgent", stopGrammar),
-        onStop: () => stopRun(stopTarget),
-        stopping: Boolean(stopTarget.stopping),
-        stoppingLabel: t("run.stopping"),
-      }
-    : null;
   // The round button's count (red for a mention of me), and its label: how many, who spoke, who is writing now.
   const myHandle = dir.memberById.get(me.user.id)?.handle?.toLowerCase();
   const unseenSummary = useMemo(
@@ -4222,6 +4314,373 @@ function ChannelView({
     () => (chrome?.panel && outerDocPanel ? outerDocPanel : { current: docTarget, open: stableOpenDoc }),
     [chrome?.panel, outerDocPanel, docTarget, stableOpenDoc],
   );
+  runCommandRef.current = runCommand;
+  // Keep `ChannelComposerDock`'s memoized boundary intact across unrelated ChannelView updates (e.g. live messages,
+  // scroll state, presence) by routing event callbacks through a latest-handler ref and memoizing prop objects.
+  const composerHandlersRef = useRef({
+    onSend,
+    addFiles,
+    draftAsFile,
+    sendTyping: (v: string) => sendTyping(v, "typing", false, chrome?.dmAgentId ? undefined : typingAgent(v, talkable)),
+    stopRun: () => {
+      if (stopTarget) stopRun(stopTarget);
+    },
+    sendTake,
+    voiceOnRecording: () => sendTyping(undefined, "voice"),
+    voiceAllowed: async () => {
+      const { allowed } = await api.voice.allowed(org.id).catch(() => ({ allowed: true }));
+      if (!allowed) toast.show(t("voice.limit"));
+      return allowed;
+    },
+    voiceNotice,
+    dictationToggle: () => dictation?.onToggle(),
+    retryFile,
+    dropFiles,
+    retryFailedFiles,
+  });
+  composerHandlersRef.current = {
+    onSend,
+    addFiles,
+    draftAsFile,
+    sendTyping: (v: string) => sendTyping(v, "typing", false, chrome?.dmAgentId ? undefined : typingAgent(v, talkable)),
+    stopRun: () => {
+      if (stopTarget) stopRun(stopTarget);
+    },
+    sendTake,
+    voiceOnRecording: () => sendTyping(undefined, "voice"),
+    voiceAllowed: async () => {
+      const { allowed } = await api.voice.allowed(org.id).catch(() => ({ allowed: true }));
+      if (!allowed) toast.show(t("voice.limit"));
+      return allowed;
+    },
+    voiceNotice,
+    dictationToggle: () => dictation?.onToggle(),
+    retryFile,
+    dropFiles,
+    retryFailedFiles,
+  };
+  const stableOnSend = useCallback(
+    (text: string, opts?: { interrupt?: boolean; keyChecked?: boolean; attachChecked?: boolean }) =>
+      composerHandlersRef.current.onSend(text, opts),
+    [],
+  );
+  const stableAddFiles = useCallback((list: File[]) => composerHandlersRef.current.addFiles(list), []);
+  const stableDraftAsFile = useCallback(() => composerHandlersRef.current.draftAsFile(), []);
+  const stableSendTyping = useCallback((v: string) => composerHandlersRef.current.sendTyping(v), []);
+  const stableCancelMissionReply = useCallback(() => setMissionReply(null), []);
+  const stableStopRun = useCallback(() => composerHandlersRef.current.stopRun(), []);
+  const stableRetryFile = useCallback((key: string) => composerHandlersRef.current.retryFile(key), []);
+  const stableRemoveFile = useCallback(
+    (key: string) => composerHandlersRef.current.dropFiles((x) => x.key !== key),
+    [],
+  );
+  const stableRetryFailedFiles = useCallback(() => composerHandlersRef.current.retryFailedFiles(), []);
+  const stableMentionPick = useCallback((item: { key: string; note?: string }) => {
+    // Only a channel's list carries the note (a DM takes no new member).
+    if (item.note && item.key.startsWith("agent:")) setOffer(item.key.slice(6));
+  }, []);
+  const stableVoiceAllowed = useCallback(() => composerHandlersRef.current.voiceAllowed(), []);
+  const stableVoiceRecording = useCallback(() => composerHandlersRef.current.voiceOnRecording(), []);
+  const stableVoiceTake = useCallback((take: VoiceTake) => composerHandlersRef.current.sendTake(take), []);
+  const stableVoiceNotice = useCallback((n: Parameters<typeof voiceNotice>[0]) => {
+    composerHandlersRef.current.voiceNotice(n);
+  }, []);
+  const stableVoiceReview = useCallback((take: VoiceTake) => setReviewTake(take), []);
+  const stableDictationToggle = useCallback(() => composerHandlersRef.current.dictationToggle(), []);
+
+  const composerLocked = Boolean(chrome?.locked);
+  const hasMissionReply = Boolean(missionReply);
+  const composerVoice = useMemo<ComposerVoice | undefined>(
+    () =>
+      voiceOn && !composerLocked && !hasMissionReply
+        ? {
+            scope: `${channel.id}:${thread?.id ?? ""}`,
+            allowed: stableVoiceAllowed,
+            onRecording: stableVoiceRecording,
+            onTake: stableVoiceTake,
+            onNotice: stableVoiceNotice,
+            labels: { ...voiceLabels(t), review: t("voiceReview.open") },
+            onReview: stableVoiceReview,
+          }
+        : undefined,
+    [
+      voiceOn,
+      composerLocked,
+      hasMissionReply,
+      channel.id,
+      thread?.id,
+      stableVoiceAllowed,
+      stableVoiceRecording,
+      stableVoiceTake,
+      stableVoiceNotice,
+      t,
+      stableVoiceReview,
+    ],
+  );
+  const stopTargetId = stopTarget?.runId ?? null;
+  const stopTargetStopping = Boolean(stopTarget?.stopping);
+  const composerWorking = useMemo(
+    () =>
+      !composerLocked && stopTargetId
+        ? {
+            stopLabel: t("run.stopAgent", agentGrammar(stopName)),
+            onStop: stableStopRun,
+            stopping: stopTargetStopping,
+            stoppingLabel: t("run.stopping"),
+          }
+        : null,
+    [composerLocked, stopTargetId, stopTargetStopping, stopName, t, stableStopRun],
+  );
+  const dictationState = dictation?.state;
+  const dictationStartLabel = dictation?.labels.start;
+  const dictationStopLabel = dictation?.labels.stop;
+  const dictationWorkingLabel = dictation?.labels.working;
+  const composerDictation = useMemo(
+    () =>
+      !composerLocked && !hasMissionReply && !composerVoice && dictationState
+        ? {
+            state: dictationState,
+            onToggle: stableDictationToggle,
+            labels: {
+              start: dictationStartLabel ?? "",
+              stop: dictationStopLabel ?? "",
+              working: dictationWorkingLabel ?? "",
+            },
+          }
+        : undefined,
+    [
+      composerLocked,
+      hasMissionReply,
+      composerVoice,
+      dictationState,
+      dictationStartLabel,
+      dictationStopLabel,
+      dictationWorkingLabel,
+      stableDictationToggle,
+    ],
+  );
+  const composerFailedNotice = useMemo(
+    () =>
+      hasFailedFiles ? (
+        <>
+          <span className="ac-iconline">
+            <Icon name="alert" size={16} />
+            <span>
+              {failedFiles.length === 1 && failedFiles[0]
+                ? `${failedFiles[0].name}: ${t("channel.uploadFailed")}`
+                : t("channel.uploadFailed")}
+            </span>
+          </span>
+          {hasRetryableFailedFiles && (
+            <button type="button" className="ac-link" onClick={stableRetryFailedFiles}>
+              {t("common.retry")}
+            </button>
+          )}
+        </>
+      ) : undefined,
+    [hasFailedFiles, failedFiles, hasRetryableFailedFiles, t, stableRetryFailedFiles],
+  );
+  const composerQuoteBar = useMemo(
+    () =>
+      quote ? (
+        <QuoteBar
+          name={dir.authorName(quote.author, quote.meta)}
+          onCancel={() => {
+            setQuote(null);
+            composer.current?.focus();
+          }}
+        />
+      ) : null,
+    [quote, dir],
+  );
+  const composerPageBar = useMemo(
+    () =>
+      pageBar || googleFileBar ? (
+        <>
+          {pageBar}
+          {googleFileBar}
+        </>
+      ) : null,
+    [pageBar, googleFileBar],
+  );
+  const composerTrailing = useMemo(
+    () =>
+      isMember && !thread && (!dmAgent || canTalk(dmAgent)) ? (
+        <CallButton
+          variant="composer"
+          channelId={channel.id}
+          title={dmAgent ? dmAgent.name : (chrome?.composerTarget ?? `#${channelTitle(channel)}`)}
+          agents={channelAgents}
+          dmAgent={dmAgent}
+        />
+      ) : undefined,
+    [isMember, thread, dmAgent, channel, chrome?.composerTarget, channelAgents],
+  );
+  const composerAttachments = useMemo(
+    () =>
+      files.length > 0 ? (
+        <PendingAttachments
+          files={files}
+          setFiles={setFiles}
+          retry={stableRetryFile}
+          remove={stableRemoveFile}
+          disabled={sendingAnnotated || composerLocked}
+        />
+      ) : undefined,
+    [files, stableRetryFile, stableRemoveFile, sendingAnnotated, composerLocked],
+  );
+  const composerEmoji = useMemo(
+    () => ({
+      button: mediaTabs ? mediaTabs.button : t("channel.emoji"),
+      loadLabels: () => loadReactionsPopover().then((m) => m.buildEmojiLabels(t)),
+    }),
+    [mediaTabs, t],
+  );
+  const composerLinks = useMemo(
+    () => ({
+      listLabel: t("wiki.editor.suggest"),
+      search: (q: string) =>
+        (wikiPages.data ?? [])
+          .filter((p) => p.title.toLowerCase().includes(q.trim().toLowerCase()))
+          .slice(0, 8)
+          .map((p) => ({
+            key: `wiki:${p.slug}`,
+            insert: p.title,
+            label: p.title,
+            description: p.folder || undefined,
+            leading: <Icon name="book" size={16} />,
+          })),
+    }),
+    [t, wikiPages.data],
+  );
+  const composerCommands = useMemo(
+    () => (commands.length > 0 ? { listLabel: t("composer.commands"), list: commands } : undefined),
+    [commands, t],
+  );
+  const composerSkills = useMemo(
+    () =>
+      commandAgent
+        ? {
+            listLabel: t("composer.slash.skillsList"),
+            search: (q: string) => {
+              const needle = q.trim().toLowerCase();
+              return (agentSkills.data ?? [])
+                .filter((s) => s.enabled)
+                .filter(
+                  (s) =>
+                    !needle || s.name.toLowerCase().includes(needle) || s.description.toLowerCase().includes(needle),
+                )
+                .slice(0, 12)
+                .map((s) => ({
+                  key: `skill:${s.id}`,
+                  insert: s.name,
+                  label: `$${s.name}`,
+                  description: s.description,
+                  leading: <Icon name="sparkle" size={16} />,
+                }));
+            },
+          }
+        : undefined,
+    [commandAgent, agentSkills.data, t],
+  );
+  const composerChannels = useMemo(
+    () => ({ search: channelSearch, listLabel: t("channelRefs.list") }),
+    [channelSearch, t],
+  );
+  const composerMentions = useMemo(
+    () => ({ search: mentionSearch, listLabel: t("mentions.list"), onPick: stableMentionPick }),
+    [mentionSearch, t, stableMentionPick],
+  );
+  const composerCanSendEmpty = attached.length > 0 || Boolean(pendingAnnotated?.screenshot);
+  const composerAgentBusy = Boolean(busyTarget);
+  const composerId = `composer-${thread?.id ?? channel.id}`;
+  const composerLabel =
+    chrome?.composerLabel ??
+    t("channel.composerLabel", {
+      channel: chrome?.composerTarget ?? composerName(channel),
+    });
+  const composerPlaceholder =
+    chrome?.composerPlaceholder ??
+    (chrome?.composerTarget
+      ? chrome.dmAgentId
+        ? t("places.composer.agent", {
+            ...agentGrammar(chrome.composerTarget, shownName(chrome.composerTarget)),
+          })
+        : t("places.composer.person", { name: chrome.composerTarget })
+      : narrow
+        ? t("places.composer.group")
+        : t("places.composer.channel", { name: channelTitle(channel) }));
+  const composerProps = useMemo<ComponentProps<typeof ChannelComposerDock>["composerProps"]>(
+    () => ({
+      // Call button at the bar's end: live voice for reachable agents, person-to-person
+      // audio room elsewhere; a thread talks in its channel's.
+      trailing: composerTrailing,
+      attachments: composerAttachments,
+      onFiles: composerLocked ? undefined : stableAddFiles,
+      canSendEmpty: composerCanSendEmpty,
+      format: formatLabels,
+      emoji: composerEmoji,
+      pickerTabs: mediaTabs?.tabs,
+      pickerLabels: mediaTabs?.labels,
+      id: composerId,
+      textareaRef: composer,
+      onSend: stableOnSend,
+      working: composerWorking,
+      agentBusy: composerAgentBusy,
+      voice: composerVoice,
+      dictation: composerDictation,
+      disabled: composerLocked,
+      label: composerLabel,
+      placeholder: composerPlaceholder,
+      sendLabel: t("channel.send"),
+      sendText: t("channel.send"),
+      attachLabel: t("channel.attach"),
+      plusLabel: t("composer.plus"),
+      plusHold: recall.plusHold,
+      plusItems: recall.plusItem ?? undefined,
+      links: composerLinks,
+      commands: composerCommands,
+      skills: composerSkills,
+      channels: composerChannels,
+      mentions: composerMentions,
+    }),
+    [
+      composerTrailing,
+      composerAttachments,
+      composerLocked,
+      stableAddFiles,
+      composerCanSendEmpty,
+      formatLabels,
+      composerEmoji,
+      mediaTabs?.tabs,
+      mediaTabs?.labels,
+      composerId,
+      stableOnSend,
+      composerWorking,
+      composerAgentBusy,
+      composerVoice,
+      composerDictation,
+      composerLabel,
+      composerPlaceholder,
+      t,
+      recall.plusHold,
+      recall.plusItem,
+      composerLinks,
+      composerCommands,
+      composerSkills,
+      composerChannels,
+      composerMentions,
+    ],
+  );
+  const seat = useMemo(
+    () => ({
+      orgId: org.id,
+      channelId: channel.id,
+      rightHandId,
+      dm: Boolean(chrome?.dm || thread?.channelKind === "dm"),
+    }),
+    [org.id, channel.id, rightHandId, chrome?.dm, thread?.channelKind],
+  );
   const page = (
     <SecondaryReadyContext.Provider value={secondaryReady}>
       {reviewId && <ProposalDialog asks={pendingAsks} id={reviewId} select={setReviewId} />}
@@ -4343,17 +4802,7 @@ function ChannelView({
                             {olderState !== "loading" && olderState !== "error" && (
                               <DatePill scroller={scroller} ref={datePill} />
                             )}
-                            <RowsProvider
-                              asks={askRegistry}
-                              stop={stopTarget?.runId}
-                              drawn={rowDrawn}
-                              seat={{
-                                orgId: org.id,
-                                channelId: channel.id,
-                                rightHandId,
-                                dm: Boolean(chrome?.dm || thread?.channelKind === "dm"),
-                              }}
-                            >
+                            <RowsProvider asks={askRegistry} stop={stopTarget?.runId} drawn={rowDrawn} seat={seat}>
                               <section
                                 ref={scroller}
                                 className="channel__messages"
@@ -4460,7 +4909,7 @@ function ChannelView({
                                         consultGroups={consultGroups}
                                         seenId={thread ? null : seenId}
                                         marks={contextMarkIds}
-                                        progressive={(opensAtEnd || !!focusMessageId) && older.length === 0}
+                                        progressive={opensAtEnd || !!focusMessageId}
                                         sessionStart={sessionStart}
                                         lateLines={lateLines}
                                       />
@@ -4625,185 +5074,18 @@ function ChannelView({
                                       agentByHandle={dir.agentByHandle}
                                       agentById={dir.agentById}
                                       missionReply={missionReply}
-                                      onCancelMissionReply={() => setMissionReply(null)}
+                                      onCancelMissionReply={stableCancelMissionReply}
                                       uploading={uploading || sendingAnnotated}
                                       failedFiles={hasFailedFiles}
-                                      failedNotice={
-                                        hasFailedFiles ? (
-                                          <>
-                                            <span className="ac-iconline">
-                                              <Icon name="alert" size={16} />
-                                              <span>
-                                                {failedFiles.length === 1 && failedFiles[0]
-                                                  ? `${failedFiles[0].name}: ${t("channel.uploadFailed")}`
-                                                  : t("channel.uploadFailed")}
-                                              </span>
-                                            </span>
-                                            {hasRetryableFailedFiles && (
-                                              <button type="button" className="ac-link" onClick={retryFailedFiles}>
-                                                {t("common.retry")}
-                                              </button>
-                                            )}
-                                          </>
-                                        ) : undefined
-                                      }
-                                      locked={Boolean(chrome?.locked)}
+                                      failedNotice={composerFailedNotice}
+                                      locked={composerLocked}
                                       filesCount={files.length}
-                                      onDraftAsFile={draftAsFile}
-                                      sendTyping={(v) =>
-                                        sendTyping(
-                                          v,
-                                          "typing",
-                                          false,
-                                          chrome?.dmAgentId ? undefined : typingAgent(v, talkable),
-                                        )
-                                      }
-                                      quoteBar={
-                                        quote ? (
-                                          <QuoteBar
-                                            name={dir.authorName(quote.author, quote.meta)}
-                                            onCancel={() => {
-                                              setQuote(null);
-                                              composer.current?.focus();
-                                            }}
-                                          />
-                                        ) : null
-                                      }
+                                      onDraftAsFile={stableDraftAsFile}
+                                      sendTyping={stableSendTyping}
+                                      quoteBar={composerQuoteBar}
                                       aboutBar={aboutBar}
-                                      pageBar={
-                                        pageBar || googleFileBar ? (
-                                          <>
-                                            {pageBar}
-                                            {googleFileBar}
-                                          </>
-                                        ) : null
-                                      }
-                                      composerProps={{
-                                        // Call button at the bar's end: live voice for reachable agents, person-to-person
-                                        // audio room elsewhere; a thread talks in its channel's.
-                                        trailing:
-                                          isMember && !thread && (!dmAgent || canTalk(dmAgent)) ? (
-                                            <CallButton
-                                              variant="composer"
-                                              channelId={channel.id}
-                                              title={
-                                                dmAgent
-                                                  ? dmAgent.name
-                                                  : (chrome?.composerTarget ?? `#${channelTitle(channel)}`)
-                                              }
-                                              agents={channelAgents}
-                                              dmAgent={dmAgent}
-                                            />
-                                          ) : undefined,
-                                        attachments:
-                                          files.length > 0 ? (
-                                            <PendingAttachments
-                                              files={files}
-                                              setFiles={setFiles}
-                                              retry={retryFile}
-                                              remove={(key) => dropFiles((x) => x.key !== key)}
-                                              disabled={sendingAnnotated || Boolean(chrome?.locked)}
-                                            />
-                                          ) : undefined,
-                                        onFiles: chrome?.locked ? undefined : addFiles,
-                                        canSendEmpty: attached.length > 0 || Boolean(pendingAnnotated?.screenshot),
-                                        format: formatLabels,
-                                        emoji: {
-                                          button: mediaTabs ? mediaTabs.button : t("channel.emoji"),
-                                          loadLabels: () =>
-                                            import("@/components/ReactionsPopover").then((m) => m.buildEmojiLabels(t)),
-                                        },
-                                        pickerTabs: mediaTabs?.tabs,
-                                        pickerLabels: mediaTabs?.labels,
-                                        id: `composer-${thread?.id ?? channel.id}`,
-                                        textareaRef: composer,
-                                        onSend,
-                                        working: chrome?.locked ? null : working,
-                                        agentBusy: Boolean(busyTarget),
-                                        voice,
-                                        dictation: chrome?.locked || missionReply || voice ? undefined : dictation,
-                                        disabled: Boolean(chrome?.locked),
-                                        label:
-                                          // For a screen reader the field still says whom it writes to; on screen the header says it.
-                                          chrome?.composerLabel ??
-                                          t("channel.composerLabel", {
-                                            channel: chrome?.composerTarget ?? composerName(channel),
-                                          }),
-                                        placeholder:
-                                          // Who the message goes to, as the mock (docs/adr/doug-0055-redesign-vidro.md; the
-                                          // owner chose it over the older "never the header's name"): "Fale com o Doug", "Fale com
-                                          // Café Aurora".
-                                          chrome?.composerPlaceholder ??
-                                          (chrome?.composerTarget
-                                            ? chrome.dmAgentId
-                                              ? t("places.composer.agent", {
-                                                  ...agentGrammar(
-                                                    chrome.composerTarget,
-                                                    shownName(chrome.composerTarget),
-                                                  ),
-                                                })
-                                              : t("places.composer.person", { name: chrome.composerTarget })
-                                            : narrow
-                                              ? t("places.composer.group")
-                                              : t("places.composer.channel", { name: channelTitle(channel) })),
-                                        sendLabel: t("channel.send"),
-                                        sendText: t("channel.send"),
-                                        attachLabel: t("channel.attach"),
-                                        plusLabel: t("composer.plus"),
-                                        plusHold: recall.plusHold,
-                                        plusItems: recall.plusItem ?? undefined,
-                                        links: {
-                                          listLabel: t("wiki.editor.suggest"),
-                                          search: (q) =>
-                                            (wikiPages.data ?? [])
-                                              .filter((p) => p.title.toLowerCase().includes(q.trim().toLowerCase()))
-                                              .slice(0, 8)
-                                              .map((p) => ({
-                                                key: `wiki:${p.slug}`,
-                                                insert: p.title,
-                                                label: p.title,
-                                                description: p.folder || undefined,
-                                                leading: <Icon name="book" size={16} />,
-                                              })),
-                                        },
-                                        commands:
-                                          commands.length > 0
-                                            ? { listLabel: t("composer.commands"), list: commands }
-                                            : undefined,
-                                        skills: commandAgent
-                                          ? {
-                                              listLabel: t("composer.slash.skillsList"),
-                                              search: (q) => {
-                                                const needle = q.trim().toLowerCase();
-                                                return (agentSkills.data ?? [])
-                                                  .filter((s) => s.enabled)
-                                                  .filter(
-                                                    (s) =>
-                                                      !needle ||
-                                                      s.name.toLowerCase().includes(needle) ||
-                                                      s.description.toLowerCase().includes(needle),
-                                                  )
-                                                  .slice(0, 12)
-                                                  .map((s) => ({
-                                                    key: `skill:${s.id}`,
-                                                    insert: s.name,
-                                                    label: `$${s.name}`,
-                                                    description: s.description,
-                                                    leading: <Icon name="sparkle" size={16} />,
-                                                  }));
-                                              },
-                                            }
-                                          : undefined,
-                                        channels: { search: channelSearch, listLabel: t("channelRefs.list") },
-                                        mentions: {
-                                          search: mentionSearch,
-                                          listLabel: t("mentions.list"),
-                                          onPick: (item) => {
-                                            // Only a channel's list carries the note (a DM takes no new member).
-                                            if (item.note && item.key.startsWith("agent:")) setOffer(item.key.slice(6));
-                                          },
-                                        },
-                                      }}
+                                      pageBar={composerPageBar}
+                                      composerProps={composerProps}
                                     />
                                     <ComposerUsage
                                       channelId={channel.id}
@@ -4818,7 +5100,7 @@ function ChannelView({
                                       onDone={() => setOffer(null)}
                                     />
                                   )}
-                                  {reviewTake && voice && (
+                                  {reviewTake && composerVoice && (
                                     <VoiceReview
                                       orgId={org.id}
                                       channelId={channel.id}
@@ -5182,9 +5464,12 @@ function ChannelView({
       </PushAskContext.Provider>
     </SecondaryReadyContext.Provider>
   );
-  const composerStopRunIds = [
-    ...new Set([composerStopRunId, panelStopRunId, ...panelWorkStopRunIds].filter((id): id is string => Boolean(id))),
-  ];
+  const composerStopRunIds = useMemo(() => {
+    const ids = [
+      ...new Set([composerStopRunId, panelStopRunId, ...panelWorkStopRunIds].filter((id): id is string => Boolean(id))),
+    ];
+    return ids.length > 0 ? ids : EMPTY_STRINGS;
+  }, [composerStopRunId, panelStopRunId, panelWorkStopRunIds]);
   return (
     <GoogleDocPanelContext.Provider value={docControl}>
       <WorkStopAllowedContext.Provider value={workStopsAllowed}>
@@ -5509,6 +5794,8 @@ const Timeline = memo(function Timeline({
   const scrollAnchorRef = useRef<{ top: number; height: number } | null>(null);
   /** The first mounted row's key: rows arriving at the end never push it out (`chat/timeline-window.ts`). */
   const keptRef = useRef<string | null>(null);
+  /** Tracks whether the previous commit was at the top of loaded rows (`from === 0`) so prepended older pages reveal a step immediately. */
+  const prevTopRef = useRef<{ atTop: boolean; firstKey: string | null }>({ atTop: false, firstKey: null });
   /** Bumped when the window is set again (opened, trimmed at rest): the start may then move forward. */
   const [trims, setTrims] = useState(0);
 
@@ -5519,6 +5806,7 @@ const Timeline = memo(function Timeline({
     windowFor.current = { channelId, progressive };
     setLimit(initialWindow);
     keptRef.current = null;
+    prevTopRef.current = { atTop: false, firstKey: null };
     setTrims((n) => n + 1);
     scrollAnchorRef.current = null;
   }, [channelId, progressive, initialWindow]);
@@ -5540,8 +5828,20 @@ const Timeline = memo(function Timeline({
     });
   }, [progressive, items, limit, focusMessageId, divider?.key, trims]);
   useLayoutEffect(() => {
-    keptRef.current = progressive ? (items[from]?.key ?? null) : null;
-  }, [progressive, items, from]);
+    const firstKey = progressive ? (items[from]?.key ?? null) : null;
+    const prev = prevTopRef.current;
+    // Older rows just prepended while the reader was already at the top (`from === 0`) and `limit` happened to equal
+    // the previous count, leaving zero of the newly fetched rows mounted: reveal one window step immediately and
+    // preserve scroll anchoring (works even when IntersectionObserver does not fire).
+    if (progressive && prev.atTop && from > 0 && prev.firstKey !== null && firstKey === prev.firstKey) {
+      const box = scroller?.current;
+      if (box) scrollAnchorRef.current = { top: box.scrollTop, height: box.scrollHeight };
+      const mounted = items.length - from;
+      setLimit((n) => Math.max(n, mounted) + WINDOW_STEP);
+    }
+    keptRef.current = firstKey;
+    prevTopRef.current = { atTop: progressive && from === 0, firstKey };
+  }, [progressive, items, from, scroller]);
   const overflows = progressive && windowOverflows(items.length, from, WINDOW_STEP);
 
   // If the latest turns are short, fill the screen before paint. For long answers there is no timed second
@@ -5628,7 +5928,14 @@ const Timeline = memo(function Timeline({
       box.scrollTop = before.top + (box.scrollHeight - before.height);
     }
   }, [from, scroller]);
+  const { org } = useOrg();
   const secondaryReady = useContext(SecondaryReadyContext);
+  // Hoist the blocked-people subscription and Set once for the entire timeline instead of per message row.
+  const blockedPeople = useBlockedPeople(org.id, secondaryReady).data;
+  const blockedIds = useMemo(
+    () => (blockedPeople?.length ? new Set(blockedPeople.map((b) => b.userId)) : null),
+    [blockedPeople],
+  );
   const models = useModels(secondaryReady);
   const modelLabels = useMemo(
     () => new Map((models.data?.models ?? []).map((m) => [m.id, m.label] as const)),
@@ -5781,6 +6088,7 @@ const Timeline = memo(function Timeline({
   };
   let sessionPlaced = false;
   let lateAt = 0;
+  let hasMessageRow = false;
   // A row after a consulted agent's words folded into its asker's quote (or replaced by a pair row) doesn't group under them.
   let afterRelayed = false;
   for (const [at, item] of items.entries()) {
@@ -5807,7 +6115,7 @@ const Timeline = memo(function Timeline({
     }
     if (item.kind === "day") {
       // Between days only, as the mock: never a date on top of the conversation (docs/adr/doug-0055-redesign-vidro.md).
-      if (!rows.some((r) => r.props.message)) continue;
+      if (!hasMessageRow) continue;
       rows.push(
         <DayDivider key={item.key} day={item.iso}>
           {dayLabel(t, i18n.language, item.iso)}
@@ -5824,15 +6132,17 @@ const Timeline = memo(function Timeline({
     }
     if (sessionStart && !sessionPlaced && m.createdAt >= sessionStart.at) {
       sessionPlaced = true;
-      if (rows.some((r) => r.props.message)) rows.push(<Fragment key="session-start">{sessionStart.line}</Fragment>);
+      if (hasMessageRow) rows.push(<Fragment key="session-start">{sessionStart.line}</Fragment>);
     }
     const special = threadRow(item.key, m);
     if (special) {
       rows.push(special);
+      if ((special as ReactElement<{ message?: MessageType }>).props?.message) hasMessageRow = true;
       continue;
     }
     const entering = !m.rewrite && initial !== null && entersWithMotion(item.key, m.createdAt, initial, mountedAt);
     const blockKey = m.agentRunId && blockRows.get(m.agentRunId) === item.key ? runKeys.get(m.agentRunId) : undefined;
+    hasMessageRow = true;
     rows.push(
       blockKey && m.agentRunId ? (
         // Seen live: the same block, grouped as it was while it worked.
@@ -5866,6 +6176,7 @@ const Timeline = memo(function Timeline({
           helping={m.agentRunId && !isMediaAfterReply(m.meta) ? consultGroups.helping.get(m.agentRunId) : undefined}
           run={run}
           relay={consultGroups.relays.get(m.id)}
+          blockedIds={blockedIds}
         />
       ),
     );
@@ -6036,6 +6347,7 @@ function RunBlock({
       grouped={together}
       {...rest}
       entering={rest.entering || Boolean(message && !message.rewrite && !wasDrawn.current)}
+      blockedIds={null}
     />
   );
 }
@@ -6201,12 +6513,28 @@ function LiveRunStatus({ run }: { run: LiveRun }) {
   // A run with no news for minutes (orphaned by a restart?): say so and offer to check.
   const [, tick] = useState(0);
   useEffect(() => {
+    let timer: ReturnType<typeof setInterval> | null = null;
     const again = () => tick((n) => n + 1);
-    const timer = setInterval(again, 15_000);
+    const sync = () => {
+      if (pageVisible()) {
+        if (!timer) timer = setInterval(again, 15_000);
+      } else if (timer) {
+        clearInterval(timer);
+        timer = null;
+      }
+    };
+    const onVis = () => {
+      const wasOff = timer === null;
+      sync();
+      if (wasOff && pageVisible()) again();
+    };
+    sync();
+    const off = onPageVisibleChange(onVis);
     // Back to the tab after a while: check right away.
     window.addEventListener("focus", again);
     return () => {
-      clearInterval(timer);
+      off();
+      if (timer) clearInterval(timer);
       window.removeEventListener("focus", again);
     };
   }, []);
@@ -7107,8 +7435,9 @@ function InlineWorkTogether({
   const said = steps.size === 1 ? ([...steps][0] as string) : t("sky.busy.thinking");
   const step = said.charAt(0).toLocaleUpperCase(i18n.language) + said.slice(1);
   // "A, B e C" in the reader's language, each name in its place.
-  const parts = new Intl.ListFormat(i18n.language, { type: "conjunction" }).formatToParts(ids);
-  const list = typers.length > 0 ? new Intl.ListFormat(i18n.language, { type: "conjunction" }).format(typers) : "";
+  const fmt = conjunctionFormat(i18n.language);
+  const parts = fmt.formatToParts(ids);
+  const list = typers.length > 0 ? fmt.format(typers) : "";
   return (
     <div className="vd-inl" role="status">
       {ids.length > 0 && <LineFaces ids={ids} runs={runs} nameOf={nameOf} onSee={onSee} />}
@@ -7149,14 +7478,283 @@ function InlineWorkTogether({
  */
 const EMPTY_ANSWER_CARDS: Record<string, never> = {};
 
+type RowMenuHandle = Pick<ReturnType<typeof useMessageMenu>, "more" | "touch" | "onContextMenu">;
+interface RowMenuStore {
+  current: RowMenuHandle | null;
+  listeners: Set<() => void>;
+}
+
+/** Subscribes once to cached/live reactions; only mounts full pills & toggle mutation when reactions exist. */
+function MessageReactionsSlot({
+  messageId,
+  initial,
+  feedback,
+  load,
+}: {
+  messageId: string;
+  initial?: ReactionCount[];
+  feedback?: boolean;
+  load?: boolean;
+}) {
+  const { org } = useOrg();
+  const loaded = useReactions(org.id, messageId, Boolean(load));
+  const list = loaded.data ?? initial;
+  if (!list?.some((r) => r.count > 0)) return null;
+  return <MessageReactions messageId={messageId} initial={initial} feedback={feedback} />;
+}
+
+/** Mounts `useMessageReactions` (and its toggle mutation) only once a person actually clicks the react button. */
+function ActiveReactButton({
+  messageId,
+  initial,
+  feedback,
+  open,
+  onOpenChange,
+  trigger,
+}: {
+  messageId: string;
+  initial?: ReactionCount[];
+  feedback?: boolean;
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  trigger: ReactElement;
+}) {
+  const reactions = useMessageReactions(messageId, initial, { feedback });
+  return (
+    <Suspense fallback={trigger}>
+      <LazyReactionsPopover
+        open={open}
+        onOpenChange={onOpenChange}
+        onPick={(emoji) => reactions.toggle(reactionOf(emoji))}
+        align="end"
+        trigger={trigger}
+      />
+    </Suspense>
+  );
+}
+
+function LazyReactButton({
+  messageId,
+  initial,
+  feedback,
+  onUse,
+}: {
+  messageId: string;
+  initial?: ReactionCount[];
+  feedback?: boolean;
+  onUse?: () => void;
+}) {
+  const { t } = useTranslation();
+  const [loaded, setLoaded] = useState(false);
+  const [open, setOpen] = useState(false);
+  const trigger = (
+    <Button
+      variant="ghost"
+      size="sm"
+      iconOnly
+      icon="smile"
+      aria-label={t("reactions.react")}
+      onClick={() => {
+        onUse?.();
+        if (!loaded) {
+          setLoaded(true);
+          setOpen(true);
+        }
+      }}
+    />
+  );
+  if (!loaded) return trigger;
+  return (
+    <ActiveReactButton
+      messageId={messageId}
+      initial={initial}
+      feedback={feedback}
+      open={open}
+      onOpenChange={setOpen}
+      trigger={trigger}
+    />
+  );
+}
+
+/** Subscribes to the row's lazily mounted menu controller only while a dropdown or touch menu is open. */
+function LazyMenuEntries({ store, kind }: { store: RowMenuStore; kind: "more" | "touch" }) {
+  const handle = useSyncExternalStore(
+    useCallback(
+      (notify: () => void) => {
+        store.listeners.add(notify);
+        return () => {
+          store.listeners.delete(notify);
+        };
+      },
+      [store],
+    ),
+    () => store.current,
+  );
+  const entries = handle ? handle[kind] : null;
+  if (!entries || entries.length === 0) return null;
+  return <MenuEntries entries={entries} />;
+}
+
+/** Mounted by `<Message>` only when a touch tap opens the row's touch menu; activates `RowMenuController` on demand. */
+function LazyTouchMenuItems({ onActivate, getStore }: { onActivate: () => void; getStore: () => RowMenuStore }) {
+  useLayoutEffect(() => {
+    onActivate();
+  }, [onActivate]);
+  return <LazyMenuEntries store={getStore()} kind="touch" />;
+}
+
 /**
- * A message in the timeline: folded with "Mostrar" when its author is someone the person blocked
- * (docs/adr/doug-0120-report-and-block.md), else `TimelineRow`.
+ * Lazily mounted per-row menu controller: calls `useMessageMenu` (including `chartBlocksOf`, pin/task mutations,
+ * entry construction, and dialogs) only after a user opens "…", right-clicks, or taps the row on touch.
  */
-export const TimelineMessage = memo(function TimelineMessage(props: ComponentProps<typeof TimelineRow>) {
+function RowMenuController({
+  message,
+  channelName,
+  feedback,
+  readOnly,
+  agentName,
+  onSaveSkill,
+  store,
+  pendingContextRef,
+}: {
+  message: MessageType;
+  channelName: string;
+  feedback: boolean;
+  readOnly: boolean;
+  agentName: string;
+  onSaveSkill?: () => void;
+  store: RowMenuStore;
+  pendingContextRef: RefObject<ReactMouseEvent | null>;
+}) {
+  const menu = useMessageMenu(message, channelName, {
+    feedback,
+    readOnly,
+    agentName,
+    ...(onSaveSkill ? { onSaveSkill } : {}),
+  });
+  useLayoutEffect(() => {
+    store.current = { more: menu.more, touch: menu.touch, onContextMenu: menu.onContextMenu };
+    for (const notify of store.listeners) notify();
+    const pending = pendingContextRef.current;
+    if (pending) {
+      pendingContextRef.current = null;
+      menu.onContextMenu(pending);
+    }
+  });
+  return menu.dialog;
+}
+
+/** Shared hover/keyboard action bar for people and agents; defers reaction mutations and menu construction until opened. */
+function RowActionsBar({
+  message,
+  authorName,
+  feedback,
+  onActivateMenu,
+  getMenuStore,
+  onReactUse,
+}: {
+  message: MessageType;
+  authorName: string;
+  feedback?: boolean;
+  onActivateMenu: () => void;
+  getMenuStore: () => RowMenuStore;
+  onReactUse?: () => void;
+}) {
+  const { t } = useTranslation();
+  const [moreOpen, setMoreOpen] = useState(false);
+  const handleMoreOpenChange = useCallback(
+    (open: boolean) => {
+      if (open) onActivateMenu();
+      setMoreOpen(open);
+    },
+    [onActivateMenu],
+  );
+  return (
+    <div className="ac-msg__actions" role="toolbar" aria-label={t("channel.actions", { name: authorName })}>
+      <LazyReactButton messageId={message.id} initial={message.reactions} feedback={feedback} onUse={onReactUse} />
+      <ReplyButton message={message} />
+      <Menu
+        align="end"
+        label={t("channel.more")}
+        onOpenChange={handleMoreOpenChange}
+        trigger={<Button variant="ghost" size="sm" iconOnly icon="more" aria-label={t("channel.more")} />}
+      >
+        {moreOpen ? <LazyMenuEntries store={getMenuStore()} kind="more" /> : null}
+      </Menu>
+    </div>
+  );
+}
+
+/** Isolates `useDeferredValue(liveDraft)` in a leaf so streaming deltas don't double-render the whole `TimelineRow`. */
+function StreamingDraftBody({
+  draft,
+  resolveMention,
+  mentionTone,
+  renderMention,
+  wikiLink,
+  accent,
+  answers,
+}: {
+  draft: NonNullable<LiveRun["draft"]>;
+  resolveMention: ComponentProps<typeof MessageBody>["resolveMention"];
+  mentionTone: ComponentProps<typeof MessageBody>["mentionTone"];
+  renderMention: ComponentProps<typeof MessageBody>["renderMention"];
+  wikiLink: ComponentProps<typeof MessageBody>["wikiLink"];
+  accent: ComponentProps<typeof MessageBody>["accent"];
+  answers: ComponentProps<typeof MessageBody>["answers"];
+}) {
+  const deferredDraft = useDeferredValue(draft);
+  const shownDraftText =
+    deferredDraft && deferredDraft.key === draft.key && deferredDraft.text.trim() ? deferredDraft.text : draft.text;
+  return (
+    <MessageText key="body">
+      <ClippedBody whole={answerRefs(shownDraftText).length > 0}>
+        {(clip) => (
+          <MessageBody
+            className={clip}
+            body={shownDraftText}
+            resolveMention={resolveMention}
+            mentionTone={mentionTone}
+            renderMention={renderMention}
+            wikiLink={wikiLink}
+            accent={accent}
+            answers={answers}
+            streaming
+          />
+        )}
+      </ClippedBody>
+    </MessageText>
+  );
+}
+
+function TimelineMessageStandalone(props: ComponentProps<typeof TimelineRow>) {
   const secondaryReady = useContext(SecondaryReadyContext);
   const fold = useBlockedFold(props.message, secondaryReady);
   return fold.folded ? <BlockedFold onShow={fold.show} /> : <TimelineRow {...props} />;
+}
+
+function TimelineMessageFolded({
+  blockedIds,
+  ...props
+}: ComponentProps<typeof TimelineRow> & { blockedIds: ReadonlySet<string> | null }) {
+  const [shown, setShown] = useState(false);
+  const folded = !shown && blockedIds !== null && fromBlocked(props.message, blockedIds);
+  return folded ? <BlockedFold onShow={() => setShown(true)} /> : <TimelineRow {...props} />;
+}
+
+/**
+ * A message in the timeline: folded with "Mostrar" when its author is someone the person blocked
+ * (docs/adr/doug-0120-report-and-block.md), else `TimelineRow`. Uses the hoisted `blockedIds` Set from `Timeline`
+ * when provided so individual rows never mount per-row `useBlockedPeople` observers.
+ */
+export const TimelineMessage = memo(function TimelineMessage({
+  blockedIds,
+  ...props
+}: ComponentProps<typeof TimelineRow> & { blockedIds?: ReadonlySet<string> | null }) {
+  if (blockedIds !== undefined) {
+    return <TimelineMessageFolded {...props} blockedIds={blockedIds} />;
+  }
+  return <TimelineMessageStandalone {...props} />;
 });
 
 const TimelineRow = memo(function TimelineRow({
@@ -7220,11 +7818,6 @@ const TimelineRow = memo(function TimelineRow({
   const waiting = Boolean(live && waitsForWords(live));
   const generation = live && waiting ? makingMedia(live) : null;
   const liveDraft = live && waiting ? live.draft : undefined;
-  const deferredDraft = useDeferredValue(liveDraft);
-  const shownDraftText =
-    deferredDraft && deferredDraft.key === liveDraft?.key && deferredDraft.text.trim()
-      ? deferredDraft.text
-      : (liveDraft?.text ?? "");
   // A sent message that waits for the connection: not "Não enviada", it goes out on its own.
   const queued = useWaiting(m.local === "failed" ? m.clientId : undefined);
   const local = m.local === "failed" && queued ? "pending" : m.local;
@@ -7535,12 +8128,40 @@ const TimelineRow = memo(function TimelineRow({
   );
   const showInlineSaveSkill = hasRealWork && (stepCount >= 2 || delivered > 0);
   const saveThisRun = replyRun ? () => actions?.saveSkill?.(replyRun) : undefined;
-  const menu = useMessageMenu(m, resolvedChannelName ?? "", {
-    feedback,
-    readOnly,
-    agentName: agent?.name ?? t("channel.unknownAgent"),
-    ...(hasRealWork && saveThisRun ? { onSaveSkill: saveThisRun } : {}),
-  });
+  const [menuActivated, setMenuActivated] = useState(false);
+  const menuStoreRef = useRef<RowMenuStore | null>(null);
+  const pendingContextRef = useRef<ReactMouseEvent | null>(null);
+  const getMenuStore = useCallback((): RowMenuStore => {
+    if (!menuStoreRef.current) menuStoreRef.current = { current: null, listeners: new Set() };
+    return menuStoreRef.current;
+  }, []);
+  const activateMenu = useCallback(() => setMenuActivated(true), []);
+  const activateRow = useCallback(() => setActive(true), []);
+  const handleContextMenu = useCallback(
+    (e: ReactMouseEvent) => {
+      const existing = menuStoreRef.current?.current;
+      if (existing) {
+        existing.onContextMenu(e);
+        return;
+      }
+      if (e.defaultPrevented || !contextMenusOn() || keepsSystemMenu(e.target)) return;
+      if ((e.nativeEvent as PointerEvent).pointerType === "touch" || matchesNow(TOUCH)) return;
+      if (m.local) return;
+      e.preventDefault();
+      pendingContextRef.current = {
+        defaultPrevented: false,
+        target: e.target,
+        currentTarget: e.currentTarget,
+        clientX: e.clientX,
+        clientY: e.clientY,
+        nativeEvent: e.nativeEvent,
+        preventDefault() {},
+      } as unknown as ReactMouseEvent;
+      getMenuStore();
+      setMenuActivated(true);
+    },
+    [m.local, getMenuStore],
+  );
   // A row with a bar has the same actions in a menu that a tap opens on touch (an agent's sticker gets a person's).
   const personBar = (m.author.type === "person" || mediaAfter) && !m.local;
   const agentCardBar = m.author.type === "agent" && Boolean(card) && !m.local && !live && !mediaAfter;
@@ -7707,12 +8328,16 @@ const TimelineRow = memo(function TimelineRow({
     ) : (
       name
     );
-  const requestHead = askOnly
-    ? {
-        who: bubbled && namesShown ? authorNode : null,
-        time: bubbled ? <time dateTime={m.createdAt}>{formatTime(i18n.language, m.createdAt)}</time> : null,
-      }
-    : null;
+  const requestHead = useMemo(
+    () =>
+      askOnly
+        ? {
+            who: bubbled && namesShown ? authorNode : null,
+            time: bubbled ? <time dateTime={m.createdAt}>{formatTime(i18n.language, m.createdAt)}</time> : null,
+          }
+        : null,
+    [askOnly, bubbled, namesShown, authorNode, m.createdAt, i18n.language],
+  );
   return (
     <>
       {pair}
@@ -7772,9 +8397,9 @@ const TimelineRow = memo(function TimelineRow({
           mentionsMe && "ac-msg--mentions-me",
           wide && "ac-msg--wide",
         )}
-        onMouseEnter={feedback ? () => setActive(true) : undefined}
-        onFocus={feedback ? () => setActive(true) : undefined}
-        onContextMenu={live || readOnly ? undefined : menu.onContextMenu}
+        onMouseEnter={feedback ? activateRow : undefined}
+        onFocus={feedback ? activateRow : undefined}
+        onContextMenu={live || readOnly ? undefined : handleContextMenu}
         avatar={
           m.author.type === "app" ? (
             <AppMark color={app?.color ?? "graphite"} name={name} />
@@ -7851,32 +8476,28 @@ const TimelineRow = memo(function TimelineRow({
         }
         foot={receipted ? <MessageReceipts message={m} part="line" /> : undefined}
         menu={
-          barred && menu.touch.length > 0
-            ? { label: t("channel.actions", { name }), items: <MenuEntries entries={menu.touch} /> }
+          barred
+            ? {
+                label: t("channel.actions", { name }),
+                items: <LazyTouchMenuItems onActivate={activateMenu} getStore={getMenuStore} />,
+              }
             : undefined
         }
         stacked={Boolean(card)}
       >
-        {live && waiting && live.draft?.text.trim() ? (
+        {live && waiting && liveDraft?.text.trim() ? (
           // Its reply as it is written (docs/adr/doug-0054-rich-answers.md): its message takes this place once posted.
           <Parts resetKey={m}>
-            <MessageText key="body">
-              <ClippedBody whole={answerRefs(shownDraftText).length > 0}>
-                {(clip) => (
-                  <MessageBody
-                    className={clip}
-                    body={shownDraftText}
-                    resolveMention={dir.mentionName}
-                    mentionTone={dir.mentionTone}
-                    renderMention={renderMention}
-                    wikiLink={wikiLink}
-                    accent={chartColorOf(agent)}
-                    answers={liveAnswers}
-                    streaming
-                  />
-                )}
-              </ClippedBody>
-            </MessageText>
+            <StreamingDraftBody
+              key="body"
+              draft={liveDraft}
+              resolveMention={dir.mentionName}
+              mentionTone={dir.mentionTone}
+              renderMention={renderMention}
+              wikiLink={wikiLink}
+              accent={chartColorOf(agent)}
+              answers={liveAnswers}
+            />
             {/* Keep the generation under the draft while its tool runs. */}
             {generation && (
               <Suspense fallback={null}>
@@ -8039,8 +8660,8 @@ const TimelineRow = memo(function TimelineRow({
               {sources.length > 0 && (
                 <AnswerSources sources={sources} words={{ sources: t("channel.answers.sources") }} />
               )}
-              {bodyShown && <YouTubeCards orgId={org.id} body={body} />}
-              {bodyShown && <GoogleDocCards orgId={org.id} body={body} />}
+              {bodyShown && /youtu(?:\.be|be\.com)/i.test(body) && <YouTubeCards orgId={org.id} body={body} />}
+              {bodyShown && body.includes("docs.google.com") && <GoogleDocCards orgId={org.id} body={body} />}
               {choiceReply && (
                 <p className="choice-reply">
                   <Icon name="check" size={14} />
@@ -8100,10 +8721,18 @@ const TimelineRow = memo(function TimelineRow({
                   </button>
                 </div>
               )}
-              {m.author.type === "agent" && !m.local && <StrategyCards message={m} />}
+              {m.author.type === "agent" &&
+                !m.local &&
+                (Boolean(meta.strategies) || Boolean(m.actions?.some((a) => a.kind === "strategy.changed"))) && (
+                  <StrategyCards message={m} />
+                )}
               {/* The team's record (receipts, checks, what it learned) is the technical view's. */}
-              {!calm && m.author.type === "agent" && !m.local && <AgentActionReceipts message={m} />}
-              {m.author.type === "agent" && !m.local && <HandedTaskChips message={m} />}
+              {!calm && m.author.type === "agent" && !m.local && (m.actions?.length ?? 0) > 0 && (
+                <AgentActionReceipts message={m} />
+              )}
+              {m.author.type === "agent" && !m.local && handedTasksOf(m.meta).length > 0 && (
+                <HandedTaskChips message={m} />
+              )}
               {!m.local &&
                 (m.body?.includes("/review/") ||
                   Boolean((m.meta as { videoReview?: { id?: unknown } } | undefined)?.videoReview?.id)) && (
@@ -8121,7 +8750,7 @@ const TimelineRow = memo(function TimelineRow({
                   <LazyReachLines message={m} />
                 </Suspense>
               )}
-              {m.author.type === "agent" && !m.local && <FeedbackOfferRow message={m} />}
+              {m.author.type === "agent" && !m.local && Boolean(meta.feedbackOffer) && <FeedbackOfferRow message={m} />}
               {agent &&
                 !calm &&
                 memoryUpdates
@@ -8175,13 +8804,17 @@ const TimelineRow = memo(function TimelineRow({
               )}
               {artifacts.length > 0 && <PickedFiles message={m} refs={artifacts} />}
               {/* What it is still making holds its place, then is the file (ADR doug-0011). */}
-              {m.author.type === "agent" && <GenerationsInReply message={m} />}
+              {m.author.type === "agent" && Boolean(meta.generations) && <GenerationsInReply message={m} />}
               {/* What it delivered (docs/adr/doug-0040-proof-on-delivery.md): one line, under the files it shows. With the
                   work folded it ends the fold's line instead, after the tools (ADR doug-0046): one quiet line, never two. */}
-              {m.author.type === "agent" && !m.local && (calm || look !== "card") && <ProofLine message={m} />}
+              {m.author.type === "agent" && !m.local && (calm || look !== "card") && delivered > 0 && (
+                <ProofLine message={m} />
+              )}
               {/* Never folded away with the work: a warning the people read with the reply (ADR 0117, addendum). */}
-              {m.author.type === "agent" && !m.local && <HiddenInstructionsLine message={m} />}
-              {m.author.type === "agent" && !m.local && <HouseAwayLine message={m} />}
+              {m.author.type === "agent" && !m.local && Boolean(meta.hiddenInstructions) && (
+                <HiddenInstructionsLine message={m} />
+              )}
+              {m.author.type === "agent" && !m.local && meta.houseAway === true && <HouseAwayLine message={m} />}
               {m.author.type === "agent" && !m.local && typeof meta.proactiveId === "string" && (
                 <MessageInitiative orgId={org.id} message={m} />
               )}
@@ -8371,7 +9004,14 @@ const TimelineRow = memo(function TimelineRow({
                 </Suspense>
               )}
               {/* Everyone's reactions (👍/👎 on an agent's reply are its feedback, in the same pills). */}
-              {!m.local && !readOnly && <MessageReactions messageId={m.id} initial={m.reactions} feedback={feedback} />}
+              {!m.local && !readOnly && (
+                <MessageReactionsSlot
+                  messageId={m.id}
+                  initial={m.reactions}
+                  feedback={feedback}
+                  load={feedback && active}
+                />
+              )}
               {/* A "Responder" thread went on from here: its line (opens the panel). A background-work anchor already
                 opens that panel from its card (and shows the reply count there), so no second chip under it (ADR 0121
                 addendum 2026-11-29). */}
@@ -8391,20 +9031,38 @@ const TimelineRow = memo(function TimelineRow({
                 <ThreadReplyingLine messageId={m.id} channelId={m.channelId} />
               )}
               {feedback && (
-                <MessageFeedback
-                  messageId={m.id}
-                  agentName={agent?.name ?? t("channel.unknownAgent")}
-                  active={active}
-                  initial={m.reactions}
-                  quick={<ReplyButton message={m} />}
-                  more={<MessageMoreMenu entries={menu.more} />}
+                <RowActionsBar
+                  message={m}
+                  authorName={agent?.name ?? t("channel.unknownAgent")}
+                  feedback
+                  onActivateMenu={activateMenu}
+                  getMenuStore={getMenuStore}
+                  onReactUse={activateRow}
                 />
               )}
-              {feedback && <CorrectionAsk message={m} agentName={agent?.name ?? t("channel.unknownAgent")} />}
-              {(personBar || agentCardBar) && !(mediaAfter && readOnly) && !readOnly && (
-                <PersonMessageActions message={m} authorName={name} more={menu.more} />
+              {feedback && (active || menuActivated) && (
+                <CorrectionAsk message={m} agentName={agent?.name ?? t("channel.unknownAgent")} />
               )}
-              {menu.dialog}
+              {(personBar || agentCardBar) && !(mediaAfter && readOnly) && !readOnly && (
+                <RowActionsBar
+                  message={m}
+                  authorName={name}
+                  onActivateMenu={activateMenu}
+                  getMenuStore={getMenuStore}
+                />
+              )}
+              {menuActivated && (
+                <RowMenuController
+                  message={m}
+                  channelName={resolvedChannelName ?? ""}
+                  feedback={feedback}
+                  readOnly={readOnly}
+                  agentName={agent?.name ?? t("channel.unknownAgent")}
+                  onSaveSkill={hasRealWork && saveThisRun ? saveThisRun : undefined}
+                  store={getMenuStore()}
+                  pendingContextRef={pendingContextRef}
+                />
+              )}
             </Parts>
           </RequestHeadContext.Provider>
         )}
