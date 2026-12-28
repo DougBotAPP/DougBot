@@ -3587,7 +3587,7 @@ export function mountWidgets(root, { orgId, userId, locale, logo, onView }) {
   function blockHTML(b, w, size, inter, opts) {
     const off = !!opts.offline;
     if (b.type === "text") {
-      return `<div class="w-block w-text w-text--${b.style || "body"}">${esc(resolveText(b, w))}</div>`;
+      return `<div class="w-block w-text w-text--${esc(b.style || "body")}">${esc(resolveText(b, w))}</div>`;
     }
     if (b.type === "number") {
       let val;
@@ -3618,7 +3618,7 @@ export function mountWidgets(root, { orgId, userId, locale, logo, onView }) {
               '<li class="w-list__row"><span class="w-list__t">' +
               esc(it.t) +
               "</span>" +
-              (it.s ? `<span class="w-tag${it.tone ? ` w-tag--${it.tone}` : ""}">${esc(it.s)}</span>` : "") +
+              (it.s ? `<span class="w-tag${it.tone ? ` w-tag--${esc(it.tone)}` : ""}">${esc(it.s)}</span>` : "") +
               "</li>",
           )
           .join("") +
@@ -3647,7 +3647,7 @@ export function mountWidgets(root, { orgId, userId, locale, logo, onView }) {
           '" data-w-id="' +
           w.id +
           '" data-block="' +
-          b.id +
+          esc(b.id) +
           '"' +
           (disabled ? " disabled" : "") +
           ">" +
@@ -3738,7 +3738,7 @@ export function mountWidgets(root, { orgId, userId, locale, logo, onView }) {
         pm = b.bindChecks.length;
         pv = b.bindChecks.filter((k) => !!w.state?.[k]).length;
       } else {
-        pm = b.max || 5;
+        pm = Number(b.max) || 5;
         pv = Math.max(0, Math.min(pm, w.state?.[b.key] || 0));
       }
       const pct = pm ? Math.round((100 * pv) / pm) : 0;
@@ -7259,7 +7259,7 @@ export function mountWidgets(root, { orgId, userId, locale, logo, onView }) {
       '<li class="blk' +
       (sel ? " is-sel" : "") +
       '" draggable="true" data-block="' +
-      b.id +
+      esc(b.id) +
       '" data-idx="' +
       i +
       '">' +
@@ -7267,7 +7267,7 @@ export function mountWidgets(root, { orgId, userId, locale, logo, onView }) {
       icon("drag") +
       "</span>" +
       '<button type="button" class="blk__main" data-act="select-block" data-id="' +
-      b.id +
+      esc(b.id) +
       '" aria-pressed="' +
       sel +
       '">' +
@@ -7282,7 +7282,7 @@ export function mountWidgets(root, { orgId, userId, locale, logo, onView }) {
       "</button>" +
       '<span class="blk__actions">' +
       '<button type="button" class="iconbtn iconbtn--sm" data-act="move-up" data-id="' +
-      b.id +
+      esc(b.id) +
       '" aria-label="Mover ' +
       esc(blockName(b)) +
       ' para cima"' +
@@ -7291,7 +7291,7 @@ export function mountWidgets(root, { orgId, userId, locale, logo, onView }) {
       icon("up") +
       "</button>" +
       '<button type="button" class="iconbtn iconbtn--sm" data-act="move-down" data-id="' +
-      b.id +
+      esc(b.id) +
       '" aria-label="Mover ' +
       esc(blockName(b)) +
       ' para baixo"' +
@@ -7300,7 +7300,7 @@ export function mountWidgets(root, { orgId, userId, locale, logo, onView }) {
       icon("down") +
       "</button>" +
       '<button type="button" class="iconbtn iconbtn--sm iconbtn--danger" data-act="remove-block" data-id="' +
-      b.id +
+      esc(b.id) +
       '" aria-label="Remover ' +
       esc(blockName(b)) +
       '">' +

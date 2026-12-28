@@ -10,6 +10,15 @@ export interface RefCommand {
   ref: string;
 }
 
+/** The length of the pkt-line at `pos`, its own four digits included; 0 is a flush. Throws where the body holds none. */
+function pktLength(body: Uint8Array, pos: number): number {
+  const digits = new TextDecoder().decode(body.subarray(pos, pos + 4));
+  if (!/^[0-9a-f]{4}$/i.test(digits)) throw new Error("bad pkt-line");
+  const len = Number.parseInt(digits, 16);
+  if (len !== 0 && (len < 4 || pos + len > body.length)) throw new Error("bad pkt-line length");
+  return len;
+}
+
 /**
  * The commands at the start of a `git-receive-pack` request: pkt-lines
  * (`<old> <new> <ref>`, capabilities after a NUL on the first) up to a flush,
@@ -27,14 +36,11 @@ export function parseReceivePackRequest(body: Uint8Array): {
   let capabilities: string[] = [];
   const text = new TextDecoder();
   for (;;) {
-    if (pos + 4 > body.length) throw new Error("truncated push request");
-    const len = Number.parseInt(text.decode(body.subarray(pos, pos + 4)), 16);
-    if (Number.isNaN(len)) throw new Error("bad pkt-line");
+    const len = pktLength(body, pos);
     if (len === 0) {
       pos += 4;
       break;
     }
-    if (len < 4 || pos + len > body.length) throw new Error("bad pkt-line length");
     let line = text.decode(body.subarray(pos + 4, pos + len));
     pos += len;
     const nul = line.indexOf("\0");
@@ -56,8 +62,7 @@ export function parseReceivePackRequest(body: Uint8Array): {
   // Push options (when negotiated) come as another pkt-line section before the pack.
   if (pushOptions) {
     for (;;) {
-      if (pos + 4 > body.length) break;
-      const len = Number.parseInt(text.decode(body.subarray(pos, pos + 4)), 16);
+      const len = pktLength(body, pos);
       pos += len === 0 ? 4 : len;
       if (len === 0) break;
     }

@@ -919,3 +919,25 @@ test("a notice only its agent reads notifies nobody, counts for nobody and is no
   const [mine] = (await listDms(f.db, f.owner.id, f.org.id)).filter((d) => d.channelId === dm.id);
   expect(mine).toMatchObject({ lastMessage: null, unread: 0 });
 });
+
+test("a condition that ended is news again when it comes back; while it lasts, one notice", async () => {
+  f = await setup();
+  const { bia } = await people();
+  const needs = () =>
+    notify(deps(), {
+      orgId: f.org.id,
+      userIds: [bia.id],
+      kind: "whatsapp_needs_person",
+      groupKey: "whatsapp_needs_person:chat-1",
+      waiting: true,
+      actor: { type: "agent", id: f.agent.id },
+      source: { chatId: "chat-1" },
+    });
+  await needs();
+  await needs();
+  expect((await inbox(bia.id)).items).toHaveLength(1);
+  await resolveNotifications(deps(), f.org.id, { groupKeyPrefix: "whatsapp_needs_person:chat-1" });
+  expect((await inbox(bia.id)).items).toHaveLength(0);
+  await needs();
+  expect((await inbox(bia.id)).items).toHaveLength(1);
+});

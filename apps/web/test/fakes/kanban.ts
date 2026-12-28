@@ -495,9 +495,14 @@ export function createFakeKanban(
         }
         touch(board);
       },
-      removeList: async (orgId, listId) => {
-        log("kanban.removeList", orgId, listId);
-        const { board } = listOf(listId);
+      removeList: async (orgId, listId, options) => {
+        log("kanban.removeList", orgId, listId, options);
+        const { board, list } = listOf(listId);
+        const target = options?.moveTo ? board.lists.find((l) => l.id === options.moveTo) : undefined;
+        if (target) {
+          for (const card of list.cards) target.cards.push(Object.assign(card, { listId: target.id }));
+          renumber(target.cards);
+        }
         board.lists = board.lists.filter((l) => l.id !== listId);
         renumber(board.lists);
         touch(board);

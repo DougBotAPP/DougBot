@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
+import { channelTopic, userTopic } from "@dougbot/adapters";
 import { eq, schema } from "@dougbot/db";
 import { openMcpStreams } from "@dougbot/engine";
 import { connectApp, mcp } from "./ai-apps";
@@ -254,6 +255,66 @@ describe("sessions and the GET stream", () => {
       { "mcp-session-id": sessionId },
     );
     expect(posted.status).toBe(404);
+  });
+
+  test("a channel the person was removed from, and a revoked connection, stop reaching the stream", async () => {
+    const { orgId, app } = await setup();
+    const init = await mcp(t, app.access, INIT);
+    const sessionId = init.headers.get("mcp-session-id") ?? "";
+    const session = { "mcp-session-id": sessionId };
+    const sent = await mcp(
+      t,
+      app.access,
+      {
+        jsonrpc: "2.0",
+        id: 2,
+        method: "tools/call",
+        params: { name: "send_to_agent", arguments: { agent: "@dev", message: "Hi", wait_seconds: 0 } },
+      },
+      session,
+    );
+    const channelId = ((await sent.json()) as { result: { structuredContent: { channel: { id: string } } } }).result
+      .structuredContent.channel.id;
+    await t.drain();
+    const rpc = { jsonrpc: "2.0", id: 4, method: "resources/subscribe" };
+    await mcp(t, app.access, { ...rpc, params: { uri: "dougbot://tasks" } }, session);
+    const open = () =>
+      t.app.request("/mcp", {
+        method: "GET",
+        headers: { authorization: `Bearer ${app.access}`, ...session, accept: "text/event-stream" },
+      });
+    const say = (text: string) =>
+      t.adapters.pubsub.publish(channelTopic(channelId), {
+        type: "message.created",
+        channelId,
+        messageId: text,
+        message: { body: text },
+      });
+    const texts = (frames: Frame[]) => frames.flatMap((f) => f.data?.params?.untrusted_text ?? []);
+
+    // Removed while the stream is open: what comes next stays out; a new stream doesn't follow the channel either.
+    const first = await open();
+    await say("before");
+    const seen = await readFrames(first.body as ReadableStream<Uint8Array>, (f) => texts(f).length > 0);
+    expect(texts(seen.frames)).toEqual(["before"]);
+    await seen.stop();
+    const live = await open();
+    await t.db.delete(schema.channelMembers).where(eq(schema.channelMembers.channelId, channelId));
+    await say("secret one");
+    expect(texts((await readFrames(live.body as ReadableStream<Uint8Array>, () => false, 300)).frames)).toEqual([]);
+    const again = await open();
+    await say("secret two");
+    expect(texts((await readFrames(again.body as ReadableStream<Uint8Array>, () => false, 300)).frames)).toEqual([]);
+
+    // The connection revoked in Settings: the next event ends the stream instead of being written.
+    const before = openMcpStreams();
+    const [grant] = await t.db.update(schema.appGrants).set({ revokedAt: new Date() }).returning();
+    await t.adapters.pubsub.publish(userTopic(orgId, grant?.userId ?? ""), {
+      type: "notification.upserted",
+      notification: { id: "n1", latest: { text: "after revoking" } },
+    });
+    await Bun.sleep(100);
+    expect([before > 0, openMcpStreams()]).toEqual([true, 0]);
   });
 
   test("an expired session is gone; a session of another connection is not found", async () => {

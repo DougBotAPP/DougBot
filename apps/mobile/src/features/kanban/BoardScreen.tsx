@@ -340,10 +340,13 @@ function ListColumn({
         text: t("mobile.kanban.delete"),
         style: "destructive",
         onPress: () =>
-          remove.mutate(list.id, {
-            onSuccess: () => toast({ title: t("mobile.kanban.listDeleted"), icon: "trash" }),
-            onError: failed,
-          }),
+          remove.mutate(
+            { listId: list.id },
+            {
+              onSuccess: () => toast({ title: t("mobile.kanban.listDeleted"), icon: "trash" }),
+              onError: failed,
+            },
+          ),
       },
     ]);
   const menu = () =>

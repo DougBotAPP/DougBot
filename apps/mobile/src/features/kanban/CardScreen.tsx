@@ -15,6 +15,7 @@ import {
 } from "@dougbot/client";
 import { listsAgent } from "@dougbot/client/lib/audience";
 import { can } from "@dougbot/client/lib/permissions";
+import { decimalMarkFor, parseTypedNumber } from "@dougbot/ui/typed-number";
 import { useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import {
@@ -37,7 +38,7 @@ import { useColors, useDirectory, useMeId, useOrgId, usePullRefresh, useWhen } f
 import { pickOne, showActionSheet } from "../shared/PickerSheet";
 import { PromptForm, SheetTitle } from "../shared/PromptForm";
 import { PushedLargeTitle } from "../shared/PushedLargeTitle";
-import { PushedHeader, successHaptic } from "../shared/parts";
+import { errorHaptic, PushedHeader, successHaptic } from "../shared/parts";
 import { SheetHostProvider, useSheet } from "../shared/SheetHost";
 import {
   cardSteps,
@@ -329,6 +330,7 @@ function Facts({ board, card }: { board: KanbanBoard; card: KanbanCard }) {
 function CustomFields({ board, card }: { board: KanbanBoard; card: KanbanCard }) {
   const { t, i18n } = useTranslation();
   const orgId = useOrgId();
+  const toast = useToast();
   const sheet = useSheet();
   const dir = useDirectory();
   const members = useMembers(orgId).data ?? [];
@@ -376,26 +378,32 @@ function CustomFields({ board, card }: { board: KanbanBoard; card: KanbanCard })
       );
       return;
     }
+    const numeric = f.type === "currency" || f.type === "number";
+    // A number opens as the person writes one, so what is there reads back the same.
+    const initial =
+      raw === undefined || raw === null
+        ? ""
+        : numeric && typeof raw === "number"
+          ? new Intl.NumberFormat(i18n.language, { useGrouping: false, maximumFractionDigits: 20 }).format(raw)
+          : String(raw);
     sheet.open(
       <PromptForm
         title={f.name}
         placeholder={f.name}
         submitLabel={t("mobile.kanban.save")}
-        initial={raw !== undefined && raw !== null ? String(raw) : ""}
+        initial={initial}
         limit={{ max: 500 }}
         onSubmit={(text) => {
-          sheet.close();
           const trimmed = text.trim();
-          if (!trimmed) {
-            setVal(f.id, null);
+          const number = trimmed && numeric ? parseTypedNumber(trimmed, decimalMarkFor(i18n.language)) : undefined;
+          if (trimmed && numeric && number === undefined) {
+            // The sheet stays, with what was typed.
+            errorHaptic();
+            toast({ title: t("mobile.kanban.card.badNumber"), icon: "x" });
             return;
           }
-          if (f.type === "currency" || f.type === "number") {
-            const parsed = Number(trimmed.replace(",", "."));
-            if (Number.isFinite(parsed)) setVal(f.id, parsed);
-            return;
-          }
-          setVal(f.id, trimmed);
+          sheet.close();
+          setVal(f.id, trimmed ? (number ?? trimmed) : null);
         }}
       />,
     );

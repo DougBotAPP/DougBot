@@ -3482,7 +3482,8 @@ export class BrowserManager {
       agent,
       agentId,
       name: isProfileKey(agentId)
-        ? `profile-${agentId.slice(8, 16)}`
+        ? // The random end of the id: its start is the clock, the same for profiles made within a minute.
+          `profile-${agentId.slice(-12)}`
         : `agent-${agentFolderName(agent).suffix.slice(1)}`,
       folder,
       queue: Promise.resolve(),

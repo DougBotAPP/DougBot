@@ -423,6 +423,7 @@ export function calendarRoutes(deps: AppDeps) {
             recurrence: Recurrence.optional(),
             rule: EventRule.nullable().optional(),
             location: z.string().max(300).nullable().optional(),
+            participants: z.array(Actor).max(100).optional(),
           }),
         ),
       },

@@ -28,7 +28,7 @@ import {
   updateList,
   ValidationError,
 } from "../src";
-import { addMember, addUser, type Fixture, setup } from "./fixtures";
+import { addMember, addUser, type Fixture, makeAdmin, setup } from "./fixtures";
 
 /** Boards (docs/adr/doug-0050-boards.md). */
 
@@ -570,4 +570,76 @@ test("extended Kanban agent tools work end-to-end and never hard-delete", async 
   const archived = await call("archive_board_card", { card_id: cardId });
   expect(archived.isError).toBeUndefined();
   expect((await getCard(f.db, person(f.owner.id), f.org.id, cardId)).archivedAt).not.toBeNull();
+});
+
+test("a list deleted with its cards moved takes the archived ones along too, in one step", async () => {
+  f = await setup({});
+  const deps = { db: f.db, pubsub: f.pubsub };
+  const ana = person(f.owner.id);
+  const board = await createBoard(deps, ana, f.org.id, { name: "Clientes", lists: ["Antes", "Depois"] });
+  const [from, to] = board.lists;
+  if (!from || !to) throw new Error("lists");
+  const add = (listId: string, title: string) => createCard(deps, ana, f.org.id, board.id, { listId, title });
+  await add(to.id, "Já estava");
+  const open = await add(from.id, "Aberto");
+  const kept = await add(from.id, "Arquivado");
+  await updateCard(deps, ana, f.org.id, kept.id, { archived: true });
+
+  // A list of another board, or the list itself, isn't where they can go: nothing is deleted.
+  const other = await createBoard(deps, ana, f.org.id, { name: "Outro", lists: ["Longe"] });
+  for (const moveTo of [other.lists[0]?.id ?? "", from.id])
+    await expect(deleteList(deps, ana, f.org.id, from.id, { moveTo })).rejects.toBeInstanceOf(ValidationError);
+  expect((await getCard(f.db, ana, f.org.id, kept.id)).listId).toBe(from.id);
+
+  await deleteList(deps, ana, f.org.id, from.id, { moveTo: to.id });
+  expect(names(await getBoard(f.db, ana, f.org.id, board.id))).toEqual(["Depois: Já estava,Aberto"]);
+  expect(await getCard(f.db, ana, f.org.id, kept.id)).toMatchObject({ listId: to.id, title: "Arquivado" });
+  expect(JSON.stringify(await listCardActivity(f.db, ana, f.org.id, open.id))).toContain('"toListName":"Depois"');
+});
+
+test("a board an agent made stays with whoever narrows it, and one already lost opens for an administrator", async () => {
+  f = await setup({});
+  const deps = { db: f.db, pubsub: f.pubsub };
+  const admin = await addMember(f.db, f.org.id, "member", "bia");
+  await makeAdmin(f.db, f.org.id, admin.id);
+  const bia = person(admin.id);
+  const caio = person((await addMember(f.db, f.org.id, "member", "caio")).id);
+  const make = (name: string) =>
+    createBoard(deps, { type: "agent", agentId: f.agent.id }, f.org.id, { name, lists: ["Inbox"] });
+  for (const mode of ["owner", "people"] as const) {
+    const board = await make(`Do agente ${mode}`);
+    await updateBoard(deps, bia, f.org.id, board.id, { audience: { mode, userIds: [], roleIds: [] } });
+    expect((await getBoard(f.db, bia, f.org.id, board.id)).id).toBe(board.id);
+    await expect(getBoard(f.db, caio, f.org.id, board.id)).rejects.toBeInstanceOf(ForbiddenError);
+  }
+  const lost = await make("Perdido");
+  await f.db
+    .update(schema.kanbanBoards)
+    .set({ audienceMode: "owner", audienceUserIds: [], audienceRoleIds: [] })
+    .where(eq(schema.kanbanBoards.id, lost.id));
+  await expect(getBoard(f.db, caio, f.org.id, lost.id)).rejects.toBeInstanceOf(ForbiddenError);
+  await updateBoard(deps, bia, f.org.id, lost.id, { audience: { mode: "everyone" } });
+  expect((await getBoard(f.db, caio, f.org.id, lost.id)).id).toBe(lost.id);
+});
+
+test("CSV import reads money as it is written, and says which cells aren't numbers", async () => {
+  f = await setup({});
+  const deps = { db: f.db, pubsub: f.pubsub };
+  const ana = person(f.owner.id);
+  const importing = async (cells: string[]) => {
+    const board = await createBoard(deps, ana, f.org.id, {
+      name: "Vendas",
+      lists: ["Lead"],
+      fields: [{ id: "valor", name: "Valor", type: "currency", currency: "BRL" }],
+    });
+    const csv = `title,Valor\n${cells.map((c, i) => `C${i},"${c}"`).join("\n")}\n`;
+    const result = await importBoardCsv(deps, ana, f.org.id, board.id, { csv });
+    const cards = (await getBoard(f.db, ana, f.org.id, board.id)).lists[0]?.cards ?? [];
+    return { result, values: cards.map((c) => c.values?.valor) };
+  };
+  const br = await importing(["R$ 1.234,56", "15.000", "N/A"]);
+  expect(br.values).toEqual([1234.56, 15000, undefined]);
+  expect(br.result.created).toBe(3);
+  expect(br.result.errors).toEqual([{ row: 3, message: 'Valor: "N/A" isn\'t a number' }]);
+  expect((await importing(["1,234.50", "-20"])).values).toEqual([1234.5, -20]);
 });

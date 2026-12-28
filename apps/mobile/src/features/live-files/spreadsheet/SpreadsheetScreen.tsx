@@ -43,7 +43,7 @@ import { type LiveDoc, useLiveDoc } from "../shared/useLiveDoc";
 import { useAskAgent, useRevealHere, useTalkFocus } from "../talk/hooks";
 import { FileTalkLine } from "../talk/TalkLine";
 import { type Caret, CellBar, type CellEditing } from "./CellBar";
-import { boxLabel, cellLabel, commitCell, formulaKeys, insertReference, takesReference } from "./edit";
+import { boxLabel, cellLabel, commitCell, formulaKeys, heldCells, insertReference, takesReference } from "./edit";
 import type { GridBox } from "./grid-view";
 import { type GridSheetTab, liveGridLayout, liveGridSource, liveSheetTabs, selectionStats } from "./model";
 import { GridBones, type GridPeer, type GridSelection, SheetGrid } from "./SheetGrid";
@@ -385,8 +385,9 @@ function LiveSheet({
       toast({ title: t("mobile.live.sheet.cantDo"), icon: "x" });
     }
   };
-  const copy = () => {
-    const range = rangeOf(selection.box);
+  // Each acts on the cells it is given: a held cell's menu opens before the selection has moved to it.
+  const copy = (box: GridBox) => {
+    const range = rangeOf(box);
     if (!range) return;
     const clip = copyRange(doc, range, engine, locale);
     copied = { tsv: clip.tsv, cells: clip.cells, source: { sheet: range.sheet, r1: range.r1, c1: range.c1 } };
@@ -395,37 +396,34 @@ function LiveSheet({
       toast(ok ? { title: t("mobile.live.sheet.copied"), icon: "copy" } : { title: t("mobile.app.failed"), icon: "x" });
     });
   };
-  const paste = async () => {
+  const paste = async (row: number, col: number) => {
     if (!sheetId) return;
     const text = await Clipboard.getStringAsync().catch(() => "");
     if (!text) return;
     // What this app copied keeps its formulas; anything else is read as typed.
     const clip = copied && copied.tsv === text ? copied : { tsv: text };
     attempt(() => {
-      const written = pasteCells(doc, { sheet: sheetId, row: selection.row, col: selection.col }, clip, locale, LOCAL);
+      const written = pasteCells(doc, { sheet: sheetId, row, col }, clip, locale, LOCAL);
       setSelection({ row: written.r1, col: written.c1, box: written });
     });
   };
-  const sort = (desc: boolean) => {
+  const sort = (box: GridBox, col: number, desc: boolean) => {
     if (!sheetId || !layout) return;
-    const single = selection.box.r1 === selection.box.r2 && selection.box.c1 === selection.box.c2;
+    const single = box.r1 === box.r2 && box.c1 === box.c2;
     // One cell: the whole sheet's rows by its column, the frozen rows (a header) staying on top.
     const range: RangeIds = single
       ? { sheet: sheetId, r1: layout.frozenRows, c1: 0, r2: layout.rows - 1, c2: layout.cols - 1 }
-      : { sheet: sheetId, ...selection.box };
-    attempt(() => sortRange(doc, range, selection.col, desc, engine, LOCAL));
+      : { sheet: sheetId, ...box };
+    attempt(() => sortRange(doc, range, col, desc, engine, LOCAL));
   };
   const hold = (row: number, col: number) => {
     if (!sheetId) return;
-    const box =
-      selection.box.r1 <= row && row <= selection.box.r2 && selection.box.c1 <= col && col <= selection.box.c2
-        ? selection.box
-        : { r1: row, c1: col, r2: row, c2: col };
+    const { box, at } = heldCells(selection, row, col);
     const rows = box.r2 - box.r1 + 1;
     const cols = box.c2 - box.c1 + 1;
     const label = layout ? boxLabel(box, layout) : cellLabel(row, col);
     showActionSheet(label, [
-      { label: t("mobile.live.sheet.menu.copy"), icon: "copy", onPress: copy },
+      { label: t("mobile.live.sheet.menu.copy"), icon: "copy", onPress: () => copy(box) },
       // "Ask Atlas" (ADR 0199): the conversation opens with these cells over its composer.
       ...(asking.label
         ? [
@@ -439,7 +437,11 @@ function LiveSheet({
       ...(readOnly
         ? []
         : [
-            { label: t("mobile.live.sheet.menu.paste"), icon: "paste" as const, onPress: () => void paste() },
+            {
+              label: t("mobile.live.sheet.menu.paste"),
+              icon: "paste" as const,
+              onPress: () => void paste(at.row, at.col),
+            },
             {
               label: t("mobile.live.sheet.menu.clear"),
               icon: "x" as const,
@@ -468,12 +470,12 @@ function LiveSheet({
             {
               label: t("mobile.live.sheet.menu.sortUp"),
               icon: "up" as const,
-              onPress: () => sort(false),
+              onPress: () => sort(box, at.col, false),
             },
             {
               label: t("mobile.live.sheet.menu.sortDown"),
               icon: "down" as const,
-              onPress: () => sort(true),
+              onPress: () => sort(box, at.col, true),
             },
             {
               label: t("mobile.live.sheet.menu.deleteRows", { count: rows }),

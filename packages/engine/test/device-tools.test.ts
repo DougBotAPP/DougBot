@@ -18,6 +18,7 @@ import {
   type MachineCaller,
   type MachineHub,
   MachineRequestError,
+  mayUseDevice,
   pickDevice,
   postPersonMessage,
   receiveMachineUpload,
@@ -243,6 +244,24 @@ describe("computer on someone else's device", () => {
     expect(await secretsMayGo(ctx, w.mac.machineId)).toBe(false);
     const home = (await f.db.select().from(schema.agents).where(eq(schema.agents.id, f.agent.id)))[0]?.machineId ?? "";
     expect(await secretsMayGo(ctx, home)).toBe(true);
+  });
+
+  test("Allow once for a phone never opens the computer it is plugged into, which asks its owner by itself", async () => {
+    const w = await world();
+    await f.db.insert(schema.deviceAccessRequests).values({
+      orgId: f.org.id,
+      machineId: w.mac.machineId,
+      phoneId: w.phone.id,
+      requesterUserId: f.owner.id,
+      agentId: f.agent.id,
+      status: "once",
+      expiresAt: new Date(Date.now() + 3600_000),
+    });
+    const rule = { machineId: w.mac.machineId, ownerUserId: w.sam.id, belongsToWorkspace: false };
+    const audience = { mode: "owner" as const, userIds: [], roleIds: [] };
+    const may = (phoneId?: string) =>
+      mayUseDevice(f.db, f.org.id, f.owner.id, { ...rule, audience, ...(phoneId ? { phoneId } : {}) });
+    expect([await may(w.phone.id), await may()]).toEqual([true, false]);
   });
 
   test("the agent that asked and ended its turn without waiting hears Sam's answer and goes on", async () => {

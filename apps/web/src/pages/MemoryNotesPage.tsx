@@ -143,7 +143,7 @@ export function MemoryNotesPage({ open }: { open: MemoryOpen }) {
         {open.new && writes ? (
           <NewNote onMade={openNote} onCancel={() => go({})} />
         ) : open.note ? (
-          <Note slug={open.note} links={links} onOpen={openNote} />
+          <Note key={open.note} slug={open.note} links={links} onOpen={openNote} />
         ) : open.agent && byAgent.has(open.agent) ? (
           <AgentNote
             name={dir.agents.find((a) => a.id === open.agent)?.name ?? ""}

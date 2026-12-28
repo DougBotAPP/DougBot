@@ -1,4 +1,6 @@
 import { and, type Database, eq, gte, inArray, isNotNull, isNull, lte, schema, sql } from "@dougbot/db";
+import { personSeesEvent } from "./calendar";
+import { personSees } from "./issues";
 import { sweepKanbanRoutineEvents } from "./kanban-events";
 import { can, getMembership } from "./organizations";
 import { RONDA_KANBAN_STALE_HOURS, RONDA_WHATSAPP_UNANSWERED_MS } from "./ronda-changes";
@@ -89,6 +91,7 @@ export async function sweepProactiveRoutineEvents(
       .select({
         id: calendarEvents.id,
         orgId: calendarEvents.orgId,
+        channelId: calendarEvents.channelId,
         title: calendarEvents.title,
         startAt: calendarEvents.startAt,
         endAt: calendarEvents.endAt,
@@ -114,7 +117,10 @@ export async function sweepProactiveRoutineEvents(
           startAt: ev.startAt.toISOString(),
           endAt: ev.endAt.toISOString(),
         },
-        { dedupeKey: `calendar.event_starting_soon:${ev.id}:${ev.startAt.toISOString()}` },
+        {
+          dedupeKey: `calendar.event_starting_soon:${ev.id}:${ev.startAt.toISOString()}`,
+          visibleTo: (userId) => personSeesEvent(db, userId, ev),
+        },
       ).catch(() => 0);
     }
   }
@@ -127,6 +133,7 @@ export async function sweepProactiveRoutineEvents(
       .select({
         id: calendarEvents.id,
         orgId: calendarEvents.orgId,
+        channelId: calendarEvents.channelId,
         title: calendarEvents.title,
         startAt: calendarEvents.startAt,
         endAt: calendarEvents.endAt,
@@ -152,7 +159,10 @@ export async function sweepProactiveRoutineEvents(
           startAt: ev.startAt.toISOString(),
           endAt: ev.endAt.toISOString(),
         },
-        { dedupeKey: `calendar.event_ended:${ev.id}:${ev.endAt.toISOString()}` },
+        {
+          dedupeKey: `calendar.event_ended:${ev.id}:${ev.endAt.toISOString()}`,
+          visibleTo: (userId) => personSeesEvent(db, userId, ev),
+        },
       ).catch(() => 0);
     }
   }
@@ -167,6 +177,9 @@ export async function sweepProactiveRoutineEvents(
         orgId: issues.orgId,
         number: issues.number,
         title: issues.title,
+        channelId: issues.channelId,
+        restricted: issues.restricted,
+        audienceUserIds: issues.audienceUserIds,
         status: issues.status,
         dueDate: issues.dueDate,
       })
@@ -195,7 +208,10 @@ export async function sweepProactiveRoutineEvents(
           status: iss.status,
           dueDate: iss.dueDate,
         },
-        { dedupeKey: `issue.overdue:${iss.id}:${iss.dueDate}` },
+        {
+          dedupeKey: `issue.overdue:${iss.id}:${iss.dueDate}`,
+          visibleTo: (userId) => personSees(db, userId, iss.orgId, iss),
+        },
       ).catch(() => 0);
     }
   }

@@ -274,6 +274,41 @@ test("updates: text streamed, a paragraph after a tool, OpenCode's own calls exe
   expect(reader.running.size).toBe(0);
 });
 
+test("a secret cut between two chunks never leaves, in the text, the thinking or the answer", () => {
+  const secret = "sk-12🧭34567";
+  const redact = (t: string) => t.replaceAll(secret, "[secret]");
+  const said = (events: { type: string; text?: string }[], type: string) =>
+    events.flatMap((e) => (e.type === type ? [e.text ?? ""] : []));
+  for (let cut = 0; cut <= secret.length; cut++) {
+    const reader = new OpencodeTurnReader({ redact, hold: secret.length - 1 });
+    const thought = (text: string) => ({
+      sessionUpdate: "agent_thought_chunk",
+      messageId: "msg_1",
+      content: { type: "text", text },
+    });
+    const events = [
+      ...[
+        thought(`hm ${secret.slice(0, cut)}`),
+        thought(`${secret.slice(cut)} so`),
+        chunk(`before ${secret.slice(0, cut)}`),
+        chunk(`${secret.slice(cut)} after`),
+        { sessionUpdate: "tool_call", toolCallId: "c1", title: "bash", status: "pending" },
+        { sessionUpdate: "tool_call_update", toolCallId: "c1", status: "completed" },
+        chunk(`the key is ${secret.slice(0, cut)}`),
+      ].flatMap((u) => reader.update(u)),
+    ];
+    expect(reader.begun).toBe(true);
+    events.push(...reader.update(chunk(secret.slice(cut))), ...reader.flush());
+    expect(said(events, "reasoning_delta").join("")).toBe("hm [secret] so");
+    expect(said(events, "text_delta").join("")).toBe("before [secret] after\n\nthe key is [secret]");
+    expect(reader.answer).toBe("the key is [secret]");
+    // Everything said before the tool goes out before it.
+    expect(events.findIndex((e) => e.type === "tool_call")).toBeGreaterThan(
+      events.findIndex((e) => e.type === "text_delta" && e.text.endsWith("after")),
+    );
+  }
+});
+
 test("a chat turn's reader: the first tool of OpenCode's own is a breach, before it runs; ours isn't", () => {
   const reader = new OpencodeTurnReader({ chat: true });
   reader.update({ sessionUpdate: "tool_call", toolCallId: "c1", name: `${BRIDGE}post`, status: "pending" });

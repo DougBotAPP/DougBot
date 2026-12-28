@@ -801,3 +801,22 @@ describe("divergences and sync", () => {
     expect(clean?.divergences?.[0]?.byEngine.claude?.valueGroup).toEqual({ "env:K": "A" });
   });
 });
+
+describe("a file that can't be read whole is never written over", () => {
+  test("a Claude file past the listing's limit keeps everything it holds", async () => {
+    const c = computer();
+    const big = { projects: { "/work": { history: "x".repeat(5 * 1024 * 1024) } }, mcpServers: {} };
+    c.put(".claude.json", JSON.stringify(big));
+    await c.cli.add({ name: "fs", engines: ["claude"], transport: "stdio", command: "npx", args: ["fs"] } as never);
+    const after = JSON.parse(readFileSync(c.file(".claude.json"), "utf8"));
+    expect(after.projects["/work"].history).toHaveLength(5 * 1024 * 1024);
+    expect(Object.keys(after.mcpServers)).toEqual(["fs"]);
+  });
+
+  test("one that isn't a readable file refuses the change", () => {
+    const c = computer();
+    mkdirSync(c.file(".codex/config.toml"), { recursive: true });
+    expect(() => c.deps.readToRewrite?.(c.file(".codex/config.toml"))).toThrow(/nothing was changed/);
+    expect(c.deps.readToRewrite?.(c.file(".codex/none.toml"))).toBeNull();
+  });
+});

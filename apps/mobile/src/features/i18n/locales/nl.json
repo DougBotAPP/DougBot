@@ -3659,6 +3659,7 @@
       "cardDeleted": "Kaart verwijderd",
       "notFound": "Deze kaart bestaat niet meer.",
       "customFields": "Aangepaste velden",
+      "badNumber": "Dat is geen getal",
       "archive": "Kaart archiveren",
       "restore": "Kaart herstellen",
       "archivedBadge": "Gearchiveerd",

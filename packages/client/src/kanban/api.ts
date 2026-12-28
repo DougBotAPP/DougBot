@@ -42,7 +42,8 @@ export interface KanbanApi {
       staleAfterHours?: number | null;
     },
   ): Promise<void>;
-  removeList(orgId: string, listId: string): Promise<void>;
+  /** With `moveTo`, its cards (the archived ones too) go to that list instead of going with it. */
+  removeList(orgId: string, listId: string, options?: { moveTo?: string }): Promise<void>;
   createCard(orgId: string, boardId: string, input: CreateKanbanCardInput): Promise<KanbanCard>;
   card(orgId: string, cardId: string): Promise<KanbanCard>;
   updateCard(orgId: string, cardId: string, patch: KanbanCardPatch): Promise<KanbanCard>;
@@ -85,7 +86,11 @@ export function createKanbanApi(request: Requester, files?: Pick<FileRequester, 
     remove: (orgId, id) => request<void>(board(orgId, id), { method: "DELETE" }),
     createList: (orgId, boardId, input) => request<KanbanList>(`${board(orgId, boardId)}/lists`, { json: input }),
     updateList: (orgId, id, patch) => request<void>(list(orgId, id), { method: "PATCH", json: patch }),
-    removeList: (orgId, id) => request<void>(list(orgId, id), { method: "DELETE" }),
+    removeList: (orgId, id, options) =>
+      request<void>(list(orgId, id), {
+        method: "DELETE",
+        ...(options?.moveTo ? { query: { moveTo: options.moveTo } } : {}),
+      }),
     createCard: (orgId, boardId, input) => request<KanbanCard>(`${board(orgId, boardId)}/cards`, { json: input }),
     card: (orgId, id) => request<KanbanCard>(card(orgId, id)),
     updateCard: (orgId, id, patch) => request<KanbanCard>(card(orgId, id), { method: "PATCH", json: patch }),

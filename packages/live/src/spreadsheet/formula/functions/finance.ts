@@ -4,7 +4,7 @@
  * when Newton wanders off, so they find the root Excel finds and also converge where Excel's 20 iterations give up.
  */
 import type { CellError } from "../../values";
-import { type Env, ERR, isErr, type Val } from "../runtime";
+import { type Env, ERR, isErr, spend, type Val } from "../runtime";
 import { arrayNumbers, cleanTrunc, type FnSpec, num, numArg, numbersOf, VARIADIC } from "./spec";
 
 function pmt(rate: number, nper: number, pv: number, fv: number, type: number): number {
@@ -39,7 +39,7 @@ function finance(
   args: readonly string[],
   min: number,
   defaults: readonly number[],
-  f: (xs: number[]) => number | CellError,
+  f: (xs: number[], env: Env) => number | CellError,
 ): FnSpec {
   return {
     min,
@@ -58,7 +58,7 @@ function finance(
         if (isErr(x)) return x;
         xs.push(x);
       }
-      const r = f(xs);
+      const r = f(xs, env);
       return isErr(r) ? r : num(r);
     },
   };
@@ -212,24 +212,26 @@ export const FINANCE: Record<string, FnSpec> = {
       ipmt(r as number, per as number, n as number, p as number, f as number, type)
     );
   }),
-  CUMIPMT: finance(["rate", "nper", "pv", "start_period", "end_period", "type"], 6, [], ([r, n, p, s, e, t]) => {
+  CUMIPMT: finance(["rate", "nper", "pv", "start_period", "end_period", "type"], 6, [], ([r, n, p, s, e, t], env) => {
     const rate = r as number;
     const nper = cleanTrunc(n as number);
     const start = cleanTrunc(s as number);
     const end = cleanTrunc(e as number);
     if (rate <= 0 || nper <= 0 || (p as number) <= 0 || start < 1 || end < start || end > nper) return ERR["#NUM!"];
     if (t !== 0 && t !== 1) return ERR["#NUM!"];
+    spend(env, end - start + 1);
     let sum = 0;
     for (let per = start; per <= end; per++) sum += ipmt(rate, per, nper, p as number, 0, t);
     return sum;
   }),
-  CUMPRINC: finance(["rate", "nper", "pv", "start_period", "end_period", "type"], 6, [], ([r, n, p, s, e, t]) => {
+  CUMPRINC: finance(["rate", "nper", "pv", "start_period", "end_period", "type"], 6, [], ([r, n, p, s, e, t], env) => {
     const rate = r as number;
     const nper = cleanTrunc(n as number);
     const start = cleanTrunc(s as number);
     const end = cleanTrunc(e as number);
     if (rate <= 0 || nper <= 0 || (p as number) <= 0 || start < 1 || end < start || end > nper) return ERR["#NUM!"];
     if (t !== 0 && t !== 1) return ERR["#NUM!"];
+    spend(env, end - start + 1);
     const payment = pmt(rate, nper, p as number, 0, t);
     let sum = 0;
     for (let per = start; per <= end; per++) sum += payment - ipmt(rate, per, nper, p as number, 0, t);

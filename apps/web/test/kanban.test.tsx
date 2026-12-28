@@ -168,6 +168,32 @@ describe("Quadros (docs/adr/doug-0050-boards.md)", () => {
     expect(within(dialog).getByText("Ficou ótimo")).toBeTruthy();
   });
 
+  test("a date and time opens in the person's own time, and leaving it untouched saves nothing", async () => {
+    const at = "2026-12-01T18:30:00.000Z";
+    const { state } = await open("", (f) => {
+      const b = f.addBoard({
+        name: "Agenda",
+        lists: ["Ideias"],
+        fields: [{ id: "quando", name: "Quando", type: "datetime" }],
+        cards: [[0, { title: "Gravação", values: { quando: at } }]],
+      });
+      return `/org/${ORG_ID}/kanban/${b.id}?card=${b.lists[0]?.cards[0]?.id}`;
+    });
+    const dialog = screen().getByRole("dialog", { name: "Gravação" });
+    const input = within(dialog).getByLabelText("Quando") as HTMLInputElement;
+    expect(new Date(input.value).toISOString()).toBe(at);
+    await act(async () => fireEvent.blur(input));
+    await settle(3);
+    expect(state.calls.filter((c) => c.method === "kanban.updateCard")).toHaveLength(0);
+    const local = new Date(new Date(at).getTime() + 3_600_000 - new Date(at).getTimezoneOffset() * 60_000);
+    input.value = local.toISOString().slice(0, 16);
+    await act(async () => fireEvent.blur(input));
+    await settle(3);
+    expect(state.calls.find((c) => c.method === "kanban.updateCard")?.args[2]).toEqual({
+      values: { quando: "2026-12-01T19:30:00.000Z" },
+    });
+  });
+
   test("CRM sales template creates pipeline with stage metadata and typed fields", async () => {
     const { state } = await open(`/org/${ORG_ID}/kanban`);
     await click(screen().getByRole("button", { name: "Novo quadro" }));

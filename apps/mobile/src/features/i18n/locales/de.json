@@ -3659,6 +3659,7 @@
       "cardDeleted": "Karte gelöscht",
       "notFound": "Diese Karte gibt es nicht mehr.",
       "customFields": "Benutzerdefinierte Felder",
+      "badNumber": "Das ist keine Zahl",
       "archive": "Karte archivieren",
       "restore": "Karte wiederherstellen",
       "archivedBadge": "Archiviert",

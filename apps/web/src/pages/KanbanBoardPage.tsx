@@ -536,13 +536,18 @@ function Board({
   const [listSettings, setListSettings] = useState<KanbanList | null>(null);
   const [deletingList, setDeletingList] = useState<KanbanList | null>(null);
   const [moveCardsTo, setMoveCardsTo] = useState<string>("");
-  const [movingCards, setMovingCards] = useState(false);
   const [deletingCard, setDeletingCard] = useState<KanbanCard | null>(null);
   const lists = byPosition(board.lists).map((l) => ({ ...l, cards: byPosition(l.cards) }));
   const fullLists = byPosition(fullBoard.lists).map((l) => ({ ...l, cards: byPosition(l.cards) }));
   const deletingFullList = deletingList ? (fullLists.find((l) => l.id === deletingList.id) ?? deletingList) : null;
   const otherLists = deletingFullList ? fullLists.filter((l) => l.id !== deletingFullList.id) : [];
-  const deletingListBusy = movingCards || removeList.isPending;
+  const deletingListBusy = removeList.isPending;
+  // The archived cards go with the list too: read with the dialog open, so it counts them and offers to move them.
+  const withArchived = useKanbanBoard(org.id, deletingList ? board.id : null, { includeArchived: true });
+  const deletingCount = Math.max(
+    deletingFullList?.cards.length ?? 0,
+    withArchived.data?.lists.find((l) => l.id === deletingList?.id)?.cards.length ?? 0,
+  );
   const nameOf = (id: string) => lists.find((l) => l.id === id)?.name ?? "";
   const primaryNumeric = (fullBoard.fields ?? []).find((f) => f.type === "currency" || f.type === "number");
 
@@ -726,15 +731,15 @@ function Board({
         title={t("kanban.list.deleteTitle")}
         description={
           deletingFullList
-            ? deletingFullList.cards.length > 0
-              ? `${t("kanban.list.deleteText", { name: deletingFullList.name })} (${t("kanban.meta.cards", { count: deletingFullList.cards.length })})`
+            ? deletingCount > 0
+              ? `${t("kanban.list.deleteText", { name: deletingFullList.name })} (${t("kanban.meta.cards", { count: deletingCount })})`
               : t("kanban.list.deleteText", { name: deletingFullList.name })
             : undefined
         }
         closeLabel={t("common.close")}
         width={440}
       >
-        {deletingFullList && deletingFullList.cards.length > 0 && otherLists.length > 0 && (
+        {deletingFullList && deletingCount > 0 && otherLists.length > 0 && (
           <DialogBody>
             <Select
               aria-label={t("kanban.detail.list")}
@@ -760,24 +765,15 @@ function Board({
           <Button
             variant="danger"
             loading={deletingListBusy}
+            disabled={withArchived.isPending}
             onClick={async () => {
               if (!deletingFullList) return;
-              const targetList = moveCardsTo ? fullLists.find((l) => l.id === moveCardsTo) : undefined;
               try {
-                if (targetList && deletingFullList.cards.length > 0) {
-                  setMovingCards(true);
-                  let nextPos = targetList.cards.length;
-                  for (const card of deletingFullList.cards) {
-                    await updateCard.mutateAsync({ cardId: card.id, listId: targetList.id, position: nextPos++ });
-                  }
-                }
-                await removeList.mutateAsync(deletingFullList.id);
+                await removeList.mutateAsync({ listId: deletingFullList.id, moveTo: moveCardsTo || undefined });
                 setDeletingList(null);
                 setMoveCardsTo("");
               } catch (e) {
                 failed(e);
-              } finally {
-                setMovingCards(false);
               }
             }}
           >

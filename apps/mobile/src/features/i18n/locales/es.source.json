@@ -1,9 +1,6 @@
 {
   "shared": true,
   "changes": {
-    "homeTools.calendar": {
-      "value": "Agenda"
-    },
     "activity.kind.task_reminder": {
       "value": {
         "one": "Your task is coming up",
@@ -39,6 +36,12 @@
     },
     "files.downloadProblem.unknown": {
       "value": "The phone answered: {{detail}}"
+    },
+    "homeTools.calendar": {
+      "value": "Agenda"
+    },
+    "kanban.card.badNumber": {
+      "value": "That isn’t a number"
     }
   }
 }

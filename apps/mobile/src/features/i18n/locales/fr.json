@@ -3793,6 +3793,7 @@
       "cardDeleted": "Carte supprimée",
       "notFound": "Cette carte n'existe plus.",
       "customFields": "Champs personnalisés",
+      "badNumber": "Ce n’est pas un nombre",
       "archive": "Archiver la carte",
       "restore": "Restaurer la carte",
       "archivedBadge": "Archivée",

@@ -33,7 +33,7 @@ que o `useradd` e o `newuidmap` dão as faixas de `/etc/subuid` e `/etc/subgid` 
 confere é só o `novo` (e o `compose` num `.env` de antes do uid): o `DOUG_UID` fica gravado e os outros
 comandos o leem de lá, nunca o calculam de novo, então mudar `DOUG_UID_BASE` depois não mexe nos clientes
 que existem. Um não lê os arquivos do outro. A imagem aceita qualquer uid (o `/app` é do root e legível por todos; o servidor só
-escreve em `/tmp`, que é um tmpfs, e em `FILES_DIR`), então não há `group_add` nem ajuste na imagem. A pasta, o `compose.yml` e o `.env` são do root e não têm escrita para grupo
+escreve em `FILES_DIR`, onde ficam também os temporários, e em `/tmp`, um tmpfs de no máximo `DOUG_TMP_SIZE`), então não há `group_add` nem ajuste na imagem. A pasta, o `compose.yml` e o `.env` são do root e não têm escrita para grupo
 nem outros; o `doug-atualizar-clientes` recusa o cliente que não estiver assim.
 
 O código do cliente (`064`) tem 3 dígitos e prende as customizações dele; o slug (`padaria-aurora`)

@@ -111,3 +111,15 @@ export function insertReference(
 export function formulaKeys(locale: Pick<SheetLocale, "argSep">): string[] {
   return ["=", "(", ")", locale.argSep, ":", "$", "+", "-", "*", "/"];
 }
+
+/** The cells a held cell's menu is about: the selection when it holds the cell (with its active cell), else that cell. */
+export function heldCells(
+  selection: { row: number; col: number; box: GridBox },
+  row: number,
+  col: number,
+): { box: GridBox; at: { row: number; col: number } } {
+  const { box } = selection;
+  return box.r1 <= row && row <= box.r2 && box.c1 <= col && col <= box.c2
+    ? { box, at: { row: selection.row, col: selection.col } }
+    : { box: { r1: row, c1: col, r2: row, c2: col }, at: { row, col } };
+}

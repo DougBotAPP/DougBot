@@ -7,23 +7,19 @@ import path from "node:path";
 import {
   ASK_AFTER_TASK,
   ASK_IN_CHAT,
+  allowedBy,
   type CommandProfile,
   type CommandScope,
   inBrowserProfile,
   insideFolders,
   localVerdict,
   PLAN_MESSAGE,
+  ruleHits,
   SECRET_READ_DENY_RULES,
   simpleCommands,
   unaskedMessage,
 } from "@dougbot/adapters/command-policy";
-import {
-  type AgentScope,
-  allowedBy,
-  type McpToolInfo,
-  ruleMatches,
-  type ToolNotice,
-} from "@dougbot/adapters/machine-protocol";
+import type { AgentScope, McpToolInfo, ToolNotice } from "@dougbot/adapters/machine-protocol";
 import { exitCodeOf, formatBytes, killTree, runCommand } from "./exec";
 import { isExecutable, resolveCommand } from "./executors";
 import { touchesGitInternals } from "./git-guard";
@@ -702,10 +698,10 @@ export class DelegatedTools {
     if (verdict?.behavior === "deny") {
       return refuse(s.scope.asks === "never" && !s.scope.task ? unaskedMessage(verdict.message) : verdict.message);
     }
-    if (s.rules.deny.some((rule) => ruleMatches(rule, tool, input))) {
+    if (ruleHits(s.rules.deny, tool, input)) {
       return refuse(`Permission to use ${tool} has been denied.`);
     }
-    const held = s.rules.ask.some((rule) => ruleMatches(rule, tool, input));
+    const held = ruleHits(s.rules.ask, tool, input);
     if (verdict?.behavior === "allow" || (!held && this.allowedHere(s, scope, tool, input))) return null;
     // Canceled, it stops asking too: a prompt polls for as long as a person may take.
     const ask: ToolCaller = async (name, args) =>

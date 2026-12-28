@@ -3851,6 +3851,7 @@ export const featureKeysEn = {
       cardDeleted: "Card deleted",
       notFound: "This card doesn't exist anymore.",
       customFields: "Custom fields",
+      badNumber: "That isn’t a number",
       archive: "Archive card",
       restore: "Restore card",
       archivedBadge: "Archived",

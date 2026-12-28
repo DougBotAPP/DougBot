@@ -161,6 +161,8 @@ export interface DevinTurnOptions {
   runnerHome: string;
   env?: Record<string, string>;
   redact?: (text: string) => string;
+  /** How much of the text to hold back, so a secret cut between two chunks is still read. */
+  redactHold?: number;
   /** Tests: the executable, how it starts, the system, the silence limit, and the exit grace. */
   bin?: string;
   spawn?: Spawn;
@@ -235,7 +237,7 @@ export async function runDevinTurn(input: DevinTurnInput, opts: DevinTurnOptions
   const exited = brainExit(child);
   const reader = new OpencodeTurnReader({
     ...(chat ? { chat: true } : {}),
-    ...(redact ? { redact } : {}),
+    ...(redact ? { redact, hold: opts.redactHold ?? 0 } : {}),
     isBridge: isDevinBridge,
     cli: "Devin",
   });
@@ -403,6 +405,7 @@ export async function runDevinTurn(input: DevinTurnInput, opts: DevinTurnOptions
         (result) => ({ ok: true as const, result }),
         (error: unknown) => ({ ok: false as const, error }),
       );
+    if (reader.breach === undefined) for (const event of reader.flush()) emit(event);
     if (answer.ok) {
       admit();
       for (const event of reader.usage(answer.result?.usage, input.model)) emit(event);
@@ -544,7 +547,7 @@ export async function handleDevinBrainTurn(
         signal: scope.signal,
         runnerHome: ctx.runnerHome,
         ...(ctx.mcp ? { mcpCommand: ctx.mcp.command, socketPath: ctx.mcp.socketPath } : {}),
-        ...(secrets ? { env: secrets.env, redact: secrets.redact } : {}),
+        ...(secrets ? { env: secrets.env, redact: secrets.redact, redactHold: secrets.hold } : {}),
         ...(ctx.bin ? { bin: ctx.bin } : {}),
         ...(ctx.spawn ? { spawn: ctx.spawn } : {}),
       },

@@ -336,7 +336,11 @@ export const MATH: Record<string, FnSpec> = {
     if (n < 0 || k < 0 || n < k) return ERR["#NUM!"];
     const m = Math.min(k, n - k);
     let c = 1;
-    for (let i = 1; i <= m; i++) c = (c * (n - m + i)) / i;
+    // Past what a number holds after about a thousand turns, however large the arguments.
+    for (let i = 1; i <= m; i++) {
+      c = (c * (n - m + i)) / i;
+      if (!Number.isFinite(c)) return ERR["#NUM!"];
+    }
     return Math.round(c);
   }),
   DEGREES: math1("angle", (x) => (x * 180) / Math.PI),

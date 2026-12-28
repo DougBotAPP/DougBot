@@ -188,7 +188,9 @@ const PIX_VALUE = [
   String.raw`\d{11,14}`,
 ].join("|");
 const PIX_RE = new RegExp(
-  String.raw`\bpix\b(?:[\s:=\-–()]|[A-Za-zÀ-ÿ]{1,12}){0,24}?(?<value>${PIX_VALUE})(?![\w@-])`,
+  // The words between are whole ones parted by separators, so a sentence reads in one way only: a gap that could split a
+  // word anywhere took seconds on ordinary prose.
+  String.raw`\bpix\b(?:[\s:=\-–()]{1,6}[A-Za-zÀ-ÿ]{1,12}(?![A-Za-zÀ-ÿ])){0,10}?[\s:=\-–()]{0,6}(?<value>${PIX_VALUE})(?![\w@-])`,
   "gid",
 );
 
@@ -635,7 +637,27 @@ export function checkDomainPolicy(urls: string[], policy: DomainPolicy): DomainV
 // Outbound recipients
 // ---------------------------------------------------------------------------------------------------------------
 
-const EMAIL_KEYS = ["to", "cc", "bcc", "recipient", "recipients", "attendees", "email", "emails"] as const;
+/** Where an email call names who it goes to, as our mailboxes and the connected apps (Gmail, Outlook…) call it. */
+export const EMAIL_TO_KEYS = [
+  "to",
+  "recipient_email",
+  "recipient",
+  "recipients",
+  "to_recipients",
+  "to_email",
+  "to_emails",
+];
+export const EMAIL_CC_KEYS = ["cc", "cc_recipients", "cc_emails"];
+export const EMAIL_BCC_KEYS = ["bcc", "bcc_recipients", "bcc_emails"];
+const EMAIL_KEYS = [
+  ...EMAIL_TO_KEYS,
+  ...EMAIL_CC_KEYS,
+  ...EMAIL_BCC_KEYS,
+  "extra_recipients",
+  "attendees",
+  "email",
+  "emails",
+];
 const PHONE_KEYS = ["to", "phone", "number", "recipient", "jid", "chatId"] as const;
 const EMAIL_FIND = new RegExp(EMAIL_SRC, "g");
 
@@ -672,7 +694,7 @@ export function normalizePhoneTarget(raw: string): string {
 
 /**
  * Who a call writes to. Email tools (a `mail:` scope or a name with mail, gmail, outlook or email): the addresses in
- * `to`, `cc`, `bcc`, `recipient(s)`, `attendees`, `email(s)` — `"Name <a@b.com>"`, lists, `{ email }` objects —
+ * `EMAIL_KEYS` — `"Name <a@b.com>"`, lists, `{ email }` objects —
  * lowercased. WhatsApp and SMS tools: the numbers or ids in `to`, `phone`, `number`, `recipient`, `jid`, `chatId`,
  * as digits. Distinct, in order.
  */
@@ -741,8 +763,18 @@ export interface OutboundVerdict {
   reason?: string;
 }
 
+/** The calls a tool that runs others by name carries: `{ name, arguments }` and Composio's `tools: [{ tool_slug }]`. */
+function wrappedCalls(input: Record<string, unknown>): { name: string; input: Record<string, unknown> }[] {
+  const items = [input, ...(Array.isArray(input.tools) ? input.tools : [])];
+  return items.flatMap((item) => {
+    if (!isPlainObject(item)) return [];
+    const name = item.tool_slug ?? item.name;
+    return typeof name === "string" && isPlainObject(item.arguments) ? [{ name, input: item.arguments }] : [];
+  });
+}
+
 /**
- * The recipient policy over a send. Email (only sends: `mail:send`, or a mail tool that sends, replies, forwards or
+ * The recipient policy over a send, and over each call it carries (`wrappedCalls`). Email (only sends: `mail:send`, or a mail tool that sends, replies, forwards or
  * invites; reading an inbox is never held): each address's domain against `emailDomains` as domain rules
  * (`domainMatchesPattern`). WhatsApp (only sends): each number against `whatsappNumbers` by digits or prefix.
  * `allowlist` with an empty list refuses every recipient.
@@ -753,6 +785,10 @@ export function checkOutboundPolicy(
   input: Record<string, unknown>,
   policy: OutboundPolicy,
 ): OutboundVerdict {
+  for (const call of wrappedCalls(input)) {
+    const verdict = checkOutboundPolicy(call.name, "", call.input, policy);
+    if (!verdict.allowed) return verdict;
+  }
   const { emails, phones } = extractOutboundRecipients(toolName, scope, input);
   if (policy.emailDomainsMode !== "off" && sendsEmail(toolName, scope)) {
     const rules = policy.emailDomains.map(normalizeDomainPattern).filter((p): p is string => p !== null);

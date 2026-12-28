@@ -791,7 +791,9 @@ export function portalRoutes(deps: AppDeps) {
               userId: user.id,
             }).catch(() => {});
           }
-          await inStep(orgId, user.id, card.id, before?.members[0] ?? null, card.members[0] ?? null);
+          // Only who is on the card starts an agent: a new title or order says nothing of who had it before.
+          const lead = card.members[0] ?? null;
+          await inStep(orgId, user.id, card.id, patch.members ? (before?.members[0] ?? null) : lead, lead);
           return c.json({ card }, 200);
         })();
       } catch (error) {
