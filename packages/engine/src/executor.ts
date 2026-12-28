@@ -467,7 +467,7 @@ import {
   SUBSTITUTE_FIRST_OUTPUT_MS,
   unspentModel,
 } from "./model-quota";
-import { type NoAiCardReason, postNoAiCard, postStandInLine } from "./no-ai";
+import { type NoAiCardReason, postNoAiCard, postReserveLine, postStandInLine } from "./no-ai";
 import {
   notifyCatchUpClosed,
   notifyCatchUpClosedAsker,
@@ -639,6 +639,9 @@ import {
   movedAccountPlan,
   type NextAccount,
   nextAccountPlan,
+  RESERVE_WORDS,
+  type ReserveCode,
+  reserveReason,
   type SpillRecord,
   spillMayHelp,
   spillPlan,
@@ -2243,6 +2246,8 @@ async function executeRunInner(
   let brainPlan: BrainPlan | null = null;
   /** What thought for the right hand in place of its own plan (`rightHandStandIn`): its reply gets one line saying so. */
   let standInUsed: RightHandStandIn | null = null;
+  /** The backup account picked before the turn in place of the agent's own: its reply gets one line saying so. */
+  let reserveUsed: { code: ReserveCode; from: string; to: string } | null = null;
   /** How its last turn ended (`decideTurnEnd`); every other way to `done` is recorded as `ended` (I2). */
   let turnEnd: TurnEndDecision | null = null;
   /** A failure's own code when the run error's prefix is too broad (`brain_unavailable: …`), and the plan it names. */
@@ -2326,6 +2331,13 @@ async function executeRunInner(
       standInUsed = null;
       await postStandInLine({ db, pubsub: deps.pubsub }, run, line).catch((error) =>
         addRunStep(db, run, "error", { reason: "stand_in_line", message: String(error) }),
+      );
+    }
+    if (status === "done" && reserveUsed && !run.background && !transcript?.accountMoveSaid) {
+      const line = reserveUsed;
+      reserveUsed = null;
+      await postReserveLine({ db, pubsub: deps.pubsub }, run, line).catch((error) =>
+        addRunStep(db, run, "error", { reason: "reserve_line", message: String(error) }),
       );
     }
     // Background memory & skill reviewer (docs/adr/doug-0096-memory-reviewer.md): count completed 1:1 DM turns and
@@ -5091,6 +5103,19 @@ async function executeRunInner(
       transcript.freshSession = fresh;
     }
   }
+  // A backup account thinks from the start: always on the trail, and under a reply to a person (the right hand's people
+  // have their own AIs and its own line).
+  const replaced = brainPlan.kind !== "model" ? brainPlan.account?.standsInFor : undefined;
+  if (replaced && brainPlan.account && !isRightHand(agent)) {
+    const machineId = brainPlan.session?.machineId ?? agent.machineId;
+    const code = machineId
+      ? await reserveReason(db, run.orgId, machineId, replaced.id, agent.brainModel).catch(() => null)
+      : null;
+    await addRunStep(db, run, "context", {
+      accountStandIn: { from: replaced.label, to: brainPlan.account.label, ...(code ? { why: code } : {}) },
+    });
+    if (code && viaRoutine === null) reserveUsed = { code, from: replaced.label, to: brainPlan.account.label };
+  }
   // The run's earlier usage (on another account, in another session) doesn't make a fresh one a session to resume.
   if (brainPlan.kind !== "model" && brainPlan.session && transcript.freshSession === brainPlan.session.id)
     brainPlan = { ...brainPlan, session: { ...brainPlan.session, resume: false } };
@@ -5947,20 +5972,20 @@ async function executeRunInner(
       };
       const fromName = display(home, from?.createdBy !== ownerId ? from?.name : null);
       const toName = display(to, next.lenderName);
-      const [code, why] = options.localCeiling
-        ? (["plan_account_moved_ceiling", "reached the cap set in DougBot"] as const)
+      const code: ReserveCode = options.localCeiling
+        ? "plan_account_moved_ceiling"
         : cause === "line"
-          ? (["plan_account_moved_line", "is near its limit"] as const)
+          ? "plan_account_moved_line"
           : cause === "extra"
-            ? (["plan_account_moved_extra", "would go into paid extra usage"] as const)
+            ? "plan_account_moved_extra"
             : cause === "limit" || cause === "usage_limit"
-              ? (["plan_account_moved", "hit its limit"] as const)
-              : (["provider_failover_moved", "ran into a provider error"] as const);
+              ? "plan_account_moved"
+              : "provider_failover_moved";
       note = await db.transaction((tx) =>
         post(
           tx,
           replyThreadId,
-          `The ${fromName} account ${why}. I'm going on with the ${toName} account.`,
+          `The ${fromName} account ${RESERVE_WORDS[code]}. I'm going on with the ${toName} account.`,
           { ...bodyCode(code, { from: fromName, to: toName }), retrying: true },
           undefined,
           true,

@@ -1,6 +1,12 @@
 {
   "shared": true,
   "changes": {
+    "chat.body.provider_failover_moved": {
+      "value": "The {{from}} account ran into a provider error. I'm going on with the {{to}} account."
+    },
+    "usageViews.standIn.last": {
+      "value": "With every account past 90%: the agent's own account until its limit, then the next one on this list that still has room. An account off the list never stands in for another. “This account only” in an agent's AI settings keeps it on its own."
+    },
     "shell.moreWhat.calendar": {
       "value": "Your day: tasks and meetings"
     },

@@ -419,6 +419,28 @@ export const forgetAgents = (orgId: string, ids: string[]) => {
 export const publishAccountsChanged = (pubsub: PubSub | undefined, orgId: string, machineId: string) =>
   publishMachineUpdated(pubsub, orgId, machineId, { accounts: true });
 
+/** Of these accounts, the ones somebody chose: an agent's, a person's own for the right hand, or one in a backup order. */
+async function chosenAccounts(db: Executor, orgId: string, ids: string[]): Promise<Set<string>> {
+  if (ids.length === 0) return new Set();
+  const rows = await db
+    .select({ id: machineAccounts.id })
+    .from(machineAccounts)
+    .where(
+      and(
+        eq(machineAccounts.orgId, orgId),
+        inArray(machineAccounts.id, ids),
+        or(
+          isNotNull(machineAccounts.useOrder),
+          sql`exists (select 1 from ${agents} where ${agents.orgId} = ${machineAccounts.orgId}
+            and ${agents.brainAccountId} = ${machineAccounts.id})`,
+          sql`exists (select 1 from ${rightHandBrains} where ${rightHandBrains.orgId} = ${machineAccounts.orgId}
+            and ${rightHandBrains.brainAccountId} = ${machineAccounts.id})`,
+        ),
+      ),
+    );
+  return new Set(rows.map((r) => r.id));
+}
+
 /** These accounts are being removed: their agents are released now, the rows wait for the runner. */
 async function tombstone(db: Executor, orgId: string, ids: string[], now = new Date()) {
   if (ids.length === 0) return [];
@@ -953,8 +975,11 @@ function accountReading(provider: string | null, prev: PlanUsage | null | undefi
  * `hello.accounts` (protocol 13): the machine says which accounts it has.
  * Sign-ins started from the app finish, known accounts get their email, plan
  * and status, ones it signed in by itself (the desktop app) are added as its
- * pairer's, and the ones it no longer has are removed (their agents are
- * released, `releaseAgents`). A sign-in still in progress is kept until
+ * pairer's, and the ones it no longer has are removed, but for one somebody
+ * chose (an agent's, a person's own for the right hand, a place in the backup
+ * order): that one is kept as signed out, so a report that misses it (a
+ * restart, a folder not there yet) never moves its agents to another plan
+ * (ADR doug-0003, addendum 2026-12-28). A sign-in still in progress is kept until
  * it would have expired. An id that belongs to a disconnected machine of the
  * organization (this computer, paired again as a new one) moves here with its
  * name and owner; one that belongs to a live machine is ignored. A list as
@@ -990,8 +1015,22 @@ export async function syncMachineAccounts(
           !reported.has(r.id) &&
           !(r.status === "signing_in" && now.getTime() - r.createdAt.getTime() < SIGNING_IN_KEEP_MS),
       );
-      if (gone.length > 0) {
-        const ids = gone.map((r) => r.id);
+      const chosen = await chosenAccounts(
+        tx,
+        orgId,
+        gone.filter((r) => r.status === "active" || r.status === "signed_out").map((r) => r.id),
+      );
+      const missing = gone.filter((r) => chosen.has(r.id) && r.status === "active").map((r) => r.id);
+      if (missing.length > 0) {
+        await tx
+          .update(machineAccounts)
+          .set({ status: "signed_out", updatedAt: now })
+          .where(and(eq(machineAccounts.orgId, orgId), inArray(machineAccounts.id, missing)));
+        changed = true;
+      }
+      const dropped = gone.filter((r) => !chosen.has(r.id));
+      if (dropped.length > 0) {
+        const ids = dropped.map((r) => r.id);
         released.push(...(await releaseAgents(tx, orgId, ids, now)));
         await tx
           .delete(machineAccounts)
@@ -1002,7 +1041,7 @@ export async function syncMachineAccounts(
               inArray(machineAccounts.id, ids),
             ),
           );
-        changed ||= gone.some((r) => LISTED_ACCOUNT_STATUSES.includes(r.status));
+        changed ||= dropped.some((r) => LISTED_ACCOUNT_STATUSES.includes(r.status));
       }
     }
     for (const a of reported.values()) {
@@ -1717,17 +1756,23 @@ export async function beginAccountLogin(
     if (!again) await dropSignIn(deps.db, orgId, loginId);
   };
   let reply: MachineReplies["account"];
-  try {
-    reply = await deps.hub.call(machine.id, {
+  const begin = (inItsFolder: boolean) =>
+    deps.hub.call(machine.id, {
       op: "account",
       action: "begin",
       kind,
       loginId,
-      ...(again ? { again: true } : {}),
+      ...(inItsFolder ? { again: true } : {}),
       ...(email ? { email } : {}),
       ...(plan || cliKey || enterprise ? { provider } : {}),
       ...(shared ? { shared: true } : {}),
       ...(method && protocol >= CLAUDE_AUTH_PROTOCOL ? { method } : {}),
+    });
+  try {
+    // An account kept though its folder left the computer (`chosenAccounts`) starts over there, under the same id.
+    reply = await begin(again).catch((error: unknown) => {
+      if (again && error instanceof MachineRequestError && error.code === "not_found") return begin(false);
+      throw error;
     });
   } catch (error) {
     await fail();

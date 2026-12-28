@@ -20617,7 +20617,7 @@ export const ptBRRest = {
       about:
         "Quando a conta que um agente usa chega a 90% do limite, ele continua com a primeira conta desta lista que esteja abaixo de 90%, no mesmo computador. O ChatGPT responde com o GPT-6.1 Sol e o Gemini com o Gemini 4 Hydrogen. O agente volta para a própria conta quando ela renova.",
       empty: "Nenhuma conta reserva. Adicione uma para os agentes não pararem quando uma conta encher.",
-      last: "Com todas acima de 90%: a própria conta do agente até o limite e, depois, a próxima conta da mesma IA com folga. “Só esta conta” nas configurações de IA de um agente o deixa só na dele.",
+      last: "Com todas acima de 90%: a própria conta do agente até o limite e, depois, a próxima desta lista que ainda tenha espaço. Uma conta fora da lista nunca é usada no lugar de outra. “Só esta conta” nas configurações de IA de um agente o deixa só na dele.",
       add: "Adicionar conta",
       up: "Subir {{label}}",
       down: "Descer {{label}}",
@@ -27635,6 +27635,7 @@ export const ptBRRest = {
         "O plano do {{plan}} chegou ao limite. Vou tentar de novo {{when}} ou antes, se houver saldo disponível.",
       plan_limit_wait_unknown: "O plano do {{plan}} chegou ao limite. Respondo assim que ele renovar.",
       /** The run went on with the next account of the order at its plan's limit (ADR 0041 §6). */
+      provider_failover_moved: "A conta {{from}} teve um erro do provedor. Sigo na conta {{to}}.",
       plan_account_moved: "A conta {{from}} chegou ao limite. Sigo na conta {{to}}.",
       plan_account_moved_ceiling: "A conta {{from}} atingiu o teto definido no DougBot. Sigo na conta {{to}}.",
       /** The same, for long work at the pause line (99%) of its account. */

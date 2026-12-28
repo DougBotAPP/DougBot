@@ -1,5 +1,17 @@
 import type { PlanUsage } from "@dougbot/adapters";
-import { type AccountRunOrigin, and, type Executor, eq, inArray, isNull, ne, or, schema, sql } from "@dougbot/db";
+import {
+  type AccountRunOrigin,
+  and,
+  type Executor,
+  eq,
+  inArray,
+  isNotNull,
+  isNull,
+  ne,
+  or,
+  schema,
+  sql,
+} from "@dougbot/db";
 import { isAutoModel } from "@dougbot/providers";
 import { autoPlanModel, claudeCodeModel, NEXT_ACCOUNT_KINDS, planOf } from "@dougbot/providers/plans";
 import { ceilingWindow, policyViolation, usedPercentOf } from "./account-policy";
@@ -10,6 +22,8 @@ import {
   accountWithNonePicked,
   type BrainPlan,
   computerBrainUnavailable,
+  handsOver,
+  limitKey,
   NO_AI_CODES,
   planLimitOf,
   planThinksFor,
@@ -104,12 +118,26 @@ type ChainAgent = Pick<Agent, "id" | "orgId" | "ownerUserId" | "brainAccountPinn
 /**
  * The accounts on `machineId` of `kind` a run of `agent` may go on with at its plan's limit (ADR 0041 §6): a CLI
  * sign-in (never a key, which is paid by the token) shared between agents, whose owner is still a member
- * (`planThinksFor`) and that serves this agent: its owner's own, or one that serves everyone. The right hand goes on
- * only with the accounts of the person it answers (`forPerson`), so never on a plan someone else gave it. `keep`: the run's own
+ * (`planThinksFor`) and that serves this agent. Any agent but the right hand only ever goes on with an account the
+ * person whose plan it thinks with (`own`'s) placed in their backup order (`use_order`): a plan nobody put there is never
+ * spent in another's place (ADR doug-0003, addendum 2026-12-28). The right hand goes on only with the accounts of the person it answers (`forPerson`), so never on a plan someone else gave it. `keep`: the run's own
  * accounts, whatever their sharing. A one-agent login is never another's: the runner lends its folder to that agent only.
  */
-function chainWhere(agent: ChainAgent, kind: string, machineId: string, forPerson: string | null, keep: string[]) {
+function chainWhere(
+  agent: ChainAgent,
+  kind: string,
+  machineId: string,
+  forPerson: string | null,
+  own: string,
+  keep: string[],
+) {
   const owner = agent.ownerUserId ?? "";
+  const placed = and(
+    accountServesSql(agent.ownerUserId),
+    isNotNull(machineAccounts.useOrder),
+    sql`${machineAccounts.createdBy} = (select mine.created_by from machine_accounts mine
+      where mine.org_id = ${agent.orgId}::uuid and mine.id = ${own}::uuid)`,
+  );
   return and(
     eq(machineAccounts.orgId, agent.orgId),
     eq(machineAccounts.machineId, machineId),
@@ -124,7 +152,9 @@ function chainWhere(agent: ChainAgent, kind: string, machineId: string, forPerso
       ? forPerson === owner
         ? eq(machineAccounts.createdBy, owner)
         : sql`false`
-      : accountServesSql(agent.ownerUserId),
+      : keep.length > 0
+        ? or(inArray(machineAccounts.id, keep), placed)
+        : placed,
     keep.length > 0
       ? or(inArray(machineAccounts.id, keep), eq(machineAccounts.shared, true))
       : eq(machineAccounts.shared, true),
@@ -139,7 +169,7 @@ const ownerIsMember = and(
 
 /**
  * The next account a run at its plan's limit goes on with (ADR 0041 §6), on the same computer and of the same kind
- * (`chainWhere`): its owner's own first and then the others that serve everyone, each by `use_order`. Never an account
+ * (`chainWhere`), by `use_order`. Never an account
  * `tried` or one of their seats, nor one limited by what is stored: unknown usage is worth a try (a setup token can't
  * read its usage without a turn). `own`: the agent's own account, which takes the run back when it has room. `room`:
  * what long work also needs of an account's stored usage. Null plan: no such account, with how many accounts are limited (the
@@ -185,7 +215,7 @@ export async function nextAccountPlan(
       .leftJoin(schema.users, eq(schema.users.id, machineAccounts.createdBy))
       .where(
         and(
-          chainWhere(agent, plan.kind, machineId, options.forPerson ?? null, keep),
+          chainWhere(agent, plan.kind, machineId, options.forPerson ?? null, options.own ?? plan.account.id, keep),
           eq(machineAccounts.status, "active"),
         ),
       )
@@ -351,7 +381,7 @@ export function firstReturn(returns: readonly AccountReturn[], now = Date.now())
 /**
  * A resumed run's plan on the account it moved to (`AccountMove.to`), in the session it has there, with what keeps
  * that account from thinking now: null when it may no longer take the run (`chainWhere`: gone from the agent's
- * computer, no longer serving it or its person, or no longer shared).
+ * computer, no longer serving it or its person, out of the backup order, or no longer shared).
  */
 export async function movedAccountPlan(
   deps: SpillDeps,
@@ -361,7 +391,7 @@ export async function movedAccountPlan(
   forPerson: string | null = null,
 ): Promise<BrainPlan | null> {
   const machineId = plan.session?.machineId;
-  if (!machineId || plan.kind === "model") return null;
+  if (!machineId || plan.kind === "model" || !plan.account) return null;
   const [row] = await deps.db
     .select({
       id: machineAccounts.id,
@@ -373,7 +403,9 @@ export async function movedAccountPlan(
     })
     .from(machineAccounts)
     .innerJoin(schema.organizationMembers, ownerIsMember)
-    .where(and(eq(machineAccounts.id, accountId), chainWhere(agent, plan.kind, machineId, forPerson, [])));
+    .where(
+      and(eq(machineAccounts.id, accountId), chainWhere(agent, plan.kind, machineId, forPerson, plan.account.id, [])),
+    );
   if (!row) return null;
   const account: BrainAccount = {
     id: row.id,
@@ -394,6 +426,42 @@ export async function movedAccountPlan(
     computerBrainUnavailable(plan.kind, machineId, status, Date.now(), account, true, usage, model) ?? carried;
   const { unavailable: _, usage: _usage, ...rest } = plan;
   return { ...rest, account, ...(usage ? { usage } : {}), ...(why ? { unavailable: why } : {}) };
+}
+
+/** `bodyCode` and English words of the line that says why a run left its agent's own account. */
+export const RESERVE_WORDS = {
+  plan_account_moved: "hit its limit",
+  plan_account_moved_ceiling: "reached the cap set in DougBot",
+  plan_account_moved_line: "is near its limit",
+  plan_account_moved_extra: "would go into paid extra usage",
+  provider_failover_moved: "ran into a provider error",
+} as const;
+export type ReserveCode = keyof typeof RESERVE_WORDS;
+
+/**
+ * Why a backup account was picked before a turn in place of `accountId` (`resolveBrain`), as the line people read
+ * (`postReserveLine`). Null: that account's owner paused it or kept it from this work, their own setting.
+ */
+export async function reserveReason(
+  db: Executor,
+  orgId: string,
+  machineId: string,
+  accountId: string,
+  model: string | null | undefined,
+  now = Date.now(),
+): Promise<ReserveCode | null> {
+  const [row] = await db
+    .select({ kind: machineAccounts.kind, usage: machineAccounts.usage, policy: machineAccounts.policy })
+    .from(machineAccounts)
+    .where(and(eq(machineAccounts.orgId, orgId), eq(machineAccounts.id, accountId)));
+  if (!row) return null;
+  const kind = row.kind as BrainKind;
+  if (planLimitOf(machineId, kind, accountId, row.usage, now, model)) return "plan_account_moved";
+  if (providerFailureHeld(accountFailureKey(machineId, kind, accountId), now)) return "provider_failover_moved";
+  if (ceilingWindow(row.usage, row.policy?.maxWindowPercent, now, kind, model)) return "plan_account_moved_ceiling";
+  return handsOver(limitKey(machineId, kind, accountId), row.usage, now, kind, model)
+    ? "plan_account_moved_line"
+    : null;
 }
 
 /** Online computers of the workspace other than `home` that take spill-over for someone, with nothing in their line. */

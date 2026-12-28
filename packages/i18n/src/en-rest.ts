@@ -20767,7 +20767,7 @@ export const enRest = {
       about:
         "When the account an agent uses reaches 90% of its limit, the agent goes on with the first account on this list that is under 90%, on the same computer. ChatGPT answers with GPT-6.1 Sol and Gemini with Gemini 4 Hydrogen. The agent goes back to its own account when it renews.",
       empty: "No backup accounts. Add one so your agents keep working when an account fills up.",
-      last: "With every account past 90%: the agent's own account until its limit, then the next account of the same AI with room. “This account only” in an agent's AI settings keeps it on its own.",
+      last: "With every account past 90%: the agent's own account until its limit, then the next one on this list that still has room. An account off the list never stands in for another. “This account only” in an agent's AI settings keeps it on its own.",
       add: "Add account",
       up: "Move {{label}} up",
       down: "Move {{label}} down",
@@ -27889,6 +27889,7 @@ export const enRest = {
       plan_limit_wait: "The {{plan}} plan hit its limit. I'll try again {{when}} or sooner if usage becomes available.",
       plan_limit_wait_unknown: "The {{plan}} plan hit its limit. I'll answer as soon as it resets.",
       /** The run went on with the next account of the order at its plan's limit (ADR 0041 §6). */
+      provider_failover_moved: "The {{from}} account ran into a provider error. I'm going on with the {{to}} account.",
       plan_account_moved: "The {{from}} account hit its limit. I'm going on with the {{to}} account.",
       plan_account_moved_ceiling: "The {{from}} account reached the cap set in DougBot. I'm continuing on {{to}}.",
       /** The same, for long work at the pause line (99%) of its account. */

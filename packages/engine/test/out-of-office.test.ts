@@ -129,9 +129,9 @@ test("at its account's limit, an agent with another account of the order that ha
   const own = "0193eeee-0000-4000-8000-00000000c001";
   const theirs = "0193eeee-0000-4000-8000-00000000c002";
   await account(own, fx.owner.id, reading(100, later));
-  await account(theirs, walter.id, reading(30, later));
+  await account(theirs, fx.owner.id, reading(30, later), { useOrder: 1 });
   await fx.db.update(schema.agents).set({ brainAccountId: own }).where(eq(schema.agents.id, fx.agent.id));
-  // Walter's account serves everyone and has room: the run would move there.
+  // Its owner's backup has room: the run would move there.
   expect((await statusOf(fx, fx.agent.id))?.presence).toBe("online");
   expect([...(await outOfOfficeIds(fx.db, fx.org.id, [fx.agent.id]))]).toEqual([]);
 
@@ -140,9 +140,18 @@ test("at its account's limit, an agent with another account of the order that ha
   expect([...(await outOfOfficeIds(fx.db, fx.org.id, [fx.agent.id]))]).toEqual([fx.agent.id]);
   await fx.db.update(schema.agents).set({ brainAccountPinned: false }).where(eq(schema.agents.id, fx.agent.id));
 
-  // Set to serve only Walter, it never serves this agent.
-  await fx.db.update(schema.machineAccounts).set({ serves: "owner" }).where(eq(schema.machineAccounts.id, theirs));
-  expect([...(await outOfOfficeIds(fx.db, fx.org.id, [fx.agent.id]))]).toEqual([fx.agent.id]);
+  // Out of the backup order, or a teammate's, it never takes this agent's run.
+  for (const set of [
+    { useOrder: null, createdBy: fx.owner.id },
+    { useOrder: 1, createdBy: walter.id },
+  ]) {
+    await fx.db.update(schema.machineAccounts).set(set).where(eq(schema.machineAccounts.id, theirs));
+    expect([...(await outOfOfficeIds(fx.db, fx.org.id, [fx.agent.id]))]).toEqual([fx.agent.id]);
+  }
+  await fx.db
+    .update(schema.machineAccounts)
+    .set({ createdBy: fx.owner.id })
+    .where(eq(schema.machineAccounts.id, theirs));
 
   // A login for one agent never takes another's run, even unused.
   await fx.db
