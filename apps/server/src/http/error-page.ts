@@ -136,10 +136,10 @@ function fileAppLink(base: string, path: string): string | null {
  * status. The JSON's code says the cause; the request decides the way out.
  */
 export function errorPages(publicUrl: string | undefined): MiddlewareHandler {
-  return async (c, next) => {
+  const handlePageRequest = async (c: Context, next: () => Promise<void>) => {
     await next();
     const res = c.res;
-    if (res.status < 400 || !isPageRequest(c.req.raw.headers, c.req.method)) return;
+    if (res.status < 400) return;
     const base = (publicUrl ?? new URL(c.req.url).origin).replace(/\/$/, "");
     if (!res.headers.get("content-type")?.startsWith("application/json")) return;
     const code = await res
@@ -172,5 +172,9 @@ export function errorPages(publicUrl: string | undefined): MiddlewareHandler {
         vary: "accept, sec-fetch-mode, cookie",
       },
     });
+  };
+  return (c, next) => {
+    if (c.req.method !== "GET" || !isPageRequest(c.req.raw.headers, "GET")) return next();
+    return handlePageRequest(c, next);
   };
 }
