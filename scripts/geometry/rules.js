@@ -399,56 +399,14 @@
     return { base: r.bottom, mid: r.bottom - r.height / 2, top: r.top };
   };
   /**
-   * Font capital metrics cached per font tuple via an offscreen 2D canvas, avoiding live-DOM `<geo-probe>` insertions
-   * (and the full-page Blink reflows they trigger) whenever `font-size-adjust` is inactive.
-   */
-  const capCanvas = document.createElement("canvas");
-  const capCtx = capCanvas.getContext("2d");
-  const capFontCache = new Map();
-  const fontMetricsOf = (el) => {
-    if (!capCtx || !el) return null;
-    const s = style(el);
-    if (s.fontSizeAdjust && s.fontSizeAdjust !== "none") return null;
-    const key = `${s.fontStyle}|${s.fontWeight}|${s.fontSize}|${s.fontFamily}`;
-    let m = capFontCache.get(key);
-    if (!m) {
-      capCtx.font = `${s.fontStyle} ${s.fontWeight} ${s.fontSize} ${s.fontFamily}`;
-      const hm = capCtx.measureText("H");
-      const asc = hm.fontBoundingBoxAscent;
-      const desc = hm.fontBoundingBoxDescent;
-      const capH = hm.actualBoundingBoxAscent;
-      m =
-        Number.isFinite(asc) && Number.isFinite(desc) && asc + desc > 0 && capH > 0
-          ? { asc, capH, boxH: asc + desc }
-          : null;
-      capFontCache.set(key, m);
-    }
-    return m;
-  };
-  const capsFromRange = (text, idx, also) => {
-    const m = fontMetricsOf(text.parentElement);
-    if (!m) return null;
-    const range = document.createRange();
-    range.setStart(text, idx);
-    range.setEnd(text, idx + 1);
-    const r = range.getClientRects()[0];
-    if (!r || r.height <= 0) return null;
-    const scale = r.height / m.boxH;
-    const base = r.top + m.asc * scale;
-    const capH = m.capH * scale;
-    const beside = also?.();
-    return { base, mid: base - capH / 2, top: base - capH, beside };
-  };
-  /**
-   * The baseline and the capitals' middle of the line a text node starts on (or ends on with `end`), measured via
-   * Range client rects + cached canvas font metrics without mutating the DOM; falls back to `<geo-probe>` only when
-   * `font-size-adjust` or unavailable canvas metrics require live DOM measurement.
+   * The baseline and the capitals' middle of the line a text node starts on, by a probe right after its first letter: a
+   * box of no width never moves to another line. A text node laid out straight in a flex or grid box is wrapped for
+   * the moment, so the probe joins its line instead of becoming an item of its own. With `end`, the line it ends on,
+   * by a probe before its last letter.
    */
   const capsAt = (text, also, end = false) => {
     const at = text.data.search(end ? /\S\s*$/ : /\S/);
     if (at < 0) return null;
-    const fast = capsFromRange(text, at, also);
-    if (fast) return fast;
     const host = layoutParent(text);
     const wrap = host && /flex|grid/.test(style(host).display) ? document.createElement("geo-probe") : null;
     if (wrap) {
@@ -471,27 +429,8 @@
     }
     return caps;
   };
-  /** The capitals' middle of the line an inline box sits on, preferring zero-DOM-mutation same-line Range metrics. */
+  /** The capitals' middle of the line an inline box sits on, by a probe right after it, in its parent's type. */
   const capsAfter = (el) => {
-    const box = el.getBoundingClientRect();
-    let line = el.parentElement;
-    while (line && style(line).display === "inline") line = line.parentElement;
-    if (line) {
-      const walker = document.createTreeWalker(line, NodeFilter.SHOW_TEXT);
-      for (let n = walker.nextNode(); n; n = walker.nextNode()) {
-        if (!n.textContent.trim() || el.contains(n) || !seen(n.parentElement)) continue;
-        const m = fontMetricsOf(n.parentElement);
-        if (!m) break;
-        for (const r of textRange(n).getClientRects()) {
-          if (r.width > 1 && r.height > 1 && sameLine(r, box)) {
-            const scale = r.height / m.boxH;
-            const base = r.top + m.asc * scale;
-            const capH = m.capH * scale;
-            return { base, mid: base - capH / 2, top: base - capH };
-          }
-        }
-      }
-    }
     const probe = capProbe();
     el.after(probe);
     return capsOf(probe);

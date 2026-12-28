@@ -262,8 +262,19 @@ async function releaseSeededSlot(
 
 async function initSavepointSlot(client: StatementCachePGlite, savepointName: string): Promise<PooledPGlite> {
   // Inside an outer transaction, PostgreSQL's `now()` and `CURRENT_TIMESTAMP` return `transaction_timestamp()` (frozen
-  // at `BEGIN`). Rewrite column defaults to `clock_timestamp()` once per pooled PGlite without changing `search_path`
-  // (keeping `public` first so user-created functions/triggers resolve normally).
+  // at `BEGIN`). Route column defaults and rewritten `now()` calls through `public.__test_now()`, which returns
+  // `clock_timestamp()` for top-level autocommit statements and a fixed per-transaction timestamp (`app.test_tx_now`)
+  // inside `db.transaction(...)`, matching PostgreSQL's real `transaction_timestamp()` semantics exactly.
+  await client.exec(`
+    CREATE OR REPLACE FUNCTION public.__test_now() RETURNS timestamptz
+    LANGUAGE sql VOLATILE AS $$
+      SELECT CASE COALESCE(current_setting('app.test_tx_now', true), '')
+        WHEN 'native' THEN now()
+        WHEN '' THEN clock_timestamp()
+        ELSE current_setting('app.test_tx_now', true)::timestamptz
+      END
+    $$;
+  `);
   await client.exec(`
     DO $$
     DECLARE r record;
@@ -281,7 +292,7 @@ async function initSavepointSlot(client: StatementCachePGlite, savepointName: st
         EXECUTE format(
           'ALTER TABLE %I.%I ALTER COLUMN %I SET DEFAULT %s',
           r.nspname, r.relname, r.attname,
-          regexp_replace(r.expr, '(\\mnow\\(\\)|\\mcurrent_timestamp\\M)', 'clock_timestamp()', 'gi')
+          regexp_replace(r.expr, '(\\mnow\\(\\)|\\mcurrent_timestamp\\M)', 'public.__test_now()', 'gi')
         );
       END LOOP;
     END $$;
@@ -301,28 +312,34 @@ async function initSavepointSlot(client: StatementCachePGlite, savepointName: st
   };
 }
 
-/** Commands that cannot run inside an uncommitted outer transaction or require real autocommit delivery. */
-const NEEDS_AUTOCOMMIT = /\b(?:vacuum|concurrently|add\s+value|listen|unlisten|notify|pg_notify|discard)\b/i;
+/** Commands that cannot run inside an uncommitted outer transaction or require real autocommit delivery / xid visibility. */
+const NEEDS_AUTOCOMMIT =
+  /\b(?:vacuum|concurrently|add\s+value|listen|unlisten|notify|pg_notify|discard|operator_events|pg_current_snapshot|pg_snapshot_xmin|pg_current_xact_id)\b/i;
 /** Session-level state changes, DDL, or advisory locks that must prevent reusing the pooled slot. */
 const TAINTS_SLOT =
   /\b(?:set\s+session|set\s+role|reset\s+all|alter\s+system|alter\s+database|create\s+database|drop\s+database|pg_advisory_(?:try_)?(?:xact_)?lock|set\s+constraints|(?:create|alter|drop)\s+(?:temp\s+|temporary\s+|unlogged\s+|or\s+replace\s+|unique\s+|materialized\s+)?(?:table|index|view|trigger|function|procedure|type|extension|schema|sequence|policy|rule|domain))\b/i;
-const PURE_SELECT = /^(?:\s|--[^\n]*(?:\n|$)|\/\*[\s\S]*?\*\/|\()*select\b/i;
+const PURE_SELECT = /^(?:\s|--[^\n]*(?:\n|$)|\/\*[\s\S]*?\*\/|\()*(?:select|with|values|table)\b/i;
 const WRITE_HINT = /\b(?:insert|update|delete|merge|copy|nextval|setval|into|pg_advisory|set_config)\b/i;
 const IS_MESSAGE_INSERT =
   /^(?:\s|--[^\n]*(?:\n|$)|\/\*[\s\S]*?\*\/)*(?:with\b[\s\S]*?)?insert\s+into\s+(?:"?public"?\.)?"?messages"?\b/i;
 const SET_LOCAL_RE = /^\s*set\s+local\s+([a-z_][a-z0-9_.]*)\s*(?:=|\bto\b)/i;
+const SET_TRANSACTION_RE = /^\s*set\s+(?:local\s+)?transaction\b/i;
+const READ_ONLY_TX_RE = /\bread\s+only\b/i;
+const READ_WRITE_TX_RE = /\bread\s+write\b/i;
+const QUOTED_OR_COMMENT = /--[^\n]*|\/\*[\s\S]*?\*\/|'(?:''|[^'])*'|"(?:""|[^"])*"/g;
 const HAS_NOW = /\b(?:now\s*\(|current_timestamp\b)/i;
 const NOW_OR_LITERAL = /--[^\n]*|\/\*[\s\S]*?\*\/|'(?:''|[^'])*'|\bnow\s*\(\s*\)|\bcurrent_timestamp\b/gi;
 
 function rewriteNow(q: string): string {
   if (!HAS_NOW.test(q) || q.includes("$$")) return q;
   return q.replace(NOW_OR_LITERAL, (m) =>
-    m[0] === "'" || m.startsWith("--") || m.startsWith("/*") ? m : "clock_timestamp()",
+    m[0] === "'" || m.startsWith("--") || m.startsWith("/*") ? m : "public.__test_now()",
   );
 }
 
 function isPureRead(q: string): boolean {
-  return PURE_SELECT.test(q) && !WRITE_HINT.test(q) && !q.includes(";");
+  const stripped = q.replace(QUOTED_OR_COMMENT, " ");
+  return PURE_SELECT.test(q) && !WRITE_HINT.test(stripped) && !stripped.includes(";");
 }
 
 function createSavepointProxy(slot: PooledPGlite): PGlite {
@@ -344,6 +361,7 @@ function createSavepointProxy(slot: PooledPGlite): PGlite {
     if (slot.inOuterTx && slot.depth === 0) {
       slot.inOuterTx = false;
       await origExec("COMMIT");
+      await origQuery("select set_config('app.test_tx_now', 'native', false)");
     }
   };
 
@@ -364,22 +382,26 @@ function createSavepointProxy(slot: PooledPGlite): PGlite {
 
   const spaceMessageInsert = async (q: string) => {
     // Emscripten WASM `clock_timestamp()` has 1ms resolution; keep back-to-back message inserts in distinct ms
-    // without shifting timestamps into the future relative to JS `Date.now()`.
+    // using monotonic `performance.now()` (never frozen by `setSystemTime()`).
     if (slot.inOuterTx && IS_MESSAGE_INSERT.test(q)) {
-      while (Date.now() <= slot.lastMessageMs) {
+      let nowMs = Math.floor(performance.now());
+      let tries = 0;
+      while (nowMs <= slot.lastMessageMs && tries++ < 5) {
         await new Promise((r) => setTimeout(r, 1));
+        nowMs = Math.floor(performance.now());
       }
-      slot.lastMessageMs = Date.now();
+      slot.lastMessageMs = nowMs;
     }
   };
 
-  /** Executes a single `query` or `exec` call, tracking `SET LOCAL` restores when inside a savepoint transaction. */
+  /** Executes a single `query` or `exec` call, tracking `SET LOCAL` restores and `READ ONLY` when inside a savepoint. */
   const runSql = async (
     kind: "query" | "exec",
     q: string,
     params: unknown[] | undefined,
     opts: unknown,
     savedLocals: Map<string, string> | null,
+    txState: { readOnly: boolean } | null = null,
   ): Promise<unknown> => {
     const trimmed = q.trim().replace(/;+$/, "").trim();
     const upper = trimmed.toUpperCase();
@@ -388,13 +410,19 @@ function createSavepointProxy(slot: PooledPGlite): PGlite {
       if (upper === "BEGIN" || upper.startsWith("BEGIN ") || upper === "START TRANSACTION") {
         const sp = `__sp_${++slot.depth}`;
         await origExec(`SAVEPOINT ${sp}`);
+        if (slot.depth === 1) {
+          await origQuery("select set_config('app.test_tx_now', clock_timestamp()::text, true)");
+        }
         return kind === "query" ? { rows: [], fields: [], affectedRows: 0 } : [];
       }
       if (upper === "COMMIT" || upper === "END" || upper === "COMMIT TRANSACTION" || upper === "END TRANSACTION") {
         if (slot.depth > 0) {
           const sp = `__sp_${slot.depth--}`;
           await origExec(`RELEASE SAVEPOINT ${sp}`);
-          if (slot.depth === 0) await advanceOk();
+          if (slot.depth === 0) {
+            await origQuery("select set_config('app.test_tx_now', '', true)");
+            await advanceOk();
+          }
         }
         return kind === "query" ? { rows: [], fields: [], affectedRows: 0 } : [];
       }
@@ -403,6 +431,18 @@ function createSavepointProxy(slot: PooledPGlite): PGlite {
           const sp = `__sp_${slot.depth--}`;
           await origExec(`ROLLBACK TO SAVEPOINT ${sp}`);
           await origExec(`RELEASE SAVEPOINT ${sp}`);
+          if (slot.depth === 0) {
+            await origQuery("select set_config('app.test_tx_now', '', true)");
+          }
+        }
+        return kind === "query" ? { rows: [], fields: [], affectedRows: 0 } : [];
+      }
+      if (SET_TRANSACTION_RE.test(trimmed)) {
+        // Inside the single-connection savepoint wrapper every transaction is already serialized; Postgres rejects
+        // `SET TRANSACTION` (25001) after outer-tx queries, so emulate `READ ONLY` in JS and treat isolation as a no-op.
+        if (txState) {
+          if (READ_ONLY_TX_RE.test(trimmed)) txState.readOnly = true;
+          else if (READ_WRITE_TX_RE.test(trimmed)) txState.readOnly = false;
         }
         return kind === "query" ? { rows: [], fields: [], affectedRows: 0 } : [];
       }
@@ -411,6 +451,13 @@ function createSavepointProxy(slot: PooledPGlite): PGlite {
       } else if (TAINTS_SLOT.test(trimmed)) {
         slot.tainted = true;
       }
+    }
+
+    if (txState?.readOnly && !isPureRead(trimmed) && !/^set\b|^show\b|^explain\b/i.test(trimmed)) {
+      const err = Object.assign(new Error("cannot execute write statement in a read-only transaction"), {
+        code: "25006",
+      });
+      throw err;
     }
 
     if (savedLocals && slot.inOuterTx) {
@@ -454,10 +501,15 @@ function createSavepointProxy(slot: PooledPGlite): PGlite {
   const runSavepointTx = async (cb: (tx: unknown) => Promise<unknown>): Promise<unknown> => {
     if (!slot.inOuterTx) return raw.transaction(cb as never);
     const sp = `__sp_${++slot.depth}`;
+    const isOutermostTx = slot.depth === 1;
     const savedLocals = new Map<string, string>();
+    const txState = { readOnly: false };
     let rolledBack = false;
     let closedTx = false;
     await origExec(`SAVEPOINT ${sp}`);
+    if (isOutermostTx) {
+      await origQuery("select set_config('app.test_tx_now', clock_timestamp()::text, true)");
+    }
 
     const childProxy: unknown = new Proxy(raw, {
       get(target, prop) {
@@ -468,14 +520,18 @@ function createSavepointProxy(slot: PooledPGlite): PGlite {
             rolledBack = true;
             await origExec(`ROLLBACK TO SAVEPOINT ${sp}`);
             await origExec(`RELEASE SAVEPOINT ${sp}`);
+            if (isOutermostTx) {
+              await origQuery("select set_config('app.test_tx_now', '', true)");
+            }
             closedTx = true;
           };
         }
         if (prop === "query") {
-          return (q: string, params?: unknown[], opts?: unknown) => runSql("query", q, params, opts, savedLocals);
+          return (q: string, params?: unknown[], opts?: unknown) =>
+            runSql("query", q, params, opts, savedLocals, txState);
         }
         if (prop === "exec") {
-          return (q: string, opts?: unknown) => runSql("exec", q, undefined, opts, savedLocals);
+          return (q: string, opts?: unknown) => runSql("exec", q, undefined, opts, savedLocals, txState);
         }
         if (prop === "transaction") {
           return (innerCb: (tx: unknown) => Promise<unknown>) => runSavepointTx(innerCb);
@@ -492,6 +548,9 @@ function createSavepointProxy(slot: PooledPGlite): PGlite {
       const res = await cb(childProxy);
       if (!rolledBack) {
         await origExec(`RELEASE SAVEPOINT ${sp}`);
+        if (isOutermostTx && slot.inOuterTx) {
+          await origQuery("select set_config('app.test_tx_now', '', true)");
+        }
         if (savedLocals.size > 0) await restoreLocals(savedLocals);
       }
       closedTx = true;
@@ -509,6 +568,11 @@ function createSavepointProxy(slot: PooledPGlite): PGlite {
         await origExec(`RELEASE SAVEPOINT ${sp}`).catch(() => {
           slot.tainted = true;
         });
+        if (isOutermostTx && slot.inOuterTx) {
+          await origQuery("select set_config('app.test_tx_now', '', true)").catch(() => {
+            slot.tainted = true;
+          });
+        }
       }
       slot.depth--;
       throw err;

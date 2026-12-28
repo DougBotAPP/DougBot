@@ -233,11 +233,33 @@ describe("savepoint PGlite pooling, typecheck annotations, and geometry perf gua
     expect(configSchema).toContain("z.core.$ZodType");
   });
 
-  test("geometry checker rules.js and check.ts keep zero-reflow cap measurement and resize deduplication", () => {
+  test("pooled savepoint supports repeatable read / read only transactions and setSystemTime() message inserts", async () => {
+    const h = await createTestDatabase();
+    try {
+      const rows = await h.db.transaction(
+        async (tx) => {
+          const res = await tx.select().from(schema.users);
+          let caught: unknown = null;
+          try {
+            await tx.insert(schema.users).values({ id: "u-ro-fail", name: "RO", email: "ro@example.com" });
+          } catch (err) {
+            caught = err;
+          }
+          expect((caught as { cause?: { code?: string }; code?: string } | null)?.cause?.code).toBe("25006");
+          return res;
+        },
+        { isolationLevel: "repeatable read", accessMode: "read only" },
+      );
+      expect(Array.isArray(rows)).toBe(true);
+    } finally {
+      await h.close();
+    }
+  });
+
+  test("geometry checker rules.js and check.ts keep per-pass style/text/glyph caches and resize deduplication", () => {
     const root = join(import.meta.dir, "../../..");
     const rules = readFileSync(join(root, "scripts/geometry/rules.js"), "utf8");
     const check = readFileSync(join(root, "scripts/geometry/check.ts"), "utf8");
-    expect(rules).toContain("capFontCache");
     expect(rules).toContain("styleCache = new Map()");
     expect(rules).toContain("visibleTextCache = new Map()");
     expect(rules).toContain("glyphCount.get(p)");

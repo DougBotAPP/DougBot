@@ -217,10 +217,10 @@ function getSharedCompiledApp(
   if (sharedCompiledApp) return sharedCompiledApp;
   const dbProxy = alsProxy(() => currentAppContext().services.db);
   const authProxy = alsProxy(() => currentAppContext().services.auth);
+  const configProxy = alsProxy(() => currentAppContext().services.config);
   const adaptersProxy = alsContainerProxy(() => currentAppContext().services.adapters);
   const extrasProxy = alsContainerProxy(() => currentAppContext().services.extras ?? {});
   const logProxy = alsProxy(() => currentAppContext().log);
-  const defaultConfig = ctx.services.config;
 
   bootstrapAppContext = ctx;
   try {
@@ -235,7 +235,7 @@ function getSharedCompiledApp(
         services: {
           db: dbProxy,
           auth: authProxy,
-          config: defaultConfig,
+          config: configProxy,
           adapters: adaptersProxy,
           firecrawlLocal: null,
           personalComputer: false,
