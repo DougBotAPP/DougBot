@@ -1,7 +1,7 @@
 import type * as Y from "yjs";
 import { LiveEditError } from "../errors";
 import { type Box, containsPoint, type Point, rectsIntersect, union } from "./geometry";
-import { ancestorsOf, descendantsOf, readShapes, shapeBounds, shapeIndex } from "./store";
+import { ancestorsOf, descendantsOf, readFrames, readShapes, shapeBounds, shapeIndex } from "./store";
 import type { Placement, PlaceOptions, ShapeView } from "./types";
 
 /**
@@ -18,17 +18,26 @@ export function contentBounds(doc: Y.Doc): Box | null {
 
 /**
  * The innermost frame holding the point (the deepest, then the topmost), or null. Frames in `exclude` and the frames
- * inside them are skipped (a frame being dragged can't be dropped into itself).
+ * inside them are skipped (a frame being dragged can't be dropped into itself). Callers that already hold the frames
+ * in drawing order may pass them to skip scanning the document.
  */
-export function frameAt(doc: Y.Doc, x: number, y: number, exclude: readonly string[] = []): string | null {
-  const shapes = readShapes(doc, { text: false });
-  const byId = shapeIndex(shapes);
-  const skip = new Set([...exclude, ...descendantsOf(exclude, shapes)]);
+export function frameAt(
+  doc: Y.Doc,
+  x: number,
+  y: number,
+  exclude: readonly string[] = [],
+  knownFrames?: readonly ShapeView[],
+): string | null {
+  const frames = knownFrames ?? readFrames(doc);
+  if (frames.length === 0) return null;
+  const byId = shapeIndex(frames);
+  const skip = exclude.length > 0 ? new Set([...exclude, ...descendantsOf(exclude, frames)]) : null;
   let best: string | null = null;
   let bestDepth = -1;
-  for (const shape of shapes) {
-    if (shape.type !== "frame" || skip.has(shape.id) || !containsPoint(shape, { x, y })) continue;
-    // Shapes come in drawing order, so a later frame of the same depth is the one on top.
+  for (let i = 0; i < frames.length; i++) {
+    const shape = frames[i] as ShapeView;
+    if (shape.type !== "frame" || skip?.has(shape.id) || !containsPoint(shape, { x, y })) continue;
+    // Frames come in drawing order, so a later frame of the same depth is the one on top.
     const depth = ancestorsOf(shape.id, byId).length;
     if (depth >= bestDepth) {
       best = shape.id;

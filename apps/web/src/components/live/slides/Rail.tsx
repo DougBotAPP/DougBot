@@ -63,6 +63,15 @@ interface Drag {
   line: number;
 }
 
+/** Cached slide-slot geometry measured once at drag start in scroll-content coordinates. */
+interface DragLayout {
+  from: number;
+  hostStart: number;
+  hostSize: number;
+  mids: number[];
+  edges: number[];
+}
+
 export function Rail(props: RailProps) {
   const { t } = useTranslation();
   const { deck, current, readOnly } = props;
@@ -83,12 +92,25 @@ export function Rail(props: RailProps) {
       ? Math.max(THUMB_MIN, Math.min(THUMB_W, box.w - NUM_COL - LIST_END))
       : THUMB_W;
   const press = useRef<{ id: string; x: number; y: number; pointer: number } | null>(null);
+  const dragLayout = useRef<DragLayout | null>(null);
+  const scrollFrame = useRef(0);
+  const scrollStep = useRef(0);
   const [drag, setDrag] = useState<Drag | null>(null);
   const dragRef = useRef<Drag | null>(null);
   dragRef.current = drag;
   /** The click that ends a drag doesn't also pick the slide. */
   const swallow = useRef(false);
   const count = deck.slides.length;
+
+  const stopAutoScroll = useCallback(() => {
+    scrollStep.current = 0;
+    if (scrollFrame.current) {
+      cancelAnimationFrame(scrollFrame.current);
+      scrollFrame.current = 0;
+    }
+  }, []);
+
+  useEffect(() => stopAutoScroll, [stopAutoScroll]);
 
   // The current slide stays in view (a new one, one picked from the keys or by following someone).
   useEffect(() => {
@@ -97,29 +119,53 @@ export function Rail(props: RailProps) {
     el?.scrollIntoView?.({ block: "nearest", inline: "nearest" });
   }, [current]);
 
-  /** Where a slide dragged to (x, y) lands: the slot whose middle the pointer passed. */
-  const target = (id: string, x: number, y: number): Drag | null => {
+  /** Measures slide item midpoints and slot edges once on drag start so pointermove avoids layout thrash. */
+  const measureDragLayout = (id: string): DragLayout | null => {
     const host = list.current;
     if (!host) return null;
-    const items = [...host.querySelectorAll<HTMLElement>("li[data-slide]")];
-    const from = items.findIndex((el) => el.dataset.slide === id);
-    if (from < 0) return null;
-    const rects = items.map((el) => el.getBoundingClientRect());
+    const items = host.querySelectorAll<HTMLElement>("li[data-slide]");
+    const n = items.length;
+    let from = -1;
     const box = host.getBoundingClientRect();
-    const along = (r: DOMRect) => (compact ? r.left + r.width / 2 : r.top + r.height / 2);
-    const at = compact ? x : y;
-    let slot = rects.findIndex((r) => at < along(r));
-    if (slot < 0) slot = rects.length;
-    const edge = (i: number) => {
-      const r = rects[i];
-      const last = rects[rects.length - 1];
-      if (r) return compact ? r.left - box.left - 4 + host.scrollLeft : r.top - box.top - 6 + host.scrollTop;
-      if (!last) return 0;
-      return compact ? last.right - box.left + 4 + host.scrollLeft : last.bottom - box.top + 6 + host.scrollTop;
-    };
+    const hostStart = compact ? box.left : box.top;
+    const hostSize = compact ? box.width : box.height;
+    const scrollPos = compact ? host.scrollLeft : host.scrollTop;
+    const pad = compact ? 4 : 6;
+    const mids = new Array<number>(n);
+    const edges = new Array<number>(n + 1);
+    let lastEnd = 0;
+    for (let i = 0; i < n; i++) {
+      const el = items[i] as HTMLElement;
+      if (el.dataset.slide === id) from = i;
+      const r = el.getBoundingClientRect();
+      const start = (compact ? r.left : r.top) - hostStart + scrollPos;
+      const size = compact ? r.width : r.height;
+      mids[i] = start + size / 2;
+      edges[i] = start - pad;
+      lastEnd = start + size;
+    }
+    if (from < 0) return null;
+    edges[n] = n > 0 ? lastEnd + pad : 0;
+    return { from, hostStart, hostSize, mids, edges };
+  };
+
+  /** Where a slide dragged to (x, y) lands using cached slot geometry (0 forced reflows). */
+  const targetFromLayout = (id: string, layout: DragLayout, x: number, y: number): { drag: Drag; rel: number } => {
+    const host = list.current;
+    const rel = (compact ? x : y) - layout.hostStart;
+    const scrollPos = host ? (compact ? host.scrollLeft : host.scrollTop) : 0;
+    const at = rel + scrollPos;
+    let lo = 0;
+    let hi = layout.mids.length;
+    while (lo < hi) {
+      const mid = (lo + hi) >> 1;
+      if ((layout.mids[mid] as number) <= at) lo = mid + 1;
+      else hi = mid;
+    }
+    const slot = lo;
     // Its index among the others: past its own place, one less.
-    const to = slot > from ? slot - 1 : slot;
-    return { id, from, to, line: edge(slot) };
+    const to = slot > layout.from ? slot - 1 : slot;
+    return { drag: { id, from: layout.from, to, line: layout.edges[slot] ?? 0 }, rel };
   };
 
   const onPointerDown = (e: PointerEvent<HTMLButtonElement>, id: string) => {
@@ -130,22 +176,42 @@ export function Rail(props: RailProps) {
     const p = press.current;
     if (!p || p.pointer !== e.pointerId) return;
     if (!dragRef.current && Math.hypot(e.clientX - p.x, e.clientY - p.y) < DRAG_SLOP) return;
-    if (!dragRef.current) e.currentTarget.setPointerCapture?.(e.pointerId);
-    const next = target(p.id, e.clientX, e.clientY);
-    if (next) setDrag(next);
-    // Near the rail's ends it scrolls along.
-    const host = list.current;
-    if (host) {
-      const box = host.getBoundingClientRect();
-      const at = compact ? e.clientX - box.left : e.clientY - box.top;
-      const size = compact ? box.width : box.height;
-      const step = at < 32 ? -12 : at > size - 32 ? 12 : 0;
-      if (step) host.scrollBy?.(compact ? { left: step } : { top: step });
+    if (!dragRef.current) {
+      e.currentTarget.setPointerCapture?.(e.pointerId);
+      dragLayout.current = measureDragLayout(p.id);
+    }
+    const layout = dragLayout.current;
+    if (!layout) return;
+    const { drag: next, rel } = targetFromLayout(p.id, layout, e.clientX, e.clientY);
+    setDrag((prev) =>
+      prev && prev.id === next.id && prev.from === next.from && prev.to === next.to && prev.line === next.line
+        ? prev
+        : next,
+    );
+    // Near the rail's ends it scrolls along on animation frames rather than dirtying layout inside pointermove.
+    const step = rel < 32 ? -12 : rel > layout.hostSize - 32 ? 12 : 0;
+    scrollStep.current = step;
+    if (step && !scrollFrame.current) {
+      const tickScroll = () => {
+        const host = list.current;
+        const delta = scrollStep.current;
+        if (!host || !delta || !press.current) {
+          scrollFrame.current = 0;
+          return;
+        }
+        host.scrollBy?.(compact ? { left: delta } : { top: delta });
+        scrollFrame.current = requestAnimationFrame(tickScroll);
+      };
+      scrollFrame.current = requestAnimationFrame(tickScroll);
+    } else if (!step && scrollFrame.current) {
+      stopAutoScroll();
     }
   };
   const onPointerUp = (e: PointerEvent<HTMLButtonElement>) => {
     const p = press.current;
     press.current = null;
+    dragLayout.current = null;
+    stopAutoScroll();
     const done = dragRef.current;
     if (!p || !done) return;
     e.currentTarget.releasePointerCapture?.(e.pointerId);
@@ -155,6 +221,8 @@ export function Rail(props: RailProps) {
   };
   const onPointerCancel = () => {
     press.current = null;
+    dragLayout.current = null;
+    stopAutoScroll();
     setDrag(null);
   };
 

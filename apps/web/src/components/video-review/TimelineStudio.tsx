@@ -37,6 +37,7 @@ import "./timeline-studio.css";
  */
 
 const RATES = [0.5, 1, 1.5, 2] as const;
+const RATE_OPTIONS = RATES.map((r) => ({ value: String(r), label: `${r}×` }));
 const DEFAULT_FPS = 25;
 /** Until the video says how long it is. */
 const DEFAULT_MS = 15_000;
@@ -145,20 +146,29 @@ const RulerMarks = memo(function RulerMarks({ totalMs, pps, fps, markers, notes,
   );
 });
 
-function Ruler({ nowMs, onSeek, ...marks }: MarksProps & { nowMs: number; onSeek: (ms: number) => void }) {
+const Ruler = memo(function Ruler({
+  nowMs,
+  onSeek,
+  ...marks
+}: MarksProps & { nowMs: number; onSeek: (ms: number) => void }) {
   const track = useRef<HTMLDivElement>(null);
+  const rectRef = useRef<DOMRect | null>(null);
   const { totalMs, pps, w } = marks;
   const msAt = (clientX: number) => {
-    const box = track.current?.getBoundingClientRect();
+    const box = rectRef.current ?? track.current?.getBoundingClientRect();
     if (!box || box.width === 0) return 0;
     return Math.round(Math.min(1, Math.max(0, (clientX - box.left) / box.width)) * totalMs);
   };
   const down = (e: ReactPointerEvent<HTMLDivElement>) => {
+    rectRef.current = track.current?.getBoundingClientRect() ?? null;
     e.currentTarget.setPointerCapture?.(e.pointerId);
     onSeek(msAt(e.clientX));
   };
   const move = (e: ReactPointerEvent<HTMLDivElement>) => {
     if (e.currentTarget.hasPointerCapture?.(e.pointerId)) onSeek(msAt(e.clientX));
+  };
+  const clearRect = () => {
+    rectRef.current = null;
   };
   return (
     <div className="vr-tl-row vr-tl-row--ruler">
@@ -176,6 +186,9 @@ function Ruler({ nowMs, onSeek, ...marks }: MarksProps & { nowMs: number; onSeek
         aria-valuetext={`${timecode(nowMs)} / ${timecode(totalMs)}`}
         onPointerDown={down}
         onPointerMove={move}
+        onPointerUp={clearRect}
+        onPointerCancel={clearRect}
+        onLostPointerCapture={clearRect}
         onKeyDown={(e) => {
           const by = e.shiftKey ? 5000 : 1000;
           const next =
@@ -198,7 +211,7 @@ function Ruler({ nowMs, onSeek, ...marks }: MarksProps & { nowMs: number; onSeek
       </div>
     </div>
   );
-}
+});
 
 // ---------- the tracks ----------
 
@@ -297,10 +310,23 @@ const Lanes = memo(function Lanes({
   w,
 }: LanesProps) {
   const width = (totalMs / 1000) * pps;
+  const clipsByTrack = useMemo(() => {
+    const map = new Map<string, VideoTimelineClip[]>();
+    for (let i = 0; i < project.clips.length; i++) {
+      const clip = project.clips[i] as VideoTimelineClip;
+      let list = map.get(clip.trackId);
+      if (!list) {
+        list = [];
+        map.set(clip.trackId, list);
+      }
+      list.push(clip);
+    }
+    return map;
+  }, [project.clips]);
   return (
     <>
       {project.tracks.map((track) => {
-        const clips = project.clips.filter((c) => c.trackId === track.id);
+        const clips = clipsByTrack.get(track.id) ?? [];
         const audio = AUDIO_KINDS.has(track.kind);
         const off = muted.has(track.id);
         const gone = hidden.has(track.id);
@@ -574,7 +600,7 @@ function ClipInspector({
   );
 }
 
-function Summary({
+const Summary = memo(function Summary({
   project,
   notes,
   activeNote,
@@ -598,11 +624,26 @@ function Summary({
   w: ReviewWords;
 }) {
   const t = w.timeline;
-  const kindOf = (c: VideoTimelineClip) => project.tracks.find((tr) => tr.id === c.trackId)?.kind;
-  const effects = project.clips.reduce((n, c) => n + (c.effects?.length ?? 0), 0);
-  const letterings = project.clips.filter((c) => kindOf(c) === "text" || c.kind === "lettering").length;
-  const sfx = project.clips.filter((c) => kindOf(c) === "sfx" || c.kind === "sfx").length;
-  const music = project.clips.filter((c) => kindOf(c) === "music" || c.kind === "music").length;
+  const { effects, letterings, sfx, music } = useMemo(() => {
+    const trackKind = new Map<string, VideoTimelineTrackKind>();
+    for (let i = 0; i < project.tracks.length; i++) {
+      const tr = project.tracks[i] as VideoTimelineTrack;
+      trackKind.set(tr.id, tr.kind);
+    }
+    let fxCount = 0;
+    let letterCount = 0;
+    let sfxCount = 0;
+    let musicCount = 0;
+    for (let i = 0; i < project.clips.length; i++) {
+      const c = project.clips[i] as VideoTimelineClip;
+      const k = trackKind.get(c.trackId);
+      fxCount += c.effects?.length ?? 0;
+      if (k === "text" || c.kind === "lettering") letterCount++;
+      if (k === "sfx" || c.kind === "sfx") sfxCount++;
+      if (k === "music" || c.kind === "music") musicCount++;
+    }
+    return { effects: fxCount, letterings: letterCount, sfx: sfxCount, music: musicCount };
+  }, [project.tracks, project.clips]);
   const master = project.audioMaster;
   const masterText = master
     ? [
@@ -678,6 +719,24 @@ function Summary({
       )}
     </div>
   );
+});
+
+/** Whether all audio clips sounding at `ms` belong to muted tracks. */
+function isQuietByTracks(
+  ms: number,
+  audioClips: readonly VideoTimelineClip[],
+  mutedTracks: ReadonlySet<string>,
+): boolean {
+  if (mutedTracks.size === 0 || audioClips.length === 0) return false;
+  let sounding = 0;
+  for (let i = 0; i < audioClips.length; i++) {
+    const c = audioClips[i] as VideoTimelineClip;
+    if (ms >= c.startMs && ms < c.endMs) {
+      if (!mutedTracks.has(c.trackId)) return false;
+      sounding++;
+    }
+  }
+  return sounding > 0;
 }
 
 // ---------- the studio ----------
@@ -766,6 +825,8 @@ export function TimelineStudio({ review, w, studio }: { review: VideoReview; w: 
 
   // The zoom: "Ajustar" lays the whole edit in the tracks' width; the steps go in from there.
   const scroll = useRef<HTMLDivElement>(null);
+  const playheadRef = useRef<HTMLSpanElement>(null);
+  const clockRef = useRef<HTMLLIElement>(null);
   useEffect(() => {
     const el = scroll.current;
     if (!el) return;
@@ -787,37 +848,68 @@ export function TimelineStudio({ review, w, studio }: { review: VideoReview; w: 
     setZoom(next ? Math.min(maxPps, next) : pps);
   };
 
-  // Playing, the playhead follows each frame; paused, the video's own events say where it is.
-  useEffect(() => {
-    if (!playing || !videoEl) return;
-    let frame = 0;
-    const tick = () => {
-      setNowMs(Math.round(videoEl.currentTime * 1000));
-      frame = requestAnimationFrame(tick);
-    };
-    frame = requestAnimationFrame(tick);
-    return () => cancelAnimationFrame(frame);
-  }, [playing, videoEl]);
-
   // A track muted on the timeline: the sound goes quiet while only its clips play.
-  const trackOf = useCallback((id: string) => project.tracks.find((t) => t.id === id), [project.tracks]);
-  const soundingNow = project.clips.filter(
-    (c) => nowMs >= c.startMs && nowMs < c.endMs && AUDIO_KINDS.has(trackOf(c.trackId)?.kind ?? "video"),
+  const trackById = useMemo(() => {
+    const map = new Map<string, VideoTimelineTrack>();
+    for (let i = 0; i < project.tracks.length; i++) {
+      const tr = project.tracks[i] as VideoTimelineTrack;
+      map.set(tr.id, tr);
+    }
+    return map;
+  }, [project.tracks]);
+  const trackOf = useCallback((id: string) => trackById.get(id), [trackById]);
+  const audioClips = useMemo(
+    () => project.clips.filter((c) => AUDIO_KINDS.has(trackById.get(c.trackId)?.kind ?? "video")),
+    [project.clips, trackById],
   );
-  const quietByTracks = soundingNow.length > 0 && soundingNow.every((c) => mutedTracks.has(c.trackId));
+  const quietByTracks = useMemo(
+    () => isQuietByTracks(nowMs, audioClips, mutedTracks),
+    [nowMs, audioClips, mutedTracks],
+  );
   useEffect(() => {
     if (!videoEl) return;
     videoEl.volume = volume;
     videoEl.muted = muted || quietByTracks;
   }, [videoEl, volume, muted, quietByTracks]);
 
-  // While it plays, the tracks scroll to keep the playhead in sight.
+  const playbackStateRef = useRef({ pps, totalMs, fps, laneWidth, muted, mutedTracks, audioClips });
+  playbackStateRef.current = { pps, totalMs, fps, laneWidth, muted, mutedTracks, audioClips };
+
+  // Playing, drive the playhead transform, SMPTE readout, track mute and auto-scroll imperatively at 60fps
+  // instead of re-rendering the entire root studio tree 60 times a second; React state syncs on pause/seek/end.
   useEffect(() => {
-    const el = scroll.current;
-    if (!playing || !el || laneWidth <= 0) return;
-    const x = (nowMs / 1000) * pps;
-    if (x < el.scrollLeft || x > el.scrollLeft + laneWidth - 48) el.scrollLeft = Math.max(0, x - 48);
-  }, [playing, nowMs, pps, laneWidth]);
+    if (!playing || !videoEl) return;
+    let frame = 0;
+    let lastClock = "";
+    let lastClockAt = -Infinity;
+    const tick = (ts: number) => {
+      const live = playbackStateRef.current;
+      const ms = Math.round(videoEl.currentTime * 1000);
+      const x = (Math.min(ms, live.totalMs) / 1000) * live.pps;
+      if (playheadRef.current) {
+        playheadRef.current.style.transform = `translate3d(${x}px, 0, 0)`;
+      }
+      if (clockRef.current && ts - lastClockAt >= 66) {
+        const text = smpteCode(ms, live.fps);
+        if (text !== lastClock) {
+          clockRef.current.textContent = text;
+          lastClock = text;
+        }
+        lastClockAt = ts;
+      }
+      const quiet = live.muted || isQuietByTracks(ms, live.audioClips, live.mutedTracks);
+      if (videoEl.muted !== quiet) videoEl.muted = quiet;
+      const el = scroll.current;
+      if (el && live.laneWidth > 0) {
+        if (x < el.scrollLeft || x > el.scrollLeft + live.laneWidth - 48) {
+          el.scrollLeft = Math.max(0, x - 48);
+        }
+      }
+      frame = requestAnimationFrame(tick);
+    };
+    frame = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(frame);
+  }, [playing, videoEl]);
 
   const seek = useCallback(
     (ms: number) => {
@@ -949,8 +1041,31 @@ export function TimelineStudio({ review, w, studio }: { review: VideoReview; w: 
       { onSuccess: () => setSelected(null), onError: () => toast.show(w.failed, "error") },
     );
   };
-  const decideAs = (decision: "approve" | "changes") =>
-    decide.mutate({ decision }, { onError: () => toast.show(w.failed, "error") });
+  const decideAs = useCallback(
+    (decision: "approve" | "changes") => decide.mutate({ decision }, { onError: () => toast.show(w.failed, "error") }),
+    [decide, toast, w.failed],
+  );
+  const onRulerSeek = useCallback(
+    (ms: number) => {
+      video.current?.pause();
+      seek(ms);
+    },
+    [seek],
+  );
+  const versionOptions = useMemo(
+    () => review.versions.map((v) => ({ value: String(v.version), label: w.version(v.version) })),
+    [review.versions, w],
+  );
+  const unsent = useMemo(() => notes.some((n) => !n.sent), [notes]);
+  const commentsGoRef = useRef(comments.go);
+  commentsGoRef.current = comments.go;
+  const onSummaryNote = useCallback((n: VideoReviewNote) => {
+    if (n.atMs !== null) commentsGoRef.current(n);
+    else {
+      video.current?.pause();
+      setActiveNote(n.id);
+    }
+  }, []);
 
   const resolution =
     project.resolution ?? (videoEl?.videoWidth ? { width: videoEl.videoWidth, height: videoEl.videoHeight } : null);
@@ -982,7 +1097,7 @@ export function TimelineStudio({ review, w, studio }: { review: VideoReview; w: 
                 setSelected(null);
                 if (Number(v) !== version) changeVersion(Number(v));
               }}
-              options={review.versions.map((v) => ({ value: String(v.version), label: w.version(v.version) }))}
+              options={versionOptions}
             />
           )}
           {shown?.light && (
@@ -1023,7 +1138,9 @@ export function TimelineStudio({ review, w, studio }: { review: VideoReview; w: 
           </Button>
         </div>
         <ul className="vr-tl-meta" aria-label={t.timecode}>
-          <li className="vr-tl-pill vr-tl-pill--clock">{smpteCode(nowMs, fps)}</li>
+          <li ref={clockRef} className="vr-tl-pill vr-tl-pill--clock">
+            {smpteCode(nowMs, fps)}
+          </li>
           <li className="vr-tl-pill">{t.fps(fps)}</li>
           {resolution && <li className="vr-tl-pill vr-tl-pill--num">{`${resolution.width}×${resolution.height}`}</li>}
           {masterText && <li className="vr-tl-pill vr-tl-pill--num">{masterText}</li>}
@@ -1073,7 +1190,10 @@ export function TimelineStudio({ review, w, studio }: { review: VideoReview; w: 
                   setPlaying(false);
                   setNowMs(Math.round(e.currentTarget.currentTime * 1000));
                 }}
-                onEnded={() => setPlaying(false)}
+                onEnded={(e) => {
+                  setPlaying(false);
+                  setNowMs(Math.round(e.currentTarget.currentTime * 1000));
+                }}
                 onSeeked={(e) => setNowMs(Math.round(e.currentTarget.currentTime * 1000))}
                 onTimeUpdate={(e) => {
                   if (!playing) setNowMs(Math.round(e.currentTarget.currentTime * 1000));
@@ -1139,7 +1259,7 @@ export function TimelineStudio({ review, w, studio }: { review: VideoReview; w: 
                 size="sm"
                 value={String(rate)}
                 onValueChange={(v) => setSpeed(Number(v))}
-                options={RATES.map((r) => ({ value: String(r), label: `${r}×` }))}
+                options={RATE_OPTIONS}
               />
             </div>
           </div>
@@ -1164,18 +1284,12 @@ export function TimelineStudio({ review, w, studio }: { review: VideoReview; w: 
               project={project}
               notes={notes}
               activeNote={activeNote ?? comments.current?.id ?? null}
-              onNote={(n) => {
-                if (n.atMs !== null) comments.go(n);
-                else {
-                  video.current?.pause();
-                  setActiveNote(n.id);
-                }
-              }}
+              onNote={onSummaryNote}
               open={open}
               canDecide={!!maker}
               deciding={decide.isPending ? (decide.variables?.decision ?? null) : null}
               onDecide={decideAs}
-              unsent={notes.some((n) => !n.sent)}
+              unsent={unsent}
               w={w}
             />
           )}
@@ -1193,10 +1307,7 @@ export function TimelineStudio({ review, w, studio }: { review: VideoReview; w: 
               notes={notes}
               activeNote={activeNote ?? comments.current?.id ?? null}
               nowMs={nowMs}
-              onSeek={(ms) => {
-                video.current?.pause();
-                seek(ms);
-              }}
+              onSeek={onRulerSeek}
               w={w}
             />
             <Lanes
@@ -1213,9 +1324,13 @@ export function TimelineStudio({ review, w, studio }: { review: VideoReview; w: 
               w={w}
             />
             <span
+              ref={playheadRef}
               className="vr-tl-playhead"
               aria-hidden="true"
-              style={{ insetInlineStart: `calc(var(--tl-head) + ${playheadX}px)` }}
+              style={{
+                insetInlineStart: "var(--tl-head)",
+                transform: `translate3d(${playheadX}px, 0, 0)`,
+              }}
             />
           </div>
         </div>

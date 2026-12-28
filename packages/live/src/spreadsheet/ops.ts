@@ -14,17 +14,18 @@ import {
   type BorderSide,
   type CellData,
   type CellStyle,
+  cellAt,
   cellKey,
   cellsMap,
   cleanCellStyle,
   cleanSheetName,
+  colIdAt,
   colIds,
   DEFAULT_COL_WIDTH,
   DEFAULT_COLS,
   DEFAULT_ROW_HEIGHT,
   DEFAULT_ROWS,
   frozenOf,
-  getCell,
   indexOf,
   isHexColor,
   MAX_COL_WIDTH,
@@ -39,6 +40,7 @@ import {
   readCell,
   readMerge,
   readMerges,
+  rowIdAt,
   rowIds,
   SheetError,
   type SheetParts,
@@ -308,7 +310,9 @@ export function setInput(
   checkIndex(at.row, "row");
   checkIndex(at.col, "column");
   checkSize(at.row + 1, at.col + 1);
-  const current = getCell(doc, at.sheet, at.row, at.col);
+  const rowId = rowIdAt(doc, at.sheet, at.row);
+  const colId = colIdAt(doc, at.sheet, at.col);
+  const current = rowId !== undefined && colId !== undefined ? cellAt(doc, at.sheet, rowId, colId) : undefined;
   const typing: InputOptions = { ...opts, percentEntry: true };
   const plan = planInput(doc, at.sheet, text, locale, current, typing);
   if (!plan.ok) return plan;
@@ -324,7 +328,9 @@ export function setInput(
       const again = planInput(doc, at.sheet, text, locale, current, typing);
       if (again.ok) cell = again.cell;
     }
-    writeCell(parts.cells, cellKey(parts.rows.get(at.row), parts.cols.get(at.col)), cell);
+    const rKey = rowId ?? parts.rows.get(at.row);
+    const cKey = colId ?? parts.cols.get(at.col);
+    writeCell(parts.cells, cellKey(rKey, cKey), cell);
   }, origin);
   return { ok: true };
 }
@@ -847,11 +853,19 @@ function pullRangeEdges(doc: Y.Doc, sheet: string, along: Along, removed: Set<st
   for (const formulaSheet of sheetIds(doc)) {
     const cells = cellsMap(doc, formulaSheet);
     if (!cells) continue;
-    for (const [key, raw] of [...cells.entries()]) {
+    const updates: [string, CellData][] = [];
+    cells.forEach((raw, key) => {
+      if (typeof raw !== "object" || raw === null) return;
+      const rawF = (raw as { f?: unknown }).f;
+      if (typeof rawF !== "string" || rawF.length === 0 || !namesAny(rawF, removed)) return;
       const cell = readCell(raw);
-      if (!cell?.f || !namesAny(cell.f, removed)) continue;
+      if (!cell?.f) return;
       const f = adjustForDeletion(cell.f, { doc, sheetId: formulaSheet }, gone);
-      if (f !== cell.f) cells.set(key, { ...cell, f });
+      if (f !== cell.f) updates.push([key, { ...cell, f }]);
+    });
+    for (let i = 0; i < updates.length; i++) {
+      const [key, cell] = updates[i] as [string, CellData];
+      cells.set(key, cell);
     }
   }
 }

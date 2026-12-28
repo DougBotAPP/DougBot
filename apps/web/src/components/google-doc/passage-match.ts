@@ -1,25 +1,68 @@
 import type { GoogleDocPassages } from "@dougbot/client";
 
+interface Folded {
+  text: string;
+  offsets: number[];
+}
+
+const MARKER = /[^\S\r\n]*(?:[•◦▪●‣⁃·*–—-]|\d+[.)]|[A-Za-z][.)])[^\S\r\n]+/y;
+const blockCache = new WeakMap<object, { raw: string; folded: Folded }>();
+
+/** Matches ECMAScript `\s` by UTF-16 code unit without per-character RegExp overhead. */
+function isSpaceCode(code: number): boolean {
+  if (code <= 32) return code === 32 || (code >= 9 && code <= 13);
+  if (code < 160) return false;
+  return (
+    code === 0x00a0 ||
+    code === 0x1680 ||
+    (code >= 0x2000 && code <= 0x200a) ||
+    code === 0x2028 ||
+    code === 0x2029 ||
+    code === 0x202f ||
+    code === 0x205f ||
+    code === 0x3000 ||
+    code === 0xfeff
+  );
+}
+
 // Map normalized characters back to UTF-16 offsets, including both units of a surrogate pair.
 // Marker differences only count at line starts. Preserve intervening punctuation and exact case.
-function folded(raw: string) {
+function folded(raw: string): Folded {
+  const len = raw.length;
   const offsets: number[] = [];
   const chars: string[] = [];
-  const marker = /[^\S\r\n]*(?:[•◦▪●‣⁃·*–—-]|\d+[.)]|[A-Za-z][.)])[^\S\r\n]+/y;
-  for (let i = 0; i < raw.length; i++) {
-    if (!i || raw[i - 1] === "\n" || raw[i - 1] === "\r") {
-      marker.lastIndex = i;
-      if (marker.test(raw)) i = marker.lastIndex;
+  let lastSpace = true;
+  for (let i = 0; i < len; i++) {
+    const prev = i > 0 ? raw.charCodeAt(i - 1) : 0;
+    if (i === 0 || prev === 10 || prev === 13) {
+      MARKER.lastIndex = i;
+      if (MARKER.test(raw)) i = MARKER.lastIndex;
     }
-    const c = raw[i];
-    if (!c) break;
-    if (/\s/.test(c)) {
-      if (!chars.length || chars.at(-1) === " ") continue;
+    if (i >= len) break;
+    const code = raw.charCodeAt(i);
+    if (isSpaceCode(code)) {
+      if (lastSpace) continue;
       chars.push(" ");
-    } else chars.push(/[“”„‟]/.test(c) ? '"' : /[‘’‚‛]/.test(c) ? "'" : c);
+      lastSpace = true;
+    } else {
+      if (code >= 0x2018 && code <= 0x201f) {
+        chars.push(code >= 0x201c ? '"' : "'");
+      } else {
+        chars.push(raw.charAt(i));
+      }
+      lastSpace = false;
+    }
     offsets.push(i);
   }
   return { text: chars.join("").trimEnd(), offsets };
+}
+
+function foldedBlock(block: { text: string }): Folded {
+  const hit = blockCache.get(block);
+  if (hit && hit.raw === block.text) return hit.folded;
+  const res = folded(block.text);
+  blockCache.set(block, { raw: block.text, folded: res });
+  return res;
 }
 
 const AROUND = 48;
@@ -58,7 +101,7 @@ export function passageMatches(doc: GoogleDocPassages, clipboard: string) {
   if (!needle) return matches;
   for (const tab of doc.tabs) {
     for (const block of tab.blocks) {
-      const { text, offsets } = folded(block.text);
+      const { text, offsets } = foldedBlock(block);
       for (let pos = text.indexOf(needle); pos >= 0; pos = text.indexOf(needle, pos + 1)) {
         const from = offsets[pos];
         const last = offsets[pos + needle.length - 1];

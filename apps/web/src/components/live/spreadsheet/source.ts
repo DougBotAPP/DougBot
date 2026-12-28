@@ -20,11 +20,14 @@ import {
   readMerges,
   rowHeights,
   rowIds,
+  type SheetChange,
   type SheetData,
   type SheetEngine,
   type SheetLocale,
+  sheetMap,
+  sheetsMap,
 } from "@dougbot/live/spreadsheet";
-import type * as Y from "yjs";
+import * as Y from "yjs";
 import { Axis, type GridRange, inRange, MergeIndex } from "./model";
 
 /** A cell as the grid draws it. */
@@ -72,9 +75,24 @@ function kindOf(value: CellValue): DrawCell["kind"] {
   return "text";
 }
 
+/** Shared backing state for incremental `DocSource` snapshots across edits on the same sheet. */
+interface DocSourceBacking {
+  rows: Axis;
+  cols: Axis;
+  frozen: { rows: number; cols: number };
+  merges: MergeIndex;
+  rowIds: string[];
+  colIds: string[];
+  cells: Y.Map<unknown> | null;
+  memo: Map<string, DrawCell | null>;
+  rowAt: Map<string, number> | null;
+  colAt: Map<string, number> | null;
+}
+
 /**
  * A live document's sheet. Layout (rows, columns, sizes, merges, frozen panes) is read when made, so make a new one
- * after the document changed; cells are read when drawn and remembered until then.
+ * (or call `DocSourceSession.at(version)`) after the document changed; cells are read when drawn and remembered until
+ * invalidated.
  */
 export class DocSource implements GridSource {
   readonly rows: Axis;
@@ -84,7 +102,8 @@ export class DocSource implements GridSource {
   readonly rowIds: string[];
   readonly colIds: string[];
   private readonly cells: Y.Map<unknown> | null;
-  private readonly memo = new Map<string, DrawCell | null>();
+  private readonly memo: Map<string, DrawCell | null>;
+  private readonly backing: DocSourceBacking | null;
   private rowAt: Map<string, number> | null = null;
   private colAt: Map<string, number> | null = null;
 
@@ -95,24 +114,51 @@ export class DocSource implements GridSource {
     private readonly locale: SheetLocale,
     /** The document's version it was read at (a new one after every change). */
     readonly version = 0,
+    backing?: DocSourceBacking,
   ) {
+    if (backing) {
+      this.backing = backing;
+      this.rowIds = backing.rowIds;
+      this.colIds = backing.colIds;
+      this.rows = backing.rows;
+      this.cols = backing.cols;
+      this.frozen = backing.frozen;
+      this.merges = backing.merges;
+      this.cells = backing.cells;
+      this.memo = backing.memo;
+      this.rowAt = backing.rowAt;
+      this.colAt = backing.colAt;
+      return;
+    }
+    this.backing = null;
     this.rowIds = rowIds(doc, sheet);
     this.colIds = colIds(doc, sheet);
-    this.rows = axisOf(rowHeights(doc, sheet));
-    this.cols = axisOf(colWidths(doc, sheet));
-    this.frozen = frozenOf(doc, sheet);
-    this.merges = new MergeIndex(readMerges(doc, sheet));
+    this.rows = axisOf(rowHeights(doc, sheet, this.rowIds));
+    this.cols = axisOf(colWidths(doc, sheet, this.colIds));
+    this.frozen = frozenOf(doc, sheet, { rows: this.rowIds.length, cols: this.colIds.length });
+    this.merges = new MergeIndex(readMerges(doc, sheet, { rows: this.rowIds, cols: this.colIds }));
     this.cells = cellsMap(doc, sheet) as Y.Map<unknown> | null;
+    this.memo = new Map();
   }
 
   /** A row's index by its id (-1 when gone). */
   rowIndex(id: string): number {
-    this.rowAt ??= new Map(this.rowIds.map((v, i) => [v, i]));
+    if (!this.rowAt) {
+      const map = new Map<string, number>();
+      for (let i = 0; i < this.rowIds.length; i++) map.set(this.rowIds[i] as string, i);
+      this.rowAt = map;
+      if (this.backing) this.backing.rowAt = map;
+    }
     return this.rowAt.get(id) ?? -1;
   }
 
   colIndex(id: string): number {
-    this.colAt ??= new Map(this.colIds.map((v, i) => [v, i]));
+    if (!this.colAt) {
+      const map = new Map<string, number>();
+      for (let i = 0; i < this.colIds.length; i++) map.set(this.colIds[i] as string, i);
+      this.colAt = map;
+      if (this.backing) this.backing.colAt = map;
+    }
     return this.colAt.get(id) ?? -1;
   }
 
@@ -225,6 +271,214 @@ export class DocSource implements GridSource {
     }
     return r < 0 ? null : { r, c };
   }
+}
+
+/**
+ * Keeps one live sheet's layout axes, id indexes, merges and drawn-cell cache warm across edits: a plain cell edit
+ * drops only the changed cells and their formula dependents instead of rebuilding 20,000-row axes and wiping every
+ * visible cell on screen. Call `attach()`/`detach()` from an effect and `at(version)` on render.
+ */
+export class DocSourceSession {
+  private readonly sheets: Y.Map<Y.Map<unknown>>;
+  private sheetMapRef: Y.Map<unknown> | null = null;
+  private rowsArr: Y.Array<unknown> | null = null;
+  private colsArr: Y.Array<unknown> | null = null;
+  private rowHeightsMap: Y.Map<unknown> | null = null;
+  private colWidthsMap: Y.Map<unknown> | null = null;
+  private mergesMapRef: Y.Map<unknown> | null = null;
+  private backing: DocSourceBacking;
+  private dirtyAll = false;
+  private dirtyRows = false;
+  private dirtyCols = false;
+  private dirtyRowHeights = false;
+  private dirtyColWidths = false;
+  private dirtyFrozen = false;
+  private dirtyMerges = false;
+  private dirtyCells = false;
+  private attached = false;
+  private everDetached = false;
+  private offEngine: (() => void) | null = null;
+  private builtVersion = -1;
+
+  constructor(
+    private readonly doc: Y.Doc,
+    private readonly engine: SheetEngine,
+    private readonly sheet: string,
+    private readonly locale: SheetLocale,
+  ) {
+    this.sheets = sheetsMap(doc);
+    this.backing = this.buildAll();
+  }
+
+  attach(): void {
+    if (this.attached) return;
+    this.attached = true;
+    // Anything changed while detached (e.g., StrictMode remount) is picked up on the next `at(version)`.
+    if (this.everDetached) this.dirtyAll = true;
+    this.doc.on("beforeObserverCalls", this.onBefore);
+    this.offEngine = this.engine.onChange(this.onEngineChange);
+  }
+
+  detach(): void {
+    if (!this.attached) return;
+    this.attached = false;
+    this.everDetached = true;
+    this.doc.off("beforeObserverCalls", this.onBefore);
+    this.offEngine?.();
+    this.offEngine = null;
+  }
+
+  /** Lightweight `DocSource` view at `version` (new identity for `Grid`, warm axes and cell cache). */
+  at(version: number): DocSource {
+    if (!this.attached && this.builtVersion >= 0 && version !== this.builtVersion) {
+      this.dirtyAll = true;
+    }
+    this.sync();
+    this.builtVersion = version;
+    return new DocSource(this.doc, this.engine, this.sheet, this.locale, version, this.backing);
+  }
+
+  private bindParts(): void {
+    const s = sheetMap(this.doc, this.sheet);
+    this.sheetMapRef = s;
+    const rows = s?.get("rows");
+    const cols = s?.get("cols");
+    const rh = s?.get("rowHeights");
+    const cw = s?.get("colWidths");
+    const merges = s?.get("merges");
+    const cells = s?.get("cells");
+    this.rowsArr = rows instanceof Y.Array ? rows : null;
+    this.colsArr = cols instanceof Y.Array ? cols : null;
+    this.rowHeightsMap = rh instanceof Y.Map ? rh : null;
+    this.colWidthsMap = cw instanceof Y.Map ? cw : null;
+    this.mergesMapRef = merges instanceof Y.Map ? merges : null;
+    if (this.backing) this.backing.cells = cells instanceof Y.Map ? cells : null;
+  }
+
+  private buildAll(): DocSourceBacking {
+    this.bindParts();
+    const rIds = rowIds(this.doc, this.sheet);
+    const cIds = colIds(this.doc, this.sheet);
+    const cells = this.sheetMapRef?.get("cells");
+    this.dirtyAll = false;
+    this.dirtyRows = false;
+    this.dirtyCols = false;
+    this.dirtyRowHeights = false;
+    this.dirtyColWidths = false;
+    this.dirtyFrozen = false;
+    this.dirtyMerges = false;
+    this.dirtyCells = false;
+    return {
+      rowIds: rIds,
+      colIds: cIds,
+      rows: axisOf(rowHeights(this.doc, this.sheet, rIds)),
+      cols: axisOf(colWidths(this.doc, this.sheet, cIds)),
+      frozen: frozenOf(this.doc, this.sheet, { rows: rIds.length, cols: cIds.length }),
+      merges: new MergeIndex(readMerges(this.doc, this.sheet, { rows: rIds, cols: cIds })),
+      cells: cells instanceof Y.Map ? cells : null,
+      memo: new Map(),
+      rowAt: null,
+      colAt: null,
+    };
+  }
+
+  private sync(): void {
+    if (this.dirtyAll) {
+      this.backing = this.buildAll();
+      return;
+    }
+    if (
+      !this.dirtyRows &&
+      !this.dirtyCols &&
+      !this.dirtyRowHeights &&
+      !this.dirtyColWidths &&
+      !this.dirtyFrozen &&
+      !this.dirtyMerges &&
+      !this.dirtyCells
+    ) {
+      return;
+    }
+    this.bindParts();
+    const b = this.backing;
+    if (this.dirtyRows) {
+      b.rowIds = rowIds(this.doc, this.sheet);
+      b.rowAt = null;
+      this.dirtyRowHeights = true;
+      this.dirtyFrozen = true;
+      this.dirtyMerges = true;
+      b.memo.clear();
+    }
+    if (this.dirtyCols) {
+      b.colIds = colIds(this.doc, this.sheet);
+      b.colAt = null;
+      this.dirtyColWidths = true;
+      this.dirtyFrozen = true;
+      this.dirtyMerges = true;
+      b.memo.clear();
+    }
+    if (this.dirtyRowHeights) b.rows = axisOf(rowHeights(this.doc, this.sheet, b.rowIds));
+    if (this.dirtyColWidths) b.cols = axisOf(colWidths(this.doc, this.sheet, b.colIds));
+    if (this.dirtyFrozen) b.frozen = frozenOf(this.doc, this.sheet, { rows: b.rowIds.length, cols: b.colIds.length });
+    if (this.dirtyMerges) {
+      b.merges = new MergeIndex(readMerges(this.doc, this.sheet, { rows: b.rowIds, cols: b.colIds }));
+    }
+    if (this.dirtyCells) b.memo.clear();
+    this.dirtyRows = false;
+    this.dirtyCols = false;
+    this.dirtyRowHeights = false;
+    this.dirtyColWidths = false;
+    this.dirtyFrozen = false;
+    this.dirtyMerges = false;
+    this.dirtyCells = false;
+  }
+
+  private readonly onBefore = (tr: Y.Transaction) => {
+    if (this.dirtyAll) return;
+    const changed = tr.changed as unknown as Map<unknown, Set<string | null>>;
+    if (changed.has(this.sheets)) {
+      this.dirtyAll = true;
+      return;
+    }
+    if (this.sheetMapRef && changed.has(this.sheetMapRef)) {
+      const keys = changed.get(this.sheetMapRef);
+      if (keys) {
+        for (const key of keys) {
+          if (key === "rows") this.dirtyRows = true;
+          else if (key === "cols") this.dirtyCols = true;
+          else if (key === "rowHeights") this.dirtyRowHeights = true;
+          else if (key === "colWidths") this.dirtyColWidths = true;
+          else if (key === "frozen") this.dirtyFrozen = true;
+          else if (key === "merges") this.dirtyMerges = true;
+          else if (key === "cells") this.dirtyCells = true;
+        }
+      }
+    }
+    if (this.rowsArr && changed.has(this.rowsArr)) this.dirtyRows = true;
+    if (this.colsArr && changed.has(this.colsArr)) this.dirtyCols = true;
+    if (this.rowHeightsMap && changed.has(this.rowHeightsMap)) this.dirtyRowHeights = true;
+    if (this.colWidthsMap && changed.has(this.colWidthsMap)) this.dirtyColWidths = true;
+    if (this.mergesMapRef && changed.has(this.mergesMapRef)) this.dirtyMerges = true;
+    const cells = this.backing.cells;
+    if (cells && changed.has(cells)) {
+      const keys = changed.get(cells);
+      if (keys) {
+        for (const key of keys) {
+          if (key !== null) this.backing.memo.delete(key);
+        }
+      }
+    }
+  };
+
+  private readonly onEngineChange = (change: SheetChange) => {
+    if (change.sheetId !== this.sheet) return;
+    if (change.all) {
+      this.backing.memo.clear();
+      return;
+    }
+    if (change.cells) {
+      for (const key of change.cells) this.backing.memo.delete(key);
+    }
+  };
 }
 
 /**

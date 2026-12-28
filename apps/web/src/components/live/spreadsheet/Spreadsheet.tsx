@@ -104,7 +104,7 @@ import {
 } from "./model";
 import { SheetCursors, useSheetPeers } from "./presence";
 import { SheetTabs } from "./SheetTabs";
-import { DocSource } from "./source";
+import { type DocSource, DocSourceSession } from "./source";
 import { SelectionStatus } from "./status";
 import { type QuickFunction, SheetToolbar } from "./Toolbar";
 import "./sheet.css";
@@ -177,12 +177,18 @@ export function Spreadsheet(props: LiveEditorProps) {
   const sheet = picked && sheets.some((s) => s.id === picked) ? picked : sheets[0]?.id;
   const current = sheets.find((s) => s.id === sheet);
 
-  const source = useMemo(() => {
+  const sourceSession = useMemo(() => {
     if (!sheet || !engine) return null;
     // The engine computes text in the person's language (`=VALOR("1,5")`), before anything is read.
     engine.setLocale(locale);
-    return new DocSource(doc, engine, sheet, locale, version);
-  }, [doc, engine, sheet, locale, version]);
+    return new DocSourceSession(doc, engine, sheet, locale);
+  }, [doc, engine, sheet, locale]);
+  useEffect(() => {
+    if (!sourceSession) return;
+    sourceSession.attach();
+    return () => sourceSession.detach();
+  }, [sourceSession]);
+  const source = useMemo(() => (sourceSession ? sourceSession.at(version) : null), [sourceSession, version]);
   const size = source ? { rows: source.rows.count, cols: source.cols.count } : { rows: 0, cols: 0 };
 
   // ── Selection ───────────────────────────────────────────────────────────────────────────────────────────────────

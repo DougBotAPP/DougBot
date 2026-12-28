@@ -38,6 +38,7 @@ import {
   type DragEvent,
   type KeyboardEvent,
   type MouseEvent,
+  memo,
   type PointerEvent,
   useCallback,
   useEffect,
@@ -308,6 +309,9 @@ function CanvasEditor({
 
   const rootRef = useRef<HTMLDivElement>(null);
   const planeRef = useRef<HTMLDivElement>(null);
+  const planeRectRef = useRef<DOMRect | null>(null);
+  const camFrameRef = useRef(0);
+  const viewTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const fileInput = useRef<HTMLInputElement>(null);
   const [stage, setStage] = useState<Size>(FALLBACK_STAGE);
   const stageRef = useRef(stage);
@@ -364,23 +368,44 @@ function CanvasEditor({
   const stopFollowing = useRef(onStopFollowing);
   stopFollowing.current = onStopFollowing;
 
+  const scheduleViewSync = useCallback(() => {
+    if (viewTimerRef.current !== null) clearTimeout(viewTimerRef.current);
+    viewTimerRef.current = setTimeout(() => {
+      viewTimerRef.current = null;
+      if (!room.destroyed) room.setLocal({ view: peerViewOf(camRef.current, stageRef.current) });
+    }, 120);
+  }, [room]);
+
   /** Moves the view; `user`: this person moved it (following someone ends). */
-  const setCam = useCallback((next: Camera, opts: { user?: boolean } = {}) => {
-    cancelAnimationFrame(glide.current);
-    if (opts.user && followingRef.current) stopFollowing.current();
-    camRef.current = next;
-    setCamState(next);
-  }, []);
+  const setCam = useCallback(
+    (next: Camera, opts: { user?: boolean } = {}) => {
+      cancelAnimationFrame(glide.current);
+      if (camFrameRef.current) {
+        cancelAnimationFrame(camFrameRef.current);
+        camFrameRef.current = 0;
+      }
+      if (opts.user && followingRef.current) stopFollowing.current();
+      camRef.current = next;
+      setCamState(next);
+      scheduleViewSync();
+    },
+    [scheduleViewSync],
+  );
 
   /** Glides the view to `target` (at once with reduced motion). */
   const glideTo = useCallback(
     (target: Camera, opts: { user?: boolean; ms?: number } = {}) => {
       cancelAnimationFrame(glide.current);
+      if (camFrameRef.current) {
+        cancelAnimationFrame(camFrameRef.current);
+        camFrameRef.current = 0;
+      }
       if (opts.user && followingRef.current) stopFollowing.current();
       const from = camRef.current;
       if (reduced || sameCamera(from, target)) {
         camRef.current = target;
         setCamState(target);
+        scheduleViewSync();
         return;
       }
       const ms = opts.ms ?? 260;
@@ -392,19 +417,31 @@ function CanvasEditor({
         camRef.current = next;
         setCamState(next);
         if (k < 1) glide.current = requestAnimationFrame(step);
+        else scheduleViewSync();
       };
       glide.current = requestAnimationFrame(step);
     },
-    [reduced],
+    [reduced, scheduleViewSync],
   );
 
-  useEffect(() => () => cancelAnimationFrame(glide.current), []);
+  useEffect(
+    () => () => {
+      cancelAnimationFrame(glide.current);
+      if (camFrameRef.current) cancelAnimationFrame(camFrameRef.current);
+      if (viewTimerRef.current !== null) clearTimeout(viewTimerRef.current);
+    },
+    [],
+  );
 
   // The plane's size; a resize keeps what is in its middle there.
   useEffect(() => {
     const el = planeRef.current;
     if (!el) return;
+    const invalidateRect = () => {
+      planeRectRef.current = null;
+    };
     const measure = () => {
+      planeRectRef.current = null;
       const w = el.clientWidth;
       const h = el.clientHeight;
       if (!(w > 0 && h > 0)) return;
@@ -418,13 +455,19 @@ function CanvasEditor({
       }
       stageRef.current = { w, h };
       setStage({ w, h });
+      scheduleViewSync();
     };
     measure();
-    if (typeof ResizeObserver === "undefined") return;
-    const ro = new ResizeObserver(measure);
-    ro.observe(el);
-    return () => ro.disconnect();
-  }, []);
+    window.addEventListener("resize", invalidateRect, { passive: true });
+    window.addEventListener("scroll", invalidateRect, { passive: true, capture: true });
+    const ro = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(measure);
+    ro?.observe(el);
+    return () => {
+      ro?.disconnect();
+      window.removeEventListener("resize", invalidateRect);
+      window.removeEventListener("scroll", invalidateRect, true);
+    };
+  }, [scheduleViewSync]);
 
   // The first view: everything on the canvas, at most at its real size; an empty canvas around its origin.
   useEffect(() => {
@@ -437,7 +480,8 @@ function CanvasEditor({
       : centerOn({ x: 0, y: 0 }, stageRef.current, 1);
     camRef.current = first;
     setCamState(first);
-  }, [store]);
+    scheduleViewSync();
+  }, [store, scheduleViewSync]);
 
   const fitAll = useCallback(() => {
     const bounds = union(store.now().list.map((s) => shapeBounds(s, store.now().byId)));
@@ -475,21 +519,37 @@ function CanvasEditor({
     if (!el) return;
     let last = 1;
     let gesturing = false;
+    const flushCam = () => {
+      camFrameRef.current = 0;
+      setCamState(camRef.current);
+      scheduleViewSync();
+    };
+    const queueCam = (next: Camera) => {
+      cancelAnimationFrame(glide.current);
+      if (followingRef.current) stopFollowing.current();
+      camRef.current = next;
+      if (!camFrameRef.current) camFrameRef.current = requestAnimationFrame(flushCam);
+    };
+    const rectNow = () => {
+      if (!planeRectRef.current) planeRectRef.current = el.getBoundingClientRect();
+      return planeRectRef.current;
+    };
     const at = (e: { clientX: number; clientY: number }) => {
-      const r = el.getBoundingClientRect();
+      const r = rectNow();
       return { x: e.clientX - r.left, y: e.clientY - r.top };
     };
     const onWheel = (e: WheelEvent) => {
       // A page someone is using scrolls itself.
       if (e.target instanceof Element && e.target.closest(".cnv-page[data-live]")) return;
       e.preventDefault();
+      if (!camFrameRef.current) planeRectRef.current = null;
       const c = camRef.current;
       const pinch = e.ctrlKey || e.metaKey;
       if (gesturing && pinch) return;
       if (pinch) {
         const unit = e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? stageRef.current.h : 1;
         const k = Math.exp(-e.deltaY * unit * (e.ctrlKey && !e.metaKey ? 0.01 : 0.002));
-        setCam(zoomCameraAt(c, c.z * k, at(e)), { user: true });
+        queueCam(zoomCameraAt(c, c.z * k, at(e)));
         return;
       }
       const unit = e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? stageRef.current.h : 1;
@@ -500,19 +560,23 @@ function CanvasEditor({
         dx = dy;
         dy = 0;
       }
-      setCam(panCamera(c, -dx, -dy), { user: true });
+      queueCam(panCamera(c, -dx, -dy));
     };
     // Safari's trackpad pinch: its own events, `scale` counted from the gesture's start.
     const onGesture = (e: Event) => {
       e.preventDefault();
       const g = e as Event & { scale?: number; clientX?: number; clientY?: number };
       gesturing = e.type !== "gestureend";
-      if (e.type === "gesturestart") last = 1;
+      if (e.type === "gesturestart") {
+        last = 1;
+        planeRectRef.current = el.getBoundingClientRect();
+      }
+      if (e.type === "gestureend") planeRectRef.current = null;
       if (e.type !== "gesturechange" || !g.scale || pointers.current.size > 1) return;
-      const r = el.getBoundingClientRect();
+      const r = rectNow();
       const p = { x: (g.clientX ?? r.left + r.width / 2) - r.left, y: (g.clientY ?? r.top + r.height / 2) - r.top };
       const c = camRef.current;
-      setCam(zoomCameraAt(c, (c.z * g.scale) / last, p), { user: true });
+      queueCam(zoomCameraAt(c, (c.z * g.scale) / last, p));
       last = g.scale;
     };
     el.addEventListener("wheel", onWheel, { passive: false });
@@ -520,8 +584,12 @@ function CanvasEditor({
     return () => {
       el.removeEventListener("wheel", onWheel);
       for (const type of ["gesturestart", "gesturechange", "gestureend"]) el.removeEventListener(type, onGesture);
+      if (camFrameRef.current) {
+        cancelAnimationFrame(camFrameRef.current);
+        camFrameRef.current = 0;
+      }
     };
-  }, [setCam]);
+  }, [scheduleViewSync]);
 
   // ── Presence ────────────────────────────────────────────────────────────────────────────────────────────────────
 
@@ -551,14 +619,13 @@ function CanvasEditor({
     });
   }, [room, chosenKey, editing]);
 
-  useEffect(() => {
-    const timer = setTimeout(() => room.setLocal({ view: peerViewOf(cam, stage) }), 120);
-    return () => clearTimeout(timer);
-  }, [room, cam, stage]);
-
   useEffect(
     () => () => {
       cancelAnimationFrame(cursorFrame.current);
+      if (viewTimerRef.current !== null) {
+        clearTimeout(viewTimerRef.current);
+        viewTimerRef.current = null;
+      }
       if (!room.destroyed) room.setLocal({ cursor: undefined, sel: undefined, view: undefined, mode: "viewing" });
     },
     [room],
@@ -1071,13 +1138,31 @@ function CanvasEditor({
 
   // ── Pointer ─────────────────────────────────────────────────────────────────────────────────────────────────────
 
+  const visibleCache = useRef<{ list: readonly ShapeView[]; visible: readonly ShapeView[] } | null>(null);
   const local = (e: { clientX: number; clientY: number }): Point => {
-    const r = planeRef.current?.getBoundingClientRect();
+    let r = planeRectRef.current;
+    if (!r) {
+      r = planeRef.current?.getBoundingClientRect() ?? null;
+      planeRectRef.current = r;
+    }
     return { x: e.clientX - (r?.left ?? 0), y: e.clientY - (r?.top ?? 0) };
   };
   const worldOf = (e: { clientX: number; clientY: number }) => toWorld(camRef.current, local(e));
   /** What the plane can press: hidden shapes (the layers' eye) aren't there to take. */
-  const visibleNow = () => store.now().list.filter((s) => !s.hidden);
+  const visibleNow = (): readonly ShapeView[] => {
+    const nowList = store.now().list;
+    if (visibleCache.current?.list === nowList) return visibleCache.current.visible;
+    let hasHidden = false;
+    for (let i = 0; i < nowList.length; i++) {
+      if (nowList[i]?.hidden) {
+        hasHidden = true;
+        break;
+      }
+    }
+    const visible = hasHidden ? nowList.filter((s) => !s.hidden) : nowList;
+    visibleCache.current = { list: nowList, visible };
+    return visible;
+  };
   const hitAt = (p: Point) => hitShape(visibleNow(), store.now().byId, p, camRef.current.z);
 
   /** The crop as it is now, applied: the picture's box becomes the window, and its crop the part it shows. */
@@ -1142,6 +1227,8 @@ function CanvasEditor({
     if (editing) setEditing(null);
     if (interacting) setInteracting(null);
     planeRef.current?.focus({ preventScroll: true });
+    // Refresh the plane rect once at gesture start so 120–240Hz pointermoves avoid forced layout reads.
+    planeRectRef.current = planeRef.current?.getBoundingClientRect() ?? null;
     const screen = local(e);
     pointers.current.set(e.pointerId, screen);
     e.currentTarget.setPointerCapture?.(e.pointerId);
@@ -1363,7 +1450,21 @@ function CanvasEditor({
           dy += snap.dy;
           guides = snap.guides;
         }
-        setDraft(guides.length ? { guides } : null);
+        setDraft((prev) => {
+          if (!guides.length) return prev === null ? prev : null;
+          const prevGuides = prev?.guides;
+          if (
+            prevGuides &&
+            prevGuides.length === guides.length &&
+            prevGuides.every((pg, i) => {
+              const ng = guides[i];
+              return !!ng && pg.axis === ng.axis && pg.at === ng.at && pg.from === ng.from && pg.to === ng.to;
+            })
+          ) {
+            return prev;
+          }
+          return { guides };
+        });
         const ids = g.ids;
         scheduleWrite(() => {
           const ddx = dx - g.applied.x;
@@ -1378,7 +1479,8 @@ function CanvasEditor({
         const rect = boxFrom(g.startWorld, world);
         setDraft({ marquee: rect });
         const hits = marqueeHits(visibleNow(), store.now().byId, rect);
-        setSelected([...new Set([...g.base, ...hits])]);
+        const next = [...new Set([...g.base, ...hits])];
+        setSelected((prev) => (prev.length === next.length && prev.every((id, i) => id === next[i]) ? prev : next));
         return;
       }
       case "resize": {
@@ -1485,6 +1587,7 @@ function CanvasEditor({
     setDraft(null);
     setInking(null);
     const world = worldOf(e);
+    planeRectRef.current = null;
     switch (g.kind) {
       case "pen": {
         if (cancelled) return;
@@ -1504,11 +1607,18 @@ function CanvasEditor({
         // Each moved shape goes into the frame its middle landed on (or out of any).
         const now = store.now();
         const frames = g.ids.filter((id) => now.byId.get(id)?.type === "frame");
+        // Frames always sit at the start of `now.list` in drawing order.
+        const allFrames: ShapeView[] = [];
+        for (let i = 0; i < now.list.length; i++) {
+          const s = now.list[i] as ShapeView;
+          if (s.type !== "frame") break;
+          allFrames.push(s);
+        }
         doc.transact(() => {
           for (const id of g.ids) {
             const s = now.byId.get(id);
             if (!s || s.type === "arrow") continue;
-            const under = frameAt(doc, s.x + s.w / 2, s.y + s.h / 2, [id, ...frames]);
+            const under = allFrames.length ? frameAt(doc, s.x + s.w / 2, s.y + s.h / 2, frames, allFrames) : null;
             if ((under ?? undefined) !== s.parent) safely(() => setParent(doc, [id], under, LOCAL));
           }
         }, LOCAL);
@@ -2230,6 +2340,7 @@ function CanvasEditor({
             onPointerUp={(e) => onPointerEnd(e)}
             onPointerCancel={(e) => onPointerEnd(e, true)}
             onPointerLeave={() => {
+              planeRectRef.current = null;
               pointerWorld.current = null;
               sendCursor(null);
               if (hover) setHover(null);
@@ -2465,7 +2576,7 @@ function CanvasEditor({
 }
 
 /** An arrow with its line worked out from its ends now (a bound end follows its shape). */
-function ArrowOf({
+const ArrowOf = memo(function ArrowOf({
   arrow,
   byId,
   editingLabel,
@@ -2486,4 +2597,4 @@ function ArrowOf({
       look={arrow}
     />
   );
-}
+});

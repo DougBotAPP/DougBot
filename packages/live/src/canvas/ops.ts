@@ -14,7 +14,8 @@ import {
   COMMON_PROPS,
   canvasMapOf,
   cleanProp,
-  descendantsOf,
+  finite,
+  readShape,
   readShapeById,
   readShapes,
   shapeBounds,
@@ -128,10 +129,14 @@ function richOf(text: string | RichDoc): RichDoc {
 /** The key that puts a shape on top of the others of its layer (frames under everything else). */
 function topKey(doc: Y.Doc, frame: boolean): string {
   let top: string | null = null;
-  for (const shape of readShapes(doc, GEOMETRY)) {
-    if ((shape.type === "frame") !== frame || !isOrderKey(shape.z)) continue;
-    if (top === null || shape.z > top) top = shape.z;
-  }
+  shapesMapOf(doc).forEach((value) => {
+    if (!(value instanceof Y.Map)) return;
+    const type = value.get("type");
+    if (!isShapeType(type) || (type === "frame") !== frame) return;
+    const z = value.get("z");
+    if (typeof z !== "string" || !isOrderKey(z)) return;
+    if (top === null || z > top) top = z;
+  });
   return keyBetween(top, null);
 }
 
@@ -276,7 +281,7 @@ export function addShape(doc: Y.Doc, shape: NewShape, origin: unknown): string {
  */
 export function updateShape(doc: Y.Doc, id: string, patch: ShapePatch, origin: unknown): void {
   const map = shapeMapOf(doc, id);
-  const view = readShapeById(doc, id);
+  const view = readShapeById(doc, id, GEOMETRY);
   if (!map || !view) throw new LiveEditError("not_found", `No shape ${id}`);
   const sets: [string, unknown][] = [];
   const deletes: string[] = [];
@@ -353,37 +358,83 @@ export function updateShape(doc: Y.Doc, id: string, patch: ShapePatch, origin: u
   }, origin);
 }
 
+/** Collects all descendants of `roots` directly from the shapes map without sorting or reading rich text. */
+function collectDescendants(shapesMap: Y.Map<Y.Map<unknown>>, roots: Set<string>): void {
+  const children = new Map<string, string[]>();
+  shapesMap.forEach((value, id) => {
+    if (!(value instanceof Y.Map) || !isShapeType(value.get("type"))) return;
+    const parent = cleanProp("parent", value.get("parent"));
+    if (typeof parent !== "string" || parent === id) return;
+    let list = children.get(parent);
+    if (!list) {
+      list = [];
+      children.set(parent, list);
+    }
+    list.push(id);
+  });
+  const queue = [...roots];
+  while (queue.length > 0) {
+    const id = queue.pop() as string;
+    const kids = children.get(id);
+    if (!kids) continue;
+    for (let i = 0; i < kids.length; i++) {
+      const child = kids[i] as string;
+      if (roots.has(child)) continue;
+      roots.add(child);
+      queue.push(child);
+    }
+  }
+}
+
 /**
  * Deletes shapes; a frame takes everything in it. Arrows tied to a deleted shape keep their other end: the tied end
  * stays where the shape was, and an arrow with both ends gone goes too.
  */
 export function deleteShapes(doc: Y.Doc, ids: readonly string[], origin: unknown): void {
-  const shapes = readShapes(doc, GEOMETRY);
-  const byId = shapeIndex(shapes);
-  const gone = new Set(ids.filter((id) => byId.has(id)));
-  for (const id of descendantsOf(gone, shapes)) gone.add(id);
+  const map = shapesMapOf(doc);
+  const gone = new Set<string>();
+  let hasFrame = false;
+  for (let i = 0; i < ids.length; i++) {
+    const id = ids[i] as string;
+    const shapeMap = map.get(id);
+    if (!(shapeMap instanceof Y.Map)) continue;
+    const type = shapeMap.get("type");
+    if (!isShapeType(type)) continue;
+    gone.add(id);
+    if (type === "frame") hasFrame = true;
+  }
   if (!gone.size) return;
+  if (hasFrame) collectDescendants(map, gone);
   doc.transact(() => {
-    const map = shapesMapOf(doc);
-    for (const arrow of shapes) {
-      if (arrow.type !== "arrow" || gone.has(arrow.id)) continue;
-      const ends = (["from", "to"] as const).filter((key) => {
-        const end = arrow[key];
-        return !!end && "shape" in end && gone.has(end.shape);
-      });
-      if (!ends.length) continue;
-      const other = arrow[ends[0] === "from" ? "to" : "from"];
-      const otherGone = !other || ("shape" in other && gone.has(other.shape));
-      if (ends.length === 2 || otherGone) {
-        gone.add(arrow.id);
-        continue;
+    const arrowUpdates: [Y.Map<unknown>, "from" | "to", Point][] = [];
+    map.forEach((value, id) => {
+      if (gone.has(id) || !(value instanceof Y.Map) || value.get("type") !== "arrow") return;
+      const from = cleanProp("from", value.get("from")) as ArrowEnd | undefined;
+      const to = cleanProp("to", value.get("to")) as ArrowEnd | undefined;
+      const fromGone = !!from && "shape" in from && gone.has(from.shape);
+      const toGone = !!to && "shape" in to && gone.has(to.shape);
+      if (!fromGone && !toGone) return;
+      const otherGone =
+        (fromGone && (!to || ("shape" in to && gone.has(to.shape)))) ||
+        (toGone && (!from || ("shape" in from && gone.has(from.shape))));
+      if ((fromGone && toGone) || otherGone) {
+        gone.add(id);
+        return;
       }
-      const arrowMap = shapeMapOf(doc, arrow.id);
-      for (const key of ends) {
-        const end = arrow[key];
-        const shape = end && "shape" in end ? byId.get(end.shape) : undefined;
-        if (arrowMap && shape) arrowMap.set(key, center(shape));
+      if (fromGone && from && "shape" in from) {
+        const targetMap = map.get(from.shape);
+        const shape = targetMap instanceof Y.Map ? readShape(from.shape, targetMap, GEOMETRY) : null;
+        if (shape) arrowUpdates.push([value, "from", center(shape)]);
       }
+      if (toGone && to && "shape" in to) {
+        const targetMap = map.get(to.shape);
+        const shape = targetMap instanceof Y.Map ? readShape(to.shape, targetMap, GEOMETRY) : null;
+        if (shape) arrowUpdates.push([value, "to", center(shape)]);
+      }
+    });
+    for (let i = 0; i < arrowUpdates.length; i++) {
+      const [arrowMap, key, pt] = arrowUpdates[i] as [Y.Map<unknown>, "from" | "to", Point];
+      arrowMap.set(key, pt);
     }
     for (const id of gone) map.delete(id);
   }, origin);
@@ -393,21 +444,33 @@ export function deleteShapes(doc: Y.Doc, ids: readonly string[], origin: unknown
 export function moveShapes(doc: Y.Doc, ids: readonly string[], dx: number, dy: number, origin: unknown): void {
   if (!Number.isFinite(dx) || !Number.isFinite(dy)) throw invalid("Bad offset");
   if (dx === 0 && dy === 0) return;
-  const shapes = readShapes(doc, GEOMETRY);
-  const byId = shapeIndex(shapes);
-  const moving = new Set(ids.filter((id) => byId.has(id)));
-  for (const id of descendantsOf(moving, shapes)) moving.add(id);
+  const shapesMap = shapesMapOf(doc);
+  const moving = new Set<string>();
+  let hasFrame = false;
+  for (let i = 0; i < ids.length; i++) {
+    const id = ids[i] as string;
+    const map = shapesMap.get(id);
+    if (!(map instanceof Y.Map)) continue;
+    const type = map.get("type");
+    if (!isShapeType(type)) continue;
+    moving.add(id);
+    if (type === "frame") hasFrame = true;
+  }
   if (!moving.size) return;
+  if (hasFrame) collectDescendants(shapesMap, moving);
   doc.transact(() => {
     for (const id of moving) {
-      const shape = byId.get(id);
-      const map = shapeMapOf(doc, id);
-      if (!shape || !map) continue;
-      map.set("x", shape.x + dx);
-      map.set("y", shape.y + dy);
-      if (shape.type !== "arrow") continue;
+      const map = shapesMap.get(id);
+      if (!(map instanceof Y.Map)) continue;
+      const type = map.get("type");
+      if (!isShapeType(type)) continue;
+      const x = finite(map.get("x")) ?? 0;
+      const y = finite(map.get("y")) ?? 0;
+      map.set("x", x + dx);
+      map.set("y", y + dy);
+      if (type !== "arrow") continue;
       for (const key of ["from", "to"] as const) {
-        const end = shape[key];
+        const end = cleanProp(key, map.get(key)) as ArrowEnd | undefined;
         if (end && !("shape" in end)) map.set(key, { x: end.x + dx, y: end.y + dy });
       }
     }
@@ -420,7 +483,7 @@ export function moveShapes(doc: Y.Doc, ids: readonly string[], dx: number, dy: n
  */
 export function resizeShape(doc: Y.Doc, id: string, box: Box, origin: unknown): void {
   const map = shapeMapOf(doc, id);
-  const shape = readShapeById(doc, id);
+  const shape = readShapeById(doc, id, GEOMETRY);
   if (!map || !shape) throw new LiveEditError("not_found", `No shape ${id}`);
   const x = cleanProp("x", box.x) as number | undefined;
   const y = cleanProp("y", box.y) as number | undefined;
@@ -476,11 +539,21 @@ export function arrange(doc: Y.Doc, ids: readonly string[], how: StackMove, orig
 
 /** Refuses a parent that isn't a frame, or that is one of the shapes or inside them (a frame can't hold itself). */
 function checkParent(doc: Y.Doc, ids: readonly string[], frameId: string): void {
-  const shapes = readShapes(doc, GEOMETRY);
-  const frame = shapes.find((s) => s.id === frameId);
-  if (frame?.type !== "frame") throw new LiveEditError("not_found", `No frame ${frameId}`);
-  const inside = descendantsOf(ids, shapes);
-  if (ids.includes(frameId) || inside.has(frameId)) throw invalid("A frame can't go inside itself");
+  const frameMap = shapeMapOf(doc, frameId);
+  if (frameMap?.get("type") !== "frame") throw new LiveEditError("not_found", `No frame ${frameId}`);
+  const idSet = new Set(ids);
+  if (idSet.has(frameId)) throw invalid("A frame can't go inside itself");
+  const seen = new Set<string>([frameId]);
+  let prevId = frameId;
+  let parent = cleanProp("parent", frameMap.get("parent"));
+  while (typeof parent === "string" && parent !== prevId && !seen.has(parent)) {
+    if (idSet.has(parent)) throw invalid("A frame can't go inside itself");
+    seen.add(parent);
+    const parentMap = shapeMapOf(doc, parent);
+    if (!parentMap || !isShapeType(parentMap.get("type"))) break;
+    prevId = parent;
+    parent = cleanProp("parent", parentMap.get("parent"));
+  }
 }
 
 /** Puts shapes in a frame (`null`: out of any). Where they are doesn't change. */
@@ -509,7 +582,7 @@ export function fillPending(
   origin: unknown,
 ): boolean {
   const map = shapeMapOf(doc, id);
-  const shape = readShapeById(doc, id);
+  const shape = readShapeById(doc, id, GEOMETRY);
   if (!map || !shape || shape.type !== "pending") return false;
   const asset = cleanProp("asset", image.asset);
   const nw = cleanProp("nw", image.nw) as number | undefined;
