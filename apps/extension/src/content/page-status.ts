@@ -126,18 +126,30 @@ type PageStatusPayload =
       text-overflow: ellipsis;
     }
     .dot {
+      position: relative;
       flex: none;
       width: 7px;
       height: 7px;
       border-radius: 999px;
       background: rgb(${GREEN});
-      box-shadow: 0 0 0 0 rgba(${GREEN}, 0.6);
+    }
+    .dot::after {
+      content: "";
+      position: absolute;
+      inset: 0;
+      border-radius: inherit;
+      background: rgb(${GREEN});
+      pointer-events: none;
+      will-change: transform, opacity;
       animation: db-pulse 1.4s ease-out infinite;
     }
-    /* The agent at work: a ring that grows from the dot and fades, the notch itself still. */
+    /* The agent at work: a ring that grows from the dot and fades, composited on transform and opacity only. */
     @keyframes db-pulse {
-      from { box-shadow: 0 0 0 0 rgba(${GREEN}, 0.6); }
-      to { box-shadow: 0 0 0 8px rgba(${GREEN}, 0); }
+      from { transform: scale(1); opacity: 0.6; }
+      to { transform: scale(3.2); opacity: 0; }
+    }
+    :host([data-hidden]) .dot::after {
+      animation-play-state: paused;
     }
     .ask {
       margin: 10px 8px 4px 0;
@@ -184,7 +196,7 @@ type PageStatusPayload =
       outline-offset: 2px;
     }
     @media (prefers-reduced-motion: reduce) {
-      .wrap, .dot { animation: none; }
+      .wrap, .dot::after { animation: none; }
     }
   `;
 
@@ -204,7 +216,7 @@ type PageStatusPayload =
     if (!vignette) {
       vignette = document.createElement("div");
       vignette.style.cssText =
-        "all: initial !important; position: fixed !important; inset: 0 !important; z-index: 2147483640 !important; pointer-events: none !important;";
+        "all: initial !important; position: fixed !important; inset: 0 !important; width: 0 !important; height: 0 !important; overflow: visible !important; z-index: 2147483640 !important; pointer-events: none !important;";
     }
     if (!vignette.isConnected) parent.appendChild(vignette);
 
@@ -223,6 +235,7 @@ type PageStatusPayload =
     }
     if (!host.isConnected) parent.appendChild(host);
     showTopLayer(host);
+    syncVisibility();
 
     if (!observer) {
       observer = new MutationObserver(() => {
@@ -232,7 +245,15 @@ type PageStatusPayload =
       });
       observer.observe(parent, { childList: true });
       document.addEventListener("fullscreenchange", onFullscreenChange);
+      document.addEventListener("visibilitychange", syncVisibility);
     }
+  }
+
+  function syncVisibility() {
+    const hidden = document.hidden === true;
+    if (host) host.toggleAttribute("data-hidden", hidden);
+    if (vignette) vignette.toggleAttribute("data-hidden", hidden);
+    if (glow) glow.toggleAttribute("data-hidden", hidden);
   }
 
   function onFullscreenChange() {
@@ -249,54 +270,82 @@ type PageStatusPayload =
     });
   }
 
-  // The glow is drawn inside the vignette's own closed shadow root: the host's `all: initial !important` keeps a
-  // page's CSS off it, and would also beat any inline `box-shadow` or animation set on the host itself.
+  // Four thin edge strips inside the vignette's closed shadow root: lightweight directional gradients + crisp edge
+  // border covering only the viewport perimeter instead of a full-viewport blur/mask render surface.
   const GLOW_CSS = `
+    :host {
+      all: initial;
+    }
     .glow {
-      position: fixed;
-      inset: 0;
-      pointer-events: none;
-      transition: box-shadow 180ms ease;
-      animation: db-glow 1.8s ease-in-out infinite alternate;
+      display: none;
+    }
+    .glow--working,
+    .glow--approval {
+      display: contents;
     }
     .glow--working {
-      box-shadow:
-        inset 0 0 0 1.5px rgba(${GREEN}, 0.8),
-        inset 0 0 34px rgba(${GREEN}, 0.45),
-        inset 0 0 120px rgba(${GREEN}, 0.18);
+      --edge-size: 36px;
+      --edge-border: 1.5px solid rgba(${GREEN}, 0.8);
+      --edge-strong: rgba(${GREEN}, 0.36);
+      --edge-mid: rgba(${GREEN}, 0.14);
     }
     .glow--approval {
-      animation-duration: 0.9s;
-      box-shadow:
-        inset 0 0 0 2px rgba(${GREEN}, 0.95),
-        inset 0 0 44px rgba(${GREEN}, 0.55),
-        inset 0 0 150px rgba(${GREEN}, 0.24);
+      --edge-size: 44px;
+      --edge-border: 2px solid rgba(${GREEN}, 0.95);
+      --edge-strong: rgba(${GREEN}, 0.48);
+      --edge-mid: rgba(${GREEN}, 0.2);
     }
-    /* Pixels along the edges, over the glow: square dots of the Doug green, in steps that thin out inward. */
-    .glow--working::after,
-    .glow--approval::after {
-      content: "";
-      position: absolute;
-      inset: 0;
-      background: repeating-conic-gradient(rgba(${GREEN}, 0.6) 0 25%, transparent 0 50%) 0 0 / 8px 8px;
-      --edge-steps: #000 0 4px, rgba(0, 0, 0, 0.5) 4px 8px, rgba(0, 0, 0, 0.2) 8px 12px, transparent 12px;
-      -webkit-mask-image:
-        linear-gradient(to right, var(--edge-steps)),
-        linear-gradient(to left, var(--edge-steps)),
-        linear-gradient(to bottom, var(--edge-steps)),
-        linear-gradient(to top, var(--edge-steps));
-      mask-image:
-        linear-gradient(to right, var(--edge-steps)),
-        linear-gradient(to left, var(--edge-steps)),
-        linear-gradient(to bottom, var(--edge-steps)),
-        linear-gradient(to top, var(--edge-steps));
+    .glow__edge {
+      position: fixed;
+      pointer-events: none;
+      will-change: opacity;
+      animation: db-glow 1.8s ease-in-out infinite alternate;
+    }
+    .glow--approval .glow__edge {
+      animation-duration: 0.9s;
+    }
+    .glow__edge--top {
+      top: 0;
+      left: 0;
+      right: 0;
+      height: var(--edge-size);
+      border-top: var(--edge-border);
+      background: linear-gradient(to bottom, var(--edge-strong) 0%, var(--edge-mid) 38%, transparent 100%);
+    }
+    .glow__edge--bottom {
+      bottom: 0;
+      left: 0;
+      right: 0;
+      height: var(--edge-size);
+      border-bottom: var(--edge-border);
+      background: linear-gradient(to top, var(--edge-strong) 0%, var(--edge-mid) 38%, transparent 100%);
+    }
+    .glow__edge--left {
+      top: 0;
+      bottom: 0;
+      left: 0;
+      width: var(--edge-size);
+      border-left: var(--edge-border);
+      background: linear-gradient(to right, var(--edge-strong) 0%, var(--edge-mid) 38%, transparent 100%);
+    }
+    .glow__edge--right {
+      top: 0;
+      bottom: 0;
+      right: 0;
+      width: var(--edge-size);
+      border-right: var(--edge-border);
+      background: linear-gradient(to left, var(--edge-strong) 0%, var(--edge-mid) 38%, transparent 100%);
     }
     @keyframes db-glow {
       from { opacity: 0.6; }
       to { opacity: 1; }
     }
+    :host([data-hidden]) .glow__edge,
+    .glow[data-hidden] .glow__edge {
+      animation-play-state: paused;
+    }
     @media (prefers-reduced-motion: reduce) {
-      .glow { animation: none; }
+      .glow__edge { animation: none; }
     }
   `;
 
@@ -307,9 +356,15 @@ type PageStatusPayload =
       const style = document.createElement("style");
       style.textContent = GLOW_CSS;
       glow = document.createElement("div");
+      for (const side of ["top", "bottom", "left", "right"] as const) {
+        const edge = document.createElement("div");
+        edge.className = `glow__edge glow__edge--${side}`;
+        glow.appendChild(edge);
+      }
       root.append(style, glow);
     }
-    glow.className = tone === "none" ? "" : `glow glow--${tone}`;
+    glow.className = tone === "none" ? "glow" : `glow glow--${tone}`;
+    syncVisibility();
   }
 
   function evictForeignFrames() {
@@ -516,6 +571,7 @@ type PageStatusPayload =
     observer?.disconnect();
     observer = null;
     document.removeEventListener("fullscreenchange", onFullscreenChange);
+    document.removeEventListener("visibilitychange", syncVisibility);
     clearContent();
     host?.remove();
     host = null;

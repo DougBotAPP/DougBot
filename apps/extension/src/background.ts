@@ -66,6 +66,108 @@ import { cleanXReply, X_ORIGINS, X_REPLY_KEY, X_SCRIPT_ID, type XReply, xReplyBo
  *   with nobody watching (docs/adr/doug-0079-person-browser.md).
  */
 
+const PANEL_SESSION_KEY_RE = /^panel(?:Open|Session):(\d+)$/;
+const TAB_SESSIONS_STORAGE_KEY = "dougbotTabSessions";
+
+/** Extracts every tab ID that currently has panel or session state persisted in `chrome.storage.session`. */
+export function extractKnownPanelTabsFromSession(stored: Record<string, unknown>): Set<number> {
+  const ids = new Set<number>();
+  for (const [key, value] of Object.entries(stored)) {
+    if (value === undefined) continue;
+    const match = PANEL_SESSION_KEY_RE.exec(key);
+    if (match) {
+      const id = Number(match[1]);
+      if (Number.isInteger(id) && id > 0) ids.add(id);
+      continue;
+    }
+    if (key === TAB_SESSIONS_STORAGE_KEY && value && typeof value === "object") {
+      for (const rawId of Object.keys(value as Record<string, unknown>)) {
+        const id = Number(rawId);
+        if (Number.isInteger(id) && id > 0) ids.add(id);
+      }
+    }
+  }
+  return ids;
+}
+
+export interface PanelTabTracker {
+  hydrate(): Promise<void>;
+  track(tabId: number): void;
+  observeSessionChanges(changes: Record<string, { newValue?: unknown; oldValue?: unknown }>): void;
+  isHydrated(): boolean;
+  has(tabId: number): boolean;
+  remove(tabId: number): boolean;
+  size(): number;
+}
+
+/**
+ * In-memory index of tabs with panel or session storage entries, hydrated lazily once from `chrome.storage.session`
+ * after a service-worker cold start so closing unrelated tabs short-circuits in O(1) without storage IPC.
+ */
+export function createPanelTabTracker(readSession: () => Promise<Record<string, unknown>>): PanelTabTracker {
+  const knownPanelTabs = new Set<number>();
+  const removedBeforeHydrate = new Set<number>();
+  let hydrated = false;
+  let hydration: Promise<void> | null = null;
+
+  const hydrate = (): Promise<void> => {
+    if (hydrated) return Promise.resolve();
+    hydration ??= readSession()
+      .then((stored) => {
+        for (const id of extractKnownPanelTabsFromSession(stored)) {
+          if (!removedBeforeHydrate.has(id)) knownPanelTabs.add(id);
+        }
+        removedBeforeHydrate.clear();
+        hydrated = true;
+      })
+      .catch(() => {
+        removedBeforeHydrate.clear();
+        hydrated = true;
+      });
+    return hydration;
+  };
+
+  const track = (tabId: number) => {
+    if (!Number.isInteger(tabId) || tabId <= 0) return;
+    removedBeforeHydrate.delete(tabId);
+    knownPanelTabs.add(tabId);
+    if (!hydrated) void hydrate();
+  };
+
+  const observeSessionChanges = (changes: Record<string, { newValue?: unknown; oldValue?: unknown }>) => {
+    for (const [key, change] of Object.entries(changes)) {
+      if (change.newValue === undefined) continue;
+      const match = PANEL_SESSION_KEY_RE.exec(key);
+      if (match) {
+        track(Number(match[1]));
+        continue;
+      }
+      if (key === TAB_SESSIONS_STORAGE_KEY && change.newValue && typeof change.newValue === "object") {
+        for (const rawId of Object.keys(change.newValue as Record<string, unknown>)) {
+          track(Number(rawId));
+        }
+      }
+    }
+  };
+
+  return {
+    hydrate,
+    track,
+    observeSessionChanges,
+    isHydrated: () => hydrated,
+    has: (tabId) => knownPanelTabs.has(tabId),
+    remove: (tabId) => {
+      if (!hydrated) removedBeforeHydrate.add(tabId);
+      return knownPanelTabs.delete(tabId);
+    },
+    size: () => knownPanelTabs.size,
+  };
+}
+
+const panelTabs = createPanelTabTracker(() =>
+  chrome.storage.session.get(null).catch((): Record<string, unknown> => ({})),
+);
+
 /*
  * One panel per tab (docs/adr/doug-0079-person-browser.md, addendum 2026-12-07): the toolbar button opens the panel on
  * the tab in front, bound to it ("panel.html?tab=<id>"). Chrome shows it only on that tab: another tab has none, and
@@ -75,6 +177,7 @@ chrome.sidePanel.setPanelBehavior({ openPanelOnActionClick: false }).catch(() =>
 chrome.sidePanel.setOptions({ enabled: false }).catch(() => undefined);
 chrome.action.onClicked.addListener((tab) => {
   if (tab.id === undefined) return;
+  panelTabs.track(tab.id);
   // Both straight from the click: Chrome opens a panel only in answer to the person's gesture.
   void chrome.sidePanel.setOptions({ tabId: tab.id, path: `panel.html?tab=${tab.id}`, enabled: true });
   void chrome.sidePanel.open({ tabId: tab.id }).catch(() => undefined);
@@ -129,12 +232,20 @@ function resetPanels() {
 }
 
 /** Forgets what any panel said of that tab: its approval wait and its notes. */
-function forgetTabInPanels(tabId: number) {
+function forgetTabInPanels(tabId: number): boolean {
+  let changed = false;
   for (const p of panelStates.values()) {
-    if (p.waiting?.tabId === tabId) p.waiting = null;
-    if (p.annotating?.tabId === tabId) p.annotating = null;
+    if (p.waiting?.tabId === tabId) {
+      p.waiting = null;
+      changed = true;
+    }
+    if (p.annotating?.tabId === tabId) {
+      p.annotating = null;
+      changed = true;
+    }
   }
-  sumPanels();
+  if (changed) sumPanels();
+  return changed;
 }
 
 function panelTabOf(port: chrome.runtime.Port): number | null {
@@ -339,20 +450,33 @@ onDetach((tabId, reason) => {
   broadcastSnapshot(false);
 });
 
-chrome.tabs.onRemoved.addListener((tabId) => {
-  // What a panel kept for that tab (`panel.ts`: its opening, its session) goes with it.
-  void chrome.storage.session.remove([`panelOpen:${tabId}`, `panelSession:${tabId}`]).catch(() => undefined);
-  void tabSessions().then((all) => {
-    const gone = all[tabId];
-    if (!gone) return;
-    void setTabSession(tabId, null);
-    void forgetSessionColor(gone.key);
-  });
-  activeStatusTabs.delete(tabId);
-  if (waitingIn(tabId)) void clearApprovalNotice(tabId);
-  forgetTabInPanels(tabId);
+function cleanupRemovedTab(tabId: number) {
+  const hadPanel = panelTabs.remove(tabId);
+  const hadStatus = activeStatusTabs.delete(tabId);
+  const hadWaiting = waitingIn(tabId);
+  const hadPanelState = forgetTabInPanels(tabId);
+  if (!hadPanel && !hadStatus && !hadWaiting && !hadPanelState) return;
+  if (hadPanel) {
+    // What a panel kept for that tab (`panel.ts`: its opening, its session) goes with it.
+    void chrome.storage.session.remove([`panelOpen:${tabId}`, `panelSession:${tabId}`]).catch(() => undefined);
+    void tabSessions().then((all) => {
+      const gone = all[tabId];
+      if (!gone) return;
+      void setTabSession(tabId, null);
+      void forgetSessionColor(gone.key);
+    });
+  }
+  if (hadWaiting) void clearApprovalNotice(tabId);
   syncBadge();
   broadcastSnapshot(false);
+}
+
+chrome.tabs.onRemoved.addListener((tabId) => {
+  if (panelTabs.isHydrated()) {
+    cleanupRemovedTab(tabId);
+    return;
+  }
+  void panelTabs.hydrate().then(() => cleanupRemovedTab(tabId));
 });
 
 // Re-apply toolbar badge & status pill after navigation inside an active tab.
@@ -370,6 +494,10 @@ chrome.tabs.onUpdated.addListener((tabId, change) => {
 });
 
 chrome.storage.onChanged.addListener((changes, area) => {
+  if (area === "session") {
+    panelTabs.observeSessionChanges(changes);
+    return;
+  }
   if (area !== "local") return;
   broadcastSnapshot(SERVER_KEY in changes);
 });
@@ -432,8 +560,10 @@ chrome.runtime.onConnect.addListener((port) => {
 
   if (port.name === AGENTS_PORT) {
     panelPorts.add(port);
+    const tabId = panelTabOf(port);
+    if (tabId !== null) panelTabs.track(tabId);
     const mine: PanelState = {
-      tabId: panelTabOf(port),
+      tabId,
       allowed: false,
       working: null,
       waiting: null,
@@ -604,6 +734,7 @@ chrome.runtime.onMessage.addListener((raw, sender, sendResponse) => {
     const reply = cleanXReply(msg.reply);
     if (!reply) return;
     // At once, while the person's click still counts as theirs: Chrome opens a panel only in answer to a gesture.
+    panelTabs.track(tabId);
     void chrome.sidePanel.setOptions({ tabId, path: `panel.html?tab=${tabId}`, enabled: true });
     void chrome.sidePanel.open({ tabId }).catch(() => undefined);
     void sendXReply(tabId, reply);
@@ -638,6 +769,7 @@ chrome.runtime.onMessage.addListener((raw, sender, sendResponse) => {
   const handle = async (): Promise<unknown> => {
     if (op === "attach") {
       const tabId = msg.tabId as number;
+      panelTabs.track(tabId);
       await attach(tabId);
       await touchAgentTab(tabId);
       const agent = msg.agent as { id?: unknown; name?: unknown } | undefined;
@@ -657,12 +789,14 @@ chrome.runtime.onMessage.addListener((raw, sender, sendResponse) => {
     if (op === "session-color") {
       const tab = await chrome.tabs.get(msg.tabId as number).catch(() => undefined);
       if (!tab || typeof msg.key !== "string") return { ok: false, error: "no tab" };
+      panelTabs.track(msg.tabId as number);
       await noteTabKey(msg.tabId as number, msg.key);
       return { ok: true, color: await sessionColor(msg.key, tab.windowId) };
     }
     if (op === "session-rename") {
       const session = msg.session as { key?: unknown; title?: unknown } | undefined;
       if (typeof session?.key === "string" && typeof session.title === "string" && session.title.trim()) {
+        panelTabs.track(msg.tabId as number);
         await renameSessionGroup(msg.tabId as number, { key: session.key, title: session.title });
       }
       return { ok: true };
@@ -670,6 +804,7 @@ chrome.runtime.onMessage.addListener((raw, sender, sendResponse) => {
     if (op === "session-set") {
       const tabId = msg.tabId as number;
       if (typeof tabId !== "number" || typeof msg.key !== "string") return { ok: false, error: "bad session" };
+      panelTabs.track(tabId);
       await setTabSession(tabId, {
         key: msg.key,
         root: typeof msg.root === "string" ? msg.root : null,
@@ -682,9 +817,11 @@ chrome.runtime.onMessage.addListener((raw, sender, sendResponse) => {
       const all = await tabSessions();
       const sessions: { tabId: number; root: string | null; color: string }[] = [];
       for (const [id, s] of Object.entries(all)) {
-        const tab = await chrome.tabs.get(Number(id)).catch(() => undefined);
+        const numericId = Number(id);
+        panelTabs.track(numericId);
+        const tab = await chrome.tabs.get(numericId).catch(() => undefined);
         if (!tab || tab.windowId === undefined) continue;
-        sessions.push({ tabId: Number(id), root: s.root, color: await sessionColor(s.key, tab.windowId) });
+        sessions.push({ tabId: numericId, root: s.root, color: await sessionColor(s.key, tab.windowId) });
       }
       return { ok: true, sessions };
     }

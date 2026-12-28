@@ -97,13 +97,15 @@ let agent: Agent | null = null;
 let agentList: Agent[] = [];
 let channelId: string | null = null;
 let live: Live | null = null;
-let beat: ReturnType<typeof setInterval> | undefined;
 let startSeq = 0;
 
 const agents = createAgents({
   bar: () => root.querySelector<HTMLElement>(".bar--agent"),
   tabId: () => tabId,
-  changed: () => void sendLink(),
+  changed: () => {
+    linkHeartbeat.refresh();
+    void sendLink();
+  },
   session: () => ({ key: colorKey(), title: sessionName() }),
 });
 
@@ -2260,7 +2262,10 @@ function endTrail(stopped = false) {
 function setWorking(on: boolean, runId: string | null) {
   const was = state.working;
   state.working = on;
-  if (was !== on) renameGroup();
+  if (was !== on) {
+    renameGroup();
+    linkHeartbeat.refresh();
+  }
   if (runId) state.runId = runId;
   if (!on) state.runId = null;
   if (on) startTrail();
@@ -2356,8 +2361,10 @@ let startingSession = false;
 const rootWaiters: (() => void)[] = [];
 
 function setRoot(root: string | null) {
+  const changed = state.root !== root;
   state.root = root;
   startingSession = false;
+  if (changed) linkHeartbeat.refresh();
   for (const go of rootWaiters.splice(0)) go();
 }
 
@@ -2470,6 +2477,98 @@ async function sendMessage(
 
 // ── The link: this panel is the browser agents may use ───────────────────────────────────────────────────────────────
 
+/** Steady-state `/tab-link` interval while visible (safely within the 150 s server TTL). */
+export const TAB_LINK_VISIBLE_BEAT_MS = 60_000;
+/** Steady-state `/tab-link` interval while hidden with an active agent or session (safely within the 150 s TTL). */
+export const TAB_LINK_HIDDEN_LINKED_BEAT_MS = 90_000;
+
+export interface TabLinkBeatState {
+  hidden: boolean;
+  allowed: boolean;
+  working: boolean;
+  hasRoot: boolean;
+}
+
+/** Returns the steady-state `/tab-link` beat interval in ms, or `null` when a hidden idle panel pauses beating. */
+export function tabLinkBeatIntervalMs(s: TabLinkBeatState): number | null {
+  if (!s.hidden) return TAB_LINK_VISIBLE_BEAT_MS;
+  if (s.allowed || s.working || s.hasRoot) return TAB_LINK_HIDDEN_LINKED_BEAT_MS;
+  return null;
+}
+
+export interface TabLinkHeartbeat {
+  start(): Promise<void>;
+  stop(): void;
+  refresh(): void;
+  onVisibilityChange(): void;
+  intervalMs(): number | null;
+}
+
+export function createTabLinkHeartbeat(deps: {
+  beat: () => Promise<void>;
+  state: () => TabLinkBeatState;
+  setTimer?: (cb: () => void, ms: number) => ReturnType<typeof setTimeout>;
+  clearTimer?: (id: ReturnType<typeof setTimeout>) => void;
+}): TabLinkHeartbeat {
+  const setTimer = deps.setTimer ?? ((cb, ms) => setTimeout(cb, ms));
+  const clearTimer = deps.clearTimer ?? ((id) => clearTimeout(id));
+  let active = false;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  let currentInterval: number | null = null;
+
+  const clear = () => {
+    if (timer !== undefined) {
+      clearTimer(timer);
+      timer = undefined;
+    }
+    currentInterval = null;
+  };
+
+  const schedule = (forceReset = false) => {
+    if (!active) return clear();
+    const next = tabLinkBeatIntervalMs(deps.state());
+    if (next === null) return clear();
+    if (!forceReset && timer !== undefined && currentInterval === next) return;
+    clear();
+    currentInterval = next;
+    timer = setTimer(() => {
+      timer = undefined;
+      currentInterval = null;
+      if (!active) return;
+      if (tabLinkBeatIntervalMs(deps.state()) === null) return;
+      void deps.beat();
+      schedule(true);
+    }, next);
+  };
+
+  return {
+    start() {
+      active = true;
+      schedule(true);
+      return deps.beat();
+    },
+    stop() {
+      active = false;
+      clear();
+    },
+    refresh() {
+      schedule(false);
+    },
+    onVisibilityChange() {
+      if (!active) return;
+      if (!deps.state().hidden) {
+        schedule(true);
+        void deps.beat();
+      } else {
+        schedule(false);
+      }
+    },
+    intervalMs() {
+      return currentInterval;
+    },
+  };
+}
+
 /**
  * Says to the server that this panel is open, in front or not (addendum 2026-12-11): every open panel keeps its own
  * link, so an agent at work in a tab the person left keeps it, and a run acts in the panel its message came from.
@@ -2488,14 +2587,23 @@ async function sendLink() {
     .catch(() => undefined);
 }
 
+const linkHeartbeat = createTabLinkHeartbeat({
+  beat: sendLink,
+  state: () => ({
+    hidden: document.hidden,
+    allowed: agents.allowed,
+    working: state.working,
+    hasRoot: state.root !== null,
+  }),
+});
+
 /** Starts the link's heartbeat; resolves once the server has it, so a first message's run finds this panel. */
 function startLink(): Promise<void> {
-  clearInterval(beat);
-  beat = setInterval(() => void sendLink(), 25_000);
-  return sendLink();
+  return linkHeartbeat.start();
 }
 
 function dropLink() {
+  linkHeartbeat.stop();
   // A panel with no tab of its own frees its colour as it closes; a tab's stays with the tab (freed when it closes).
   if (tabId === undefined)
     void chrome.runtime
@@ -2516,7 +2624,7 @@ function stopSession() {
   ui.chat?.disconnect();
   ui.files?.clear();
   root.ondragover = root.ondragleave = root.ondrop = null;
-  clearInterval(beat);
+  linkHeartbeat.stop();
   live?.close();
   live = null;
 }
@@ -2776,6 +2884,7 @@ chrome.tabs.onRemoved.addListener((closed) => {
   if (closed === tabId) {
     dropLink();
     stopSession();
+    agents.dispose();
   }
 });
 
@@ -2796,7 +2905,11 @@ chrome.tabs.onUpdated.addListener((updated, change, tab) => {
   if (change.url && marking.url && change.url !== marking.url && marking.annotations.length > 0) void clearMarks();
 });
 
-window.addEventListener("pagehide", () => dropLink());
+document.addEventListener("visibilitychange", () => linkHeartbeat.onVisibilityChange());
+window.addEventListener("pagehide", () => {
+  dropLink();
+  agents.dispose();
+});
 
 chrome.storage.onChanged.addListener((changes, area) => {
   if (area === "local" && SERVER_KEY in changes) void start();
