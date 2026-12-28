@@ -51,6 +51,11 @@ export type OnVoiceRefused = (reason: VoiceRefusal, item: VoiceSend) => void;
 const folder = () => new Directory(Paths.document, "voice-outbox");
 const index = () => new File(folder(), "index.json");
 let queue: VoiceSend[] | null = null;
+let loadPromise: Promise<VoiceSend[]> | null = null;
+let writeRunning = false;
+let writeDirty = false;
+let writeDone: Promise<void> = Promise.resolve();
+const pendingMoves = new Map<string, Promise<void>>();
 let attempts = 0;
 let timer: ReturnType<typeof setTimeout> | null = null;
 let flushing = false;
@@ -59,24 +64,73 @@ let bubbles: QueryClient | null = null;
 /** A flush asked for while one runs (a new recording): run once more when it ends, so nothing waits for the timer. */
 let again = false;
 
-function read(): VoiceSend[] {
-  if (queue) return queue;
-  try {
-    const f = index();
-    queue = f.exists ? (JSON.parse(f.textSync()) as VoiceSend[]) : [];
-  } catch {
-    queue = [];
+/** Loads the persisted voice queue asynchronously, coalescing concurrent callers and merging in-flight items. */
+async function readAsync(): Promise<VoiceSend[]> {
+  if (queue !== null && !loadPromise) return queue;
+  if (!loadPromise) {
+    loadPromise = (async () => {
+      try {
+        const f = index();
+        if (!f.exists) {
+          if (queue === null) queue = [];
+          return queue;
+        }
+        const raw = await f.text();
+        const disk = JSON.parse(raw) as VoiceSend[];
+        if (queue === null) {
+          queue = disk;
+        } else if (disk.length > 0) {
+          const ids = new Set(queue.map((q) => q.clientId));
+          queue = [...disk.filter((q) => !ids.has(q.clientId)), ...queue];
+        }
+      } catch {
+        if (queue === null) queue = [];
+      } finally {
+        loadPromise = null;
+      }
+      return queue ?? [];
+    })();
   }
-  return queue;
+  return loadPromise;
 }
 
+/** Schedules an async coalesced write of `index.json`, waiting for any cold-start read so nothing is clobbered. */
 function write() {
-  try {
-    if (!folder().exists) folder().create({ intermediates: true });
-    index().write(JSON.stringify(queue ?? []));
-  } catch {
-    // Not kept across a restart; it still goes while the app stays open.
+  writeDirty = true;
+  if (writeRunning) return;
+  writeRunning = true;
+  writeDone = (async () => {
+    try {
+      while (writeDirty) {
+        writeDirty = false;
+        if (loadPromise) await loadPromise;
+        try {
+          const dir = folder();
+          if (!dir.exists) dir.create({ intermediates: true });
+          await index().write(JSON.stringify(queue ?? []));
+        } catch {
+          // Not kept across a restart; it still goes while the app stays open.
+        }
+      }
+    } finally {
+      writeRunning = false;
+    }
+  })();
+}
+
+/** Groups queued voice recordings into per-conversation lanes in O(N) while preserving FIFO order in each lane. */
+export function buildVoiceLanes(items: readonly VoiceSend[]): Map<string, VoiceSend[]> {
+  const lanes = new Map<string, VoiceSend[]>();
+  for (const item of items) {
+    const lane = laneOf(item);
+    let list = lanes.get(lane);
+    if (!list) {
+      list = [];
+      lanes.set(lane, list);
+    }
+    list.push(item);
   }
+  return lanes;
 }
 
 const listKeys = (item: Pick<VoiceSend, "orgId" | "channelId" | "threadId">) => [
@@ -99,16 +153,19 @@ export function removeBubble(qc: QueryClient, item: Pick<VoiceSend, "orgId" | "c
 
 /** Keeps why a try failed with the recording, and how many tries it took so far; its bubble says so. */
 function note(item: VoiceSend, why: string) {
-  queue = read().map((q) =>
-    q.clientId === item.clientId ? { ...q, lastError: why.slice(0, 200), tries: (q.tries ?? 0) + 1 } : q,
-  );
+  const current = queue ?? [];
+  let updated: VoiceSend | undefined;
+  queue = current.map((q) => {
+    if (q.clientId !== item.clientId) return q;
+    updated = { ...q, lastError: why.slice(0, 200), tries: (q.tries ?? 0) + 1 };
+    return updated;
+  });
   write();
-  const now = queue.find((q) => q.clientId === item.clientId);
-  if (now && bubbles) showBubble(bubbles, now);
+  if (updated && bubbles) showBubble(bubbles, updated);
 }
 
 function forget(item: VoiceSend) {
-  queue = read().filter((q) => q.clientId !== item.clientId);
+  queue = (queue ?? []).filter((q) => q.clientId !== item.clientId);
   write();
   try {
     const f = new File(folder(), item.file);
@@ -117,6 +174,8 @@ function forget(item: VoiceSend) {
 }
 
 async function upload(item: VoiceSend) {
+  const moving = pendingMoves.get(item.clientId);
+  if (moving) await moving;
   const form = new FormData();
   // The app's fetch is Expo's, whose FormData takes a part that has `bytes()` (its filename and type from `name` and
   // `type`) and refuses React Native's `{ uri }` part: with one, every upload threw "Unsupported FormDataPart
@@ -179,6 +238,8 @@ const laneOf = (item: VoiceSend) => `${item.server ?? ""}|${item.orgId}|${item.c
  * recording queued after it on every server, the network's timeout included: they all sat on "Enviando…".)
  */
 export async function flushVoice(qc: QueryClient, onRefused: OnVoiceRefused) {
+  // Fast path: once loaded, an empty queue does zero work on foreground resumes or reconnects.
+  if (queue !== null && queue.length === 0 && !loadPromise) return;
   if (flushing) {
     again = true;
     return;
@@ -188,16 +249,14 @@ export async function flushVoice(qc: QueryClient, onRefused: OnVoiceRefused) {
   bubbles = qc;
   if (timer) clearTimeout(timer);
   timer = null;
-  const lanes = new Map<string, VoiceSend[]>();
-  for (const item of read()) {
-    const lane = laneOf(item);
-    lanes.set(lane, [...(lanes.get(lane) ?? []), item]);
-  }
   let held = false;
   try {
+    const items = await readAsync();
+    if (items.length === 0) return;
+    const lanes = buildVoiceLanes(items);
     await Promise.all(
-      [...lanes.values()].map(async (items) => {
-        for (const item of items) {
+      [...lanes.values()].map(async (laneItems) => {
+        for (const item of laneItems) {
           const verdict = await upload(item).catch((error: unknown) => {
             note(item, error instanceof Error ? error.message : String(error));
             return "retry" as const;
@@ -234,12 +293,18 @@ export async function flushVoice(qc: QueryClient, onRefused: OnVoiceRefused) {
 /** "Tentar de novo" on a voice note that didn't go: back to "Enviando…" and tried now, not at the next timer. */
 export function retryVoice(qc: QueryClient, clientId: string | null | undefined, onRefused: OnVoiceRefused) {
   if (!clientId) return;
-  queue = read().map((q) => (q.clientId === clientId ? { ...q, tries: 0 } : q));
-  write();
-  const item = queue.find((q) => q.clientId === clientId);
-  if (item) showBubble(qc, item);
-  attempts = 0;
-  void flushVoice(qc, onRefused);
+  void readAsync().then((current) => {
+    let item: VoiceSend | undefined;
+    queue = current.map((q) => {
+      if (q.clientId !== clientId) return q;
+      item = { ...q, tries: 0 };
+      return item;
+    });
+    write();
+    if (item) showBubble(qc, item);
+    attempts = 0;
+    void flushVoice(qc, onRefused);
+  });
 }
 
 /** Takes a finished recording: moved to the app's documents and queued. */
@@ -249,17 +314,27 @@ export function queueVoice(
   item: Omit<VoiceSend, "file" | "createdAt">,
   onRefused: OnVoiceRefused,
 ) {
-  if (!folder().exists) folder().create({ intermediates: true });
+  const dir = folder();
+  if (!dir.exists) dir.create({ intermediates: true });
   const file = `${item.clientId}.m4a`;
-  new File(uri).move(new File(folder(), file));
+  const moving = Promise.resolve(new File(uri).move(new File(dir, file))).finally(() => {
+    if (pendingMoves.get(item.clientId) === moving) pendingMoves.delete(item.clientId);
+  });
+  pendingMoves.set(item.clientId, moving);
   const full: VoiceSend = { ...item, file, createdAt: new Date().toISOString(), server: placeKey() };
-  queue = [...read(), full];
+  queue = queue ? [...queue, full] : [full];
   write();
   showBubble(qc, full);
   void flushVoice(qc, onRefused);
 }
 
 /** What was still waiting when the app last closed: its bubbles back in the lists. */
-export function restoreVoice(qc: QueryClient, orgId: string) {
-  for (const item of read()) if (item.orgId === orgId) showBubble(qc, item);
+export async function restoreVoice(qc: QueryClient, orgId: string): Promise<void> {
+  const items = await readAsync();
+  for (const item of items) if (item.orgId === orgId) showBubble(qc, item);
+}
+
+/** Waits for any queued async disk writes to settle (used by tests). */
+export function flushVoiceDiskWrites(): Promise<void> {
+  return writeDone;
 }

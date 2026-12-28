@@ -19,8 +19,10 @@ export function useVoiceOutbox() {
   useEffect(() => {
     const refused = (reason: "limit" | "refused") =>
       toast({ title: t(reason === "limit" ? "voice.limit" : "voice.notSent"), icon: "x" });
-    restoreVoice(qc, orgId);
-    void flushVoice(qc, refused);
+    let alive = true;
+    void restoreVoice(qc, orgId).then(() => {
+      if (alive) void flushVoice(qc, refused);
+    });
     const app = AppState.addEventListener("change", (state) => {
       if (state === "active") void flushVoice(qc, refused);
     });
@@ -36,6 +38,7 @@ export function useVoiceOutbox() {
       toast({ title: t(reason === "silent" ? "voice.silent" : "voice.notSent"), icon: "mic" });
     });
     return () => {
+      alive = false;
       app.remove();
       offReconnect?.();
       offUser?.();

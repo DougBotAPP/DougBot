@@ -8,10 +8,27 @@ import {
 } from "expo-audio";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useSharedValue } from "react-native-reanimated";
-import { METER_MS, meterLevel, pushLevel } from "../voice/player-rules";
+import { LIVE_BARS, METER_MS, meterLevel } from "../voice/player-rules";
 
 /** WhatsApp takes a voice message of at least a second. */
 export const TAKE_MIN_MS = 1_000;
+
+/** Stable recording options so `useAudioRecorder` keeps a constant preset object across screen renders. */
+export const WHATSAPP_RECORDING_OPTIONS = Object.freeze({
+  ...RecordingPresets.HIGH_QUALITY,
+  isMeteringEnabled: true,
+});
+
+const AUDIO_MODE_RECORDING = {
+  allowsRecording: true,
+  playsInSilentMode: true,
+  interruptionMode: "doNotMix" as const,
+};
+
+const AUDIO_MODE_IDLE = {
+  allowsRecording: false,
+  playsInSilentMode: true,
+};
 
 /**
  * A voice message for WhatsApp: held on the green mic (or locked, hands free), then sent or deleted, as in WhatsApp.
@@ -21,7 +38,7 @@ export const TAKE_MIN_MS = 1_000;
 export function useWhatsAppTake({ onBlocked, onFull }: { onBlocked: () => void; onFull: () => void }) {
   // Levels on: the live wave in the recording strip reads the microphone's metering (docs/adr/0100-voice-messages.md,
   // addendum 2026-11-21).
-  const recorder = useAudioRecorder({ ...RecordingPresets.HIGH_QUALITY, isMeteringEnabled: true });
+  const recorder = useAudioRecorder(WHATSAPP_RECORDING_OPTIONS);
   /** The live wave's readings, read by each bar on the UI thread (`LiveWave`). */
   const levels = useSharedValue<number[]>([]);
   const [recording, setRecording] = useState(false);
@@ -40,7 +57,7 @@ export function useWhatsAppTake({ onBlocked, onFull }: { onBlocked: () => void; 
     () => () => {
       clear();
       if (recorder.isRecording) void recorder.stop().catch(() => undefined);
-      void setAudioModeAsync({ allowsRecording: false, playsInSilentMode: true }).catch(() => undefined);
+      void setAudioModeAsync(AUDIO_MODE_IDLE).catch(() => undefined);
     },
     [recorder, clear],
   );
@@ -53,7 +70,7 @@ export function useWhatsAppTake({ onBlocked, onFull }: { onBlocked: () => void; 
       return false;
     }
     try {
-      await setAudioModeAsync({ allowsRecording: true, playsInSilentMode: true, interruptionMode: "doNotMix" });
+      await setAudioModeAsync(AUDIO_MODE_RECORDING);
       await recorder.prepareToRecordAsync();
       recorder.record();
     } catch {
@@ -63,14 +80,23 @@ export function useWhatsAppTake({ onBlocked, onFull }: { onBlocked: () => void; 
     levels.value = [];
     setMs(0);
     setRecording(true);
-    // About 25 times a second: the level for the live wave; the clock redraws only when its second changes.
+    const maxBars = LIVE_BARS;
+    // About 25 times a second: mutate the shared wave array on the UI thread instead of cloning 40 floats across JSI.
     timer.current = setInterval(() => {
       const now = Date.now() - started.current;
       let db: number | undefined;
       try {
         db = recorder.getStatus().metering;
       } catch {}
-      levels.value = pushLevel(levels.value, meterLevel(db));
+      const level = meterLevel(db);
+      if (Number.isFinite(level)) {
+        levels.modify((arr) => {
+          "worklet";
+          if (arr.length >= maxBars) arr.shift();
+          arr.push(level);
+          return arr;
+        });
+      }
       setMs((was) => (Math.floor(was / 1000) === Math.floor(now / 1000) ? was : now));
       if (now >= VOICE_MAX_MS) full.current();
     }, METER_MS);
@@ -84,7 +110,7 @@ export function useWhatsAppTake({ onBlocked, onFull }: { onBlocked: () => void; 
     try {
       await recorder.stop();
     } catch {}
-    await setAudioModeAsync({ allowsRecording: false, playsInSilentMode: true }).catch(() => undefined);
+    await setAudioModeAsync(AUDIO_MODE_IDLE).catch(() => undefined);
     return { uri: recorder.uri ?? null, ms: length };
   }, [recorder, clear]);
 

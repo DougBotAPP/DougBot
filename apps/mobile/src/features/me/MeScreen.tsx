@@ -1,14 +1,15 @@
-import { useAuthConfig, useIssues, useMe, useOverview } from "@dougbot/client";
+import { type Issue, keys, useAuthConfig, useIssues, useMe, useOverview } from "@dougbot/client";
 import { showsAbout } from "@dougbot/client/lib/about";
 import { howToAlert, latestLabel } from "@dougbot/client/lib/server-outdated";
 import { setSupportCameFrom, supportContactOf } from "@dougbot/client/lib/support";
 import { isPersonal, modeKey } from "@dougbot/client/lib/workspace-mode";
 import { isAppLocale, localeInfo, readyLocales } from "@dougbot/i18n/locale";
 import { SOUND_STYLES } from "@dougbot/ui/sfx";
+import { useQueryClient } from "@tanstack/react-query";
 import Constants from "expo-constants";
-import { usePathname } from "expo-router";
+import { useIsFocused, usePathname } from "expo-router";
 import { useHeaderHeight } from "expo-router/react-navigation";
-import { type ReactNode, useEffect, useRef } from "react";
+import { memo, type ReactNode, useEffect, useMemo, useRef } from "react";
 import { useTranslation } from "react-i18next";
 import { Alert, Platform, Pressable, StyleSheet, View } from "react-native";
 import Animated from "react-native-reanimated";
@@ -111,7 +112,6 @@ export function MeScreen({ tab = false }: { tab?: boolean }) {
   const headerHeight = useHeaderHeight();
   // The bar is clear over the sky and becomes its own once the page scrolls under it (as an agent's page).
   const { y, onScroll } = useCoverScroll();
-  const issues = useIssues(org.orgId);
   const proposals = useOverview(org.orgId).data?.proposalsWaitingForMe ?? 0;
   const push = usePushSwitch().on;
   const appLock = useAppLockSettings();
@@ -129,12 +129,10 @@ export function MeScreen({ tab = false }: { tab?: boolean }) {
   const language = useLanguageChoice();
   const styleLabel = useSoundLabel();
   const startLabel = useStartLabel();
-  const withMe = openIssuesWithMe(issues.data, meId);
-  // Mentions of me not read in a task's conversation: the red badge before the value, as on Conversas.
-  const tasksUnread = useTasksUnreadMarks();
   // Threads with something new, the badge their tab has in a team's workspace.
   const version = Constants.expoConfig?.version ?? "";
-  const myAgents = dir.agents.filter((a) => a.ownerUserId === meId);
+  const myAgents = useMemo(() => dir.agents.filter((a) => a.ownerUserId === meId), [dir.agents, meId]);
+  const shownAgents = useMemo(() => myAgents.slice(0, AGENTS_SHOWN), [myAgents]);
   const handle = mine?.handle ? `@${mine.handle}` : null;
   // A personal workspace's name ("Personal") says nothing after your @.
   const headline = [handle, personal ? null : org.org?.name].filter(Boolean).join(" · ");
@@ -142,7 +140,7 @@ export function MeScreen({ tab = false }: { tab?: boolean }) {
   const role = org.org
     ? t(modeKey(org.org, `mobile.me.role.${org.org.role}`), female ? { context: "female" } : {})
     : "";
-  const beyond = workspacesBeyond(groups, org.orgId);
+  const beyond = useMemo(() => workspacesBeyond(groups, org.orgId), [groups, org.orgId]);
   const workspaceSub =
     beyond.others === 0
       ? role
@@ -151,77 +149,87 @@ export function MeScreen({ tab = false }: { tab?: boolean }) {
         : beyond.servers === 1
           ? t("mobile.me.workspaceMoreElsewhere", { count: beyond.others })
           : t("mobile.me.workspaceMoreServers", { count: beyond.others });
-  // Your work's rows, in the order of the workspace's mode (`TEAM_WORK`, `PERSONAL_WORK`).
-  const work: Record<WorkRow, ReactNode> = {
-    issues: (
-      <GroupedRow
-        key="issues"
-        tint="azul"
-        icon="checkc"
-        label={t("mobile.me.issues")}
-        {...(withMe > 0 ? { value: t("mobile.me.issuesWithMe", { count: withMe }) } : {})}
-        {...(tasksUnread.mentions > 0 ? { valueLeading: <MentionCount count={tasksUnread.mentions} /> } : {})}
-        chevron
-        onPress={() => open("/issues")}
-      />
-    ),
-    proposals: (
-      <GroupedRow
-        key="proposals"
-        tint="laranja"
-        icon="flag"
-        label={t("shell.proposals")}
-        // With its count beside it, a 320 phone wraps the name rather than cutting it.
-        labelLines={2}
-        {...(proposals > 0 ? { valueLeading: <WaitingCount count={proposals} /> } : {})}
-        chevron
-        onPress={() => open("/proposals")}
-      />
-    ),
-    routines: (
-      <GroupedRow
-        key="routines"
-        icon="clock"
-        tint="violeta"
-        label={t("routines.title")}
-        chevron
-        onPress={() => open("/routines")}
-      />
-    ),
-    wiki: (
-      <GroupedRow
-        key="wiki"
-        icon="file"
-        tint="turquesa"
-        label={t("wiki.title")}
-        chevron
-        onPress={() => open("/wiki")}
-      />
-    ),
-    drive: (
-      <GroupedRow
-        key="drive"
-        icon="doc"
-        tint="ciano"
-        label={t("mobile.me.drive")}
-        chevron
-        onPress={() => open("/drive")}
-      />
-    ),
-    memory: (
-      <GroupedRow
-        key="memory"
-        icon="brain"
-        tint="rosa"
-        label={t("mobile.memory.title")}
-        chevron
-        onPress={() => open("/memory")}
-      />
-    ),
-    team: (
-      <GroupedRow key="team" icon="members" tint="azul" label={t("team.title")} chevron onPress={() => open("/team")} />
-    ),
-  };
+  // Your work's rows, in the order of the workspace's mode (`TEAM_WORK`, `PERSONAL_WORK`): only active rows are built.
+  const workRows = useMemo<ReactNode[]>(() => {
+    const order = personal ? PERSONAL_WORK : TEAM_WORK;
+    return order.map((key) => {
+      switch (key) {
+        case "issues":
+          return <IssuesWorkRow key="issues" orgId={org.orgId} meId={meId} />;
+        case "proposals":
+          return (
+            <GroupedRow
+              key="proposals"
+              tint="laranja"
+              icon="flag"
+              label={t("shell.proposals")}
+              // With its count beside it, a 320 phone wraps the name rather than cutting it.
+              labelLines={2}
+              {...(proposals > 0 ? { valueLeading: <WaitingCount count={proposals} /> } : {})}
+              chevron
+              onPress={() => open("/proposals")}
+            />
+          );
+        case "routines":
+          return (
+            <GroupedRow
+              key="routines"
+              icon="clock"
+              tint="violeta"
+              label={t("routines.title")}
+              chevron
+              onPress={() => open("/routines")}
+            />
+          );
+        case "wiki":
+          return (
+            <GroupedRow
+              key="wiki"
+              icon="file"
+              tint="turquesa"
+              label={t("wiki.title")}
+              chevron
+              onPress={() => open("/wiki")}
+            />
+          );
+        case "drive":
+          return (
+            <GroupedRow
+              key="drive"
+              icon="doc"
+              tint="ciano"
+              label={t("mobile.me.drive")}
+              chevron
+              onPress={() => open("/drive")}
+            />
+          );
+        case "memory":
+          return (
+            <GroupedRow
+              key="memory"
+              icon="brain"
+              tint="rosa"
+              label={t("mobile.memory.title")}
+              chevron
+              onPress={() => open("/memory")}
+            />
+          );
+        case "team":
+          return (
+            <GroupedRow
+              key="team"
+              icon="members"
+              tint="azul"
+              label={t("team.title")}
+              chevron
+              onPress={() => open("/team")}
+            />
+          );
+        default:
+          return null;
+      }
+    });
+  }, [personal, org.orgId, meId, proposals, t]);
   const soundValue = sounds === "off" ? t("mobile.me.soundsOff") : styleLabel(sounds);
   const themeValue = t(`places.settings.theme.${theme.preference}`);
 
@@ -384,7 +392,7 @@ export function MeScreen({ tab = false }: { tab?: boolean }) {
             <>
               <GroupedHeader>{`${t("mobile.me.yourAgents")} · ${myAgents.length}`}</GroupedHeader>
               <GroupedList>
-                {myAgents.slice(0, AGENTS_SHOWN).map((a) => (
+                {shownAgents.map((a) => (
                   <AgentRow key={a.id} agentId={a.id} name={a.name} role={a.role} />
                 ))}
                 {myAgents.length > AGENTS_SHOWN ? (
@@ -401,7 +409,7 @@ export function MeScreen({ tab = false }: { tab?: boolean }) {
           ) : null}
 
           <GroupedHeader>{t("mobile.me.work")}</GroupedHeader>
-          <GroupedList>{(personal ? PERSONAL_WORK : TEAM_WORK).map((key) => work[key])}</GroupedList>
+          <GroupedList>{workRows}</GroupedList>
 
           <GroupedHeader>{t("mobile.me.groupAlerts")}</GroupedHeader>
           <GroupedList>
@@ -602,8 +610,56 @@ export function MeScreen({ tab = false }: { tab?: boolean }) {
   );
 }
 
+/**
+ * Isolated Tarefas work row: gates `useIssues` behind screen focus and a loaded `orgId`/`meId` so MeScreen never
+ * polls the issues list off-screen or re-renders its entire 600-line tree every 10 s when agents work on issues.
+ */
+const IssuesWorkRow = memo(function IssuesWorkRow({ orgId, meId }: { orgId: string; meId: string | null }) {
+  const focused = useIsFocused();
+  if (focused && orgId && meId) return <IssuesWorkRowActive orgId={orgId} meId={meId} />;
+  return <IssuesWorkRowCached orgId={orgId} meId={meId} />;
+});
+
+function IssuesWorkRowActive({ orgId, meId }: { orgId: string; meId: string }) {
+  const { t } = useTranslation();
+  const issues = useIssues(orgId);
+  const withMe = useMemo(() => openIssuesWithMe(issues.data, meId), [issues.data, meId]);
+  // Mentions of me not read in a task's conversation: the red badge before the value, as on Conversas.
+  const tasksUnread = useTasksUnreadMarks();
+  return (
+    <GroupedRow
+      tint="azul"
+      icon="checkc"
+      label={t("mobile.me.issues")}
+      {...(withMe > 0 ? { value: t("mobile.me.issuesWithMe", { count: withMe }) } : {})}
+      {...(tasksUnread.mentions > 0 ? { valueLeading: <MentionCount count={tasksUnread.mentions} /> } : {})}
+      chevron
+      onPress={() => open("/issues")}
+    />
+  );
+}
+
+function IssuesWorkRowCached({ orgId, meId }: { orgId: string; meId: string | null }) {
+  const { t } = useTranslation();
+  const qc = useQueryClient();
+  const cached = orgId ? qc.getQueryData<Issue[]>(keys.issueList(orgId, "", "")) : undefined;
+  const withMe = useMemo(() => openIssuesWithMe(cached, meId), [cached, meId]);
+  const tasksUnread = useTasksUnreadMarks();
+  return (
+    <GroupedRow
+      tint="azul"
+      icon="checkc"
+      label={t("mobile.me.issues")}
+      {...(withMe > 0 ? { value: t("mobile.me.issuesWithMe", { count: withMe }) } : {})}
+      {...(tasksUnread.mentions > 0 ? { valueLeading: <MentionCount count={tasksUnread.mentions} /> } : {})}
+      chevron
+      onPress={() => open("/issues")}
+    />
+  );
+}
+
 /** Your status as a row (ADR 0084): "Definir status" or how you appear, with when it clears; a tap pushes Status. */
-function StatusRow() {
+const StatusRow = memo(function StatusRow() {
   const { t, i18n } = useTranslation();
   const me = useMyPerson();
   const presence = me?.presence ?? "offline";
@@ -614,10 +670,18 @@ function StatusRow() {
       ? t("presence.setStatus")
       : t(`presence.${presence}`);
   return <GroupedRow icon="smile" tint="amarelo" label={label} chevron onPress={openStatus} />;
-}
+});
 
 /** One of your agents: its face in its sky at 36, its name, what it does now (its orbit turning) or its role. */
-function AgentRow({ agentId, name, role }: { agentId: string; name: string; role: string | null | undefined }) {
+const AgentRow = memo(function AgentRow({
+  agentId,
+  name,
+  role,
+}: {
+  agentId: string;
+  name: string;
+  role: string | null | undefined;
+}) {
   const dir = useDirectory();
   const shown = usePresenceOf().agent(agentId);
   const working = shown?.presence === "working" && shown.line ? shown.line.text : null;
@@ -631,10 +695,10 @@ function AgentRow({ agentId, name, role }: { agentId: string; name: string; role
       onPress={() => open(`/agent/${agentId}`)}
     />
   );
-}
+});
 
 /** How many wait on you, as a small amber count before the chevron (the label keeps its words whole). */
-function WaitingCount({ count }: { count: number }) {
+const WaitingCount = memo(function WaitingCount({ count }: { count: number }) {
   const { t } = useTranslation();
   const c = useColors();
   return (
@@ -642,10 +706,16 @@ function WaitingCount({ count }: { count: number }) {
       <Count value={count} max={99} inverted fill={c.amber} color={c.onAttention} />
     </View>
   );
-}
+});
 
 /** What a working agent does, in words with its orbit, never a label. */
-function WorkingLine({ color, text }: { color: Parameters<typeof PixelOrbit>[0]["color"]; text: string }) {
+const WorkingLine = memo(function WorkingLine({
+  color,
+  text,
+}: {
+  color: Parameters<typeof PixelOrbit>[0]["color"];
+  text: string;
+}) {
   return (
     <View style={styles.working}>
       <PixelOrbit color={color} size={11} />
@@ -654,7 +724,7 @@ function WorkingLine({ color, text }: { color: Parameters<typeof PixelOrbit>[0][
       </Text>
     </View>
   );
-}
+});
 
 const styles = StyleSheet.create({
   fill: { flex: 1 },

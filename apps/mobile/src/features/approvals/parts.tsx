@@ -1,6 +1,8 @@
 import {
   type Approval,
   type ApprovalEmail,
+  type ConnectorDef,
+  type CustomServer,
   useCancelApproval,
   useCatalog,
   useCustomServers,
@@ -22,7 +24,7 @@ import { nextLabel } from "@dougbot/client/lib/format";
 import { connectorName } from "@dougbot/client/lib/scopes";
 import { isPersonal } from "@dougbot/client/lib/workspace-mode";
 import type { TFunction } from "i18next";
-import { type ReactNode, useState } from "react";
+import { memo, type ReactNode, useCallback, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Alert, Platform, Pressable, StyleSheet, View } from "react-native";
 import Animated from "react-native-reanimated";
@@ -90,13 +92,73 @@ export function approveLabel(t: TFunction, a: Pick<Approval, "tool" | "scope">):
   return goes ? t(`mobile.vidro.chat.approveAs.${goes}`) : t("mobile.approval.approve");
 }
 
+export type ApprovalSource =
+  | { kind: "mail"; name: string; def: null; image: undefined; logo: false }
+  | { kind: "builtin"; name: string; def: null; image: undefined; logo: false }
+  | { kind: "connector"; name: string; def: ConnectorDef | null; image: string | null | undefined; logo: boolean };
+
+const EMPTY_DEFS: ConnectorDef[] = [];
+
+/** Resolves an approval's source in O(1) using pre-indexed connector and custom-server maps. */
+export function resolveApprovalSource(
+  a: Approval,
+  ctx: {
+    t: TFunction;
+    defs: ConnectorDef[];
+    defsById: ReadonlyMap<string, ConnectorDef>;
+    serversById: ReadonlyMap<string, CustomServer>;
+  },
+): ApprovalSource {
+  if (a.email && fromMailbox(a))
+    return { kind: "mail", name: a.email.mailbox, def: null, image: undefined, logo: false };
+  if (!a.connector)
+    return { kind: "builtin", name: ctx.t("approvals.panel.builtIn"), def: null, image: undefined, logo: false };
+  const customId = a.connector.startsWith("custom:") ? a.connector.slice("custom:".length) : null;
+  const server = customId ? ctx.serversById.get(customId) : undefined;
+  const custom = server ? fromServer(server, ctx.defs) : null;
+  const def = custom ? custom.def : (ctx.defsById.get(a.connector) ?? null);
+  const name = custom
+    ? itemName(ctx.t, custom)
+    : customId
+      ? ctx.t("approvals.panel.orgConnector")
+      : def
+        ? connectorName(ctx.t, def)
+        : a.connector;
+  return { kind: "connector", name, def, image: custom?.image, logo: hasOwnMark(def, custom?.image) };
+}
+
+function useApprovalSourceResolver(hasCustom: boolean) {
+  const { t } = useTranslation();
+  const orgId = useOrgId();
+  const catalog = useCatalog();
+  const servers = useCustomServers(orgId, hasCustom);
+  const defs = catalog.data?.connectors ?? EMPTY_DEFS;
+  const defsById = useMemo(() => {
+    const map = new Map<string, ConnectorDef>();
+    for (const def of defs) map.set(def.id, def);
+    return map;
+  }, [defs]);
+  const serversById = useMemo(() => {
+    const map = new Map<string, CustomServer>();
+    if (servers.data) {
+      for (const s of servers.data) map.set(s.id, s);
+    }
+    return map;
+  }, [servers.data]);
+  return useCallback(
+    (a: Approval): ApprovalSource => resolveApprovalSource(a, { t, defs, defsById, serversById }),
+    [t, defs, defsById, serversById],
+  );
+}
+
 /**
  * The app a request goes through: the connector (a server connected by address goes by its preset's mark and its
  * own name), a mailbox for an email, our own tools otherwise. Its name heads the request's source line. `logo`: a
  * connector with a mark of its own (`hasOwnMark`), which a line of words may carry in place of its name.
  */
-export function useApprovalSource(a: Approval) {
-  return useApprovalSources([a])(a);
+export function useApprovalSource(a: Approval): ApprovalSource {
+  const resolve = useApprovalSourceResolver(Boolean(a.connector?.startsWith("custom:")));
+  return resolve(a);
 }
 
 /**
@@ -104,32 +166,8 @@ export function useApprovalSource(a: Approval) {
  * by address are asked for only when one of the requests goes through one.
  */
 export function useApprovalSources(list: readonly Pick<Approval, "connector">[]) {
-  const { t } = useTranslation();
-  const orgId = useOrgId();
-  const catalog = useCatalog();
-  const servers = useCustomServers(
-    orgId,
-    list.some((a) => a.connector?.startsWith("custom:")),
-  );
-  const defs = catalog.data?.connectors ?? [];
-  return (a: Approval) => {
-    if (a.email && fromMailbox(a))
-      return { kind: "mail" as const, name: a.email.mailbox, def: null, image: undefined, logo: false };
-    if (!a.connector)
-      return { kind: "builtin" as const, name: t("approvals.panel.builtIn"), def: null, image: undefined, logo: false };
-    const customId = a.connector.startsWith("custom:") ? a.connector.slice("custom:".length) : null;
-    const server = customId ? servers.data?.find((s) => s.id === customId) : undefined;
-    const custom = server ? fromServer(server, defs) : null;
-    const def = custom ? custom.def : (defs.find((d) => d.id === a.connector) ?? null);
-    const name = custom
-      ? itemName(t, custom)
-      : customId
-        ? t("approvals.panel.orgConnector")
-        : def
-          ? connectorName(t, def)
-          : a.connector;
-    return { kind: "connector" as const, name, def, image: custom?.image, logo: hasOwnMark(def, custom?.image) };
-  };
+  const hasCustom = list.some((a) => a.connector?.startsWith("custom:"));
+  return useApprovalSourceResolver(hasCustom);
 }
 
 /**
@@ -229,32 +267,37 @@ export function useConnectorNamer(a: Pick<Approval, "connector">): (id: string) 
   const catalog = useCatalog();
   const customId = a.connector?.startsWith("custom:") ? a.connector.slice("custom:".length) : null;
   const servers = useCustomServers(orgId, customId !== null);
-  return (id) => {
-    if (customId) {
-      const server = servers.data?.find((s) => s.id === customId);
-      return server
-        ? itemName(t, fromServer(server, catalog.data?.connectors ?? []))
-        : t("approvals.panel.orgConnector");
-    }
-    const def = catalog.data?.connectors.find((d) => d.id === id);
-    return def ? connectorName(t, def) : id;
-  };
+  const defs = catalog.data?.connectors ?? EMPTY_DEFS;
+  const defsById = useMemo(() => {
+    const map = new Map<string, ConnectorDef>();
+    for (const def of defs) map.set(def.id, def);
+    return map;
+  }, [defs]);
+  const customServer = useMemo(
+    () => (customId ? servers.data?.find((s) => s.id === customId) : undefined),
+    [customId, servers.data],
+  );
+  return useCallback(
+    (id: string) => {
+      if (customId) {
+        return customServer ? itemName(t, fromServer(customServer, defs)) : t("approvals.panel.orgConnector");
+      }
+      const def = defsById.get(id);
+      return def ? connectorName(t, def) : id;
+    },
+    [customId, customServer, defs, defsById, t],
+  );
 }
 
-/**
- * The app a request goes through, as a mark on a tile (`useApprovalSource`); its name is read aloud. `bare`: the mark
- * alone, as a request card's name line draws it.
- */
-export function ApprovalMark({
-  approval: a,
-  size = 20,
-  bare = false,
+const ApprovalMarkView = memo(function ApprovalMarkView({
+  source,
+  size,
+  bare,
 }: {
-  approval: Approval;
-  size?: number;
-  bare?: boolean;
+  source: ApprovalSource;
+  size: number;
+  bare: boolean;
 }) {
-  const source = useApprovalSource(a);
   return (
     <View accessible accessibilityLabel={source.name}>
       {source.kind === "mail" ? (
@@ -266,7 +309,53 @@ export function ApprovalMark({
       )}
     </View>
   );
+});
+
+function ConnectorApprovalMark({ approval: a, size, bare }: { approval: Approval; size: number; bare: boolean }) {
+  const source = useApprovalSource(a);
+  return <ApprovalMarkView source={source} size={size} bare={bare} />;
 }
+
+function BuiltinApprovalMark({ size, bare }: { size: number; bare: boolean }) {
+  const { t } = useTranslation();
+  return (
+    <ApprovalMarkView
+      source={{ kind: "builtin", name: t("approvals.panel.builtIn"), def: null, image: undefined, logo: false }}
+      size={size}
+      bare={bare}
+    />
+  );
+}
+
+/**
+ * The app a request goes through, as a mark on a tile (`useApprovalSource`); its name is read aloud. `bare`: the mark
+ * alone, as a request card's name line draws it. Pass a hoisted `source` from `useApprovalSources` to avoid per-row
+ * catalog/server subscriptions; mail and built-in approvals never subscribe either.
+ */
+export const ApprovalMark = memo(function ApprovalMark({
+  approval: a,
+  source,
+  size = 20,
+  bare = false,
+}: {
+  approval: Approval;
+  source?: ApprovalSource;
+  size?: number;
+  bare?: boolean;
+}) {
+  if (source) return <ApprovalMarkView source={source} size={size} bare={bare} />;
+  if (a.email && fromMailbox(a)) {
+    return (
+      <ApprovalMarkView
+        source={{ kind: "mail", name: a.email.mailbox, def: null, image: undefined, logo: false }}
+        size={size}
+        bare={bare}
+      />
+    );
+  }
+  if (!a.connector) return <BuiltinApprovalMark size={size} bare={bare} />;
+  return <ConnectorApprovalMark approval={a} size={size} bare={bare} />;
+});
 
 /**
  * Where a request acts and through what (ADR 0273). On its card (`card`), under `title`: only a connector's, only what

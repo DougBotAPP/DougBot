@@ -1,5 +1,6 @@
 import type {
   Agent,
+  ApiRule,
   MailFolder,
   Routine,
   RoutineConnectorTrigger,
@@ -123,34 +124,67 @@ export function routineSections<T extends Routine>(
 ): RoutineSections<T> {
   const kind = filter.kind ?? "all";
   const query = foldRoutineSearch(filter.query.trim());
-  const shown = list.filter(
-    (r) =>
-      (!filter.agentId || r.agentId === filter.agentId) &&
-      (!query ||
+  const hasQuery = query.length > 0;
+  const includeDone = kind === "all" || kind === "once" || kind === "done";
+  const { status, agentId } = filter;
+
+  const live: T[] = [];
+  const paused: T[] = [];
+  const done: T[] = [];
+  let allCount = 0;
+  let attentionCount = 0;
+  let activeCount = 0;
+  let pausedCount = 0;
+  let eventCount = 0;
+
+  for (const r of list) {
+    if (agentId && r.agentId !== agentId) continue;
+    if (hasQuery) {
+      const matched =
         foldRoutineSearch(`${r.name} ${r.prompt ?? ""} ${r.widget?.title ?? ""}`).includes(query) ||
         (r.trigger.type === "schedule" && r.trigger.cron.includes(query)) ||
-        foldRoutineSearch(whenOf(r)).includes(query)),
-  );
-  const current =
-    kind === "done" ? [] : shown.filter((r) => !isDoneOnce(r) && matchesRoutineKind(r, kind === "all" ? "all" : kind));
-  const byStatus = (r: T) =>
-    filter.status === "all" ||
-    (filter.status === "attention" && routineNeedsAttention(r)) ||
-    (filter.status === "active" && r.active) ||
-    (filter.status === "paused" && isPaused(r)) ||
-    (filter.status === "event" && isEventDriven(r));
+        foldRoutineSearch(whenOf(r)).includes(query);
+      if (!matched) continue;
+    }
+    if (isDoneOnce(r)) {
+      if (includeDone) done.push(r);
+      continue;
+    }
+    if (kind === "done" || !matchesRoutineKind(r, kind === "all" ? "all" : kind)) continue;
+
+    allCount += 1;
+    const needsAttention = routineNeedsAttention(r);
+    const active = r.active;
+    const pausedFlag = isPaused(r);
+    const eventFlag = isEventDriven(r);
+    if (needsAttention) attentionCount += 1;
+    if (active) activeCount += 1;
+    if (pausedFlag) pausedCount += 1;
+    if (eventFlag) eventCount += 1;
+
+    const statusMatches =
+      status === "all" ||
+      (status === "attention" && needsAttention) ||
+      (status === "active" && active) ||
+      (status === "paused" && pausedFlag) ||
+      (status === "event" && eventFlag);
+    if (!statusMatches) continue;
+    if (pausedFlag) paused.push(r);
+    else live.push(r);
+  }
+
   return {
-    live: current.filter((r) => byStatus(r) && !isPaused(r)),
-    paused: current.filter((r) => byStatus(r) && isPaused(r)),
-    done: kind === "all" || kind === "once" || kind === "done" ? shown.filter(isDoneOnce) : [],
+    live,
+    paused,
+    done,
     counts: {
-      all: current.length,
-      attention: current.filter(routineNeedsAttention).length,
-      active: current.filter((r) => r.active).length,
-      paused: current.filter(isPaused).length,
-      event: current.filter(isEventDriven).length,
+      all: allCount,
+      attention: attentionCount,
+      active: activeCount,
+      paused: pausedCount,
+      event: eventCount,
     },
-    filtered: Boolean(filter.agentId) || query.length > 0 || filter.status !== "all" || kind !== "all",
+    filtered: Boolean(agentId) || hasQuery || status !== "all" || kind !== "all",
   };
 }
 
@@ -501,6 +535,69 @@ export function draftInput(d: RoutineDraft): RoutineInput {
 /** An instant to the minute (a one-off's "when", as the form shows and compares it). */
 const minuteOf = (iso: string) => Math.floor(Date.parse(iso) / 60_000);
 
+function sameList<T>(a: readonly T[] | undefined, b: readonly T[] | undefined): boolean {
+  const al = a?.length ?? 0;
+  const bl = b?.length ?? 0;
+  if (al !== bl) return false;
+  if (!a || !b) return true;
+  for (let i = 0; i < al; i++) if (a[i] !== b[i]) return false;
+  return true;
+}
+
+function sameConnectorFilter(a: RoutineConnectorTrigger["filter"], b: RoutineConnectorTrigger["filter"]): boolean {
+  return (
+    (a.to?.trim().toLowerCase() ?? "") === (b.to?.trim().toLowerCase() ?? "") &&
+    (a.subject?.trim() ?? "") === (b.subject?.trim() ?? "") &&
+    sameList(a.from, b.from)
+  );
+}
+
+function sameEmailFilter(a: RoutineEmailFilter, b: RoutineEmailFilter | undefined): boolean {
+  return (
+    (a.subject?.trim() ?? "") === (b?.subject?.trim() ?? "") &&
+    (a.text?.trim() ?? "") === (b?.text?.trim() ?? "") &&
+    sameList(a.from, b?.from)
+  );
+}
+
+let lastSavedRuleJson: string | null = null;
+let lastSavedRuleParsed: ApiRule | null = null;
+
+function parseSavedApiRule(savedRule: string): ApiRule | null {
+  if (savedRule === lastSavedRuleJson) return lastSavedRuleParsed;
+  lastSavedRuleJson = savedRule;
+  try {
+    const parsed = JSON.parse(savedRule) as unknown;
+    lastSavedRuleParsed = parsed && typeof parsed === "object" && !Array.isArray(parsed) ? (parsed as ApiRule) : null;
+  } catch {
+    lastSavedRuleParsed = null;
+  }
+  return lastSavedRuleParsed;
+}
+
+function sameApiRule(a: ApiRule, b: ApiRule): boolean {
+  return (
+    a.freq === b.freq &&
+    a.interval === b.interval &&
+    a.timezone === b.timezone &&
+    a.start === b.start &&
+    (a.until ?? null) === (b.until ?? null) &&
+    (a.count ?? null) === (b.count ?? null) &&
+    a.bySetPos === b.bySetPos &&
+    sameList(a.times, b.times) &&
+    sameList(a.byWeekday, b.byWeekday) &&
+    sameList(a.byMonth, b.byMonth) &&
+    sameList(a.byMonthDay, b.byMonthDay)
+  );
+}
+
+function scheduleRuleChanged(rule: RecurrenceRule, savedRule: string): boolean {
+  const next = toApiRule(rule);
+  const saved = parseSavedApiRule(savedRule);
+  if (saved) return !sameApiRule(next, saved);
+  return JSON.stringify(next) !== savedRule;
+}
+
 /**
  * What changed against the routine (`PATCH` sends only this). `savedRule` is the routine's rule as the API
  * takes it, read when the form opened (`JSON.stringify(toApiRule(ruleOf(r, savedZone)))`): "when" counts as
@@ -509,27 +606,25 @@ const minuteOf = (iso: string) => Math.floor(Date.parse(iso) / 60_000);
  */
 export function draftChanges(r: Routine, d: RoutineDraft, savedRule: string, ruleTyped = false): RoutinePatch {
   const patch: RoutinePatch = {};
-  if (d.name.trim() && d.name.trim() !== r.name) patch.name = d.name.trim();
-  if (r.prompt !== null && d.prompt.trim() !== r.prompt) patch.prompt = d.prompt.trim();
+  const trimmedName = d.name.trim();
+  if (trimmedName && trimmedName !== r.name) patch.name = trimmedName;
+  const trimmedPrompt = d.prompt.trim();
+  if (r.prompt !== null && trimmedPrompt !== r.prompt) patch.prompt = trimmedPrompt;
   if (d.agentId !== r.agentId) patch.agentId = d.agentId;
   if (d.target !== TARGET_KEEP && d.target !== targetChoice(r.target)) patch.target = draftTarget(d);
   const once = d.rule.freq === "once";
   const triggerChanged =
     d.kind === "connector"
       ? r.trigger.type !== "connector" ||
-        JSON.stringify(connectorTrigger(d.connector)) !==
-          JSON.stringify(connectorTrigger({ connectionId: r.trigger.connectionId, filter: r.trigger.filter }))
+        d.connector.connectionId !== r.trigger.connectionId ||
+        !sameConnectorFilter(d.connector.filter, r.trigger.filter)
       : d.kind === "webhook"
         ? r.trigger.type !== "webhook"
         : d.kind === "email"
           ? r.trigger.type !== "email" ||
-            JSON.stringify(emailTrigger(d.email)) !==
-              JSON.stringify({
-                type: "email",
-                accountId: r.trigger.accountId,
-                folder: r.trigger.folder,
-                filter: cleanFilter(r.trigger.filter ?? {}),
-              })
+            d.email.accountId !== r.trigger.accountId ||
+            (d.email.folder || INBOX) !== r.trigger.folder ||
+            !sameEmailFilter(d.email.filter, r.trigger.filter)
           : d.kind === "event"
             ? r.trigger.type !== "event" || r.trigger.event !== d.event
             : once
@@ -539,7 +634,7 @@ export function draftChanges(r: Routine, d: RoutineDraft, savedRule: string, rul
               : r.trigger.type !== "schedule" ||
                 // A routine kept as a cron (every N minutes) changes only with a phrase read into a rule (`ruleTyped`):
                 // its form holds a placeholder rule, which must never replace it.
-                (r.trigger.rule ? JSON.stringify(toApiRule(d.rule)) !== savedRule : ruleTyped);
+                (r.trigger.rule ? scheduleRuleChanged(d.rule, savedRule) : ruleTyped);
   if (triggerChanged) patch.trigger = draftTrigger(d);
   if (d.active !== r.active) patch.active = d.active;
   if (d.report !== r.report) patch.report = d.report;

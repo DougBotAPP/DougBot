@@ -137,14 +137,16 @@ export function zoomCamera(camera: Camera, next: number, focal: Point, frame: Fr
 export function edgeX(gx: number, frozen: boolean, camera: Camera, axes: GridAxes): number {
   "worklet";
   if (frozen) return axes.headerW + gx * camera.s;
-  return paneOrigin(axes, camera.s).x + (gx - camera.x) * camera.s;
+  const originX = axes.headerW + (axes.colStarts[axes.frozenCols] ?? 0) * camera.s;
+  return originX + (gx - camera.x) * camera.s;
 }
 
 /** A row edge's y on screen. */
 export function edgeY(gy: number, frozen: boolean, camera: Camera, axes: GridAxes): number {
   "worklet";
   if (frozen) return HEADER_H + gy * camera.s;
-  return paneOrigin(axes, camera.s).y + (gy - camera.y) * camera.s;
+  const originY = HEADER_H + (axes.rowStarts[axes.frozenRows] ?? 0) * camera.s;
+  return originY + (gy - camera.y) * camera.s;
 }
 
 /**
@@ -153,19 +155,21 @@ export function edgeY(gy: number, frozen: boolean, camera: Camera, axes: GridAxe
  */
 export function hitCell(p: Point, camera: Camera, axes: GridAxes): { row: number; col: number } {
   "worklet";
-  const f = frozenSize(axes);
-  const origin = paneOrigin(axes, camera.s);
+  const fw = axes.colStarts[axes.frozenCols] ?? 0;
+  const fh = axes.rowStarts[axes.frozenRows] ?? 0;
+  const originX = axes.headerW + fw * camera.s;
+  const originY = HEADER_H + fh * camera.s;
   let col = -1;
   if (p.x >= axes.headerW) {
     // On the frozen columns the point never reaches past them; on the rest it reads through the camera.
     const gx =
-      p.x < origin.x ? Math.min((p.x - axes.headerW) / camera.s, f.w - 0.001) : camera.x + (p.x - origin.x) / camera.s;
+      p.x < originX ? Math.min((p.x - axes.headerW) / camera.s, fw - 0.001) : camera.x + (p.x - originX) / camera.s;
     col = indexAt(axes.colStarts, gx);
   }
   let row = -1;
   if (p.y >= HEADER_H) {
     const gy =
-      p.y < origin.y ? Math.min((p.y - HEADER_H) / camera.s, f.h - 0.001) : camera.y + (p.y - origin.y) / camera.s;
+      p.y < originY ? Math.min((p.y - HEADER_H) / camera.s, fh - 0.001) : camera.y + (p.y - originY) / camera.s;
     row = indexAt(axes.rowStarts, gy);
   }
   return { row, col };
@@ -184,14 +188,21 @@ export function boxOnScreen(
   const rows = axes.rowStarts.length - 1;
   const cols = axes.colStarts.length - 1;
   if (box.r1 < 0 || box.c1 < 0 || box.r2 >= rows || box.c2 >= cols || box.r1 > box.r2 || box.c1 > box.c2) return null;
-  const origin = paneOrigin(axes, camera.s);
-  const x1 = edgeX(axes.colStarts[box.c1] ?? 0, box.c1 < axes.frozenCols, camera, axes);
-  const x2 = edgeX(axes.colStarts[box.c2 + 1] ?? 0, box.c2 < axes.frozenCols, camera, axes);
-  const y1 = edgeY(axes.rowStarts[box.r1] ?? 0, box.r1 < axes.frozenRows, camera, axes);
-  const y2 = edgeY(axes.rowStarts[box.r2 + 1] ?? 0, box.r2 < axes.frozenRows, camera, axes);
+  const s = camera.s;
+  const headerW = axes.headerW;
+  const originX = headerW + (axes.colStarts[axes.frozenCols] ?? 0) * s;
+  const originY = HEADER_H + (axes.rowStarts[axes.frozenRows] ?? 0) * s;
+  const gx1 = axes.colStarts[box.c1] ?? 0;
+  const gx2 = axes.colStarts[box.c2 + 1] ?? 0;
+  const gy1 = axes.rowStarts[box.r1] ?? 0;
+  const gy2 = axes.rowStarts[box.r2 + 1] ?? 0;
+  const x1 = box.c1 < axes.frozenCols ? headerW + gx1 * s : originX + (gx1 - camera.x) * s;
+  const x2 = box.c2 < axes.frozenCols ? headerW + gx2 * s : originX + (gx2 - camera.x) * s;
+  const y1 = box.r1 < axes.frozenRows ? HEADER_H + gy1 * s : originY + (gy1 - camera.y) * s;
+  const y2 = box.r2 < axes.frozenRows ? HEADER_H + gy2 * s : originY + (gy2 - camera.y) * s;
   // What scrolls hides under the frozen part; nothing goes over the headers.
-  const left = box.c1 < axes.frozenCols ? axes.headerW : origin.x;
-  const top = box.r1 < axes.frozenRows ? HEADER_H : origin.y;
+  const left = box.c1 < axes.frozenCols ? headerW : originX;
+  const top = box.r1 < axes.frozenRows ? HEADER_H : originY;
   const x = Math.max(x1, left);
   const y = Math.max(y1, top);
   return { x, y, w: Math.max(0, x2 - x), h: Math.max(0, y2 - y) };
@@ -266,29 +277,45 @@ export function revealCamera(camera: Camera, box: GridBox, frame: Frame, axes: G
 export function gridSegments(camera: Camera, frame: Frame, axes: GridAxes): number[] {
   "worklet";
   const out: number[] = [];
-  const rows = axes.rowStarts.length - 1;
-  const cols = axes.colStarts.length - 1;
+  const { colStarts, rowStarts, frozenCols, frozenRows, headerW } = axes;
+  const rows = rowStarts.length - 1;
+  const cols = colStarts.length - 1;
   if (rows <= 0 || cols <= 0) return out;
-  const v = visibleBox(camera, frame, axes);
-  const right = Math.min(frame.width, edgeX(axes.colStarts[cols] ?? 0, cols <= axes.frozenCols, camera, axes));
-  const bottom = Math.min(frame.height, edgeY(axes.rowStarts[rows] ?? 0, rows <= axes.frozenRows, camera, axes));
-  const origin = paneOrigin(axes, camera.s);
+  const s = camera.s;
+  const camX = camera.x;
+  const camY = camera.y;
+  const fw = colStarts[frozenCols] ?? 0;
+  const fh = rowStarts[frozenRows] ?? 0;
+  const originX = headerW + fw * s;
+  const originY = HEADER_H + fh * s;
+  const seenW = Math.max(0, (frame.width - headerW) / s - fw);
+  const seenH = Math.max(0, (frame.height - HEADER_H) / s - fh);
+  const r1 = Math.max(frozenRows, indexAt(rowStarts, camY));
+  const r2 = indexAt(rowStarts, camY + seenH);
+  const c1 = Math.max(frozenCols, indexAt(colStarts, camX));
+  const c2 = indexAt(colStarts, camX + seenW);
+  const lastCol = colStarts[cols] ?? 0;
+  const lastRow = rowStarts[rows] ?? 0;
+  const right = Math.min(frame.width, cols <= frozenCols ? headerW + lastCol * s : originX + (lastCol - camX) * s);
+  const bottom = Math.min(frame.height, rows <= frozenRows ? HEADER_H + lastRow * s : originY + (lastRow - camY) * s);
   // Columns: the frozen ones, then the scrolling ones on screen.
-  for (let c = 1; c <= axes.frozenCols; c++) {
-    const x = edgeX(axes.colStarts[c] ?? 0, true, camera, axes);
+  for (let c = 1; c <= frozenCols; c++) {
+    const x = headerW + (colStarts[c] ?? 0) * s;
     out.push(x, 0, x, bottom);
   }
-  for (let c = Math.max(v.c1, axes.frozenCols) + 1; c <= Math.min(v.c2 + 1, cols); c++) {
-    const x = edgeX(axes.colStarts[c] ?? 0, false, camera, axes);
-    if (x > origin.x && x <= frame.width) out.push(x, 0, x, bottom);
+  const maxCol = Math.min(c2 + 1, cols);
+  for (let c = Math.max(c1, frozenCols) + 1; c <= maxCol; c++) {
+    const x = originX + ((colStarts[c] ?? 0) - camX) * s;
+    if (x > originX && x <= frame.width) out.push(x, 0, x, bottom);
   }
-  for (let r = 1; r <= axes.frozenRows; r++) {
-    const y = edgeY(axes.rowStarts[r] ?? 0, true, camera, axes);
+  for (let r = 1; r <= frozenRows; r++) {
+    const y = HEADER_H + (rowStarts[r] ?? 0) * s;
     out.push(0, y, right, y);
   }
-  for (let r = Math.max(v.r1, axes.frozenRows) + 1; r <= Math.min(v.r2 + 1, rows); r++) {
-    const y = edgeY(axes.rowStarts[r] ?? 0, false, camera, axes);
-    if (y > origin.y && y <= frame.height) out.push(0, y, right, y);
+  const maxRow = Math.min(r2 + 1, rows);
+  for (let r = Math.max(r1, frozenRows) + 1; r <= maxRow; r++) {
+    const y = originY + ((rowStarts[r] ?? 0) - camY) * s;
+    if (y > originY && y <= frame.height) out.push(0, y, right, y);
   }
   return out;
 }

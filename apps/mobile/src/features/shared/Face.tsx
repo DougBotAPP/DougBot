@@ -37,6 +37,27 @@ interface FaceProps {
 }
 
 /**
+ * Structural prop comparator for `Face`: callers across lists and chat screens frequently pass inline
+ * `who={{ type, id }}` object literals, which defeats default `React.memo` shallow equality.
+ */
+export function sameFaceProps(a: FaceProps, b: FaceProps): boolean {
+  return (
+    a.who?.type === b.who?.type &&
+    a.who?.id === b.who?.id &&
+    a.size === b.size &&
+    a.mode === b.mode &&
+    a.estado === b.estado &&
+    a.channelId === b.channelId &&
+    a.live === b.live &&
+    a.framed === b.framed &&
+    a.presence === b.presence &&
+    a.dot === b.dot &&
+    a.ring === b.ring &&
+    a.radius === b.radius
+  );
+}
+
+/**
  * A person's or an agent's face. Agents are living bodies; long lists pass
  * `live={false}` (a still frame). `presence`: its badge on the corner (ADR 0084), ringed in `ring` (the surface
  * behind; default the page's color).
@@ -62,7 +83,7 @@ export const Face = memo(function Face(props: FaceProps) {
     );
   if (rowEnv) return <FaceCore {...props} dir={rowEnv.dir} presenceOf={rowEnv.presenceOf} />;
   return <FaceStandalone {...props} />;
-});
+}, sameFaceProps);
 
 function FaceStandalone(props: FaceProps) {
   const dir = useDirectory();
@@ -84,7 +105,7 @@ function FaceCore({
   const face = <PersonAvatar name={dir.nameOf(who) || "?"} size={size} photo={photo} radius={radius} />;
   if (!presence || !who?.id || !dot) return face;
   return (
-    <Badged who={{ type: who.type, id: who.id }} size={size} ring={ring} inset={0} presenceOf={givenPresence}>
+    <Badged whoType={who.type} whoId={who.id} size={size} ring={ring} inset={0} presenceOf={givenPresence}>
       {face}
     </Badged>
   );
@@ -318,7 +339,8 @@ export function agentBadgeInset(look: AgentLookInput, size: number, framed?: boo
 
 /** A face with its presence (people's from the people, agents' from their work); none while it loads. */
 function Badged({
-  who,
+  whoType,
+  whoId,
   size,
   ring,
   inset,
@@ -327,7 +349,8 @@ function Badged({
   presenceOf: givenPresence,
   children,
 }: {
-  who: { type: string; id: string };
+  whoType: string;
+  whoId: string;
   size: number;
   ring: string | undefined;
   inset: number;
@@ -337,8 +360,7 @@ function Badged({
   children: ReactNode;
 }) {
   if (givenPresence) {
-    const presence =
-      who.type === "agent" ? givenPresence.agent(who.id)?.presence : givenPresence.person(who.id)?.presence;
+    const presence = whoType === "agent" ? givenPresence.agent(whoId)?.presence : givenPresence.person(whoId)?.presence;
     return (
       <WithPresence
         size={size}
@@ -353,14 +375,15 @@ function Badged({
     );
   }
   return (
-    <BadgedWithHook who={who} size={size} ring={ring} inset={inset} corner={corner} dot={dot}>
+    <BadgedWithHook whoType={whoType} whoId={whoId} size={size} ring={ring} inset={inset} corner={corner} dot={dot}>
       {children}
     </BadgedWithHook>
   );
 }
 
 function BadgedWithHook({
-  who,
+  whoType,
+  whoId,
   size,
   ring,
   inset,
@@ -368,7 +391,8 @@ function BadgedWithHook({
   dot = true,
   children,
 }: {
-  who: { type: string; id: string };
+  whoType: string;
+  whoId: string;
   size: number;
   ring: string | undefined;
   inset: number;
@@ -378,7 +402,7 @@ function BadgedWithHook({
 }) {
   const of = usePresenceOf();
   // An agent's face says free, at work, waiting on you, out or offline (ADR 0084 addendum); a person's, theirs.
-  const presence = who.type === "agent" ? of.agent(who.id)?.presence : of.person(who.id)?.presence;
+  const presence = whoType === "agent" ? of.agent(whoId)?.presence : of.person(whoId)?.presence;
   return (
     <WithPresence
       size={size}

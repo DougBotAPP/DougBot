@@ -3,11 +3,12 @@
  *
  * One `useFrameCallback` (guarded by `apps/mobile/src/lib/ui-guard.ts` at app launch) advances a single Reanimated
  * `SharedValue<number>` in seconds, and runs ONLY while at least one live bot is mounted on a focused screen and the
- * app is in the foreground. Zero JS-thread work per frame, zero Fabric commits.
+ * app is in the foreground. Zero JS-thread work per frame, zero Fabric commits, and zero root React re-renders when
+ * live bots mount/unmount or AppState transitions.
  */
-import { createContext, type ReactNode, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
+import { createContext, type ReactNode, useCallback, useContext, useEffect, useMemo, useRef } from "react";
 import { AppState } from "react-native";
-import { type SharedValue, useFrameCallback, useSharedValue } from "react-native-reanimated";
+import { makeMutable, type SharedValue, useFrameCallback, useSharedValue } from "react-native-reanimated";
 import { CALM } from "@/ui/calm";
 
 interface BotClockContextValue {
@@ -17,32 +18,31 @@ interface BotClockContextValue {
 
 const BotClockContext = createContext<BotClockContextValue | null>(null);
 
+let stillFallbackClock: SharedValue<number> | null = null;
+
+/** Lazily allocates a single still clock only for isolated callers rendered outside `BotClockProvider`. */
+function getStillFallbackClock(): SharedValue<number> {
+  if (!stillFallbackClock) {
+    stillFallbackClock =
+      typeof makeMutable === "function"
+        ? makeMutable(0)
+        : ({
+            value: 0,
+            get: () => 0,
+            set: () => {},
+            addListener: () => {},
+            removeListener: () => {},
+            modify: () => {},
+          } as SharedValue<number>);
+  }
+  return stillFallbackClock;
+}
+
 export function BotClockProvider({ children }: { children: ReactNode }) {
   const time = useSharedValue(0);
   const countRef = useRef(0);
-  const [hasActive, setHasActive] = useState(false);
-  const [appActive, setAppActive] = useState(() => AppState.currentState === "active");
-
-  useEffect(() => {
-    const sub = AppState.addEventListener("change", (state) => {
-      setAppActive(state === "active");
-    });
-    return () => sub.remove();
-  }, []);
-
-  const retain = useCallback(() => {
-    countRef.current += 1;
-    if (countRef.current === 1) setHasActive(true);
-    let released = false;
-    return () => {
-      if (released) return;
-      released = true;
-      countRef.current = Math.max(0, countRef.current - 1);
-      if (countRef.current === 0) setHasActive(false);
-    };
-  }, []);
-
-  const running = hasActive && appActive && !CALM;
+  const appActiveRef = useRef(AppState.currentState === "active");
+  const runningRef = useRef(false);
 
   // One frame callback for the entire app, guarded by `ui-guard.ts` (`_frameCallbackRegistry`).
   const frame = useFrameCallback((info) => {
@@ -54,10 +54,40 @@ export function BotClockProvider({ children }: { children: ReactNode }) {
       time.value = Number.isFinite(next) ? next : 0;
     }
   }, false);
+  const frameRef = useRef(frame);
+  frameRef.current = frame;
+
+  const syncActive = useCallback(() => {
+    const next = countRef.current > 0 && appActiveRef.current && !CALM;
+    if (next === runningRef.current) return;
+    runningRef.current = next;
+    frameRef.current.setActive(next);
+  }, []);
 
   useEffect(() => {
-    frame.setActive(running);
-  }, [frame, running]);
+    syncActive();
+    const sub = AppState.addEventListener("change", (state) => {
+      appActiveRef.current = state === "active";
+      syncActive();
+    });
+    return () => {
+      sub.remove();
+      runningRef.current = false;
+      frameRef.current.setActive(false);
+    };
+  }, [syncActive]);
+
+  const retain = useCallback(() => {
+    countRef.current += 1;
+    if (countRef.current === 1) syncActive();
+    let released = false;
+    return () => {
+      if (released) return;
+      released = true;
+      countRef.current = Math.max(0, countRef.current - 1);
+      if (countRef.current === 0) syncActive();
+    };
+  }, [syncActive]);
 
   const value = useMemo(() => ({ time, retain }), [time, retain]);
   return <BotClockContext.Provider value={value}>{children}</BotClockContext.Provider>;
@@ -65,16 +95,16 @@ export function BotClockProvider({ children }: { children: ReactNode }) {
 
 /**
  * Returns the shared UI-thread time (in seconds) and retains the clock while `active` is true.
- * Outside `BotClockProvider` (isolated tests/previews), returns a still local shared value.
+ * Outside `BotClockProvider` (isolated tests/previews), lazily returns a shared still fallback without allocating
+ * dead JSI `SharedValue` instances for every mounted bot inside the app.
  */
 export function useBotClock(active: boolean): SharedValue<number> {
   const ctx = useContext(BotClockContext);
-  const fallback = useSharedValue(0);
 
   useEffect(() => {
     if (!ctx || !active) return;
     return ctx.retain();
   }, [ctx, active]);
 
-  return ctx ? ctx.time : fallback;
+  return ctx ? ctx.time : getStillFallbackClock();
 }

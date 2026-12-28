@@ -1,5 +1,5 @@
 import type { BotKitState } from "@dougbot/client/lib/bot-state";
-import type { ReactNode } from "react";
+import { memo, type ReactNode, useId, useMemo } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, Text as RNText, ScrollView, type StyleProp, StyleSheet, View, type ViewStyle } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -149,6 +149,24 @@ const FACE = 84;
  * as glass menus. Everything else (Tarefas, Ajustes, its month, who it answers to, its day) stays under it, behind
  * "Avançado" in simple mode.
  */
+const ProfileAmbientGlow = memo(function ProfileAmbientGlow({ glow }: { glow: string }) {
+  const rawId = useId();
+  const id = useMemo(() => `amb${rawId.replace(/[^a-zA-Z0-9]/g, "")}`, [rawId]);
+  return (
+    <View pointerEvents="none" style={styles.ambient}>
+      <Svg width="100%" height="100%">
+        <Defs>
+          <RadialGradient id={id} cx="50%" cy="50%" rx="50%" ry="50%">
+            <Stop offset="0" stopColor={glow} stopOpacity={0.1} />
+            <Stop offset="1" stopColor={glow} stopOpacity={0} />
+          </RadialGradient>
+        </Defs>
+        <Rect x="0" y="0" width="100%" height="100%" fill={`url(#${id})`} />
+      </Svg>
+    </View>
+  );
+});
+
 export function ProfileView(p: ProfileViewProps) {
   const { t } = useTranslation();
   const c = useColors();
@@ -157,7 +175,12 @@ export function ProfileView(p: ProfileViewProps) {
   const insets = useSafeAreaInsets();
   const glow = botColor(p.face.look);
   const dot = p.state?.tone === "working" ? c.green : p.state?.tone === "waiting" ? c.amber : c.faint;
-  const call = p.actions.find((a) => a.key === "call");
+  const call = useMemo(() => p.actions.find((a) => a.key === "call"), [p.actions]);
+  const avatarAgent = useMemo(
+    () => (p.doug ? { ...p.face.look, builtin: "right_hand" as const } : p.face.look),
+    [p.doug, p.face.look],
+  );
+  const nonEmptyMenu = useMemo(() => p.menu?.filter((s) => s.rows.length > 0) ?? null, [p.menu]);
   return (
     <View style={styles.screen}>
       <Stage />
@@ -166,21 +189,11 @@ export function ProfileView(p: ProfileViewProps) {
         showsVerticalScrollIndicator={false}
       >
         {/* Its color's light around the face, faint (rule 9: almost no color on the stage). */}
-        <View pointerEvents="none" style={styles.ambient}>
-          <Svg width="100%" height="100%">
-            <Defs>
-              <RadialGradient id="amb" cx="50%" cy="50%" rx="50%" ry="50%">
-                <Stop offset="0" stopColor={glow} stopOpacity={0.1} />
-                <Stop offset="1" stopColor={glow} stopOpacity={0} />
-              </RadialGradient>
-            </Defs>
-            <Rect x="0" y="0" width="100%" height="100%" fill="url(#amb)" />
-          </Svg>
-        </View>
+        <ProfileAmbientGlow glow={glow} />
         <View style={styles.prof}>
           <View style={styles.face}>
             <AgentAvatar
-              agent={p.doug ? { ...p.face.look, builtin: "right_hand" } : p.face.look}
+              agent={avatarAgent}
               size={FACE}
               mode={p.face.mode}
               estado={p.face.estado}
@@ -228,33 +241,31 @@ export function ProfileView(p: ProfileViewProps) {
         </View>
         <View style={styles.sections}>
           {p.note}
-          {p.menu
-            ? p.menu
-                .filter((s) => s.rows.length > 0)
-                .map((s) => (
-                  <View key={s.key} style={styles.menuGroup}>
-                    {s.label ? (
-                      <RNText accessibilityRole="header" style={[styles.menuLabel, { color: ink.ink3 }]}>
-                        {s.label}
-                      </RNText>
-                    ) : null}
-                    <GlassMenu>
-                      {s.rows.map((r) => (
-                        <GlassMenuRow
-                          key={r.key}
-                          strong
-                          icon={r.icon}
-                          label={r.label}
-                          {...(r.sub ? { sub: r.sub } : {})}
-                          {...(r.value ? { value: r.value } : {})}
-                          {...(r.danger ? { danger: true } : {})}
-                          {...(r.disabled ? { disabled: true } : {})}
-                          {...(r.onPress ? { onPress: r.onPress } : {})}
-                        />
-                      ))}
-                    </GlassMenu>
-                  </View>
-                ))
+          {nonEmptyMenu
+            ? nonEmptyMenu.map((s) => (
+                <View key={s.key} style={styles.menuGroup}>
+                  {s.label ? (
+                    <RNText accessibilityRole="header" style={[styles.menuLabel, { color: ink.ink3 }]}>
+                      {s.label}
+                    </RNText>
+                  ) : null}
+                  <GlassMenu>
+                    {s.rows.map((r) => (
+                      <GlassMenuRow
+                        key={r.key}
+                        strong
+                        icon={r.icon}
+                        label={r.label}
+                        {...(r.sub ? { sub: r.sub } : {})}
+                        {...(r.value ? { value: r.value } : {})}
+                        {...(r.danger ? { danger: true } : {})}
+                        {...(r.disabled ? { disabled: true } : {})}
+                        {...(r.onPress ? { onPress: r.onPress } : {})}
+                      />
+                    ))}
+                  </GlassMenu>
+                </View>
+              ))
             : null}
           {!p.menu && p.apps ? (
             <>
@@ -493,21 +504,38 @@ export function withOpacity(hex: string, a: number): string {
 
 type Colors = ReturnType<typeof useColors>;
 
+const pillCache = new WeakMap<Colors, ViewStyle>();
+const cardCache = new WeakMap<Colors, ViewStyle>();
+
 /** The identity's small glass piece: a faint fill, its 1-point edge, the lit top line. */
-export const pill = (c: Colors): StyleProp<ViewStyle> => ({
-  backgroundColor: c.plate,
-  borderWidth: 1,
-  borderColor: c.glassEdge,
-  borderTopColor: c.glassTop,
-});
+export const pill = (c: Colors): StyleProp<ViewStyle> => {
+  let cached = pillCache.get(c);
+  if (!cached) {
+    cached = Object.freeze({
+      backgroundColor: c.plate,
+      borderWidth: 1,
+      borderColor: c.glassEdge,
+      borderTopColor: c.glassTop,
+    });
+    pillCache.set(c, cached);
+  }
+  return cached;
+};
 
 /** A card on the stage: one step up, its edge lit on top as the redesign's glass rim (a border, never a shadow). */
-export const card = (c: Colors): StyleProp<ViewStyle> => ({
-  backgroundColor: c.raised,
-  borderWidth: 1,
-  borderColor: c.glassEdge,
-  borderTopColor: c.glassTop,
-});
+export const card = (c: Colors): StyleProp<ViewStyle> => {
+  let cached = cardCache.get(c);
+  if (!cached) {
+    cached = Object.freeze({
+      backgroundColor: c.raised,
+      borderWidth: 1,
+      borderColor: c.glassEdge,
+      borderTopColor: c.glassTop,
+    });
+    cardCache.set(c, cached);
+  }
+  return cached;
+};
 
 const styles = StyleSheet.create({
   screen: { flex: 1 },

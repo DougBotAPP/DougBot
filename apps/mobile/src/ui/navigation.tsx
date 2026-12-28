@@ -8,7 +8,7 @@ import {
   Stack,
 } from "expo-router";
 import { useHeaderHeight } from "expo-router/react-navigation";
-import { type ReactNode, useLayoutEffect, useMemo, useState, useSyncExternalStore } from "react";
+import { isValidElement, type ReactNode, useLayoutEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { useTranslation } from "react-i18next";
 import { Platform } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -55,13 +55,49 @@ export interface HeaderSlotStore {
   subscribe(listener: () => void): () => void;
 }
 
-function createSlot(initial: ReactNode): HeaderSlotStore {
+const MAX_SLOT_DEPTH = 4;
+
+/**
+ * Conservative shallow structural equality for header slot nodes: skips redundant `HeaderSlot` re-renders and
+ * synchronous native header commits when a screen re-renders with an identical JSX element while always propagating
+ * any changed prop, callback reference, key, type, or child.
+ */
+export function sameSlotNode(a: ReactNode, b: ReactNode, depth = 0): boolean {
+  if (Object.is(a, b)) return true;
+  if (depth >= MAX_SLOT_DEPTH) return false;
+  if (Array.isArray(a) && Array.isArray(b)) {
+    if (a.length !== b.length) return false;
+    for (let i = 0; i < a.length; i++) {
+      if (!sameSlotNode(a[i], b[i], depth + 1)) return false;
+    }
+    return true;
+  }
+  if (!isValidElement(a) || !isValidElement(b)) return false;
+  if (a.type !== b.type || a.key !== b.key) return false;
+  const ap = a.props as Record<string, unknown>;
+  const bp = b.props as Record<string, unknown>;
+  if (ap === bp) return true;
+  const aKeys = Object.keys(ap);
+  const bKeys = Object.keys(bp);
+  if (aKeys.length !== bKeys.length) return false;
+  for (const k of aKeys) {
+    if (!Object.hasOwn(bp, k)) return false;
+    const av = ap[k];
+    const bv = bp[k];
+    if (Object.is(av, bv)) continue;
+    if (k === "children" && sameSlotNode(av as ReactNode, bv as ReactNode, depth + 1)) continue;
+    return false;
+  }
+  return true;
+}
+
+export function createHeaderSlot(initial: ReactNode): HeaderSlotStore {
   let node = initial;
   const listeners = new Set<() => void>();
   return {
     get: () => node,
     set(next) {
-      if (next === node) return;
+      if (sameSlotNode(node, next)) return;
       node = next;
       for (const l of listeners) l();
     },
@@ -80,10 +116,10 @@ function createSlot(initial: ReactNode): HeaderSlotStore {
  * the latest node inside the header.
  */
 export function useHeaderSlot(node: ReactNode): HeaderSlotStore {
-  const [slot] = useState(() => createSlot(node));
+  const [slot] = useState(() => createHeaderSlot(node));
   useLayoutEffect(() => {
     slot.set(node);
-  });
+  }, [slot, node]);
   return slot;
 }
 
