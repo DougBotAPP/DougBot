@@ -30,4 +30,3 @@ attachDom();
 await import("react-dom/client");
 await import("radix-ui");
 await import("@testing-library/react");
-await import("@testing-library/user-event");

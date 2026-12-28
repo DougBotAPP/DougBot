@@ -39,7 +39,7 @@ import type {
   WebhookProvider,
   WebhookSetup,
 } from "@dougbot/client";
-import { nextOccurrences } from "@dougbot/ui";
+import { nextOccurrences } from "@dougbot/ui/recurrence";
 import { fromApiRule } from "@/lib/recurrence";
 import { clone, type MockContext, MockNotFoundError, minutesAgo, mockId, perOrg } from "./context";
 

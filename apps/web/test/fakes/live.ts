@@ -30,7 +30,8 @@ import type {
   LivePresent,
   OfficePreview,
 } from "@dougbot/client";
-import { ApiError, IMAGE_ASPECTS, MAX_IMAGES_PER_REQUEST } from "@dougbot/client";
+import { ApiError } from "@dougbot/client/boot";
+import { IMAGE_ASPECTS, MAX_IMAGES_PER_REQUEST } from "@dougbot/client/live";
 import { FAKE_SERVER_ORIGIN, FakeLiveServer } from "@dougbot/client/live/testing";
 import {
   addShape,

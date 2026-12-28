@@ -160,18 +160,30 @@ export async function runMigration(db: Database, name: string) {
 /** The advisory lock a process takes while it looks for, or builds, the server's template database. */
 const TEMPLATE_LOCK = 4_242_018;
 
+/** Singleton admin connection pool per server URL so creating/dropping test databases reuses TCP sessions. */
+const adminPools = new Map<string, ReturnType<typeof postgres>>();
+
+function adminPool(serverUrl: string) {
+  let pool = adminPools.get(serverUrl);
+  if (!pool) {
+    pool = postgres(serverUrl, { max: 2, idle_timeout: 5, onnotice: () => {} });
+    adminPools.set(serverUrl, pool);
+  }
+  return pool;
+}
+
 async function createOnServer(serverUrl: string) {
   const template = await serverTemplate(serverUrl);
   const name = `dougbot_test_${crypto.randomUUID().replaceAll("-", "")}`;
-  const admin = postgres(serverUrl, { max: 1, onnotice: () => {} });
-  await admin.unsafe(`create database ${name} template ${template}`);
+  const admin = adminPool(serverUrl);
+  // FILE_COPY copies the template directory on tmpfs without WAL-logging every table and index page.
+  await admin.unsafe(`CREATE DATABASE "${name}" TEMPLATE "${template}" STRATEGY FILE_COPY`);
 
   const { client, db } = connect(serverUrl, name);
   let closing: Promise<void> | undefined;
   const drop = async () => {
     await client.end({ timeout: 5 });
-    await admin.unsafe(`drop database if exists ${name} with (force)`);
-    await admin.end({ timeout: 5 });
+    await admin.unsafe(`DROP DATABASE IF EXISTS "${name}" WITH (FORCE)`);
   };
   // Once, however many times it is asked, as the built-in database's.
   return { db: db as unknown as Database, close: () => (closing ??= drop()) };
