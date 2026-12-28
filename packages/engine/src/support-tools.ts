@@ -1,12 +1,13 @@
 import type { RateLimiter } from "@dougbot/adapters";
-import { and, eq, schema } from "@dougbot/db";
+import { eq, schema } from "@dougbot/db";
+import { getAgentCached } from "./agents";
 import { namesLabel, namesOf } from "./approvals";
 import { getMembership } from "./organizations";
 import { personBehindCall } from "./requester";
 import { queueSupportEmail, SUPPORT_MAX, SUPPORT_NOBODY, SUPPORT_PER_HOUR } from "./support";
 import type { ToolDefinition, ToolOutput, ToolSource } from "./tools/types";
 
-const { agents, users } = schema;
+const { users } = schema;
 
 export const CONTACT_SUPPORT_TOOL = "contact_support";
 
@@ -47,12 +48,14 @@ export function createSupportToolSource(deps: {
     // In their name, so theirs alone to approve; a call nobody is behind has nobody to ask.
     async approvers(_input, ctx) {
       const person = await personBehindCall(ctx);
-      if (!person || !(await getMembership(ctx.db, person, ctx.orgId))) return { ok: false, message: SUPPORT_NOBODY };
+      if (!person) return { ok: false, message: SUPPORT_NOBODY };
+      const [member, names] = await Promise.all([getMembership(ctx.db, person, ctx.orgId), namesOf(ctx.db, [person])]);
+      if (!member) return { ok: false, message: SUPPORT_NOBODY };
       return {
         ok: true,
         approvers: {
           userIds: [person],
-          label: namesLabel(await namesOf(ctx.db, [person])),
+          label: namesLabel(names),
           requestedBy: null,
           requesterDecides: false,
           required: true,
@@ -65,21 +68,19 @@ export function createSupportToolSource(deps: {
       const text = typeof input.text === "string" ? input.text.trim() : "";
       if (!text) return { content: "Give the problem in `text`.", isError: true };
       const person = await personBehindCall(ctx);
-      const member = person ? await getMembership(ctx.db, person, ctx.orgId) : null;
-      const [user] = person
-        ? await ctx.db.select({ name: users.name, email: users.email }).from(users).where(eq(users.id, person))
-        : [];
-      if (!person || !member || !user) return { content: SUPPORT_NOBODY, isError: true };
+      if (!person) return { content: SUPPORT_NOBODY, isError: true };
+      const [member, [user], agent] = await Promise.all([
+        getMembership(ctx.db, person, ctx.orgId),
+        ctx.db.select({ name: users.name, email: users.email }).from(users).where(eq(users.id, person)),
+        getAgentCached(ctx.db, ctx.orgId, ctx.agentId),
+      ]);
+      if (!member || !user) return { content: SUPPORT_NOBODY, isError: true };
       if (deps.rateLimiter && !(await deps.rateLimiter.consume(`support:${person}`, SUPPORT_PER_HOUR)).allowed) {
         return {
           content: "They sent too many requests in the last hour: nothing was sent. Tell them to try again later.",
           isError: true,
         };
       }
-      const [agent] = await ctx.db
-        .select({ name: agents.name, handle: agents.handle })
-        .from(agents)
-        .where(and(eq(agents.orgId, ctx.orgId), eq(agents.id, ctx.agentId)));
       await queueSupportEmail(ctx.db, {
         orgId: ctx.orgId,
         // One email per call: the same call run again (a retry) goes once.
@@ -91,7 +92,7 @@ export function createSupportToolSource(deps: {
           email: user.email,
           orgName: member.orgName,
           text,
-          agent: agent ?? null,
+          agent: agent ? { name: agent.name, handle: agent.handle } : null,
           clientCode: deps.clientCode ?? null,
           version: deps.version,
         },

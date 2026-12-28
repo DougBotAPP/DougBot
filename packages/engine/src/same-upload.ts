@@ -1,4 +1,5 @@
 import { and, type Database, desc, eq, gt, isNull, or, schema, sql } from "@dougbot/db";
+import { UUID } from "./authority";
 import { requireChannelAccess } from "./channels";
 import { ValidationError } from "./errors";
 
@@ -28,25 +29,31 @@ export async function sameFileInConversation(
   const sha256 = input.sha256.toLowerCase();
   if (!SHA256.test(sha256)) throw new ValidationError("sha256 must be 64 hex characters");
   if (!Number.isSafeInteger(input.size) || input.size <= 0) throw new ValidationError("size is not valid");
-  await requireChannelAccess(db, userId, orgId, input.channelId);
-  const [row] = await db
-    .select({ id: artifacts.id, title: artifacts.title, version: artifactVersions.version })
-    .from(artifactVersions)
-    .innerJoin(artifacts, eq(artifacts.id, artifactVersions.artifactId))
-    .where(
-      and(
-        eq(artifactVersions.orgId, orgId),
-        eq(artifactVersions.sha256, sha256),
-        eq(artifactVersions.size, input.size),
-        eq(artifacts.orgId, orgId),
-        eq(artifacts.channelId, input.channelId),
-        eq(artifacts.kind, "file"),
-        isNull(artifacts.deletedAt),
-        or(isNull(artifacts.expiresAt), gt(artifacts.expiresAt, sql`now()`)),
-      ),
-    )
-    // The latest copy first: what the conversation shows nearest the new message.
-    .orderBy(desc(artifactVersions.createdAt), desc(artifactVersions.version))
-    .limit(1);
+  if (!UUID.test(input.channelId) || !UUID.test(orgId)) {
+    await requireChannelAccess(db, userId, orgId, input.channelId);
+    return null;
+  }
+  const [, [row]] = await Promise.all([
+    requireChannelAccess(db, userId, orgId, input.channelId),
+    db
+      .select({ id: artifacts.id, title: artifacts.title, version: artifactVersions.version })
+      .from(artifactVersions)
+      .innerJoin(artifacts, eq(artifacts.id, artifactVersions.artifactId))
+      .where(
+        and(
+          eq(artifactVersions.orgId, orgId),
+          eq(artifactVersions.sha256, sha256),
+          eq(artifactVersions.size, input.size),
+          eq(artifacts.orgId, orgId),
+          eq(artifacts.channelId, input.channelId),
+          eq(artifacts.kind, "file"),
+          isNull(artifacts.deletedAt),
+          or(isNull(artifacts.expiresAt), gt(artifacts.expiresAt, sql`now()`)),
+        ),
+      )
+      // The latest copy first: what the conversation shows nearest the new message.
+      .orderBy(desc(artifactVersions.createdAt), desc(artifactVersions.version))
+      .limit(1),
+  ]);
   return row ?? null;
 }

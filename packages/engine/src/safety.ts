@@ -2,6 +2,7 @@ import { and, type Database, desc, eq, schema } from "@dougbot/db";
 import type * as AppApi from "@dougbot/ui/app-api";
 import { recordAudit } from "./audit";
 import { actingFor } from "./audit-chain";
+import { UUID } from "./authority";
 import { markOrgResource } from "./cache";
 import { requireChannelAccess } from "./channels";
 import { ForbiddenError, NotFoundError, ValidationError } from "./errors";
@@ -50,8 +51,10 @@ export async function reportMessage(
   if (!(REPORT_REASONS as readonly string[]).includes(input.reason))
     throw new ValidationError("Pick one of the reasons", "report.reason");
   const note = input.note?.trim().slice(0, REPORT_NOTE_MAX) || null;
-  await requireChannelAccess(db, userId, orgId, channelId);
-  const message = await getMessage(db, orgId, messageId);
+  const [, message] =
+    UUID.test(orgId) && UUID.test(channelId) && UUID.test(messageId)
+      ? await Promise.all([requireChannelAccess(db, userId, orgId, channelId), getMessage(db, orgId, messageId)])
+      : [await requireChannelAccess(db, userId, orgId, channelId), await getMessage(db, orgId, messageId)];
   if (!message || message.channelId !== channelId || message.deletedAt) throw new NotFoundError("Message not found");
   if (message.authorType === "person" && message.authorUserId === userId)
     throw new ValidationError("This is your own message", "report.own");
@@ -133,9 +136,13 @@ export async function listBlocked(db: Database, userId: string, orgId: string): 
 
 /** Blocks a member (idempotent). Not yourself, and not someone outside the workspace. */
 export async function blockPerson(db: Database, userId: string, orgId: string, targetId: string): Promise<void> {
-  if (!(await getMembership(db, userId, orgId))) throw new ForbiddenError("You are not a member of this organization");
+  const [actor, target] = await Promise.all([
+    getMembership(db, userId, orgId),
+    targetId === userId ? Promise.resolve(null) : getMembership(db, targetId, orgId),
+  ]);
+  if (!actor) throw new ForbiddenError("You are not a member of this organization");
   if (targetId === userId) throw new ValidationError("You can't block yourself", "block.self");
-  if (!(await getMembership(db, targetId, orgId))) throw new NotFoundError("That person is not in this organization");
+  if (!target) throw new NotFoundError("That person is not in this organization");
   await db.insert(userBlocks).values({ orgId, blockerUserId: userId, blockedUserId: targetId }).onConflictDoNothing();
   markOrgResource(orgId, "userBlocks");
 }

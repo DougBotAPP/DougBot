@@ -1,5 +1,6 @@
 import { type Database, rowsOf, schema, sql } from "@dougbot/db";
 import { anchorsSql } from "./agent-work";
+import { UUID } from "./authority";
 import { replyExcerpt } from "./messages";
 import { requirePermission } from "./organizations";
 import { pendingIds } from "./recovery";
@@ -63,7 +64,32 @@ export interface WorkingRun {
  * it was handed off (`anchorsSql`), with the agent it works for. No cost, no internals.
  */
 export async function listWorkingRuns(db: Database, userId: string, orgId: string): Promise<WorkingRun[]> {
-  await requirePermission(db, userId, orgId, "read");
+  const query = () =>
+    db.execute(sql`with ${anchorsSql(orgId)}
+      select r.id, r.agent_id, a.channel_id, r.status, a.thread_root_id, a.trigger_message_id, a.reply_in_thread,
+        r.started_at, r.created_at, c.kind, c.name, t.title,
+        array_to_json(r.pending_message_ids || r.after_message_ids) as pending, r.background,
+        w.id as work_id, w.title as work_title, w.plan as work_plan, w.started_at as work_started,
+        case when a.id <> r.id then an.for_agent end as for_agent,
+        case when a.id <> r.id then a.reply_message_id end as anchor_message_id
+      from anchors an
+      join ${agentRuns} r on r.id = an.run_id
+      join ${agentRuns} a on a.id = an.anchor_id
+      left join ${schema.agentWorks} w on w.id = r.work_id
+      join ${channels} c on c.id = a.channel_id and c.org_id = ${orgId}::uuid
+        and c.archived_at is null and c.kind in ('channel', 'dm')
+      join ${channelMembers} cm on cm.org_id = ${orgId}::uuid and cm.channel_id = c.id and cm.user_id = ${userId}
+      left join ${threads} t on t.org_id = ${orgId}::uuid and t.root_message_id = a.thread_root_id
+      where r.waiting_machine_id is null
+      order by r.created_at desc, r.id desc
+      limit ${MAX_WORKING_RUNS}`);
+  let result: Awaited<ReturnType<typeof query>>;
+  if (UUID.test(orgId)) {
+    [, result] = await Promise.all([requirePermission(db, userId, orgId, "read"), query()]);
+  } else {
+    await requirePermission(db, userId, orgId, "read");
+    result = await query();
+  }
   const rows = rowsOf<{
     id: string;
     agent_id: string;
@@ -85,26 +111,7 @@ export async function listWorkingRuns(db: Database, userId: string, orgId: strin
     work_started: string | Date | null;
     for_agent: string | null;
     anchor_message_id: string | null;
-  }>(
-    await db.execute(sql`with ${anchorsSql(orgId)}
-      select r.id, r.agent_id, a.channel_id, r.status, a.thread_root_id, a.trigger_message_id, a.reply_in_thread,
-        r.started_at, r.created_at, c.kind, c.name, t.title,
-        array_to_json(r.pending_message_ids || r.after_message_ids) as pending, r.background,
-        w.id as work_id, w.title as work_title, w.plan as work_plan, w.started_at as work_started,
-        case when a.id <> r.id then an.for_agent end as for_agent,
-        case when a.id <> r.id then a.reply_message_id end as anchor_message_id
-      from anchors an
-      join ${agentRuns} r on r.id = an.run_id
-      join ${agentRuns} a on a.id = an.anchor_id
-      left join ${schema.agentWorks} w on w.id = r.work_id
-      join ${channels} c on c.id = a.channel_id and c.org_id = ${orgId}::uuid
-        and c.archived_at is null and c.kind in ('channel', 'dm')
-      join ${channelMembers} cm on cm.org_id = ${orgId}::uuid and cm.channel_id = c.id and cm.user_id = ${userId}
-      left join ${threads} t on t.org_id = ${orgId}::uuid and t.root_message_id = a.thread_root_id
-      where r.waiting_machine_id is null
-      order by r.created_at desc, r.id desc
-      limit ${MAX_WORKING_RUNS}`),
-  );
+  }>(result);
   const iso = (v: string | Date | null) => (v === null ? null : new Date(v).toISOString());
   return rows.map((r) => {
     const label = replyExcerpt(r.title?.trim() ?? "", WORKING_LABEL_LENGTH);
@@ -142,20 +149,30 @@ const STEP_STATES = new Set(["todo", "doing", "done"]);
 
 /** A work's plan as the apps show it: each step's words, where it is and what it found (rows of any age). */
 export function workSteps(plan: readonly WorkPlanRow[]): WorkingStep[] {
-  return plan.flatMap((p): WorkingStep[] =>
-    p.text && STEP_STATES.has(p.state)
-      ? [{ text: p.text, state: p.state as WorkingStep["state"], detail: p.detail?.trim() || null }]
-      : [],
-  );
+  const out: WorkingStep[] = [];
+  for (const p of plan) {
+    if (p.text && STEP_STATES.has(p.state)) {
+      out.push({ text: p.text, state: p.state as WorkingStep["state"], detail: p.detail?.trim() || null });
+    }
+  }
+  return out;
 }
 
 const workOf = (id: string, title: string, raw: WorkPlanRow[] | string | null, since: string) => {
   const plan = typeof raw === "string" ? (JSON.parse(raw) as WorkPlanRow[]) : (raw ?? []);
+  let done = 0;
+  const steps: WorkingStep[] = [];
+  for (const p of plan) {
+    if (p.state === "done") done++;
+    if (p.text && STEP_STATES.has(p.state)) {
+      steps.push({ text: p.text, state: p.state as WorkingStep["state"], detail: p.detail?.trim() || null });
+    }
+  }
   return {
     id,
     title,
-    plan: plan.length ? { done: plan.filter((p) => p.state === "done").length, total: plan.length } : null,
-    steps: workSteps(plan),
+    plan: plan.length ? { done, total: plan.length } : null,
+    steps,
     since,
   };
 };

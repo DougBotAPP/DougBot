@@ -251,8 +251,8 @@ export function createWalletSpeechEngine(wallet: DougWallet): SpeechEngine {
     async file(input) {
       const relay = wallet.relay;
       if (!relay || !input.orgId) throw unavailable("no relay or no workspace");
-      if (!(await ready(input.orgId))) throw unavailable("not ready for this workspace");
-      await hints();
+      const [isReady] = await Promise.all([ready(input.orgId), hints()]);
+      if (!isReady) throw unavailable("not ready for this workspace");
       const form = new FormData();
       form.set("audio", new Blob([input.audio as Uint8Array<ArrayBuffer>], { type: input.contentType }), "audio");
       form.set("type", input.contentType);

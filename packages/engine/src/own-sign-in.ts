@@ -29,18 +29,29 @@ export function ownSignInAccount<T extends AccountRow>(
 ): T | null {
   const own = machine.executors?.claude;
   if (!own?.account || !machine.pairer) return null;
-  const found = [...accounts]
-    .filter(
-      (a) =>
-        a.machineId === machine.id &&
-        a.kind === "claude_code" &&
-        !a.provider &&
-        a.createdBy === machine.pairer &&
-        (a.status === "active" || a.status === "signed_out") &&
-        a.email &&
-        ownSignInPrint(a.email.trim().toLowerCase()) === own.account &&
-        (!own.accountOrg || !a.providerOrgId || ownSignInPrint(a.providerOrgId) === own.accountOrg),
-    )
-    .sort((a, b) => a.createdAt.getTime() - b.createdAt.getTime() || a.id.localeCompare(b.id));
-  return found[0] ?? null;
+  let best: T | null = null;
+  let bestTime = 0;
+  for (const a of accounts) {
+    if (
+      a.machineId !== machine.id ||
+      a.kind !== "claude_code" ||
+      a.provider ||
+      a.createdBy !== machine.pairer ||
+      (a.status !== "active" && a.status !== "signed_out") ||
+      !a.email
+    ) {
+      continue;
+    }
+    const time = a.createdAt.getTime();
+    if (best && (time > bestTime || (time === bestTime && a.id.localeCompare(best.id) >= 0))) continue;
+    if (
+      ownSignInPrint(a.email.trim().toLowerCase()) !== own.account ||
+      (own.accountOrg && a.providerOrgId && ownSignInPrint(a.providerOrgId) !== own.accountOrg)
+    ) {
+      continue;
+    }
+    best = a;
+    bestTime = time;
+  }
+  return best;
 }

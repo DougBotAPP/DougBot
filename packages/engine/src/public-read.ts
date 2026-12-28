@@ -25,8 +25,31 @@ const USER_AGENT = "Mozilla/5.0 (compatible; DougBot; +https://dougbot.app)";
 const MAX_BYTES = 700 * 1024;
 const MAX_HOPS = 4;
 const PAGE_MS = 4000;
+const UTF8 = new TextDecoder();
 
 export function createPublicReader(deps: PublicReadDeps) {
+  // Concurrent reads for the same workspace share one way-out lookup while it is in flight.
+  const resolvingLent = new Map<string, Promise<Fetch | null>>();
+  const lentFor = (orgId: string): Promise<Fetch | null> => {
+    const lent = deps.lent;
+    if (!lent) return Promise.resolve(null);
+    let p = resolvingLent.get(orgId);
+    if (!p) {
+      let pending: Promise<Fetch | null>;
+      try {
+        pending = lent(orgId);
+      } catch {
+        return Promise.resolve(null);
+      }
+      p = pending
+        .catch(() => null)
+        .finally(() => {
+          if (resolvingLent.get(orgId) === p) resolvingLent.delete(orgId);
+        });
+      resolvingLent.set(orgId, p);
+    }
+    return p;
+  };
   /** `types`: the content types worth reading; a body that names none is taken for HTML. */
   return async (
     raw: string,
@@ -35,11 +58,15 @@ export function createPublicReader(deps: PublicReadDeps) {
   ): Promise<PublicBody | null> => {
     const wait = AbortSignal.timeout(PAGE_MS);
     const stop = signal ? AbortSignal.any([signal, wait]) : wait;
-    const lent = await deps.lent?.(orgId).catch(() => null);
     let next = raw;
     try {
+      const [lent, firstAt] = await Promise.all([
+        lentFor(orgId),
+        assertPublicHttpsUrl(next.replace(/^http:\/\//i, "https://"), deps.resolveHost),
+      ]);
       for (let hop = 0; hop <= MAX_HOPS; hop++) {
-        const at = await assertPublicHttpsUrl(next.replace(/^http:\/\//i, "https://"), deps.resolveHost);
+        const at =
+          hop === 0 ? firstAt : await assertPublicHttpsUrl(next.replace(/^http:\/\//i, "https://"), deps.resolveHost);
         const init: RequestInit = {
           redirect: "manual",
           headers: { "user-agent": USER_AGENT, accept: "text/html,*/*;q=0.5", "accept-language": "pt-BR,pt;q=0.9" },
@@ -58,7 +85,7 @@ export function createPublicReader(deps: PublicReadDeps) {
           await res.body?.cancel();
           return null;
         }
-        return { url: at, body: new TextDecoder().decode(await bodyOf(res, MAX_BYTES, { cut: true, signal: stop })) };
+        return { url: at, body: UTF8.decode(await bodyOf(res, MAX_BYTES, { cut: true, signal: stop })) };
       }
     } catch {
       signal?.throwIfAborted();

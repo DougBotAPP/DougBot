@@ -7,6 +7,7 @@ import { insertMessageWithRuns, type Message } from "./messages";
 import { type RoutineBrief, routineRoomKey } from "./routine-brief";
 
 const { channels, channelMembers, routineRuns } = schema;
+const ROOM_COLS = { id: channels.id, kind: channels.kind, archivedAt: channels.archivedAt };
 
 /**
  * The routine room (ADR 0053 §4): an agent-only private conversation per routine (`routineRoomKey`),
@@ -20,13 +21,17 @@ export async function openRoutineRoom(tx: Executor, orgId: string, agentId: stri
   const existing = async () =>
     (
       await tx
-        .select()
+        .select(ROOM_COLS)
         .from(channels)
         .where(and(eq(channels.orgId, orgId), eq(channels.dmKey, dmKey)))
     )[0];
   const found = await existing();
   if (found) {
-    if (found.archivedAt) await tx.update(channels).set({ archivedAt: null }).where(eq(channels.id, found.id));
+    if (found.archivedAt)
+      await tx
+        .update(channels)
+        .set({ archivedAt: null })
+        .where(and(eq(channels.orgId, orgId), eq(channels.id, found.id)));
     return found;
   }
   const [channel] = await tx
@@ -39,7 +44,7 @@ export async function openRoutineRoom(tx: Executor, orgId: string, agentId: stri
       dmKey,
     })
     .onConflictDoNothing()
-    .returning();
+    .returning(ROOM_COLS);
   if (channel) {
     await tx.insert(channelMembers).values({ orgId, channelId: channel.id, agentId });
     caches.scopes.deletePrefix(`${orgId}:${agentId}:visible`);
