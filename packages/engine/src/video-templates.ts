@@ -1,5 +1,5 @@
 import { and, eq, schema } from "@dougbot/db";
-import type { BlockPart, BlockSpec, VideoTemplateAspect } from "@dougbot/ui/blocks/spec";
+import { BLOCK_LIMITS, type BlockPart, type BlockSpec, type VideoTemplateAspect } from "@dougbot/ui/blocks/spec";
 import type { ArtifactContent, ArtifactDeps } from "./artifacts";
 import { createConversationArtifact } from "./artifacts";
 import type { ToolContext, ToolDefinition, ToolOutput, ToolSource } from "./tools/types";
@@ -367,6 +367,118 @@ export const VIDEO_TEMPLATES: readonly VideoTemplate[] = [
     defaults: WIDE,
     cameraPolicy: CALM,
   },
+  {
+    id: "documentario-vlog",
+    pt: {
+      name: "Vlog e Opinião",
+      summary: "Palavra gigante atrás do corpo, letras que se decifram e um mundo de papel com as provas.",
+      bestFor: "Vlog de viagem, opinião e conversa andando na rua",
+    },
+    en: {
+      name: "Vlog & Opinion",
+      summary: "A giant word behind the body, letters that decode and a paper world for the proof.",
+      bestFor: "Travel vlogs, opinion pieces and walk-and-talks",
+    },
+    aspect: "16:9",
+    durationPreviewSec: 8,
+    previewUrl: preview("documentario-vlog"),
+    skillSlug: "documentario-e-vlog",
+    tags: ["Palavra atrás do corpo", "Decode", "Recortes", "Rota no papel"],
+    techniques: {
+      speedRamp: false,
+      smooth: true,
+      cameraMove: true,
+      lettering: true,
+      motionBlur: false,
+      waveformCut: true,
+    },
+    defaults: WIDE,
+    cameraPolicy: TALKING_HEAD,
+  },
+  {
+    id: "explicativa-3d",
+    pt: {
+      name: "Animação Explicativa 3D",
+      summary: "Um personagem de massinha atua a narração, aperta, pula e mexe na cena.",
+      bestFor: "Explicar um assunto sem ninguém precisar gravar",
+    },
+    en: {
+      name: "3D Explainer",
+      summary: "A clay character acts out the narration, presses, jumps and plays with the scene.",
+      bestFor: "Explaining a subject with nobody on camera",
+    },
+    aspect: "9:16",
+    durationPreviewSec: 8,
+    previewUrl: preview("explicativa-3d"),
+    skillSlug: "animacao-explicativa",
+    tags: ["Personagem 3D", "Massinha", "Narração", "Câmera viva"],
+    techniques: {
+      speedRamp: false,
+      smooth: true,
+      cameraMove: true,
+      lettering: true,
+      motionBlur: true,
+      waveformCut: false,
+    },
+    defaults: VERTICAL,
+    cameraPolicy: PRODUCT,
+  },
+  {
+    id: "tour-de-imovel",
+    pt: {
+      name: "Filme de Imóvel",
+      summary: "Do desenho ao filme: passeio de câmera pela casa com palavras presas às paredes.",
+      bestFor: "Imobiliárias, arquitetos e casas que ainda estão no render",
+    },
+    en: {
+      name: "Property Film",
+      summary: "From drawing to film: the camera walks through the house, words fixed to its walls.",
+      bestFor: "Real estate, architects and homes that are still renders",
+    },
+    aspect: "9:16",
+    durationPreviewSec: 8,
+    previewUrl: preview("tour-de-imovel"),
+    skillSlug: "reels-de-imovel-por-renders",
+    tags: ["Do render ao filme", "Texto na parede", "Cinema", "Foley"],
+    techniques: {
+      speedRamp: false,
+      smooth: true,
+      cameraMove: true,
+      lettering: true,
+      motionBlur: false,
+      waveformCut: false,
+    },
+    defaults: VERTICAL,
+    cameraPolicy: PRODUCT,
+  },
+  {
+    id: "cena-criada-ia",
+    pt: {
+      name: "Cena Criada por IA",
+      summary: "O storyboard a lápis vira filme, plano por plano, com a câmera já desenhada.",
+      bestFor: "Cenas que não dá para gravar e filmes de marca",
+    },
+    en: {
+      name: "AI-Made Scene",
+      summary: "A pencil storyboard becomes film, shot by shot, with the camera already drawn.",
+      bestFor: "Scenes you can't shoot and brand films",
+    },
+    aspect: "9:16",
+    durationPreviewSec: 8,
+    previewUrl: preview("cena-criada-ia"),
+    skillSlug: "direcao-de-cena-ia",
+    tags: ["Storyboard", "Direção de cena", "Plano a plano", "Cinema"],
+    techniques: {
+      speedRamp: false,
+      smooth: true,
+      cameraMove: true,
+      lettering: true,
+      motionBlur: false,
+      waveformCut: false,
+    },
+    defaults: VERTICAL,
+    cameraPolicy: PRODUCT,
+  },
 ];
 
 export interface VideoTemplateView {
@@ -410,7 +522,16 @@ const PROMPT: Record<VideoTemplateLocale, string> = {
 
 const str = (v: unknown) => (typeof v === "string" ? v : "");
 
-/** The block a card of styles is: what the person reads, the styles and the agent's pick. */
+const SHAPE: Record<VideoTemplateLocale, Record<VideoTemplateAspect, string>> = {
+  pt: { "9:16": "Vertical", "16:9": "Horizontal" },
+  en: { "9:16": "Vertical", "16:9": "Horizontal" },
+};
+
+/**
+ * The block a card of styles is: what the person reads, the styles and the agent's pick. More styles than one card
+ * takes (`BLOCK_LIMITS.videoTemplates`, which phones already installed refuse past) come as one card per shape, the
+ * recommended style's first.
+ */
 export function videoTemplatesSpec(input: {
   templateIds?: readonly string[];
   recommended?: string;
@@ -427,21 +548,37 @@ export function videoTemplatesSpec(input: {
   const chosen = asked.length > 0 ? asked.map((id) => known.get(id) as VideoTemplate) : [...VIDEO_TEMPLATES];
   if (input.recommended && !chosen.some((t) => t.id === input.recommended))
     throw new Error(`recommended must be one of the templates shown: ${chosen.map((t) => t.id).join(", ")}`);
-  const part: Extract<BlockPart, { type: "video_templates" }> = {
-    type: "video_templates",
-    prompt: input.prompt?.trim() || PROMPT[lang],
-    ...(input.recommended ? { recommended: input.recommended } : {}),
-    ...(input.allowReference === false ? { allowReference: false } : {}),
-    items: chosen.map((t) => ({
+  const items = (some: readonly VideoTemplate[]) =>
+    some.map((t) => ({
       id: t.id,
       name: t[lang].name,
       summary: t[lang].summary,
       aspect: t.aspect,
       previewUrl: t.previewUrl,
       tags: [...t.tags],
-    })),
+    }));
+  const first: Extract<BlockPart, { type: "video_templates" }> = {
+    type: "video_templates",
+    prompt: input.prompt?.trim() || PROMPT[lang],
+    ...(input.recommended ? { recommended: input.recommended } : {}),
+    ...(input.allowReference === false ? { allowReference: false } : {}),
+    items: items(chosen),
   };
-  return { parts: [part] };
+  if (chosen.length <= BLOCK_LIMITS.videoTemplates) return { parts: [first] };
+  const lead = (chosen.find((t) => t.id === input.recommended) ?? (chosen[0] as VideoTemplate)).aspect;
+  const other: VideoTemplateAspect = lead === "9:16" ? "16:9" : "9:16";
+  return {
+    parts: [
+      { ...first, label: SHAPE[lang][lead], items: items(chosen.filter((t) => t.aspect === lead)) },
+      {
+        type: "video_templates",
+        label: SHAPE[lang][other],
+        allowReference: false,
+        continues: true,
+        items: items(chosen.filter((t) => t.aspect === other)),
+      },
+    ],
+  };
 }
 
 const failed = (error: unknown): ToolOutput => ({

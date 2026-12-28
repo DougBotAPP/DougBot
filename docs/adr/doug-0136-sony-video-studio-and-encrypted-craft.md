@@ -247,8 +247,15 @@ search for a tool it wasn't told it needed.
   first row shows with its buttons. No catalog when the request brings a style or a reference, nor twice for one request.
 - **Previews are real edits.** Each style is an animated WebP of 8 s, 18 fps and under 1 MB (held by
   `packages/engine/test/video-templates.test.ts`), made with the style's own gestures instead of drawn placeholders, so
-  the script that drew those is gone. The people in them are from Mixkit's free video license, which allows
-  commercial use with no attribution; the 3D objects and the lettering are ours.
+  the script that drew those is gone. The footage in them is under Mixkit's Stock Video Free License, which allows
+  commercial use with no attribution; the 3D objects and the lettering are ours. Mixkit also serves clips under a
+  Restricted License, not for commercial use: the license is read on each clip's page before it goes in. People are cut
+  out with the house's `recorte-de-pessoa` skill, so hair and hands keep a real alpha.
+- **Four more styles, thirteen in all.** `documentario-vlog`, `explicativa-3d`, `tour-de-imovel` and `cena-criada-ia`
+  show the house's documentary, explainer, property and generated-scene skills. Their previews show the edit, not
+  generated footage. A card takes twelve styles and phones already installed refuse more, so the whole catalog comes
+  as two cards in one block, one per shape, the recommended style's first; the second doesn't repeat "Escolher por
+  mim" (`continues`).
 - **A ninth style, `lettering-gigante`, with a camera of its own.** Words live in the scene, behind and around the
   person, and the camera travels between the word (1.00×) and the face (up to 1.65×). It is the one style allowed past
   the 1.30× ceiling and allowed to alternate scales: at most 28 moves a minute, 1.2 s apart (`SCENE_LETTERING` in

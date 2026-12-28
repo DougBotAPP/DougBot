@@ -816,7 +816,9 @@ function findCopyPart(list: BlockViewPart[]): Extract<BlockViewPart, { kind: "co
 function VideoTemplates({ part: p }: { part: Extract<BlockViewPart, { kind: "video_templates" }> }) {
   const speak = useContext(Say);
   const others = [
-    { key: `${p.key}.choose`, icon: "sparkle" as const, label: p.words.choose, say: p.words.chooseSay },
+    ...(p.allowChoose
+      ? [{ key: `${p.key}.choose`, icon: "sparkle" as const, label: p.words.choose, say: p.words.chooseSay }]
+      : []),
     ...(p.allowReference
       ? [{ key: `${p.key}.reference`, icon: "upload" as const, label: p.words.reference, say: p.words.referenceSay }]
       : []),
@@ -825,22 +827,24 @@ function VideoTemplates({ part: p }: { part: Extract<BlockViewPart, { kind: "vid
     <div className="sb-vt">
       {p.label && <div className="spec-block__eyebrow">{p.label}</div>}
       {p.prompt && <p className="sb-vt__prompt">{p.prompt}</p>}
-      <div className="sb-vt__others">
-        {others.map((o) => {
-          const said = speak.said.has(o.key);
-          return (
-            <Button
-              key={o.key}
-              size="sm"
-              icon={said ? "check" : o.icon}
-              disabled={said || speak.busy}
-              onClick={() => speak.say(o.key, o.say)}
-            >
-              {said ? <SaidLabel /> : o.label}
-            </Button>
-          );
-        })}
-      </div>
+      {others.length > 0 && (
+        <div className="sb-vt__others">
+          {others.map((o) => {
+            const said = speak.said.has(o.key);
+            return (
+              <Button
+                key={o.key}
+                size="sm"
+                icon={said ? "check" : o.icon}
+                disabled={said || speak.busy}
+                onClick={() => speak.say(o.key, o.say)}
+              >
+                {said ? <SaidLabel /> : o.label}
+              </Button>
+            );
+          })}
+        </div>
+      )}
       <ul className="sb-vt__grid">
         {p.items.map((item) => {
           const key = `${p.key}.${item.id}`;
