@@ -73,9 +73,99 @@ export function snapshotPage(maxLines: number): Snapshot {
 
   const shown = (el: Element) => {
     if (el.getAttribute("aria-hidden") === "true" || (el as HTMLElement).hidden) return false;
+    const inline = (el as HTMLElement).style;
+    if (inline && (inline.display === "none" || inline.visibility === "hidden" || inline.visibility === "collapse")) {
+      return false;
+    }
+    const checkVis = (el as Element & { checkVisibility?: (opts?: { checkVisibilityCSS?: boolean }) => boolean })
+      .checkVisibility;
+    if (typeof checkVis === "function") {
+      if (checkVis.call(el, { checkVisibilityCSS: true })) return true;
+      // `display: contents` has no CSS box so `checkVisibility` returns false even when children are visible.
+      const st = getComputedStyle(el);
+      return st.display === "contents" && st.visibility !== "hidden" && st.visibility !== "collapse";
+    }
     const st = getComputedStyle(el);
     if (st.display === "none" || st.visibility === "hidden" || st.visibility === "collapse") return false;
     return true;
+  };
+  const BLOCK_TAGS = new Set([
+    "DIV",
+    "P",
+    "LI",
+    "TR",
+    "TD",
+    "TH",
+    "BR",
+    "HR",
+    "SECTION",
+    "ARTICLE",
+    "HEADER",
+    "FOOTER",
+    "ASIDE",
+    "NAV",
+    "MAIN",
+    "FORM",
+    "TABLE",
+    "THEAD",
+    "TBODY",
+    "UL",
+    "OL",
+    "DL",
+    "DT",
+    "DD",
+    "H1",
+    "H2",
+    "H3",
+    "H4",
+    "H5",
+    "H6",
+    "BLOCKQUOTE",
+    "PRE",
+    "FIGCAPTION",
+    "SUMMARY",
+  ]);
+  const visibleText = (root: Element, maxLen: number): string => {
+    const first = root.firstChild;
+    if (!first) return "";
+    if (root.childNodes.length === 1 && first.nodeType === Node.TEXT_NODE) {
+      return clean(first.nodeValue, maxLen);
+    }
+    const cap = maxLen + 64;
+    const chunks: string[] = [];
+    let len = 0;
+    const collect = (node: Node) => {
+      if (len >= cap) return;
+      if (node.nodeType === Node.TEXT_NODE) {
+        const v = node.nodeValue;
+        if (v) {
+          chunks.push(v);
+          len += v.length;
+        }
+        return;
+      }
+      if (node.nodeType !== Node.ELEMENT_NODE) return;
+      const child = node as Element;
+      const tag = child.tagName;
+      if (SKIP.has(tag) || tag === "svg" || tag === "SVG" || !shown(child)) return;
+      if (tag === "BR") {
+        chunks.push(" ");
+        len += 1;
+        return;
+      }
+      const block = BLOCK_TAGS.has(tag);
+      if (block && len > 0) {
+        chunks.push(" ");
+        len += 1;
+      }
+      for (let c = child.firstChild; c && len < cap; c = c.nextSibling) collect(c);
+      if (block && len > 0) {
+        chunks.push(" ");
+        len += 1;
+      }
+    };
+    for (let c: ChildNode | null = first; c && len < cap; c = c.nextSibling) collect(c);
+    return clean(chunks.join(""), maxLen);
   };
   const labelled = (el: Element) => {
     const by = el.getAttribute("aria-labelledby");
@@ -85,10 +175,23 @@ export function snapshotPage(maxLines: number): Snapshot {
       .map((id) => document.getElementById(id)?.textContent ?? "")
       .join(" ");
   };
+  let labelByFor: Map<string, Element> | null = null;
   const fieldLabel = (el: Element) => {
     const id = el.getAttribute("id");
-    const label = (id ? document.querySelector(`label[for="${CSS.escape(id)}"]`) : null) ?? el.closest("label");
+    let label: Element | null = null;
+    if (id) {
+      if (!labelByFor) {
+        labelByFor = new Map();
+        for (const l of document.querySelectorAll("label[for]")) {
+          const target = l.getAttribute("for");
+          if (target && !labelByFor.has(target)) labelByFor.set(target, l);
+        }
+      }
+      label = labelByFor.get(id) ?? null;
+    }
+    label ??= el.closest("label");
     if (!label) return "";
+    if (!label.querySelector("select, textarea, input, button")) return label.textContent ?? "";
     // A label wrapping its field: its own words, not the list's options nor the field's text.
     const words = label.cloneNode(true) as Element;
     for (const control of words.querySelectorAll("select, textarea, input, button")) control.remove();
@@ -131,7 +234,7 @@ export function snapshotPage(maxLines: number): Snapshot {
     }
     if (tag === "IMG") return clean((el as HTMLImageElement).alt || el.getAttribute("title"));
     if (role === "textbox" || PLACE_ROLES.has(role)) return clean(el.getAttribute("title"));
-    return clean((el as HTMLElement).innerText || el.textContent || el.getAttribute("title"), 160);
+    return visibleText(el, 160) || clean(el.textContent || el.getAttribute("title"), 160);
   };
   const refFor = (el: Element) => {
     let ref = refs.of.get(el);
@@ -178,7 +281,7 @@ export function snapshotPage(maxLines: number): Snapshot {
     } else if (role === "textbox" || role === "searchbox" || role === "spinbutton" || role === "combobox") {
       if (input.type === "password") value = input.value ? "••••" : "";
       else if (el.tagName === "INPUT" || el.tagName === "TEXTAREA") value = clean(input.value, 300);
-      else if ((el as HTMLElement).isContentEditable) value = clean((el as HTMLElement).innerText, 300);
+      else if ((el as HTMLElement).isContentEditable) value = visibleText(el, 300);
     }
     const name = nameOf(el, role);
     const href = el.tagName === "A" ? (el as HTMLAnchorElement).href : "";
@@ -186,7 +289,16 @@ export function snapshotPage(maxLines: number): Snapshot {
     push(depth, `${role}${name ? ` ${quote(name)}` : ""} [${attrs.join(", ")}]${tail}`);
   };
 
-  const walk = (node: Node, depth: number) => {
+  const interactiveSet = new Set<Element>();
+  const hasInteractive = new Set<Element>();
+  for (const node of document.querySelectorAll(INTERACTIVE)) {
+    interactiveSet.add(node);
+    for (let p = node.parentElement; p && !hasInteractive.has(p); p = p.parentElement) {
+      hasInteractive.add(p);
+    }
+  }
+
+  const walk = (node: Node, depth: number, inDoc: boolean) => {
     if (lines.length >= maxLines) return;
     if (node.nodeType === Node.TEXT_NODE) {
       const text = clean(node.textContent, 500);
@@ -197,14 +309,15 @@ export function snapshotPage(maxLines: number): Snapshot {
     const el = node as Element;
     if (SKIP.has(el.tagName) || !shown(el)) return;
     const role = roleOf(el);
-    if (el.matches(INTERACTIVE) || ["button", "link", "checkbox", "radio", "textbox", "combobox"].includes(role)) {
+    const isInteractive = inDoc ? interactiveSet.has(el) : el.matches(INTERACTIVE);
+    if (isInteractive || ["button", "link", "checkbox", "radio", "textbox", "combobox"].includes(role)) {
       if (role) return element(el, role, depth);
     }
     // A player the agent can hear (`person_browser_listen`).
     if (el.tagName === "AUDIO") return element(el, role, depth);
     if (role === "heading") {
       const level = el.getAttribute("aria-level") ?? el.tagName.slice(1);
-      push(depth, `heading ${quote(clean((el as HTMLElement).innerText, 200))} [level=${level}]`);
+      push(depth, `heading ${quote(visibleText(el, 200))} [level=${level}]`);
       return;
     }
     if (role === "img") {
@@ -212,24 +325,27 @@ export function snapshotPage(maxLines: number): Snapshot {
       if (name) push(depth, `img ${quote(name)}`);
       return;
     }
-    if (el.tagName === "svg") return;
-    const kids = [...el.childNodes, ...((el as HTMLElement).shadowRoot?.childNodes ?? [])];
+    if (el.tagName === "svg" || el.tagName === "SVG") return;
+    const shadow = (el as HTMLElement).shadowRoot;
+    const containsInteractive = inDoc ? hasInteractive.has(el) : Boolean(el.querySelector(INTERACTIVE));
     // Plain text with nothing to act on inside: one line.
-    if (!PLACE_ROLES.has(role) && !el.querySelector(INTERACTIVE) && !(el as HTMLElement).shadowRoot) {
-      const text = clean((el as HTMLElement).innerText, 500);
+    if (!PLACE_ROLES.has(role) && !containsInteractive && !shadow) {
+      const text = visibleText(el, 500);
       if (text) push(depth, `text: ${text}`);
       return;
     }
     if (PLACE_ROLES.has(role)) {
       const name = nameOf(el, role);
       push(depth, `${role}${name ? ` ${quote(name)}` : ""}:`);
-      for (const k of kids) walk(k, depth + 1);
+      for (let k = el.firstChild; k; k = k.nextSibling) walk(k, depth + 1, inDoc);
+      if (shadow) for (let k = shadow.firstChild; k; k = k.nextSibling) walk(k, depth + 1, false);
       return;
     }
-    for (const k of kids) walk(k, depth);
+    for (let k = el.firstChild; k; k = k.nextSibling) walk(k, depth, inDoc);
+    if (shadow) for (let k = shadow.firstChild; k; k = k.nextSibling) walk(k, depth, false);
   };
 
-  if (document.body) walk(document.body, 0);
+  if (document.body) walk(document.body, 0, true);
   if (lines.length >= maxLines) lines.push("- text: [the page goes on]");
   return { snapshot: lines.join("\n"), url: location.href, title: document.title };
 }
@@ -381,16 +497,98 @@ export function chooseOption(ref: string, wanted: string): { chosen: string } | 
 }
 
 /**
- * Resolves once the page has been quiet for 120 ms (at most 2 s), as the agent's own browser waits
+ * Attaches a DOM `MutationObserver` *before* an action is dispatched so synchronous DOM updates during the action
+ * are captured immediately and `settlePage` doesn't stall for the full `lateMs` fallback window.
+ */
+export function armSettle(safetyMs = 10_000): boolean {
+  type ArmedSettle = {
+    obs: MutationObserver;
+    changed: boolean;
+    last: number;
+    busyDirty: boolean;
+    onMutate: (() => void) | null;
+    safetyTimer: ReturnType<typeof setTimeout>;
+  };
+  const KEY = Symbol.for("doug.settle");
+  const w = window as unknown as Record<symbol, ArmedSettle | undefined>;
+  const prev = w[KEY];
+  if (prev) {
+    clearTimeout(prev.safetyTimer);
+    prev.onMutate = null;
+    prev.obs.disconnect();
+    delete w[KEY];
+  }
+  const state: ArmedSettle = {
+    obs: null as unknown as MutationObserver,
+    changed: false,
+    last: performance.now(),
+    busyDirty: true,
+    onMutate: null,
+    safetyTimer: 0 as unknown as ReturnType<typeof setTimeout>,
+  };
+  const obs = new MutationObserver(() => {
+    state.last = performance.now();
+    state.changed = true;
+    state.busyDirty = true;
+    state.onMutate?.();
+  });
+  state.obs = obs;
+  obs.observe(document, { subtree: true, childList: true, attributes: true, characterData: true });
+  state.safetyTimer = setTimeout(() => {
+    if (w[KEY] === state) {
+      state.onMutate = null;
+      obs.disconnect();
+      delete w[KEY];
+    }
+  }, safetyMs);
+  w[KEY] = state;
+  return true;
+}
+
+/** Disconnects an armed pre-action settle observer if the action fails before `settlePage` claims it. */
+export function disarmSettle(): boolean {
+  type ArmedSettle = {
+    obs: MutationObserver;
+    onMutate: (() => void) | null;
+    safetyTimer: ReturnType<typeof setTimeout>;
+  };
+  const KEY = Symbol.for("doug.settle");
+  const w = window as unknown as Record<symbol, ArmedSettle | undefined>;
+  const prev = w[KEY];
+  if (!prev) return false;
+  clearTimeout(prev.safetyTimer);
+  prev.onMutate = null;
+  prev.obs.disconnect();
+  delete w[KEY];
+  return true;
+}
+
+/**
+ * Resolves once the page has been quiet for 80 ms (at most 2 s), as the agent's own browser waits
  * (`packages/engine/src/browser/surface.ts`); `lateMs`: time the page gets for its first change after a click.
+ * Consumes a pre-action observer from `armSettle()` when present so synchronous mutations avoid the `lateMs` stall.
  */
 export function settlePage(lateMs: number, maxMs = 2000): Promise<boolean> {
+  type ArmedSettle = {
+    obs: MutationObserver;
+    changed: boolean;
+    last: number;
+    busyDirty: boolean;
+    onMutate: (() => void) | null;
+    safetyTimer: ReturnType<typeof setTimeout>;
+  };
   // A short quiet of the DOM, and no visible placeholder saying the page is still loading: `aria-busy`, a skeleton or a
   // shimmer (the same rule as the agent's own browser, `settleScript` in the engine). The tab's requests are the
   // driver's to wait for (`network-watch.ts`): this script can't see them.
   const BUSY = '[aria-busy="true"],[class*="skeleton" i],[class*="shimmer" i]';
   const busy = () => {
     for (const el of document.querySelectorAll(BUSY)) {
+      const checkVis = (el as Element & { checkVisibility?: (opts?: { checkVisibilityCSS?: boolean }) => boolean })
+        .checkVisibility;
+      if (typeof checkVis === "function") {
+        if (checkVis.call(el, { checkVisibilityCSS: true })) return true;
+        continue;
+      }
       if (el.getClientRects().length === 0) continue;
       const st = getComputedStyle(el);
       if (st.visibility !== "hidden" && st.display !== "none") return true;
@@ -399,20 +597,74 @@ export function settlePage(lateMs: number, maxMs = 2000): Promise<boolean> {
   };
   return new Promise((resolve) => {
     const start = performance.now();
-    let last = start;
-    let changed = false;
-    const obs = new MutationObserver(() => {
-      last = performance.now();
-      changed = true;
-    });
-    obs.observe(document, { subtree: true, childList: true, attributes: true, characterData: true });
+    const KEY = Symbol.for("doug.settle");
+    const w = window as unknown as Record<symbol, ArmedSettle | undefined>;
+    let state = w[KEY];
+    if (state) {
+      clearTimeout(state.safetyTimer);
+      delete w[KEY];
+    } else {
+      const fresh: ArmedSettle = {
+        obs: null as unknown as MutationObserver,
+        changed: false,
+        last: start,
+        busyDirty: true,
+        onMutate: null,
+        safetyTimer: 0 as unknown as ReturnType<typeof setTimeout>,
+      };
+      const obs = new MutationObserver(() => {
+        fresh.last = performance.now();
+        fresh.changed = true;
+        fresh.busyDirty = true;
+        fresh.onMutate?.();
+      });
+      fresh.obs = obs;
+      obs.observe(document, { subtree: true, childList: true, attributes: true, characterData: true });
+      state = fresh;
+    }
+    let settled = false;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    let cachedBusy = false;
+    let lastBusyAt = 0;
+    const done = () => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      state.onMutate = null;
+      state.obs.disconnect();
+      resolve(true);
+    };
+    const isBusy = (now: number) => {
+      if (!state.busyDirty) {
+        if (!cachedBusy) return false;
+        if (now - lastBusyAt < 160) return true;
+      }
+      cachedBusy = busy();
+      state.busyDirty = false;
+      lastBusyAt = now;
+      return cachedBusy;
+    };
     const tick = () => {
+      timer = undefined;
+      if (settled) return;
       const now = performance.now();
-      const quiet = now - last;
-      if ((quiet >= 80 && (changed || now - start >= lateMs) && !busy()) || now - start >= maxMs) {
-        obs.disconnect();
-        resolve(true);
-      } else setTimeout(tick, 40);
+      const elapsed = now - start;
+      if (elapsed >= maxMs) return done();
+      const quiet = now - state.last;
+      const ready = quiet >= 80 && (state.changed || elapsed >= lateMs);
+      if (ready && !isBusy(now)) return done();
+      const remMax = Math.max(0, maxMs - elapsed);
+      const remQuiet = Math.max(0, 80 - quiet);
+      const remLate = state.changed ? 0 : Math.max(0, lateMs - elapsed);
+      const wait = ready ? 40 : Math.max(remQuiet, remLate);
+      timer = setTimeout(tick, Math.min(remMax, Math.max(10, wait)));
+    };
+    state.onMutate = () => {
+      if (settled) return;
+      const remMax = Math.max(0, maxMs - (performance.now() - start));
+      if (remMax === 0) return done();
+      clearTimeout(timer);
+      timer = setTimeout(tick, Math.min(remMax, 80));
     };
     tick();
   });
@@ -450,9 +702,13 @@ export function finalOf(
   const words = (el: Element | null) => {
     if (!el) return "";
     const h = el as HTMLInputElement;
+    const singleText =
+      el.childNodes.length === 1 && el.firstChild?.nodeType === Node.TEXT_NODE ? (el.firstChild.nodeValue ?? "") : null;
     const text =
       el.getAttribute("aria-label") ||
-      (el.tagName === "INPUT" ? h.value || h.name : (el as HTMLElement).innerText) ||
+      (el.tagName === "INPUT"
+        ? h.value || h.name
+        : (singleText ?? ((el as HTMLElement).innerText || el.textContent))) ||
       el.getAttribute("title") ||
       "";
     return text.replace(/\s+/g, " ").trim().slice(0, 80);

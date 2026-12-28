@@ -71,17 +71,137 @@ import { cleanXReply, X_ORIGINS, X_REPLY_KEY, X_SCRIPT_ID, type XReply, xReplyBo
  * the tab in front, bound to it ("panel.html?tab=<id>"). Chrome shows it only on that tab: another tab has none, and
  * coming back shows it again as it was. Its agents act on that tab. No panel for the window as a whole.
  */
-chrome.sidePanel.setPanelBehavior({ openPanelOnActionClick: false }).catch(() => undefined);
-chrome.sidePanel.setOptions({ enabled: false }).catch(() => undefined);
-chrome.action.onClicked.addListener((tab) => {
-  if (tab.id === undefined) return;
-  // Both straight from the click: Chrome opens a panel only in answer to the person's gesture.
-  void chrome.sidePanel.setOptions({ tabId: tab.id, path: `panel.html?tab=${tab.id}`, enabled: true });
-  void chrome.sidePanel.open({ tabId: tab.id }).catch(() => undefined);
-});
+const HAS_SW_CHROME = typeof chrome !== "undefined" && typeof chrome.sidePanel !== "undefined";
+
+if (HAS_SW_CHROME) {
+  chrome.sidePanel.setPanelBehavior({ openPanelOnActionClick: false }).catch(() => undefined);
+  chrome.sidePanel.setOptions({ enabled: false }).catch(() => undefined);
+  chrome.action.onClicked.addListener((tab) => {
+    if (tab.id === undefined) return;
+    // Both straight from the click: Chrome opens a panel only in answer to the person's gesture.
+    void chrome.sidePanel.setOptions({ tabId: tab.id, path: `panel.html?tab=${tab.id}`, enabled: true });
+    void chrome.sidePanel.open({ tabId: tab.id }).catch(() => undefined);
+  });
+}
 
 const statusPorts = new Set<chrome.runtime.Port>();
 const panelPorts = new Set<chrome.runtime.Port>();
+
+export interface LinkedTabState {
+  tabId: number;
+  windowId: number;
+  origin: string;
+  orgId: string;
+  linkId: string;
+  allowed: boolean;
+  mode: "approve" | "auto";
+  driver: "doug" | "agent";
+  front: boolean;
+}
+
+/**
+ * Deduplicates `PUT /tab-link` front-state transitions across all open panels on `tabs.onActivated` and
+ * `windows.onFocusChanged`: switching between unrelated tabs or windows emits 0 requests, and switching to or from a
+ * linked tab notifies only the 1-2 panels whose `front` flag actually changed.
+ */
+export function createTabLinkFrontTracker(deps: {
+  putLink: (entry: LinkedTabState) => Promise<void>;
+  queryActiveTab: (windowId: number) => Promise<number | undefined>;
+  windowIdNone?: number;
+}) {
+  const linked = new Map<number, LinkedTabState>();
+  const noneId = deps.windowIdNone ?? -1;
+
+  const pushChanges = async (changes: LinkedTabState[]) => {
+    if (changes.length === 0) return;
+    await Promise.all(changes.map((entry) => deps.putLink(entry).catch(() => undefined)));
+  };
+
+  return {
+    upsert(entry: LinkedTabState) {
+      linked.set(entry.tabId, { ...entry });
+    },
+    remove(tabId: number) {
+      linked.delete(tabId);
+    },
+    clear() {
+      linked.clear();
+    },
+    size() {
+      return linked.size;
+    },
+    snapshot() {
+      return [...linked.values()].map((e) => ({ ...e }));
+    },
+    onTabAttached(tabId: number, newWindowId: number) {
+      const entry = linked.get(tabId);
+      if (entry) entry.windowId = newWindowId;
+    },
+    async onTabActivated(activeTabId: number, windowId: number): Promise<number> {
+      if (linked.size === 0) return 0;
+      const activatingLinked = linked.has(activeTabId);
+      const changes: LinkedTabState[] = [];
+      for (const entry of linked.values()) {
+        let nextFront = entry.front;
+        if (entry.tabId === activeTabId) {
+          entry.windowId = windowId;
+          nextFront = true;
+        } else if (activatingLinked || entry.windowId === windowId) {
+          nextFront = false;
+        }
+        if (nextFront !== entry.front) {
+          entry.front = nextFront;
+          changes.push({ ...entry });
+        }
+      }
+      await pushChanges(changes);
+      return changes.length;
+    },
+    async onWindowFocused(windowId: number): Promise<number> {
+      if (windowId === noneId || windowId < 0 || linked.size === 0) return 0;
+      let hasInWindow = false;
+      for (const entry of linked.values()) {
+        if (entry.windowId === windowId) {
+          hasInWindow = true;
+          break;
+        }
+      }
+      if (!hasInWindow) return 0;
+      const activeTabId = await deps.queryActiveTab(windowId).catch(() => undefined);
+      if (activeTabId === undefined) return 0;
+      const activeLinked = linked.get(activeTabId);
+      if (!activeLinked || activeLinked.front) return 0;
+      const changes: LinkedTabState[] = [];
+      for (const entry of linked.values()) {
+        const nextFront = entry.tabId === activeTabId;
+        if (nextFront !== entry.front) {
+          entry.front = nextFront;
+          changes.push({ ...entry });
+        }
+      }
+      await pushChanges(changes);
+      return changes.length;
+    },
+  };
+}
+
+const tabLinkFront = createTabLinkFrontTracker({
+  putLink: async (entry) => {
+    const api = createApi(entry.origin);
+    await api.send("PUT", `/organizations/${entry.orgId}/tab-link`, {
+      linkId: entry.linkId,
+      allowed: entry.allowed,
+      mode: entry.mode,
+      driver: entry.driver,
+      front: entry.front,
+    });
+  },
+  queryActiveTab: async (windowId) => {
+    const [active] = await chrome.tabs.query({ active: true, windowId });
+    return active?.id;
+  },
+  windowIdNone: typeof chrome !== "undefined" ? (chrome.windows?.WINDOW_ID_NONE ?? -1) : -1,
+});
 
 type Waiting = { agentName: string; label: string; tabId: number };
 type Annotating = { tabId: number; count: number };
@@ -312,67 +432,82 @@ async function openOnboardingTab(query = "") {
 
 // ── Install & lifecycle listeners ────────────────────────────────────────────────────────────────────────────────────
 
-chrome.runtime.onInstalled.addListener(({ reason }) => {
-  recordEvent("extension.installed", { reason });
-  if (reason === "install") {
-    void openOnboardingTab("?first-run");
-  }
-});
-
-installDebuggerHubListeners();
-installGroupingListeners();
-installAgentWindowListeners();
-installNoticeListeners();
-installTabCleanupListeners(() => new Set(attachedTabIds()));
-setTabCleanupChangeHandler(() => broadcastSnapshot(false));
-
-onDetach((tabId, reason) => {
-  void pushPageStatus(tabId, { mode: "clear" });
-  if (reason === "canceled_by_user") {
-    resetPanels();
-    void clearAllPageStatus();
-    void clearApprovalNotice();
-    void notifyDebuggingBarCanceled();
-    broadcastToPanels({ type: "stop-requested", reason: "debugging-bar" });
-  }
-  syncBadge();
-  broadcastSnapshot(false);
-});
-
-chrome.tabs.onRemoved.addListener((tabId) => {
-  // What a panel kept for that tab (`panel.ts`: its opening, its session) goes with it.
-  void chrome.storage.session.remove([`panelOpen:${tabId}`, `panelSession:${tabId}`]).catch(() => undefined);
-  void tabSessions().then((all) => {
-    const gone = all[tabId];
-    if (!gone) return;
-    void setTabSession(tabId, null);
-    void forgetSessionColor(gone.key);
+if (HAS_SW_CHROME) {
+  chrome.runtime.onInstalled.addListener(({ reason }) => {
+    recordEvent("extension.installed", { reason });
+    if (reason === "install") {
+      void openOnboardingTab("?first-run");
+    }
   });
-  activeStatusTabs.delete(tabId);
-  if (waitingIn(tabId)) void clearApprovalNotice(tabId);
-  forgetTabInPanels(tabId);
-  syncBadge();
-  broadcastSnapshot(false);
-});
 
-// Re-apply toolbar badge & status pill after navigation inside an active tab.
-chrome.tabs.onUpdated.addListener((tabId, change) => {
-  if (change.status === "complete") {
-    // The tab's own panel says who works there (no one, when it went quiet); a tab no panel holds, the one at work.
-    const own = [...panelStates.values()].find((p) => p.tabId === tabId);
-    const here = own ? own.working : workingAgent;
-    // A question on that page stays: the working notch would cover it.
-    if (here && activeStatusTabs.has(tabId) && !waitingIn(tabId)) {
-      void pushPageStatus(tabId, { mode: "working", agentName: here });
+  installDebuggerHubListeners();
+  installGroupingListeners();
+  installAgentWindowListeners();
+  installNoticeListeners();
+  installTabCleanupListeners(() => new Set(attachedTabIds()));
+  setTabCleanupChangeHandler(() => broadcastSnapshot(false));
+
+  onDetach((tabId, reason) => {
+    void pushPageStatus(tabId, { mode: "clear" });
+    if (reason === "canceled_by_user") {
+      resetPanels();
+      void clearAllPageStatus();
+      void clearApprovalNotice();
+      void notifyDebuggingBarCanceled();
+      broadcastToPanels({ type: "stop-requested", reason: "debugging-bar" });
     }
     syncBadge();
-  }
-});
+    broadcastSnapshot(false);
+  });
 
-chrome.storage.onChanged.addListener((changes, area) => {
-  if (area !== "local") return;
-  broadcastSnapshot(SERVER_KEY in changes);
-});
+  chrome.tabs.onRemoved.addListener((tabId) => {
+    tabLinkFront.remove(tabId);
+    // What a panel kept for that tab (`panel.ts`: its opening, its session) goes with it.
+    void chrome.storage.session.remove([`panelOpen:${tabId}`, `panelSession:${tabId}`]).catch(() => undefined);
+    void tabSessions().then((all) => {
+      const gone = all[tabId];
+      if (!gone) return;
+      void setTabSession(tabId, null);
+      void forgetSessionColor(gone.key);
+    });
+    activeStatusTabs.delete(tabId);
+    if (waitingIn(tabId)) void clearApprovalNotice(tabId);
+    forgetTabInPanels(tabId);
+    syncBadge();
+    broadcastSnapshot(false);
+  });
+
+  // Re-apply toolbar badge & status pill after navigation inside an active tab.
+  chrome.tabs.onUpdated.addListener((tabId, change) => {
+    if (change.status === "complete") {
+      // The tab's own panel says who works there (no one, when it went quiet); a tab no panel holds, the one at work.
+      const own = [...panelStates.values()].find((p) => p.tabId === tabId);
+      const here = own ? own.working : workingAgent;
+      // A question on that page stays: the working notch would cover it.
+      if (here && activeStatusTabs.has(tabId) && !waitingIn(tabId)) {
+        void pushPageStatus(tabId, { mode: "working", agentName: here });
+      }
+      syncBadge();
+    }
+  });
+
+  chrome.tabs.onActivated?.addListener((info) => {
+    void tabLinkFront.onTabActivated(info.tabId, info.windowId);
+  });
+
+  chrome.tabs.onAttached?.addListener((tabId, info) => {
+    tabLinkFront.onTabAttached(tabId, info.newWindowId);
+  });
+
+  chrome.windows?.onFocusChanged?.addListener((windowId) => {
+    void tabLinkFront.onWindowFocused(windowId);
+  });
+
+  chrome.storage.onChanged.addListener((changes, area) => {
+    if (area !== "local") return;
+    broadcastSnapshot(SERVER_KEY in changes);
+  });
+}
 
 // ── Port connections (Side Panel + Onboarding/Settings) ──────────────────────────────────────────────────────────────
 
@@ -382,7 +517,7 @@ function isOwnExtensionPort(port: chrome.runtime.Port): boolean {
   return true;
 }
 
-chrome.runtime.onConnect.addListener((port) => {
+const handleRuntimeConnect = (port: chrome.runtime.Port) => {
   if (!isOwnExtensionPort(port)) {
     port.disconnect();
     return;
@@ -497,6 +632,7 @@ chrome.runtime.onConnect.addListener((port) => {
       sumPanels();
       recordEvent("panel.disconnected");
       if (panelPorts.size === 0) {
+        tabLinkFront.clear();
         void detachAll();
         void ungroupLentTabs();
         void clearAllPageStatus();
@@ -504,6 +640,7 @@ chrome.runtime.onConnect.addListener((port) => {
       } else if (mine.tabId !== null) {
         // That panel's tab is let go at once: no agent works a tab nobody watches (doug-0079). The others go on.
         const tabId = mine.tabId;
+        tabLinkFront.remove(tabId);
         void detach(tabId).then(() => ungroupLentTabs(tabId));
         if (activeStatusTabs.has(tabId)) void pushPageStatus(tabId, { mode: "clear" });
         if (!waitingIn(tabId)) void clearApprovalNotice(tabId);
@@ -512,7 +649,8 @@ chrome.runtime.onConnect.addListener((port) => {
       broadcastSnapshot(false);
     });
   }
-});
+};
+if (HAS_SW_CHROME) chrome.runtime.onConnect.addListener(handleRuntimeConnect);
 
 // ── Replies on X that call DougBot (docs/adr/doug-0148-x-replies.md) ─────────────────────────────────────────────────
 
@@ -536,9 +674,11 @@ async function syncXScript() {
     await chrome.scripting.unregisterContentScripts({ ids: [X_SCRIPT_ID] }).catch(() => undefined);
   }
 }
-void syncXScript();
-chrome.permissions.onAdded.addListener(() => void syncXScript());
-chrome.permissions.onRemoved.addListener(() => void syncXScript());
+if (HAS_SW_CHROME) {
+  void syncXScript();
+  chrome.permissions.onAdded.addListener(() => void syncXScript());
+  chrome.permissions.onRemoved.addListener(() => void syncXScript());
+}
 
 /** Where the panel keeps its workspace and its agent per workspace (`panel.ts`). */
 const PANEL_PREFS_KEY = "panelPrefs";
@@ -592,7 +732,11 @@ async function sendXReply(tabId: number, reply: XReply) {
 
 // ── RPC messages from Panel & in-page status card ────────────────────────────────────────────────────────────────────
 
-chrome.runtime.onMessage.addListener((raw, sender, sendResponse) => {
+const handleRuntimeMessage = (
+  raw: unknown,
+  sender: chrome.runtime.MessageSender,
+  sendResponse: (response?: unknown) => void,
+) => {
   if (!raw || typeof raw !== "object") return;
   const msg = raw as Record<string, unknown>;
 
@@ -765,6 +909,32 @@ chrome.runtime.onMessage.addListener((raw, sender, sendResponse) => {
       await pushPageStatus(tabId, payload);
       return { ok: true };
     }
+    if (op === "tab-link-sync") {
+      if (
+        typeof msg.tabId === "number" &&
+        typeof msg.windowId === "number" &&
+        typeof msg.origin === "string" &&
+        typeof msg.orgId === "string" &&
+        typeof msg.linkId === "string"
+      ) {
+        tabLinkFront.upsert({
+          tabId: msg.tabId,
+          windowId: msg.windowId,
+          origin: msg.origin,
+          orgId: msg.orgId,
+          linkId: msg.linkId,
+          allowed: msg.allowed === true,
+          mode: msg.mode === "auto" ? "auto" : "approve",
+          driver: msg.driver === "agent" ? "agent" : "doug",
+          front: msg.front === true,
+        });
+      }
+      return { ok: true };
+    }
+    if (op === "tab-link-drop") {
+      if (typeof msg.tabId === "number") tabLinkFront.remove(msg.tabId);
+      return { ok: true };
+    }
     if (op === "open-onboarding") {
       await openOnboardingTab();
       return { ok: true };
@@ -778,4 +948,5 @@ chrome.runtime.onMessage.addListener((raw, sender, sendResponse) => {
       sendResponse({ ok: false, error: error instanceof Error ? error.message : String(error) }),
     );
   return true;
-});
+};
+if (HAS_SW_CHROME) chrome.runtime.onMessage.addListener(handleRuntimeMessage);
