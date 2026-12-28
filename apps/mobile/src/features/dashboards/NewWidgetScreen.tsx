@@ -26,7 +26,7 @@ import {
   WIDGET_SIZES,
   type WidgetSize,
 } from "@dougbot/ui/widgets/spec";
-import { type ReactNode, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { memo, type ReactNode, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, ScrollView, StyleSheet, TextInput, View } from "react-native";
 import Animated, { FadeIn } from "react-native-reanimated";
@@ -75,6 +75,9 @@ import { BuildingSweep, WidgetBody, WidgetCard } from "./WidgetView";
 /** The longest ask and alert condition the server takes (ADR 0135). */
 const PROMPT_MAX = 2000;
 const CONDITION_MAX = 200;
+const EMPTY_SUGGESTIONS: readonly WidgetSuggestion[] = [];
+const STILL_ENTERING = FadeIn.duration(200);
+const SIZE_HIT_SLOP = { top: 10, bottom: 10 } as const;
 
 /**
  * "New widget", pushed (never a sheet; ADR 0135). The card is the form: the ask is typed inside the card, with the
@@ -157,9 +160,12 @@ function NewWidget({ dashboardId }: { dashboardId: string }) {
 
   const look = useAgentLook(agentId);
   const suggestions = useWidgetSuggestions(orgId, agentId);
-  const destinations = destinationsOf(list.data);
+  const destinations = useMemo(() => destinationsOf(list.data), [list.data]);
   // A board asked for is only known once the list is: never fall back to My Home before it is.
-  const destination = destinations.find((d) => d.id === dest) ?? (list.data ? destinations[0] : undefined);
+  const destination = useMemo(
+    () => destinations.find((d) => d.id === dest) ?? (list.data ? destinations[0] : undefined),
+    [destinations, dest, list.data],
+  );
   const home = useHomeDashboard(orgId, destination?.id === HOME);
   const target = destination ? realBoardId(destination.id, home.data?.id) : null;
   const where = destination?.home ? t("dashboards.home") : (destination?.title ?? "");
@@ -259,14 +265,14 @@ function NewWidget({ dashboardId }: { dashboardId: string }) {
   }, [aiBack]);
 
   /** Stop: the build ends (its draft goes, and its run with it) and the ask is back as it was typed. */
-  const stop = () => {
+  const stop = useCallback(() => {
     live.current.run += 1;
     const building = live.current.draftId;
     live.current.draftId = null;
     if (building) removeDraft.current(building);
     setSending(false);
     setTested(null);
-  };
+  }, []);
 
   /** Create: the tested draft goes on the board with the size, schedule, alert and title picked now. */
   const create = () => {
@@ -299,44 +305,50 @@ function NewWidget({ dashboardId }: { dashboardId: string }) {
   };
 
   /** "Who looks after it": its own screen, pushed (the choice comes back through `agent-pick`). */
-  const openAgents = () => {
+  const openAgents = useCallback(() => {
     if (agents.length === 0) return;
     openAgentPick({ agentId, apply: (id) => applyAgent.current(id) });
     router.push("/agent-pick");
-  };
-  const openFormats = () =>
-    pick(
-      t("dashboards.newWidget.format"),
-      WIDGET_FORMATS.map(
-        (f): PickItem<WidgetFormat> => ({
-          key: f,
-          label: t(`widgets.kinds.${f}`),
-          hint:
-            f === "auto"
-              ? t("mobile.dashboards.formatAuto", { name: look.name })
-              : t(`dashboards.newWidget.formatHints.${f}`),
-          leading: <KindGlyph kind={f} size={20} color={c.muted} />,
-        }),
+  }, [agents.length, agentId]);
+  const openFormats = useCallback(
+    () =>
+      pick(
+        t("dashboards.newWidget.format"),
+        WIDGET_FORMATS.map(
+          (f): PickItem<WidgetFormat> => ({
+            key: f,
+            label: t(`widgets.kinds.${f}`),
+            hint:
+              f === "auto"
+                ? t("mobile.dashboards.formatAuto", { name: look.name })
+                : t(`dashboards.newWidget.formatHints.${f}`),
+            leading: <KindGlyph kind={f} size={20} color={c.muted} />,
+          }),
+        ),
+        format,
+        setFormat,
       ),
-      format,
-      setFormat,
-    );
+    [pick, t, look.name, c.muted, format],
+  );
   // How often: the schedules' words only (what it spends is not this menu's business).
-  const openSchedules = () =>
-    pick(
-      t("dashboards.newWidget.updates"),
-      WIDGET_SCHEDULES.map(
-        (s): PickItem<WidgetSchedule> => ({
-          key: s,
-          label: t(`widgets.schedules.${s}`),
-          leading: <Icon name="clock" size={18} color={c.muted} />,
-        }),
+  const openSchedules = useCallback(
+    () =>
+      pick(
+        t("dashboards.newWidget.updates"),
+        WIDGET_SCHEDULES.map(
+          (s): PickItem<WidgetSchedule> => ({
+            key: s,
+            label: t(`widgets.schedules.${s}`),
+            leading: <Icon name="clock" size={18} color={c.muted} />,
+          }),
+        ),
+        schedule,
+        setSchedule,
       ),
-      schedule,
-      setSchedule,
-    );
+    [pick, t, c.muted, schedule],
+  );
 
-  const suggestionList = suggestions.data?.suggestions ?? [];
+  const suggestionList = suggestions.data?.suggestions ?? EMPTY_SUGGESTIONS;
   const formatWord = format === "auto" ? t("mobile.dashboards.newWidget.autoFormat") : t(`widgets.kinds.${format}`);
   const formatPick = (
     <Pressable
@@ -357,73 +369,76 @@ function NewWidget({ dashboardId }: { dashboardId: string }) {
 
   // ── The card's header: the agent's face, the title, the check of a good test, the bell and the size.
   const titleValue = title ?? draft?.title ?? "";
-  const head = (
-    <Locked when={busy} style={styles.head}>
-      {agentId ? <AgentFace agentId={agentId} size={16} live={false} /> : null}
-      <TextInput
-        value={titleValue}
-        onChangeText={setTitle}
-        placeholder={t("dashboards.newWidget.titleField")}
-        placeholderTextColor={c.faint}
-        accessibilityLabel={t("mobile.dashboards.widget.title")}
-        maxLength={WIDGET_LIMITS.title}
-        returnKeyType="done"
-        style={[styles.titleInput, { color: c.ink2 }]}
-      />
-      {phase === "ok" ? (
-        <View
-          style={[styles.okBadge, { backgroundColor: c.plate }]}
-          accessible
-          accessibilityLabel={t("mobile.dashboards.newWidget.realData")}
-        >
-          <Icon name="check" size={13} color={c.ink2} />
-        </View>
-      ) : null}
-      <Pressable
-        onPress={() => {
-          tapHaptic();
-          setAlert((v) => !v);
-        }}
-        accessibilityRole="switch"
-        accessibilityLabel={t("widgets.alert.label")}
-        accessibilityState={{ checked: alert }}
-        hitSlop={8}
-        style={({ pressed }) => [styles.bell, alert ? { backgroundColor: c.plate } : null, pressed && styles.pressed]}
-      >
-        <Icon name="bell" size={16} color={alert ? c.ink : c.muted} />
-        {alert ? (
-          <Text variant="caption" style={[styles.semibold, { color: c.ink }]}>
-            {t("mobile.dashboards.newWidget.alerts")}
-          </Text>
+  const head = useMemo(
+    () => (
+      <Locked when={busy} style={styles.head}>
+        {agentId ? <AgentFace agentId={agentId} size={16} live={false} /> : null}
+        <TextInput
+          value={titleValue}
+          onChangeText={setTitle}
+          placeholder={t("dashboards.newWidget.titleField")}
+          placeholderTextColor={c.faint}
+          accessibilityLabel={t("mobile.dashboards.widget.title")}
+          maxLength={WIDGET_LIMITS.title}
+          returnKeyType="done"
+          style={[styles.titleInput, { color: c.ink2 }]}
+        />
+        {phase === "ok" ? (
+          <View
+            style={[styles.okBadge, { backgroundColor: c.plate }]}
+            accessible
+            accessibilityLabel={t("mobile.dashboards.newWidget.realData")}
+          >
+            <Icon name="check" size={13} color={c.ink2} />
+          </View>
         ) : null}
-      </Pressable>
-      <View style={[styles.sizes, { backgroundColor: c.sunken }]} accessibilityRole="radiogroup">
-        {WIDGET_SIZES.map((s) => {
-          const on = s === sized;
-          return (
-            <Pressable
-              key={s}
-              onPress={() => setSize(s)}
-              accessibilityRole="radio"
-              accessibilityLabel={`${t("widgets.sizes.label")}: ${t(`widgets.sizes.${s}`)}`}
-              accessibilityHint={t(`mobile.dashboards.sizeHint.${s}`)}
-              accessibilityState={{ selected: on }}
-              // 44 tall to the finger; across, the segments touch.
-              hitSlop={{ top: 10, bottom: 10 }}
-              style={({ pressed }) => [
-                styles.size,
-                on ? { backgroundColor: c.raised } : null,
-                pressed && styles.pressed,
-              ]}
-            >
-              <Text variant="caption" style={[styles.semibold, { color: on ? c.ink : c.muted }]}>
-                {t(`widgets.sizes.${s}`)}
-              </Text>
-            </Pressable>
-          );
-        })}
-      </View>
-    </Locked>
+        <Pressable
+          onPress={() => {
+            tapHaptic();
+            setAlert((v) => !v);
+          }}
+          accessibilityRole="switch"
+          accessibilityLabel={t("widgets.alert.label")}
+          accessibilityState={{ checked: alert }}
+          hitSlop={8}
+          style={({ pressed }) => [styles.bell, alert ? { backgroundColor: c.plate } : null, pressed && styles.pressed]}
+        >
+          <Icon name="bell" size={16} color={alert ? c.ink : c.muted} />
+          {alert ? (
+            <Text variant="caption" style={[styles.semibold, { color: c.ink }]}>
+              {t("mobile.dashboards.newWidget.alerts")}
+            </Text>
+          ) : null}
+        </Pressable>
+        <View style={[styles.sizes, { backgroundColor: c.sunken }]} accessibilityRole="radiogroup">
+          {WIDGET_SIZES.map((s) => {
+            const on = s === sized;
+            return (
+              <Pressable
+                key={s}
+                onPress={() => setSize(s)}
+                accessibilityRole="radio"
+                accessibilityLabel={`${t("widgets.sizes.label")}: ${t(`widgets.sizes.${s}`)}`}
+                accessibilityHint={t(`mobile.dashboards.sizeHint.${s}`)}
+                accessibilityState={{ selected: on }}
+                // 44 tall to the finger; across, the segments touch.
+                hitSlop={SIZE_HIT_SLOP}
+                style={({ pressed }) => [
+                  styles.size,
+                  on ? { backgroundColor: c.raised } : null,
+                  pressed && styles.pressed,
+                ]}
+              >
+                <Text variant="caption" style={[styles.semibold, { color: on ? c.ink : c.muted }]}>
+                  {t(`widgets.sizes.${s}`)}
+                </Text>
+              </Pressable>
+            );
+          })}
+        </View>
+      </Locked>
+    ),
+    [busy, agentId, titleValue, t, c, phase, alert, sized],
   );
 
   // ── Between the header and the data, after a test: the ask folded into a line, and the format.
@@ -555,63 +570,83 @@ function NewWidget({ dashboardId }: { dashboardId: string }) {
   // Else (a good test): undefined, so the card draws the draft itself (its trend edge to edge).
 
   // ── The footer: the alert's condition when the bell is on, then who looks after it and how often.
-  const footer = (
-    <Locked when={busy} style={styles.gap10}>
-      {alert ? (
-        <View style={[styles.condition, { backgroundColor: c.sunken }]}>
-          <Icon name="bell" size={13} color={c.muted} />
-          <Text variant="footnote" tone="muted" style={styles.semibold}>
-            {t("widgets.alert.condition")}
+  const footer = useMemo(
+    () => (
+      <Locked when={busy} style={styles.gap10}>
+        {alert ? (
+          <View style={[styles.condition, { backgroundColor: c.sunken }]}>
+            <Icon name="bell" size={13} color={c.muted} />
+            <Text variant="footnote" tone="muted" style={styles.semibold}>
+              {t("widgets.alert.condition")}
+            </Text>
+            <TextInput
+              value={condition}
+              onChangeText={setCondition}
+              placeholder={t("widgets.alert.placeholder")}
+              placeholderTextColor={c.faint}
+              accessibilityLabel={t("widgets.alert.condition")}
+              accessibilityHint={t("widgets.alert.hint")}
+              maxLength={CONDITION_MAX}
+              returnKeyType="done"
+              style={[styles.conditionInput, { color: c.ink }]}
+            />
+          </View>
+        ) : null}
+        <View style={styles.foot}>
+          <Pressable
+            onPress={openAgents}
+            disabled={agents.length === 0 || phase === "testing"}
+            accessibilityRole="button"
+            accessibilityLabel={`${t("dashboards.newWidget.who")}: ${look.name}`}
+            hitSlop={FOOT_SLOP}
+            style={({ pressed }) => [styles.footPick, pressed && styles.pressed]}
+          >
+            <Text variant="footnote" numberOfLines={1} style={[styles.semibold, { color: c.ink2 }]}>
+              {look.name || t("dashboards.newWidget.theAgent")}
+            </Text>
+            <Icon name="down" size={13} color={c.muted} />
+          </Pressable>
+          <Text variant="footnote" tone="faint">
+            {"·"}
           </Text>
-          <TextInput
-            value={condition}
-            onChangeText={setCondition}
-            placeholder={t("widgets.alert.placeholder")}
-            placeholderTextColor={c.faint}
-            accessibilityLabel={t("widgets.alert.condition")}
-            accessibilityHint={t("widgets.alert.hint")}
-            maxLength={CONDITION_MAX}
-            returnKeyType="done"
-            style={[styles.conditionInput, { color: c.ink }]}
-          />
+          <Pressable
+            onPress={openSchedules}
+            accessibilityRole="button"
+            accessibilityLabel={`${t("dashboards.newWidget.updates")}: ${t(`widgets.schedules.${schedule}`)}`}
+            hitSlop={FOOT_SLOP}
+            style={({ pressed }) => [styles.footPick, styles.shrink, pressed && styles.pressed]}
+          >
+            <Icon name="clock" size={13} color={c.muted} />
+            <Text variant="footnote" numberOfLines={1} style={[styles.shrink, { color: c.ink2 }]}>
+              {t(`widgets.schedulesInline.${schedule}`)}
+            </Text>
+            <Icon name="down" size={13} color={c.muted} />
+          </Pressable>
         </View>
-      ) : null}
-      <View style={styles.foot}>
-        <Pressable
-          onPress={openAgents}
-          disabled={agents.length === 0 || phase === "testing"}
-          accessibilityRole="button"
-          accessibilityLabel={`${t("dashboards.newWidget.who")}: ${look.name}`}
-          hitSlop={FOOT_SLOP}
-          style={({ pressed }) => [styles.footPick, pressed && styles.pressed]}
-        >
-          <Text variant="footnote" numberOfLines={1} style={[styles.semibold, { color: c.ink2 }]}>
-            {look.name || t("dashboards.newWidget.theAgent")}
-          </Text>
-          <Icon name="down" size={13} color={c.muted} />
-        </Pressable>
-        <Text variant="footnote" tone="faint">
-          {"·"}
-        </Text>
-        <Pressable
-          onPress={openSchedules}
-          accessibilityRole="button"
-          accessibilityLabel={`${t("dashboards.newWidget.updates")}: ${t(`widgets.schedules.${schedule}`)}`}
-          hitSlop={FOOT_SLOP}
-          style={({ pressed }) => [styles.footPick, styles.shrink, pressed && styles.pressed]}
-        >
-          <Icon name="clock" size={13} color={c.muted} />
-          <Text variant="footnote" numberOfLines={1} style={[styles.shrink, { color: c.ink2 }]}>
-            {t(`widgets.schedulesInline.${schedule}`)}
-          </Text>
-          <Icon name="down" size={13} color={c.muted} />
-        </Pressable>
-      </View>
-    </Locked>
+      </Locked>
+    ),
+    [busy, alert, c, t, condition, openAgents, agents.length, phase, look.name, openSchedules, schedule],
+  );
+
+  const screenStyle = useMemo(() => [styles.screen, { backgroundColor: c.grouped }], [c.grouped]);
+  const scrollContentStyle = useMemo(() => [styles.in, { paddingBottom: 24 + insets.bottom }], [insets.bottom]);
+  const widgetProp = useMemo(
+    () => ({
+      title: titleValue,
+      kind: draft?.kind ?? kind,
+      spec: draft?.spec ?? null,
+      status: draft?.status ?? "ok",
+      agentId: agentId ?? "",
+      refreshedAt: draft?.refreshedAt ?? null,
+      schedule,
+      w: 2 as const,
+      h: layout.h,
+    }),
+    [titleValue, draft?.kind, kind, draft?.spec, draft?.status, agentId, draft?.refreshedAt, schedule, layout.h],
   );
 
   return (
-    <View style={[styles.screen, { backgroundColor: c.grouped }]}>
+    <View style={screenStyle}>
       <PushedHeader
         title={t("dashboards.newWidget.title")}
         solid={false}
@@ -626,26 +661,9 @@ function NewWidget({ dashboardId }: { dashboardId: string }) {
         contentInsetAdjustmentBehavior="automatic"
         keyboardShouldPersistTaps="handled"
         automaticallyAdjustKeyboardInsets
-        contentContainerStyle={[styles.in, { paddingBottom: 24 + insets.bottom }]}
+        contentContainerStyle={scrollContentStyle}
       >
-        <WidgetCard
-          big={sized === "l"}
-          widget={{
-            title: titleValue,
-            kind: draft?.kind ?? kind,
-            spec: draft?.spec ?? null,
-            status: draft?.status ?? "ok",
-            agentId: agentId ?? "",
-            refreshedAt: draft?.refreshedAt ?? null,
-            schedule,
-            w: 2,
-            h: layout.h,
-          }}
-          head={head}
-          above={above}
-          body={body}
-          footer={footer}
-        />
+        <WidgetCard big={sized === "l"} widget={widgetProp} head={head} above={above} body={body} footer={footer} />
         {phase === "ok" && draft ? (
           <Text variant="caption" tone="faint" style={styles.caption}>
             {t("dashboards.newWidget.tested", {
@@ -694,13 +712,21 @@ function NewWidget({ dashboardId }: { dashboardId: string }) {
  * Under a build: how long it has taken, Stop at the row's end, and past a while one quiet line that it is still at
  * it (not while its run waits: the sweep says what for). Its own component, so only it redraws each second.
  */
-function BuildClock({ since, onStop, waiting }: { since: number; onStop: () => void; waiting: boolean }) {
+const BuildClock = memo(function BuildClock({
+  since,
+  onStop,
+  waiting,
+}: {
+  since: number;
+  onStop: () => void;
+  waiting: boolean;
+}) {
   const { t } = useTranslation();
   const elapsed = Math.max(0, useNow(1000) - since);
   return (
     <View style={styles.gap8}>
       {!waiting && elapsed >= WIDGET_STILL_MS ? (
-        <Animated.View entering={FadeIn.duration(200)}>
+        <Animated.View entering={STILL_ENTERING}>
           <Text variant="caption" tone="faint">
             {t("dashboards.newWidget.stillWorking")}
           </Text>
@@ -714,7 +740,7 @@ function BuildClock({ since, onStop, waiting }: { since: number; onStop: () => v
       </View>
     </View>
   );
-}
+});
 
 /** The footer's two picks: 44 tall to the finger, across only as far as the dot between them. */
 const FOOT_SLOP = { top: 9, bottom: 9, left: 4, right: 4 };

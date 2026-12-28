@@ -126,8 +126,34 @@ export function LargeTitleScreen({
   );
   // While this tab is on show, the island rests as the signature.
   useEffect(() => (brand && focused ? brandSpot.hold() : undefined), [brand, focused]);
+  const screenBg = grouped ? colors.grouped : colors.bg;
+  const screenStyle = useMemo(() => [styles.screen, { backgroundColor: screenBg }], [screenBg]);
+  const iosBottomInset = safe.bottom + TAB_BAR + footRoom;
+  // Memoize native UIScrollView/ScrollView object props so re-renders never churn bridge setters or reset contentOffset.
+  const contentInset = useMemo(
+    () => (IOS ? { top: headerHeight, bottom: iosBottomInset } : undefined),
+    [headerHeight, iosBottomInset],
+  );
+  const contentOffset = useMemo(() => (IOS ? { x: 0, y: -headerHeight } : undefined), [headerHeight]);
+  const contentContainerStyle = useMemo(
+    () => ({
+      paddingTop: IOS ? 0 : headerHeight,
+      // The web (the board) has no content inset: the room iOS gets from it goes in the padding, so the board's
+      // floating tab bar leaves the list's end in sight as the phone's does.
+      paddingBottom: bottomInset + (IOS ? 0 : footRoom) + (WEB ? safe.bottom + TAB_BAR : 0),
+    }),
+    [headerHeight, bottomInset, footRoom, safe.bottom],
+  );
+  const backdropStyle = useMemo(
+    () => (backdrop ? { marginTop: -headerHeight, paddingTop: headerHeight } : undefined),
+    [backdrop, headerHeight],
+  );
+  const pullMarkStyle = useMemo(
+    () => [styles.pullMark, { top: -PULL_MARK - (IOS ? headerHeight : 0) }],
+    [headerHeight],
+  );
   return (
-    <View style={[styles.screen, { backgroundColor: grouped ? colors.grouped : colors.bg }]}>
+    <View style={screenStyle}>
       <Stack.Screen options={options} />
       <LivePause paused={!focused}>
         <Animated.ScrollView
@@ -136,24 +162,15 @@ export function LargeTitleScreen({
           scrollEventThrottle={16}
           refreshControl={refreshControl}
           contentInsetAdjustmentBehavior="never"
-          {...(IOS
-            ? {
-                contentInset: { top: headerHeight, bottom: safe.bottom + TAB_BAR + footRoom },
-                scrollIndicatorInsets: { top: headerHeight, bottom: safe.bottom + TAB_BAR + footRoom },
-                contentOffset: { x: 0, y: -headerHeight },
-              }
-            : {})}
+          contentInset={contentInset}
+          scrollIndicatorInsets={contentInset}
+          contentOffset={contentOffset}
           keyboardDismissMode="on-drag"
           keyboardShouldPersistTaps="handled"
-          contentContainerStyle={{
-            paddingTop: IOS ? 0 : headerHeight,
-            // The web (the board) has no content inset: the room iOS gets from it goes in the padding, so the board's
-            // floating tab bar leaves the list's end in sight as the phone's does.
-            paddingBottom: bottomInset + (IOS ? 0 : footRoom) + (WEB ? safe.bottom + TAB_BAR : 0),
-          }}
+          contentContainerStyle={contentContainerStyle}
         >
           {/* The art reaches up behind the clear bar and the status bar on both platforms (no band above it). */}
-          <View style={backdrop ? { marginTop: -headerHeight, paddingTop: headerHeight } : undefined}>
+          <View style={backdropStyle}>
             {/* As the agent's cover: it lags behind the list, and stretches into the gap a pull-down opens. */}
             {backdrop ? (
               <CoverParallax y={y} style={StyleSheet.absoluteFill}>
@@ -163,7 +180,7 @@ export function LargeTitleScreen({
             {/* The title shows at once when the screen opens; it fades only when it comes back after a search. */}
             <LayoutAnimationConfig skipEntering>
               {collapsed || bare ? null : (
-                <Animated.View entering={FadeIn.duration(200)} exiting={FadeOutUp.duration(180)}>
+                <Animated.View entering={TITLE_ENTERING} exiting={TITLE_EXITING}>
                   <Animated.View style={[styles.head, below ? styles.headTight : null, titleFade]}>
                     <Text variant="display" accessibilityRole="header" numberOfLines={1}>
                       {title}
@@ -182,13 +199,13 @@ export function LargeTitleScreen({
           {children}
           {pullMark ? (
             // On iOS the content starts under the bar's inset: the gap opens above that.
-            <View pointerEvents="none" style={[styles.pullMark, { top: -PULL_MARK - (IOS ? headerHeight : 0) }]}>
+            <View pointerEvents="none" style={pullMarkStyle}>
               {pullMark}
             </View>
           ) : null}
         </Animated.ScrollView>
       </LivePause>
-      <CoverBarBackdrop y={y} from={0} to={12} height={headerHeight} tone={grouped ? colors.grouped : colors.bg} />
+      <CoverBarBackdrop y={y} from={0} to={12} height={headerHeight} tone={screenBg} />
       {foot?.node}
     </View>
   );
@@ -198,6 +215,9 @@ const IOS = Platform.OS === "ios";
 const WEB = Platform.OS === "web";
 /** Room for the system tab bar over the list's end (iOS; the floating bar and its margin), so the last row clears it. */
 const TAB_BAR = 76;
+
+const TITLE_ENTERING = FadeIn.duration(200);
+const TITLE_EXITING = FadeOutUp.duration(180);
 
 /** Scroll (from rest) by which the large title has faded out under the bar. */
 const TITLE_GONE = 40;

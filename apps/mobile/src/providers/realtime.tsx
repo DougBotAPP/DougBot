@@ -9,7 +9,7 @@ import {
 import { type QueryClient, useQueryClient } from "@tanstack/react-query";
 import { createContext, type ReactNode, useContext, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Alert, AppState } from "react-native";
+import { Alert, AppState, type AppStateStatus } from "react-native";
 import { useCallActive } from "@/features/call/active";
 import { lastCookie, readCookie } from "@/lib/auth";
 import { serverUrl } from "@/lib/server";
@@ -27,16 +27,39 @@ const RealtimeContext = createContext<RealtimeState>({ connection: null, status:
 const refreshAll = (qc: QueryClient) => void catchUpWorkspace(qc, true);
 
 /**
+ * Whether an AppState transition keeps the workspace WebSocket alive.
+ * Transient iOS `"inactive"` states (Notification Center, Control Center, Face ID, system sheets)
+ * preserve the prior state so an active session never tears down its socket or triggers a
+ * `catchUpWorkspace` refetch storm, while a backgrounded session stays disconnected until `"active"`.
+ */
+export function nextRealtimeForeground(prev: boolean, next: AppStateStatus): boolean {
+  if (next === "background") return false;
+  if (next === "active") return true;
+  return prev;
+}
+
+/** Deduplicates `RealtimeState` object identity when connection and status are unchanged. */
+export function nextRealtimeState(
+  prev: RealtimeState,
+  connection: RealtimeConnection | null,
+  status: ConnectionStatus,
+): RealtimeState {
+  if (prev.connection === connection && prev.status === status) return prev;
+  return { connection, status };
+}
+
+/**
  * One WebSocket per organization (`/api/ws?orgId=`), with the session cookie and the app header on the
- * upgrade. It closes in the background and opens again (with a fresh cookie) when the app comes back;
- * after a reconnect the screens' data is refetched (realtime is best effort, the database is the truth).
+ * upgrade. It closes only in the background (staying open across transient iOS `inactive` states) and
+ * opens again (with a fresh cookie) when the app comes back; after a reconnect the screens' data is
+ * refetched (realtime is best effort, the database is the truth).
  */
 export function RealtimeProvider({ children }: { children: ReactNode }) {
   const org = useOrgMaybe();
   const orgId = org?.orgId ?? null;
   const queryClient = useQueryClient();
   const { i18n } = useTranslation();
-  const [foreground, setActive] = useState(AppState.currentState === "active");
+  const [foreground, setForeground] = useState(() => AppState.currentState !== "background");
   // A voice call keeps the socket in the background: its signals and pings go on it (the phone app's calls).
   const inCall = useCallActive();
   const active = foreground || inCall;
@@ -45,13 +68,13 @@ export function RealtimeProvider({ children }: { children: ReactNode }) {
   const opened = useRef<string | null>(null);
 
   useEffect(() => {
-    const sub = AppState.addEventListener("change", (s) => setActive(s === "active"));
+    const sub = AppState.addEventListener("change", (s) => setForeground((prev) => nextRealtimeForeground(prev, s)));
     return () => sub.remove();
   }, []);
 
   useEffect(() => {
     if (!orgId || !active) {
-      setState({ connection: null, status: "idle" });
+      setState((prev) => nextRealtimeState(prev, null, "idle"));
       return;
     }
     let stopped = false;
@@ -70,7 +93,7 @@ export function RealtimeProvider({ children }: { children: ReactNode }) {
       let first = true;
       offs.push(
         c.onStatus((status) => {
-          setState({ connection: c, status });
+          setState((prev) => nextRealtimeState(prev, c, status));
           if (status !== "open" || !first) return;
           first = false;
           // Nothing reached the app while its socket was closed in the background: as after a reconnect, every
@@ -91,7 +114,7 @@ export function RealtimeProvider({ children }: { children: ReactNode }) {
         }),
       );
       c.start();
-      setState({ connection: c, status: c.status });
+      setState((prev) => nextRealtimeState(prev, c, c.status));
     });
     return () => {
       stopped = true;
