@@ -1,7 +1,7 @@
 import { afterEach, expect, test } from "bun:test";
 import { createFakeApprovalPortal, type PortalItem } from "@dougbot/adapters";
 import { and, eq, schema, sql } from "@dougbot/db";
-import { portalAgentWork, portalTaskWaitsBehind, startPortalAgent } from "@dougbot/engine";
+import { portalAgentWork, portalTasksTick, portalTaskWaitsBehind, startPortalAgent } from "@dougbot/engine";
 import { portalCardFilesOf } from "../src/start";
 import {
   type Browser,
@@ -243,6 +243,10 @@ test("a post is completed at the portal; the portal's refusal comes back in its 
     expect((await api("/portal/clients/acme/items/up-9", { method: "PATCH", json })).status).toBe(400);
   }
   expect(portal.edits).toHaveLength(1);
+
+  // Wait for the background sync queued by the first PATCH (`syncPortalTaskForItem` -> `stepSoon`) so it cannot race
+  // and consume the one-shot `portal.fail()` armed below when faster auth makes the validation PATCHes finish first.
+  if (t.adapters.approvalPortal) await portalTasksTick({ db: t.db }, t.adapters.approvalPortal);
 
   portal.fail(400, "status must be one of the portal's");
   const refused = await api("/portal/clients/acme/items/up-9", { method: "PATCH", json: { status: "approved" } });
