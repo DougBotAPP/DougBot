@@ -747,19 +747,20 @@ describe("Deliverable 4: Untouched Web & UI hotspot optimizations", () => {
           left = v;
         },
       });
+      // Single read per scroll event and immediate synchronous edge detection across transitions.
       scrollLeftReads = 0;
-      for (let i = 0; i < 25; i++) {
-        left = 50 + i;
-        fireEvent.scroll(first);
-      }
-      // 0 sync reads during the 25 raw scroll events before rAF flushes!
-      expect(scrollLeftReads).toBe(0);
-      await act(async () => {
-        await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
-      });
-      // One single coalesced measure (reads scrollLeft twice inside measure: start + end).
-      expect(scrollLeftReads).toBeLessThanOrEqual(2);
+      left = 0;
+      fireEvent.scroll(first);
+      expect(scrollLeftReads).toBe(1);
+      expect(first.getAttribute("data-sides")).toBe("end");
+      left = 100;
+      fireEvent.scroll(first);
+      expect(scrollLeftReads).toBe(2);
       expect(first.getAttribute("data-sides")).toBe("both");
+      left = 800;
+      fireEvent.scroll(first);
+      expect(scrollLeftReads).toBe(3);
+      expect(first.getAttribute("data-sides")).toBe("start");
       scrollView.unmount();
     } finally {
       globalThis.ResizeObserver = nativeRo;

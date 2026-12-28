@@ -1970,7 +1970,11 @@ export function refreshRepliedThread(qc: ReturnType<typeof useQueryClient>, orgI
   if (qc.getQueryData<ThreadInfo>(keys.threadInfo(orgId, threadId))?.channelKind === "task") {
     void qc.invalidateQueries({
       queryKey: keys.issues(orgId),
-      predicate: (q) => q.queryKey[3] === "list" || q.queryKey[3] === "one" || q.queryKey[3] === "unread",
+      predicate: (q) =>
+        q.queryKey[3] === undefined ||
+        q.queryKey[3] === "list" ||
+        q.queryKey[3] === "one" ||
+        q.queryKey[3] === "unread",
     });
   }
 }

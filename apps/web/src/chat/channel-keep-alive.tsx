@@ -1,6 +1,5 @@
 import type { Channel, DirectMessage, Me, Message } from "@dougbot/client";
 import { keys } from "@dougbot/client/boot";
-import { firstUnreadId, openAtOf } from "@dougbot/client/lib/chat-look";
 import { type QueryClient, QueryClientContext } from "@tanstack/react-query";
 import { useRouterState } from "@tanstack/react-router";
 import {
@@ -137,6 +136,25 @@ function channelOfKey(key: string): { open: KeptChannel; plain: boolean } | null
   };
 }
 
+// Inline equivalents of `openAtOf` (`@dougbot/client/lib/chat-look`) and `firstUnreadId` / `landedAfter`
+// (`@dougbot/client/lib/timeline`) so `channel-keep-alive` stays in the lean boot chunk without statically pulling
+// `timeline` -> `notices` -> `errors` -> `@dougbot/providers/catalog` into `app-initial`.
+const PLACE_KEPT_MS = 10 * 60_000;
+const postedAtOf = (id: string) => Number.parseInt(id.slice(0, 8) + id.slice(9, 13), 16);
+
+function hasUnreadTimelineMessage(
+  messages: readonly Pick<Message, "id" | "author" | "createdAt">[],
+  lastReadAt: string | null | undefined,
+  meId: string | null,
+): boolean {
+  const after = lastReadAt ? Date.parse(lastReadAt) : -Infinity;
+  return messages.some((m) => {
+    if (m.author.type === "person" && m.author.id === meId) return false;
+    const placed = Date.parse(m.createdAt);
+    return placed > after || (placed > after - PLACE_KEPT_MS && postedAtOf(m.id) > after);
+  });
+}
+
 /**
  * Whether returning to a kept conversation requires a fresh mount to place the "Novas" divider (`openAt === "read"`).
  * Conversations with `openAt === "latest"`, mention-only badges (`unreadCount === 0`), inactive DM session tabs, or a
@@ -146,7 +164,7 @@ export function needsUnreadRemount(queryClient: QueryClient | undefined, orgId: 
   if (!queryClient) return false;
   const me = queryClient.getQueryData<Me | null>(keys.me);
   const prefs = me?.organizations.find((o) => o.id === orgId)?.chatPrefs;
-  if (openAtOf(prefs) !== "read") return false;
+  if ((prefs?.openAt ?? "read") !== "read") return false;
 
   let channelId: string;
   let lastReadAt: string | null | undefined;
@@ -167,7 +185,7 @@ export function needsUnreadRemount(queryClient: QueryClient | undefined, orgId: 
   const state = queryClient.getQueryState<Message[]>(msgKey);
   if (state && !state.isInvalidated && state.fetchStatus === "idle" && Array.isArray(state.data)) {
     // Messages are already fresh in cache: only remount if an unread message actually lands in this timeline.
-    return firstUnreadId(state.data, lastReadAt, me?.user.id ?? null) !== null;
+    return hasUnreadTimelineMessage(state.data, lastReadAt, me?.user.id ?? null);
   }
   return true;
 }

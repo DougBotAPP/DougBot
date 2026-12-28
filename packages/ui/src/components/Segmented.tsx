@@ -29,7 +29,7 @@ function getSharedSegmentedObserver(): ResizeObserver | null {
   if (!sharedSegmentedObserver || sharedSegmentedCtor !== ResizeObserver) {
     sharedSegmentedCtor = ResizeObserver;
     sharedSegmentedObserver = new ResizeObserver((entries) => {
-      if (entries.length === 0) {
+      if (!entries || entries.length === 0) {
         flushSegmented(allSegmented);
         return;
       }
