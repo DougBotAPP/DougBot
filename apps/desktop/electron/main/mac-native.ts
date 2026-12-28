@@ -575,7 +575,11 @@ function ax(): AxRuntime | null {
   }
 }
 
-function readAxString(rt: AxRuntime, el: unknown, attrName: string, maxBytes = 8192): string | undefined {
+const AX_STRING_BUF_SIZE = 8192;
+/** Shared scratch buffer for synchronous `readAxString()` calls (never escapes the call frame). */
+const axStringScratch = Buffer.allocUnsafe(AX_STRING_BUF_SIZE);
+
+function readAxString(rt: AxRuntime, el: unknown, attrName: string, maxBytes = AX_STRING_BUF_SIZE): string | undefined {
   const attr = rt.attrs[attrName];
   if (!attr) return undefined;
   const out: unknown[] = [null];
@@ -583,17 +587,26 @@ function readAxString(rt: AxRuntime, el: unknown, attrName: string, maxBytes = 8
   const ref = out[0];
   try {
     if (Number(rt.cfGetTypeId(ref)) !== rt.cfStringTypeId) return undefined;
-    const buf = Buffer.alloc(maxBytes);
+    const buf = maxBytes <= AX_STRING_BUF_SIZE ? axStringScratch : Buffer.allocUnsafe(maxBytes);
     if (!rt.cfStringGetCString(ref, buf, maxBytes, UTF8_ENCODING)) return undefined;
-    const nul = buf.indexOf(0);
-    const str = buf
-      .subarray(0, nul >= 0 ? nul : buf.length)
-      .toString("utf8")
-      .trim();
+    const view = buf.subarray(0, maxBytes);
+    const nul = view.indexOf(0);
+    const str = (nul >= 0 ? view.subarray(0, nul) : view).toString("utf8").trim();
     return str || undefined;
   } finally {
     rt.cfRelease(ref);
   }
+}
+
+/** Reads an element's Accessibility text attributes, skipping `AXDescription`/`AXHelp` when already shadowed. */
+function readElementTexts(rt: AxRuntime, el: unknown) {
+  const role = readAxString(rt, el, "AXRole", 128);
+  const title = readAxString(rt, el, "AXTitle", 1024);
+  const value = readAxString(rt, el, "AXValue", 8192);
+  const selection = readAxString(rt, el, "AXSelectedText", 4096);
+  const description = !title || !value ? readAxString(rt, el, "AXDescription", 2048) : undefined;
+  const help = !title && !description ? readAxString(rt, el, "AXHelp", 1024) : undefined;
+  return { role, title, value, selection, description, help };
 }
 
 function readAxRect(rt: AxRuntime, el: unknown): Rect | null {
@@ -663,12 +676,7 @@ function readElementSnapshot(rt: AxRuntime, el: unknown, pid: number): NativeScr
   const ownedParents: unknown[] = [];
   try {
     let rect = readAxRect(rt, current);
-    let role = readAxString(rt, current, "AXRole", 128);
-    let title = readAxString(rt, current, "AXTitle", 1024);
-    let description = readAxString(rt, current, "AXDescription", 2048);
-    let value = readAxString(rt, current, "AXValue", 8192);
-    let selection = readAxString(rt, current, "AXSelectedText", 4096);
-    let help = readAxString(rt, current, "AXHelp", 1024);
+    let { role, title, description, value, selection, help } = readElementTexts(rt, current);
 
     for (let depth = 0; depth < 3 && !title && !description && !value && !selection && !help; depth += 1) {
       const parentOut: unknown[] = [null];
@@ -679,12 +687,7 @@ function readElementSnapshot(rt: AxRuntime, el: unknown, pid: number): NativeScr
       if (!pRect || pRect.width > 960 || pRect.height > 480) break;
       current = parent;
       rect = pRect;
-      role = readAxString(rt, current, "AXRole", 128);
-      title = readAxString(rt, current, "AXTitle", 1024);
-      description = readAxString(rt, current, "AXDescription", 2048);
-      value = readAxString(rt, current, "AXValue", 8192);
-      selection = readAxString(rt, current, "AXSelectedText", 4096);
-      help = readAxString(rt, current, "AXHelp", 1024);
+      ({ role, title, description, value, selection, help } = readElementTexts(rt, current));
     }
 
     if (!rect) return null;

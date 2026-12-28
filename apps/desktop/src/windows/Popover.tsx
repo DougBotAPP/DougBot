@@ -908,7 +908,7 @@ export function Popover() {
               key={askKey(a)}
               icon="lock"
               title={t("desktop.permissionAsk.trayTitle", {
-                permission: t(`devices.permission.names.${a.need.permission}`),
+                permission: t(`desktop.permissionAsk.panes.${a.need.permission}`),
               })}
               actions={
                 <Button size="sm" variant="primary" onClick={openAsk}>

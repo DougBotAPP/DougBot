@@ -51,9 +51,16 @@ export const orgName = (h: Home) => h.status?.org?.name ?? "";
  */
 export const isRefusedHome = (h: Home) => isPairedHome(h) && h.status?.connection === "refused";
 
+const pairedCache = new WeakMap<Snapshot, Home[]>();
+
 /** Paired homes, sorted by organization name (the order everything is shown in). */
 export function pairedHomes(snap: Snapshot): Home[] {
-  return snap.homes.filter(isPairedHome).sort((a, b) => orgName(a).localeCompare(orgName(b)));
+  let cached = pairedCache.get(snap);
+  if (!cached) {
+    cached = snap.homes.filter(isPairedHome).sort((a, b) => orgName(a).localeCompare(orgName(b)));
+    pairedCache.set(snap, cached);
+  }
+  return cached;
 }
 
 export type StoreEventListener = (homeId: string, event: ControlEvent) => void;
@@ -84,6 +91,7 @@ export class DesktopStore {
   readonly client: ControlClient;
   private snap: Snapshot = { loaded: false, homes: [] };
   private readonly listeners = new Set<() => void>();
+  private notifyScheduled = false;
   private readonly eventListeners = new Set<StoreEventListener>();
   private stops: (() => void)[] = [];
   /** Logos already fetched, by `homeId + etag` (a new etag means a new logo). */
@@ -131,9 +139,13 @@ export class DesktopStore {
         if (message.kind === "hello") {
           // A new runner process: its seq starts over.
           this.statusSeq.delete(homeId);
-          if (!this.home(homeId))
-            this.set({ homes: [...this.snap.homes, emptyHome({ homeId, dir: "", running: true, hello: null })] });
-          this.patch(homeId, { hello: message.hello, running: true });
+          if (this.home(homeId)) {
+            this.patch(homeId, { hello: message.hello, running: true });
+          } else {
+            this.set({
+              homes: [...this.snap.homes, emptyHome({ homeId, dir: "", running: true, hello: message.hello })],
+            });
+          }
           void this.refresh(homeId);
           return;
         }
@@ -195,16 +207,16 @@ export class DesktopStore {
         if (jobs) this.patch(homeId, { jobs: jobs.jobs });
         return;
       }
-      const [jobs, pending] = await Promise.allSettled([
+      const [jobs, pending, access] = await Promise.allSettled([
         this.client.request(homeId, { type: "jobs" }),
         this.client.request(homeId, { type: "access.pending" }),
+        status.access ? Promise.resolve(null) : this.client.request(homeId, { type: "access.get" }),
       ]);
-      if (jobs.status === "fulfilled") this.patch(homeId, { jobs: jobs.value.jobs });
-      if (pending.status === "fulfilled") this.patch(homeId, { requests: pending.value.requests });
-      if (!status.access) {
-        const access = await this.client.request(homeId, { type: "access.get" }).catch(() => null);
-        if (access) this.patch(homeId, { access });
-      }
+      const delta: Partial<Home> = {};
+      if (jobs.status === "fulfilled") delta.jobs = jobs.value.jobs;
+      if (pending.status === "fulfilled") delta.requests = pending.value.requests;
+      if (access.status === "fulfilled" && access.value) delta.access = access.value;
+      if (Object.keys(delta).length > 0) this.patch(homeId, delta);
     } catch {
       // The runner is starting or gone: its `hello` or state change triggers another refresh.
     }
@@ -266,9 +278,12 @@ export class DesktopStore {
     switch (event.kind) {
       case "status":
         if (!this.acceptStatus(homeId, event.status)) return; // older than what is on screen
-        this.patch(homeId, { status: event.status, ...(event.status.access ? { access: event.status.access } : {}) });
+        this.patch(homeId, {
+          status: event.status,
+          ...(event.status.access ? { access: event.status.access } : {}),
+          ...(!event.status.paired ? { jobs: [], requests: [] } : {}),
+        });
         if (!this.options.notchLite) void this.syncLogo(homeId, event.status);
-        if (!event.status.paired) this.patch(homeId, { jobs: [], requests: [] });
         break;
       case "job.started":
         if (home) this.patch(homeId, { jobs: [...home.jobs.filter((j) => j.id !== event.job.id), event.job] });
@@ -364,6 +379,15 @@ export class DesktopStore {
 
   private set(changes: Partial<Snapshot>) {
     this.snap = { ...this.snap, ...changes };
-    for (const l of [...this.listeners]) l();
+    this.notify();
+  }
+
+  private notify() {
+    if (this.notifyScheduled || this.listeners.size === 0) return;
+    this.notifyScheduled = true;
+    queueMicrotask(() => {
+      this.notifyScheduled = false;
+      for (const l of [...this.listeners]) l();
+    });
   }
 }

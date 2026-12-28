@@ -290,75 +290,109 @@ export function selectContents(ref: string): boolean {
 }
 
 /**
- * A date, time, month, week, color or range field takes its value as a whole: typed key by key, Chrome's pickers
- * read "19:30" as minutes and leave the field invalid. The words come as a person writes them ("19:30", "7:30 pm",
- * "10/12/2026", "10/12/2026 19:30") and are set in the field's own format, with the events a page listens for.
- * `{ skip: true }` for every other field: it is typed as before.
+ * Prepares a `fill` target in a single DOM round-trip: selects an option for `<select>`, sets picker inputs directly
+ * (`date`, `time`, `datetime-local`, `month`, `week`, `color`, `range`), or scrolls a text field into view and
+ * returns its click point and occlusion status for real mouse/keyboard input.
  */
-export function setPickerValue(ref: string, text: string): { set: string } | { skip: true } | { error: string } {
+export function prepareFill(
+  ref: string,
+  text: string,
+): { done: true } | { x: number; y: number; covered: string | null } | { error: string } {
   const KEY = Symbol.for("doug.refs");
   const el = (window as unknown as Record<symbol, { map: Map<string, Element> } | undefined>)[KEY]?.map.get(ref);
   if (!el?.isConnected) return { error: `${ref} is no longer on the page: read it again` };
-  if (el.tagName !== "INPUT") return { skip: true };
-  const input = el as HTMLInputElement;
-  const kind = input.type;
-  if (!["date", "time", "datetime-local", "month", "week", "color", "range"].includes(kind)) return { skip: true };
-  const two = (n: number) => String(n).padStart(2, "0");
-  const timeOf = (t: string): string | null => {
-    const m = /(\d{1,2})\s*(?:[:h.]\s*(\d{2}))?\s*(am|pm|a\.m\.|p\.m\.)?/i.exec(t);
-    if (!m) return null;
-    let h = Number(m[1]);
-    const min = Number(m[2] ?? "0");
-    const half = (m[3] ?? "").toLowerCase();
-    if (half.startsWith("p") && h < 12) h += 12;
-    if (half.startsWith("a") && h === 12) h = 0;
-    return h < 24 && min < 60 ? `${two(h)}:${two(min)}` : null;
-  };
-  const dateOf = (t: string): string | null => {
-    const iso = /(\d{4})-(\d{1,2})-(\d{1,2})/.exec(t);
-    if (iso) return `${iso[1]}-${two(Number(iso[2]))}-${two(Number(iso[3]))}`;
-    const m = /(\d{1,2})[/.-](\d{1,2})[/.-](\d{2,4})/.exec(t);
-    if (!m) return null;
-    let a = Number(m[1]);
-    let b = Number(m[2]);
-    // Day first (10/12 is the 10th of December) unless the second number is past 12, so it can only be the day.
-    if (b > 12 && a <= 12) [a, b] = [b, a];
-    const y = m[3]?.length === 2 ? 2000 + Number(m[3]) : Number(m[3]);
-    return b >= 1 && b <= 12 && a >= 1 && a <= 31 ? `${y}-${two(b)}-${two(a)}` : null;
-  };
-  const words = text.trim();
-  let value: string | null = words;
-  if (kind === "time") value = timeOf(words);
-  else if (kind === "date") value = dateOf(words);
-  else if (kind === "datetime-local") {
-    const d = dateOf(words);
-    const rest = d ? words.replace(/\d{4}-\d{1,2}-\d{1,2}|\d{1,2}[/.-]\d{1,2}[/.-]\d{2,4}/, "") : "";
-    const t = rest.trim() ? timeOf(rest) : "00:00";
-    value = d && t ? `${d}T${t}` : null;
-  } else if (kind === "month") {
-    const m = /(\d{4})-(\d{1,2})/.exec(words) ?? /(\d{1,2})[/.-](\d{4})/.exec(words);
-    value = m ? (m[1]?.length === 4 ? `${m[1]}-${two(Number(m[2]))}` : `${m[2]}-${two(Number(m[1]))}`) : null;
+  if (el.tagName === "SELECT") {
+    const s = el as HTMLSelectElement;
+    const norm = (t: string | null) => (t ?? "").replace(/\s+/g, " ").trim().toLowerCase();
+    const w = norm(text);
+    const option =
+      [...s.options].find((o) => o.value === text) ??
+      [...s.options].find((o) => norm(o.textContent) === w) ??
+      [...s.options].find((o) => norm(o.textContent).includes(w));
+    if (!option) return { error: `the list has no option "${text}"` };
+    s.value = option.value;
+    s.dispatchEvent(new Event("input", { bubbles: true }));
+    s.dispatchEvent(new Event("change", { bubbles: true }));
+    return { done: true };
   }
-  const example: Record<string, string> = {
-    time: "19:30",
-    date: "10/12/2026",
-    "datetime-local": "10/12/2026 19:30",
-    month: "12/2026",
-    week: "2026-W50",
-    color: "#ff8800",
-    range: input.min || "0",
-  };
-  if (value === null) return { error: `${ref} is a ${kind} field: give it like "${example[kind]}"` };
-  input.focus();
-  const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set;
-  if (setter) setter.call(input, value);
-  else input.value = value;
-  input.dispatchEvent(new Event("input", { bubbles: true }));
-  input.dispatchEvent(new Event("change", { bubbles: true }));
-  if (input.value === "" && value !== "") {
-    return { error: `${ref} didn't take "${words}": give it like "${example[kind]}"` };
+  if (el.tagName === "INPUT") {
+    const input = el as HTMLInputElement;
+    const kind = input.type;
+    if (["date", "time", "datetime-local", "month", "week", "color", "range"].includes(kind)) {
+      const two = (n: number) => String(n).padStart(2, "0");
+      const timeOf = (t: string): string | null => {
+        const m = /(\d{1,2})\s*(?:[:h.]\s*(\d{2}))?\s*(am|pm|a\.m\.|p\.m\.)?/i.exec(t);
+        if (!m) return null;
+        let h = Number(m[1]);
+        const min = Number(m[2] ?? "0");
+        const half = (m[3] ?? "").toLowerCase();
+        if (half.startsWith("p") && h < 12) h += 12;
+        if (half.startsWith("a") && h === 12) h = 0;
+        return h < 24 && min < 60 ? `${two(h)}:${two(min)}` : null;
+      };
+      const dateOf = (t: string): string | null => {
+        const iso = /(\d{4})-(\d{1,2})-(\d{1,2})/.exec(t);
+        if (iso) return `${iso[1]}-${two(Number(iso[2]))}-${two(Number(iso[3]))}`;
+        const m = /(\d{1,2})[/.-](\d{1,2})[/.-](\d{2,4})/.exec(t);
+        if (!m) return null;
+        let a = Number(m[1]);
+        let b = Number(m[2]);
+        if (b > 12 && a <= 12) [a, b] = [b, a];
+        const y = m[3]?.length === 2 ? 2000 + Number(m[3]) : Number(m[3]);
+        return b >= 1 && b <= 12 && a >= 1 && a <= 31 ? `${y}-${two(b)}-${two(a)}` : null;
+      };
+      const words = text.trim();
+      let value: string | null = words;
+      if (kind === "time") value = timeOf(words);
+      else if (kind === "date") value = dateOf(words);
+      else if (kind === "datetime-local") {
+        const d = dateOf(words);
+        const rest = d ? words.replace(/\d{4}-\d{1,2}-\d{1,2}|\d{1,2}[/.-]\d{1,2}[/.-]\d{2,4}/, "") : "";
+        const t = rest.trim() ? timeOf(rest) : "00:00";
+        value = d && t ? `${d}T${t}` : null;
+      } else if (kind === "month") {
+        const m = /(\d{4})-(\d{1,2})/.exec(words) ?? /(\d{1,2})[/.-](\d{4})/.exec(words);
+        value = m ? (m[1]?.length === 4 ? `${m[1]}-${two(Number(m[2]))}` : `${m[2]}-${two(Number(m[1]))}`) : null;
+      }
+      const example: Record<string, string> = {
+        time: "19:30",
+        date: "10/12/2026",
+        "datetime-local": "10/12/2026 19:30",
+        month: "12/2026",
+        week: "2026-W50",
+        color: "#ff8800",
+        range: input.min || "0",
+      };
+      if (value === null) return { error: `${ref} is a ${kind} field: give it like "${example[kind]}"` };
+      input.focus();
+      const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set;
+      if (setter) setter.call(input, value);
+      else input.value = value;
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+      input.dispatchEvent(new Event("change", { bubbles: true }));
+      if (input.value === "" && value !== "") {
+        return { error: `${ref} didn't take "${words}": give it like "${example[kind]}"` };
+      }
+      return { done: true };
+    }
   }
-  return { set: input.value };
+  el.scrollIntoView({ block: "center", inline: "center", behavior: "instant" as ScrollBehavior });
+  const r = el.getBoundingClientRect();
+  if (r.width === 0 && r.height === 0) return { error: `${ref} has no size on the page (it is hidden)` };
+  const x = r.left + Math.min(r.width / 2, Math.max(1, r.width - 1));
+  const y = r.top + Math.min(r.height / 2, Math.max(1, r.height - 1));
+  const hit = document.elementFromPoint(x, y);
+  const mine =
+    !hit ||
+    hit === el ||
+    el.contains(hit) ||
+    hit.contains(el) ||
+    (el.getRootNode() as ShadowRoot).host === hit ||
+    (hit.tagName === "LABEL" && (hit as HTMLLabelElement).control === el);
+  const name = hit
+    ? `${hit.tagName.toLowerCase()} "${(hit.textContent ?? "").replace(/\s+/g, " ").trim().slice(0, 60)}"`
+    : "";
+  return { x, y, covered: mine ? null : name };
 }
 
 /** Picks an option of a list by its value or visible text; its label, or an error. */

@@ -72,10 +72,37 @@ test("pointers to the private docs, prototype screens and artifacts are caught",
 });
 
 test("a hashed word is caught in any case, alone or in a hyphenated name, never inside another word", () => {
-  const words = new Set([createHash("sha256").update("acmecorp").digest("hex")]);
+  const words = new Set([
+    createHash("sha256").update("acmecorp").digest("hex"),
+    createHash("sha256").update("secret-proj").digest("hex"),
+  ]);
   expect(internalNotes("Same split as AcmeCorp's dashboard", words)).toHaveLength(1);
   expect(internalNotes("the acmecorp-cloud repo", words)).toHaveLength(1);
   expect(internalNotes("acmecorporation", words)).toEqual([]);
+  expect(internalNotes("line1\nuses Secret-Proj here\nline3\nacmecorp", words)).toEqual([
+    "2: names an internal project, company or repository",
+    "4: names an internal project, company or repository",
+  ]);
+});
+
+test("whole-file prefilters preserve exact line numbers across multi-line files with mixed violations", () => {
+  const words = new Set([createHash("sha256").update("acmecorp").digest("hex")]);
+  const text = [
+    "clean line 1",
+    "clean line 2",
+    "refers to (D46) and AcmeCorp",
+    "clean line 4",
+    "see docs/planejamento.md",
+    "prototype ScreenA.html",
+    "link https://claude.ai/code/artifact/123",
+  ].join("\n");
+  expect(internalNotes(text, words)).toEqual([
+    "3: cites a planning decision id: cite the ADR or state the reason itself",
+    "3: names an internal project, company or repository",
+    "5: points at a private doc",
+    "6: names a prototype screen",
+    "7: links a private claude.ai artifact",
+  ]);
 });
 
 test("a client's client.ts may import the module API and the public packages, and its own files", () => {

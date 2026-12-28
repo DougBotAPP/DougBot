@@ -20,27 +20,37 @@ export const ACCOUNT_CHROME_FLAGS = ["--password-store=basic", "--allow-browser-
 /** Where Chromium on Linux keeps a profile's cookies. */
 export const cookiesOf = (userDataDir: string) => join(userDataDir, "Default", "Cookies");
 
-/** Whether a cookie file holds a Google sign-in that hasn't expired. Read from a copy: Chrome may have it open. */
+const SIGN_IN_SQL =
+  "SELECT 1 FROM cookies WHERE host_key = '.google.com' AND name = 'SID' AND CAST(expires_utc AS REAL) > ? LIMIT 1";
+
+function querySignIn(dbPath: string, nowChromeUs: number, readonly: boolean): boolean {
+  const db = new Database(dbPath, { readonly });
+  try {
+    return Boolean(db.query(SIGN_IN_SQL).get(nowChromeUs));
+  } finally {
+    db.close();
+  }
+}
+
+/**
+ * Whether a cookie file holds a Google sign-in that hasn't expired. Opens directly read-only to avoid temp-dir
+ * copying in the common case, falling back to a snapshot copy only if Chrome holds a lock on the database.
+ */
 export function holdsSignIn(file: string, nowMs = Date.now()): boolean {
   if (!existsSync(file)) return false;
+  // Chrome counts microseconds since 1601.
+  const now = (nowMs + 11_644_473_600_000) * 1000;
+  try {
+    return querySignIn(file, now, true);
+  } catch (error) {
+    const msg = error instanceof Error ? error.message : String(error);
+    if (!/locked|busy|readonly|unable to open/i.test(msg)) return false;
+  }
   const dir = mkdtempSync(join(tmpdir(), "dougbot-account-"));
   const copy = join(dir, "cookies");
   try {
     copyFileSync(file, copy);
-    const db = new Database(copy);
-    try {
-      // Chrome counts microseconds since 1601.
-      const now = (nowMs + 11_644_473_600_000) * 1000;
-      return Boolean(
-        db
-          .query(
-            "SELECT 1 FROM cookies WHERE host_key = '.google.com' AND name = 'SID' AND CAST(expires_utc AS REAL) > ? LIMIT 1",
-          )
-          .get(now),
-      );
-    } finally {
-      db.close();
-    }
+    return querySignIn(copy, now, false);
   } catch {
     return false;
   } finally {

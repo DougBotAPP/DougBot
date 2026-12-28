@@ -66,7 +66,32 @@ interface Target {
 }
 type Answer = { list?: DevicesList; error?: unknown };
 
-/** Each home's devices on its server, asked together, again every `POLL_MS` and right after its phones changed. */
+function errorKey(error: unknown): string {
+  if (error === undefined) return "";
+  if (error && typeof error === "object") {
+    const e = error as { status?: unknown; code?: unknown; message?: unknown; name?: unknown };
+    return `${String(e.name ?? "")}:${String(e.status ?? "")}:${String(e.code ?? "")}:${String(e.message ?? "")}`;
+  }
+  return String(error);
+}
+
+function sameAnswers(prev: Record<string, Answer>, next: Record<string, Answer>): boolean {
+  const prevKeys = Object.keys(prev);
+  const nextKeys = Object.keys(next);
+  if (prevKeys.length !== nextKeys.length) return false;
+  for (const k of nextKeys) {
+    if (!Object.hasOwn(prev, k)) return false;
+    const a = prev[k];
+    const b = next[k];
+    if (!a || !b) return false;
+    if ((a.error !== undefined) !== (b.error !== undefined)) return false;
+    if (a.error !== undefined && errorKey(a.error) !== errorKey(b.error)) return false;
+    if (a.list !== b.list && JSON.stringify(a.list) !== JSON.stringify(b.list)) return false;
+  }
+  return true;
+}
+
+/** Each home's devices on its server, asked together, again every `POLL_MS` while visible and right after phones change. */
 function useDevices(homes: readonly Home[]) {
   const host = useHost();
   const local = useLocalServer();
@@ -100,16 +125,36 @@ function useDevices(homes: readonly Home[]) {
       }),
     );
     if (!alive.current) return;
-    setAnswers(Object.fromEntries(got));
+    const next = Object.fromEntries(got);
+    setAnswers((prev) => (sameAnswers(prev, next) ? prev : next));
   }, [host, key]);
   useEffect(() => {
-    void load();
-    const timer = setInterval(() => void load(), POLL_MS);
-    return () => clearInterval(timer);
+    let timer: ReturnType<typeof setInterval> | null = null;
+    const sync = () => {
+      if (document.visibilityState === "visible") {
+        if (timer === null) {
+          void load();
+          timer = setInterval(() => void load(), POLL_MS);
+        }
+      } else if (timer !== null) {
+        clearInterval(timer);
+        timer = null;
+      }
+    };
+    sync();
+    document.addEventListener("visibilitychange", sync);
+    return () => {
+      if (timer !== null) clearInterval(timer);
+      document.removeEventListener("visibilitychange", sync);
+    };
   }, [load]);
   // The runner saw a phone come, go or change state: its server heard it at the same moment.
-  // biome-ignore lint/correctness/useExhaustiveDependencies: `phones` is the trigger itself
+  // Skip the initial mount value (already fetched immediately above) and hidden windows.
+  const prevPhones = useRef(phones);
   useEffect(() => {
+    if (prevPhones.current === phones) return;
+    prevPhones.current = phones;
+    if (document.visibilityState !== "visible") return;
     const timer = setTimeout(() => void load(), 800);
     return () => clearTimeout(timer);
   }, [phones, load]);

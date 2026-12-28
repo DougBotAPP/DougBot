@@ -5,10 +5,32 @@
  */
 
 const LINK = /\[([^\]\n]{1,300})\]\((https?:\/\/[^\s)]{1,2000})\)|(https?:\/\/[^\s<>()]{3,2000})/g;
+const CODE_SPAN = /(`[^`\n]{1,500}`)/g;
+const EMPHASIS = /(\*\*[^*\n]{1,500}\*\*|\*[^*\n]{1,500}\*|(?<![\w])_[^_\n]{1,500}_(?![\w]))/g;
+const HAS_INLINE = /[`*_[]|https?:\/\//;
+const HAS_EMPHASIS = /[*_]/;
+const HAS_LINK = /https?:\/\//;
+const TABLE_ROW = /^\s*\|.*\|\s*$/;
+const TABLE_RULE = /^\s*\|?\s*:?-{2,}:?\s*(\|\s*:?-{2,}:?\s*)*\|?\s*$/;
+const EDGE_PIPES = /^\||\|$/g;
+const CRLF = /\r\n/g;
+const CARD_LINE = /^::(card|map|images)\[/;
+const LIST_ITEM = /^\s*(?:[-*•]|\d{1,3}[.)])\s+(.*)$/;
+const ORDERED_ITEM = /^\s*\d/;
+const HEADING = /^#{1,6}\s+(.*)$/;
 
 function inline(text: string, into: HTMLElement) {
+  if (!text) return;
+  if (!HAS_INLINE.test(text)) {
+    into.append(text);
+    return;
+  }
   // Code spans first, then bold/italic, then links, in plain text pieces.
-  const parts = text.split(/(`[^`\n]{1,500}`)/g);
+  if (!text.includes("`")) {
+    emphasis(text, into);
+    return;
+  }
+  const parts = text.split(CODE_SPAN);
   for (const part of parts) {
     if (part.startsWith("`") && part.endsWith("`") && part.length > 2) {
       const code = document.createElement("code");
@@ -21,7 +43,12 @@ function inline(text: string, into: HTMLElement) {
 }
 
 function emphasis(text: string, into: HTMLElement) {
-  const parts = text.split(/(\*\*[^*\n]{1,500}\*\*|\*[^*\n]{1,500}\*|(?<![\w])_[^_\n]{1,500}_(?![\w]))/g);
+  if (!text) return;
+  if (!HAS_EMPHASIS.test(text)) {
+    links(text, into);
+    return;
+  }
+  const parts = text.split(EMPHASIS);
   for (const part of parts) {
     if (part.length > 2 && part.startsWith("_") && part.endsWith("_")) {
       const i = document.createElement("em");
@@ -40,6 +67,11 @@ function emphasis(text: string, into: HTMLElement) {
 }
 
 function links(text: string, into: HTMLElement) {
+  if (!text) return;
+  if (!HAS_LINK.test(text)) {
+    into.append(text);
+    return;
+  }
   let last = 0;
   for (const m of text.matchAll(LINK)) {
     const at = m.index ?? 0;
@@ -56,18 +88,18 @@ function links(text: string, into: HTMLElement) {
   if (last < text.length) into.append(text.slice(last));
 }
 
-const isRow = (line: string) => /^\s*\|.*\|\s*$/.test(line);
-const isRule = (line: string) => /^\s*\|?\s*:?-{2,}:?\s*(\|\s*:?-{2,}:?\s*)*\|?\s*$/.test(line);
+const isRow = (line: string) => TABLE_ROW.test(line);
+const isRule = (line: string) => TABLE_RULE.test(line);
 const cells = (line: string) =>
   line
     .trim()
-    .replace(/^\||\|$/g, "")
+    .replace(EDGE_PIPES, "")
     .split("|")
     .map((c) => c.trim());
 
 export function renderMarkdown(source: string): DocumentFragment {
   const out = document.createDocumentFragment();
-  const lines = source.replace(/\r\n/g, "\n").split("\n");
+  const lines = (source.includes("\r") ? source.replace(CRLF, "\n") : source).split("\n");
   let list: HTMLElement | null = null;
   let para: string[] = [];
   const flush = () => {
@@ -83,7 +115,7 @@ export function renderMarkdown(source: string): DocumentFragment {
   };
   for (let i = 0; i < lines.length; i++) {
     const line = lines[i] ?? "";
-    if (/^::(card|map|images)\[/.test(line.trim())) continue;
+    if (CARD_LINE.test(line.trim())) continue;
     if (line.trim().startsWith("```")) {
       flush();
       list = null;
@@ -123,10 +155,10 @@ export function renderMarkdown(source: string): DocumentFragment {
       out.append(wrap);
       continue;
     }
-    const item = /^\s*(?:[-*•]|\d{1,3}[.)])\s+(.*)$/.exec(line);
+    const item = LIST_ITEM.exec(line);
     if (item) {
       flush();
-      const ordered = /^\s*\d/.test(line);
+      const ordered = ORDERED_ITEM.test(line);
       if (!list || (list.tagName === "OL") !== ordered) {
         list = document.createElement(ordered ? "ol" : "ul");
         out.append(list);
@@ -136,7 +168,7 @@ export function renderMarkdown(source: string): DocumentFragment {
       list.append(li);
       continue;
     }
-    const heading = /^#{1,6}\s+(.*)$/.exec(line);
+    const heading = HEADING.exec(line);
     if (heading) {
       flush();
       list = null;

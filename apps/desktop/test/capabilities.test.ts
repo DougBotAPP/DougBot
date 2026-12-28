@@ -52,7 +52,7 @@ const COMMAND = new Map(
 /** The windows' screens (WindowView); main.tsx runs in each of them, the router itself leads to all four. */
 const SCREENS: Record<string, string> = {
   popover: "windows/Popover.tsx#Popover",
-  welcome: "WindowView.tsx#Welcome",
+  welcome: "windows/Welcome.tsx#Welcome",
   prefs: "windows/Prefs.tsx#Prefs",
   notch: "windows/Notch.tsx#Notch",
   pointer: "windows/Pointer.tsx#Pointer",

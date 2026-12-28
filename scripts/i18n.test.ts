@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { flatten } from "../packages/i18n/test/check-locale";
+import { checkLocale, countPluralGaps, flatten } from "../packages/i18n/test/check-locale";
 import { outdatedKeys, SURFACES } from "./i18n";
 
 describe("what the apps say", () => {
@@ -19,12 +19,33 @@ describe("translation tools", () => {
     const es = { approve: "Aprobar", files_one: "Un archivo", files_other: "{{count}} archivos", cancel: "Cancelar" };
     const sources = {
       approve: { value: "Approve" },
-      files: { value: { one: "One file", other: "{{count}} files" } },
+      // Structural equality ignores object property insertion order.
+      files: { value: { other: "{{count}} files", one: "One file" } },
     };
     expect([...outdatedKeys(en, es, sources)]).toEqual([
       ["approve", { value: "Approve" }],
       // Translated before the English was kept: nobody knows what from.
       ["cancel", undefined],
     ]);
+  });
+
+  test("countPluralGaps matches checkLocale plural-form diagnostics on clean and broken catalogs", () => {
+    const source = { files_one: "{{count}} file", files_other: "{{count}} files", title: "Title" };
+    const ruIncomplete = { files_one: "{{count}} файл", files_other: "{{count}} файлов", title: "Заголовок" };
+    const ruExtra = {
+      files_one: "{{count}} файл",
+      files_few: "{{count}} файла",
+      files_many: "{{count}} файлов",
+      files_other: "{{count}} файлов",
+      files_two: "{{count}} файла",
+      title: "Заголовок",
+    };
+    for (const target of [ruIncomplete, ruExtra]) {
+      const fromCheck = checkLocale({ source, target, code: "ru", ready: false }).filter((p) =>
+        / form$/.test(p),
+      ).length;
+      expect(countPluralGaps(source, target, "ru")).toBe(fromCheck);
+    }
+    expect(countPluralGaps(source, ruExtra, "ru")).toBe(1);
   });
 });

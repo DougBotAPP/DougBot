@@ -292,4 +292,23 @@ describe("desktop strings", () => {
     expect(pickLocale(["en-GB", "pt-BR"])).toBe("en");
     expect(pickLocale(["xx-XX"])).toBe("en");
   });
+
+  test("webStrings: false skips web translations while keeping permission names, menuLabels, and joinNames working", async () => {
+    const { joinNames } = await import("@dougbot/client/lib/format");
+    const { menuLabels } = await import("../src/control/menu-labels");
+    const pt = await loadDesktopI18n("pt-BR", "mac", { webStrings: false });
+    expect(pt.hasResourceBundle("pt-BR", "translation")).toBe(true);
+    expect(pt.getResource("pt-BR", "translation", "devices")).toBeUndefined();
+    expect(pt.t("desktop.permissionAsk.panes.screen")).toBe("Gravação de Tela");
+    expect(pt.t("desktop.permissionAsk.panes.accessibility")).toBe("Acessibilidade");
+    expect(pt.t("desktop.permissionAsk.panes.disk")).toBe("Acesso Total ao Disco");
+    expect(menuLabels(pt.t).notifyStop).toBe("Parar");
+    expect(joinNames(["Acme", "Norte"], pt.t)).toBe("Acme e Norte");
+
+    const en = await loadDesktopI18n("en", "mac", { webStrings: false });
+    expect(en.getResource("en", "translation", "devices")).toBeUndefined();
+    expect(en.t("desktop.permissionAsk.panes.screen")).toBe("Screen Recording");
+    expect(menuLabels(en.t).notifyStop).toBe("Stop");
+    expect(joinNames(["Acme", "Norte"], en.t)).toBe("Acme and Norte");
+  });
 });

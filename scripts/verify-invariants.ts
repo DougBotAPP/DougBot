@@ -167,7 +167,8 @@ export class FakeClock {
       return id;
     };
     g.clearTimeout = (id: unknown) => {
-      this.timers = this.timers.filter((t) => t.id !== id);
+      const idx = this.timers.findIndex((t) => t.id === id);
+      if (idx >= 0) this.timers.splice(idx, 1);
     };
     g.setImmediate = (fn: () => void) => (g.setTimeout as (f: () => void, ms: number) => number)(fn, 0);
     Date.now = () => this.now;
@@ -197,31 +198,75 @@ export class FakeClock {
   advance(ms: number) {
     const until = this.now + ms;
     for (;;) {
-      const due = this.timers.filter((t) => t.at <= until).sort((a, b) => a.at - b.at || a.id - b.id)[0];
-      if (!due) break;
-      this.timers = this.timers.filter((t) => t !== due);
-      this.now = due.at;
-      due.fn();
+      let bestIdx = -1;
+      let best: Timer | undefined;
+      for (let i = 0; i < this.timers.length; i++) {
+        const t = this.timers[i];
+        if (!t || t.at > until) continue;
+        if (!best || t.at < best.at || (t.at === best.at && t.id < best.id)) {
+          bestIdx = i;
+          best = t;
+        }
+      }
+      if (bestIdx < 0 || !best) break;
+      this.timers.splice(bestIdx, 1);
+      this.now = best.at;
+      best.fn();
     }
     this.now = until;
   }
 
   /** Fires the earliest timer only (one step of a model checker). */
   fireNext(): boolean {
-    const due = [...this.timers].sort((a, b) => a.at - b.at || a.id - b.id)[0];
-    if (!due) return false;
-    this.timers = this.timers.filter((t) => t !== due);
-    this.now = Math.max(this.now, due.at);
-    due.fn();
+    if (this.timers.length === 0) return false;
+    let bestIdx = 0;
+    let best = this.timers[0];
+    for (let i = 1; i < this.timers.length; i++) {
+      const t = this.timers[i];
+      if (!t || !best) continue;
+      if (t.at < best.at || (t.at === best.at && t.id < best.id)) {
+        bestIdx = i;
+        best = t;
+      }
+    }
+    if (!best) return false;
+    this.timers.splice(bestIdx, 1);
+    this.now = Math.max(this.now, best.at);
+    best.fn();
     return true;
   }
 }
 
 // ───────────────────────────── (a) sight ─────────────────────────────
 
-class FakeTarget extends EventTarget {
-  fire(type: string, extra: Record<string, unknown> = {}) {
-    this.dispatchEvent(Object.assign(new Event(type, { cancelable: true }), extra));
+class FakeTarget {
+  private readonly listeners = new Map<string, Set<(event: Record<string, unknown>) => void>>();
+  addEventListener(type: string, listener: (event: Record<string, unknown>) => void) {
+    let set = this.listeners.get(type);
+    if (!set) {
+      set = new Set();
+      this.listeners.set(type, set);
+    }
+    set.add(listener);
+  }
+  removeEventListener(type: string, listener: (event: Record<string, unknown>) => void) {
+    this.listeners.get(type)?.delete(listener);
+  }
+  fire(type: string, extra?: Record<string, unknown>) {
+    const set = this.listeners.get(type);
+    if (!set || set.size === 0) return;
+    let prevented = false;
+    const event: Record<string, unknown> = {
+      type,
+      get defaultPrevented() {
+        return prevented;
+      },
+      preventDefault() {
+        prevented = true;
+      },
+      ...extra,
+    };
+    for (const fn of [...set]) fn(event);
   }
 }
 
@@ -418,21 +463,32 @@ async function checkSight(): Promise<Result[]> {
   const mod = await import("../packages/ui/src/sight");
   const { botVivoPaused } = await import("../packages/ui/src/components/BotVivo");
   const { agentMotion } = await import("../packages/ui/src/agent/live");
-  type S = { env: SightEnv; start: SightEnv; path: SightEvent[] };
+  type SightGot = { sight: SightState; dataSight: string | undefined };
+  type S = { env: SightEnv; start: SightEnv; startCode: number; path: SightEvent[]; got?: SightGot };
+  const envCode = (e: SightEnv) =>
+    (e.docHidden ? 1 : 0) | (e.winHidden ? 2 : 0) | (e.focus ? 4 : 0) | (e.pointerIn ? 8 : 0) | (e.quiet << 4);
+  const replay = (s: S): SightGot => {
+    if (!s.got) s.got = replaySight(mod, s.start, s.path);
+    return s.got;
+  };
+  const pausedMemo: Record<"hidden" | "away", string | null> = {
+    hidden: avatarsPausedFor("hidden", botVivoPaused, agentMotion),
+    away: avatarsPausedFor("away", botVivoPaused, agentMotion),
+  };
   const initial: S[] = [];
   for (const docHidden of [false, true])
     for (const winHidden of [false, true])
       for (const focus of [false, true]) {
         const env: SightEnv = { docHidden, winHidden, focus, pointerIn: false, quiet: 0 };
-        initial.push({ env, start: env, path: [] });
+        initial.push({ env, start: env, startCode: envCode(env), path: [] });
       }
   const check = (s: S) => {
-    const got = replaySight(mod, s.start, s.path);
+    const got = replay(s);
     const want = expectedSight(s.env);
     if (got.sight !== want) return `sight() = ${got.sight}, expected ${want}`;
     const attr = want === "present" ? undefined : want;
     if (got.dataSight !== attr) return `<html data-sight> = ${got.dataSight ?? "(none)"}, expected ${attr ?? "(none)"}`;
-    if (want === "hidden" || want === "away") return avatarsPausedFor(want, botVivoPaused, agentMotion);
+    if (want === "hidden" || want === "away") return pausedMemo[want];
     return null;
   };
   // Every sequence of up to `SIGHT_ALL_DEPTH` events, none merged: the implementation's own memory (pointer, timer,
@@ -440,23 +496,28 @@ async function checkSight(): Promise<Result[]> {
   const all = explore<S, SightEvent>({
     initial,
     events: () => SIGHT_EVENTS,
-    next: (s, e) => ({ env: sightEnvAfter(s.env, e), start: s.start, path: [...s.path, e] }),
-    key: (s) => `${JSON.stringify(s.start)}|${s.path.join(",")}`,
+    next: (s, e) => ({ env: sightEnvAfter(s.env, e), start: s.start, startCode: s.startCode, path: [...s.path, e] }),
+    key: (s) => `${s.startCode}|${s.path.join(",")}`,
     violation: check,
     maxDepth: SIGHT_ALL_DEPTH,
   });
   const outcome = all.trace
     ? all
     : explore<S, SightEvent>({
-        initial,
+        initial: initial.map((s) => ({ ...s, got: undefined })),
         events: () => SIGHT_EVENTS,
-        next: (s, e) => ({ env: sightEnvAfter(s.env, e), start: s.start, path: [...s.path, e] }),
+        next: (s, e) => ({
+          env: sightEnvAfter(s.env, e),
+          start: s.start,
+          startCode: s.startCode,
+          path: [...s.path, e],
+        }),
         // The implementation's own memory is the trace; two traces that end in the same reference state are merged only
         // when the implementation agrees on them too (checked in `violation`), so the key is the reference state plus
         // what the implementation says.
         key: (s) => {
-          const got = replaySight(mod, s.start, s.path);
-          return `${JSON.stringify(s.env)}|${got.sight}|${got.dataSight ?? "-"}`;
+          const got = replay(s);
+          return `${envCode(s.env)}|${got.sight}|${got.dataSight ?? "-"}`;
         },
         violation: check,
         maxDepth: 7,
@@ -2865,6 +2926,52 @@ export function findChrome(): string | null {
   return candidates.find((c): c is string => Boolean(c) && existsSync(c as string)) ?? null;
 }
 
+/** Async version of `sanitizeInChrome` so `checkMermaid` overlaps with Vite CSS build and CPU checks. */
+async function sanitizeInChromeAsync(inputs: readonly string[], config: object): Promise<string[] | null> {
+  const chrome = findChrome();
+  if (!chrome) return null;
+  const mermaidDir = join(Bun.resolveSync("mermaid/package.json", join(ROOT, "apps/web")), "..");
+  const purifyDir = join(Bun.resolveSync("dompurify/package.json", mermaidDir), "..");
+  const purify = readFileSync(join(purifyDir, "dist/purify.min.js"), "utf8");
+  const dir = mkdtempSync(join(tmpdir(), "verify-purify-"));
+  try {
+    const page = join(dir, "page.html");
+    const json = (v: unknown) => JSON.stringify(v).replace(/</g, "\\u003c");
+    const script = `const inputs = ${json(inputs)}; const config = ${json(config)};
+const out = inputs.map((x) => String(DOMPurify.sanitize(x, config)));
+document.body.textContent = "OUT:" + btoa(unescape(encodeURIComponent(JSON.stringify(out))));`;
+    writeFileSync(
+      page,
+      `<!doctype html><meta charset="utf-8"><body><script>${purify.replace(/<\/script/gi, "<\\/script")}</script><script>${script}</script>`,
+    );
+    const proc = Bun.spawn(
+      [
+        chrome,
+        "--headless=new",
+        "--no-sandbox",
+        "--disable-gpu",
+        "--no-first-run",
+        `--user-data-dir=${join(dir, "profile")}`,
+        "--dump-dom",
+        `file://${page}`,
+      ],
+      { stdout: "pipe", stderr: "ignore" },
+    );
+    const timer = setTimeout(() => proc.kill(), 60_000);
+    try {
+      const stdout = await new Response(proc.stdout).text();
+      await proc.exited;
+      const encoded = /OUT:([A-Za-z0-9+/=]+)/.exec(stdout)?.[1];
+      if (!encoded) return null;
+      return JSON.parse(Buffer.from(encoded, "base64").toString("utf8")) as string[];
+    } finally {
+      clearTimeout(timer);
+    }
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+}
+
 /** DOMPurify (the copy mermaid loads) run with `config` over `inputs` in headless Chrome; null without a Chrome. */
 export function sanitizeInChrome(inputs: readonly string[], config: object): string[] | null {
   const chrome = findChrome();
@@ -2933,7 +3040,7 @@ async function checkMermaid(): Promise<Result[]> {
     `<p><span>${markup}</span></p>`,
   ];
   const inputs = DANGEROUS_MARKUP.flatMap(mermaidLabels);
-  const sanitized = sanitizeInChrome(inputs, config);
+  const sanitized = await sanitizeInChromeAsync(inputs, config);
   let engine: string;
   if (sanitized) {
     engine = "DOMPurify no Chrome headless";
@@ -3174,23 +3281,59 @@ export async function checkChannelRights(): Promise<Result[]> {
 }
 
 export async function verifyAll(only?: readonly string[]): Promise<Result[]> {
-  const checks: [string, () => Promise<Result[]>][] = [
-    ["sight", checkSight],
-    ["timeline", checkTimelineWindow],
+  // Checks mutating FakeClock/globalThis (`sight`, `cover`, `preload`) run sequentially in one lane;
+  // independent pure and subprocess-backed checks (`css` Vite build, `mermaid` headless Chrome, `runs`, etc.)
+  // overlap via Promise.all while preserving exact output ordering.
+  const order: readonly string[] = [
+    "sight",
+    "timeline",
+    "runs",
+    "xml",
+    "agents",
+    "channels",
+    "cover",
+    "css",
+    "preload",
+    "markdown",
+    "mermaid",
+  ];
+  const selected = new Set(only ? order.filter((n) => only.includes(n)) : order);
+  const byName = new Map<string, Result[]>();
+
+  const parallelChecks: [string, () => Promise<Result[]>][] = [
+    ["css", checkCss],
+    ["mermaid", checkMermaid],
     ["runs", checkRuns],
+    ["timeline", checkTimelineWindow],
     ["xml", checkXmlCharacters],
     ["agents", checkAgentRights],
     ["channels", checkChannelRights],
-    ["cover", checkCover],
-    ["css", checkCss],
-    ["preload", checkPreload],
     ["markdown", checkMarkdown],
-    ["mermaid", checkMermaid],
   ];
+  const serialGlobalChecks: [string, () => Promise<Result[]>][] = [
+    ["sight", checkSight],
+    ["cover", checkCover],
+    ["preload", checkPreload],
+  ];
+
+  await Promise.all([
+    ...parallelChecks
+      .filter(([name]) => selected.has(name))
+      .map(async ([name, check]) => {
+        byName.set(name, await check());
+      }),
+    (async () => {
+      for (const [name, check] of serialGlobalChecks) {
+        if (!selected.has(name)) continue;
+        byName.set(name, await check());
+      }
+    })(),
+  ]);
+
   const results: Result[] = [];
-  for (const [name, check] of checks) {
-    if (only && !only.includes(name)) continue;
-    results.push(...(await check()));
+  for (const name of order) {
+    const list = byName.get(name);
+    if (list) results.push(...list);
   }
   return results;
 }

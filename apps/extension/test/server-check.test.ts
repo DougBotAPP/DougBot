@@ -70,4 +70,31 @@ describe("the typed address's candidates", () => {
       await findServer(["https://example.com", "http://example.com"], checks({ "http://example.com": "not-dougbot" })),
     ).toEqual({ ok: false, why: "not-dougbot", host: "example.com" });
   });
+
+  test("probes candidates concurrently, resolving immediately on a fast winner and aborting hanging probes", async () => {
+    const signals = new Map<string, AbortSignal | undefined>();
+    const started = performance.now();
+    const found = await findServer(
+      ["http://10.0.0.9:3000", "https://10.0.0.9:3000"],
+      async (origin, signal): Promise<ServerCheck> => {
+        signals.set(origin, signal);
+        if (origin.startsWith("http:")) {
+          await new Promise<void>((resolve) => {
+            const t = setTimeout(resolve, 4000);
+            signal?.addEventListener("abort", () => {
+              clearTimeout(t);
+              resolve();
+            });
+          });
+          return "unreachable";
+        }
+        await new Promise((r) => setTimeout(r, 10));
+        return { origin };
+      },
+    );
+    const elapsed = performance.now() - started;
+    expect(found).toEqual({ ok: true, origin: "https://10.0.0.9:3000" });
+    expect(elapsed).toBeLessThan(500);
+    expect(signals.get("http://10.0.0.9:3000")?.aborted).toBe(true);
+  });
 });

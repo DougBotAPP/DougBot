@@ -383,7 +383,7 @@ export function createAgents(deps: Deps) {
     postToWorker({ type: "agent-state", allowed: false, workingAgent: null });
     // Only this panel's tabs: another tab's session goes on (addendum 2026-12-11).
     if (notifyWorker) {
-      for (const tabId of mine) await workerRpc("detach", { tabId }).catch(() => undefined);
+      await Promise.all(mine.map((tabId) => workerRpc("detach", { tabId }).catch(() => undefined)));
     }
     deps.changed();
   }

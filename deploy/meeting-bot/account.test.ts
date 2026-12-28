@@ -1,9 +1,10 @@
 import { Database } from "bun:sqlite";
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
-import { existsSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { cookiesOf, forgetAccount, holdsSignIn, keepAccount, lendAccount } from "./account";
+import { renderDougBotCameraPpm } from "./avatar";
 import { launchMeetingBrowser } from "./chrome";
 import { createGoogleMeetDriver, MEET_TIMINGS } from "./drivers/google-meet";
 import { meetPage } from "./fixtures/meet-page";
@@ -52,6 +53,29 @@ describe("the bot's Google account", () => {
     expect(readFileSync(account).equals(before)).toBe(true);
     forgetAccount(account);
     expect(lendAccount(join(dir, "guest"), account)).toBe(false);
+  });
+
+  test("holdsSignIn reads directly in readonly mode without creating temp copies and avatar PPM matches expected palette", () => {
+    const good = cookieFile("direct", [[".google.com", "SID", later]]);
+    const beforeTmp = new Set(readdirSync(tmpdir()).filter((n) => n.startsWith("dougbot-account-")));
+    expect(holdsSignIn(good)).toBe(true);
+    const afterTmp = readdirSync(tmpdir()).filter((n) => n.startsWith("dougbot-account-") && !beforeTmp.has(n));
+    expect(afterTmp).toEqual([]);
+
+    const ppm = renderDougBotCameraPpm();
+    const header = Buffer.from("P6\n640 360\n255\n", "ascii");
+    expect(ppm.length).toBe(header.length + 640 * 360 * 3);
+    expect(Buffer.from(ppm.subarray(0, header.length)).equals(header)).toBe(true);
+    const px = (x: number, y: number) => {
+      const i = header.length + (y * 640 + x) * 3;
+      return [ppm[i], ppm[i + 1], ppm[i + 2]];
+    };
+    // Far corner is flat #0a0a0a, eye center is #ffffff, recording dot is #9cfa05.
+    expect(px(0, 0)).toEqual([10, 10, 10]);
+    expect(px(302, 192)).toEqual([255, 255, 255]);
+    expect(px(272, 284)).toEqual([156, 250, 5]);
+    // Outer green squircle edge above the dark silhouette is #9cfa05.
+    expect(px(260, 180)).toEqual([156, 250, 5]);
   });
 });
 

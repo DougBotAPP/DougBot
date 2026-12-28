@@ -4,12 +4,13 @@
  * asserted by the config tests, so CI catches it).
  */
 import { resolve } from "node:path";
-import { type EnvVarDefinition, envVars } from "../src/schema";
+import { type EnvVarDefinition, type EnvVarName, envVars } from "../src/schema";
+import { envVarDocs } from "../src/schema-docs";
 
 const root = resolve(import.meta.dir, "../../..");
 const envExamplePath = resolve(root, ".env.example");
 
-const entries = Object.entries(envVars) as [string, EnvVarDefinition][];
+const entries = Object.entries(envVars) as [EnvVarName, EnvVarDefinition][];
 const sections = [...new Set(entries.map(([, d]) => d.section))];
 
 function defaultOf(def: EnvVarDefinition): string | undefined {
@@ -29,10 +30,11 @@ function renderEnvExample(): string {
   for (const section of sections) {
     lines.push(`# ── ${section} ${"─".repeat(Math.max(0, 60 - section.length))}`, "");
     for (const [name, def] of entries.filter(([, d]) => d.section === section)) {
+      const doc = envVarDocs[name];
       const fallback = defaultOf(def);
       const required = isRequired(def);
-      lines.push(`# ${def.description.replaceAll("**", "").replaceAll("`", "")}`);
-      if (def.example) lines.push(`# Example: ${def.example}`);
+      lines.push(`# ${doc.description.replaceAll("**", "").replaceAll("`", "")}`);
+      if (doc.example) lines.push(`# Example: ${doc.example}`);
       lines.push(required ? "# Required." : fallback === undefined ? "# Optional." : `# Default: ${fallback}`);
       lines.push(`${required ? "" : "# "}${name}=${required ? "" : (fallback ?? "")}`, "");
     }

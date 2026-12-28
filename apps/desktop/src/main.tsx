@@ -65,23 +65,27 @@ if (fakeHost && window.screen.availHeight < 860) {
 }
 
 const needWebAssets = host.window !== "notch";
+// Only Welcome and Prefs read web-shared strings (`devices.*`, `common.*`, `audience.*`); Popover, Pointer and Notch
+// stay on the compact desktop strings, skipping ~2 MB of web translations at cold window boot.
+const needWebStrings = Boolean(fakeHost) || host.window === "welcome" || host.window === "prefs";
 const firstLanguage =
   !fakeHost && host.window === "welcome" && !readPref(LOCALE_PREF, null) ? locateLanguage(systemLocale(), fetch) : null;
 // The browser's own language, or `?lang=` while designing.
 const [i18n] = await Promise.all([
   loadDesktopI18n(fakeHost && params.get("lang") ? pickLocale([params.get("lang")]) : systemLocale(), host.platform, {
-    webStrings: needWebAssets,
+    webStrings: needWebStrings,
   }),
   ...(needWebAssets ? [import("./styles.css"), import("./lab.css")] : []),
 ]);
 document.documentElement.lang = i18n.language;
 void firstLanguage?.then((language) => {
-  if (!readPref(LOCALE_PREF, null) && language !== i18n.language) switchDesktopLocale(i18n, language, host.platform);
+  if (!readPref(LOCALE_PREF, null) && language !== i18n.language)
+    switchDesktopLocale(i18n, language, host.platform, { webStrings: needWebStrings });
 });
 // A language picked in Preferences reaches every open window.
 window.addEventListener("storage", (e) => {
   if (e.key === prefKey(LOCALE_PREF)) {
-    switchDesktopLocale(i18n, systemLocale(), host.platform, { webStrings: needWebAssets });
+    switchDesktopLocale(i18n, systemLocale(), host.platform, { webStrings: needWebStrings });
   }
 });
 

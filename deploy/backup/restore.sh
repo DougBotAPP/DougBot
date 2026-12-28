@@ -58,7 +58,8 @@ case $parts in
 esac
 
 work=$(mktemp -d)
-trap 'rm -rf "$work"' EXIT
+stage=""
+trap 'rm -rf "$work" ${stage:+"$stage"}' EXIT
 umask 077
 say "bringing ${prefix}-${stamp} down: $(echo "$parts" | tr '\n' ' ')"
 for part in $parts; do
@@ -92,10 +93,23 @@ for dump in $dumps; do
   fi
 done
 archive="$work/${prefix}-${stamp}.files.tar.gz"
+files_dir=""
+stage_name=""
 if [ -f "$archive" ]; then
-  gzip -t "$archive" || fail "${prefix}-${stamp}.files.tar.gz doesn't read as an archive"
-  if [ -n "${RESTORE_FILES_DIR:-}" ] && [ -n "$(ls -A "$RESTORE_FILES_DIR" 2>/dev/null)" ] && [ "$replace" != yes ]; then
-    fail "$RESTORE_FILES_DIR has files: set RESTORE_REPLACE=yes to replace them"
+  if [ -n "${RESTORE_FILES_DIR:-}" ]; then
+    files_dir=${RESTORE_FILES_DIR%/}
+    files_dir=${files_dir:-/}
+    if [ -n "$(ls -A "$files_dir" 2>/dev/null)" ] && [ "$replace" != yes ]; then
+      fail "$RESTORE_FILES_DIR has files: set RESTORE_REPLACE=yes to replace them"
+    fi
+    mkdir -p "$files_dir"
+    # Single-pass validate + extract into a sibling staging dir on the same filesystem so swap is instant
+    # and neither existing files nor databases are modified if the archive is corrupt.
+    stage=$(mktemp -d "${files_dir}/.restore-staging.XXXXXX")
+    stage_name=${stage##*/}
+    tar -xzf "$archive" -C "$stage" || fail "${prefix}-${stamp}.files.tar.gz doesn't read as an archive"
+  else
+    gzip -t "$archive" || fail "${prefix}-${stamp}.files.tar.gz doesn't read as an archive"
   fi
 fi
 
@@ -108,9 +122,11 @@ for dump in $dumps; do
   say "$db restored from $dump"
 done
 if [ -f "$archive" ]; then
-  if [ -n "${RESTORE_FILES_DIR:-}" ]; then
-    find "$RESTORE_FILES_DIR" -mindepth 1 -maxdepth 1 -exec rm -rf {} +
-    tar -xzf "$archive" -C "$RESTORE_FILES_DIR"
+  if [ -n "$stage" ]; then
+    find "$files_dir" -mindepth 1 -maxdepth 1 ! -name "$stage_name" -exec rm -rf {} +
+    find "$stage" -mindepth 1 -maxdepth 1 -exec mv {} "$files_dir/" \;
+    rmdir "$stage"
+    stage=""
     say "files restored into $RESTORE_FILES_DIR"
   else
     say "${prefix}-${stamp}.files.tar.gz not restored: set RESTORE_FILES_DIR to the files volume"

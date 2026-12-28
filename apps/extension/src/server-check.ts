@@ -20,14 +20,20 @@ function landed(asked: string, res: Response): string | null {
   return downgraded ? null : url.origin;
 }
 
+function probeSignal(timeoutMs: number, signal?: AbortSignal): AbortSignal {
+  const timeout = AbortSignal.timeout(timeoutMs);
+  if (!signal) return timeout;
+  return typeof AbortSignal.any === "function" ? AbortSignal.any([timeout, signal]) : signal;
+}
+
 /**
  * Whether `origin` answers as a DougBot server, and at which origin: a host that sends http to https is saved as https,
  * or every later call goes through the redirect and loses its session. Its public `/api/instance`, without cookies.
  */
-export async function checkServer(origin: string, timeoutMs = 8000): Promise<ServerCheck> {
+export async function checkServer(origin: string, timeoutMs = 8000, signal?: AbortSignal): Promise<ServerCheck> {
   let res: Response;
   try {
-    res = await fetch(`${origin}/api/instance`, { credentials: "omit", signal: AbortSignal.timeout(timeoutMs) });
+    res = await fetch(`${origin}/api/instance`, { credentials: "omit", signal: probeSignal(timeoutMs, signal) });
   } catch {
     return "unreachable";
   }
@@ -41,16 +47,48 @@ export type FoundServer =
   | { ok: true; origin: string }
   | { ok: false; why: "unreachable" | "not-dougbot"; host: string };
 
-/** The first of the typed address's candidates that answers as DougBot, else why the likeliest one didn't. */
-export async function findServer(candidates: string[], check = checkServer): Promise<FoundServer> {
-  let notDougbot = false;
-  for (const origin of candidates) {
-    const answer = await check(origin);
-    if (typeof answer === "object") return { ok: true, origin: answer.origin };
-    if (answer === "not-dougbot") notDougbot = true;
-  }
-  const host = candidates[0] ? new URL(candidates[0]).host : "";
-  return { ok: false, why: notDougbot ? "not-dougbot" : "unreachable", host };
+/**
+ * Probes all candidates concurrently and resolves immediately once a DougBot server answers (aborting slower probes);
+ * if every candidate fails, reports why the likeliest one didn't.
+ */
+export async function findServer(
+  candidates: string[],
+  check: (origin: string, signal?: AbortSignal) => Promise<ServerCheck> = (origin, signal) =>
+    checkServer(origin, 8000, signal),
+): Promise<FoundServer> {
+  if (candidates.length === 0) return { ok: false, why: "unreachable", host: "" };
+  const controller = new AbortController();
+  return new Promise<FoundServer>((resolve) => {
+    let remaining = candidates.length;
+    let settled = false;
+    let notDougbot = false;
+    for (const origin of candidates) {
+      let pending: Promise<ServerCheck>;
+      try {
+        pending = check(origin, controller.signal);
+      } catch {
+        pending = Promise.resolve("unreachable");
+      }
+      pending
+        .catch((): ServerCheck => "unreachable")
+        .then((answer) => {
+          if (settled) return;
+          if (typeof answer === "object") {
+            settled = true;
+            controller.abort();
+            resolve({ ok: true, origin: answer.origin });
+            return;
+          }
+          if (answer === "not-dougbot") notDougbot = true;
+          remaining -= 1;
+          if (remaining === 0) {
+            settled = true;
+            const host = candidates[0] ? new URL(candidates[0]).host : "";
+            resolve({ ok: false, why: notDougbot ? "not-dougbot" : "unreachable", host });
+          }
+        });
+    }
+  });
 }
 
 /** The host permissions to look at the candidates, and at the https an http one may redirect to. */

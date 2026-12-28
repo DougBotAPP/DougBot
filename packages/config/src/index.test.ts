@@ -615,3 +615,21 @@ describe("published apps' domain (doug-0191)", () => {
     }
   });
 });
+
+describe("lazy Zod schema and doc split", () => {
+  test("envVars[K].schema is a memoized getter and schema-docs covers every variable", async () => {
+    const { configSchema } = await import("./schema");
+    const { envVarDocs } = await import("./schema-docs");
+    const descriptor = Object.getOwnPropertyDescriptor(envVars.PORT, "schema");
+    expect(typeof descriptor?.get).toBe("function");
+    expect(envVars.PORT.schema).toBe(envVars.PORT.schema);
+    expect(envVars.PORT.schema.parse("4321")).toBe(4321);
+    expect(configSchema.safeParse(valid).success).toBe(true);
+    const varKeys = Object.keys(envVars).sort();
+    const docKeys = Object.keys(envVarDocs).sort();
+    expect(docKeys).toEqual(varKeys);
+    for (const key of varKeys) {
+      expect(envVarDocs[key as keyof typeof envVarDocs].description.trim().length).toBeGreaterThan(0);
+    }
+  });
+});

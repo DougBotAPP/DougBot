@@ -66,6 +66,6 @@ export function menuLabels(t: TFunction): Record<string, string> {
     workspaceNewsOne: t("desktop.servers.newsOne"),
     workspaceNewsMany: t("desktop.servers.newsMany", { n: "{count}" }),
     // The Stop on the notification of a phone someone's agent uses (main-window.ts `show_notice`).
-    notifyStop: t("devices.stop"),
+    notifyStop: t("desktop.server.stop"),
   };
 }
