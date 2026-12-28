@@ -717,7 +717,32 @@ describe("7. Live meeting STT WAV fast-path & speech server decode outside ONNX 
 
   test("deploy/speech/server.py decodes 16 kHz mono WAV without ffmpeg and runs decode outside ONNX gate", () => {
     const script = `
-import sys, struct, threading, time
+import array, sys, struct, threading, time, types
+try:
+    import numpy  # noqa: F401
+except ImportError:
+    class _ShimArray:
+        def __init__(self, values):
+            self._v = values
+        def astype(self, _dtype):
+            return _ShimArray([float(x) for x in self._v])
+        def __mul__(self, scalar):
+            s = float(scalar)
+            return _ShimArray([x * s for x in self._v])
+        def __len__(self):
+            return len(self._v)
+        def max(self):
+            return max(self._v)
+    _np = types.ModuleType("numpy")
+    _np.float32 = float
+    def _frombuffer(buf, dtype="<i2", count=-1):
+        arr = array.array("h")
+        arr.frombytes(buf if count < 0 else buf[: count * 2])
+        if sys.byteorder != "little":
+            arr.byteswap()
+        return _ShimArray(list(arr))
+    _np.frombuffer = _frombuffer
+    sys.modules["numpy"] = _np
 sys.path.insert(0, ${JSON.stringify(join(ROOT, "deploy/speech"))})
 import server
 

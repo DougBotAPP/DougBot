@@ -89,7 +89,7 @@ def _decode_wav_pcm16(audio):
         return None
     max_samples = (MAX_SECONDS + 1) * RATE
     samples = np.frombuffer(data, dtype="<i2", count=min(usable // 2, max_samples))
-    return samples.astype(np.float32) * (1.0 / 32768.0)
+    return samples.astype(np.float32) * np.float32(1.0 / 32768.0)
 
 
 def decode(audio):
