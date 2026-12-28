@@ -2,7 +2,7 @@ import { afterEach, describe, expect, test } from "bun:test";
 import { readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { eq, schema } from "@dougbot/db";
-import { compileBlock, parseBlockSpec, VIDEO_TEMPLATE_PREVIEW, viewBlock } from "@dougbot/ui/blocks/spec";
+import { BLOCK_LIMITS, compileBlock, parseBlockSpec, VIDEO_TEMPLATE_PREVIEW, viewBlock } from "@dougbot/ui/blocks/spec";
 import { getArtifact } from "../src/artifacts";
 import { isCore } from "../src/tools/directory";
 import type { ToolContext, ToolDefinition } from "../src/tools/types";
@@ -29,13 +29,17 @@ const IDS = [
   "editorial-papel",
   "promo-lancamento",
   "depoimento-historia",
+  "documentario-vlog",
+  "explicativa-3d",
+  "tour-de-imovel",
+  "cena-criada-ia",
 ];
 
 describe("the editing styles", () => {
-  test("are the nine styles, each with both languages, an 8 s preview and its skill", () => {
+  test("are the house's styles, each with both languages, an 8 s preview and its skill", () => {
     expect(VIDEO_TEMPLATES.map((t) => t.id)).toEqual(IDS);
     const skills = VIDEO_TEMPLATES.map((t) => t.skillSlug);
-    expect(new Set(skills).size).toBe(9);
+    expect(new Set(skills).size).toBe(IDS.length);
     for (const t of VIDEO_TEMPLATES) {
       for (const lang of [t.pt, t.en]) {
         expect(lang.name.length).toBeGreaterThan(0);
@@ -133,7 +137,7 @@ describe("the editing styles", () => {
 
   test("list in Portuguese by default and in English when asked", () => {
     const pt = listVideoTemplates();
-    expect(pt).toHaveLength(9);
+    expect(pt).toHaveLength(IDS.length);
     expect(pt[0]).toMatchObject({ id: "edit-falando-premium", name: "Edit Falando Premium", aspect: "9:16" });
     expect(listVideoTemplates("en-US")[0]?.name).toBe("Premium Talking Head");
     expect(listVideoTemplates("pt-BR")[1]?.name).toBe("Lettering Gigante");
@@ -157,6 +161,22 @@ describe("the editing styles", () => {
     );
     expect(videoTemplatesSpec({}).parts[0]).toMatchObject({ type: "video_templates" });
   });
+});
+
+test("the whole catalog comes as one card per shape, the recommended one's first, each within what a phone takes", () => {
+  const spec = parseBlockSpec(videoTemplatesSpec({ recommended: "documentario-vlog" }));
+  const view = viewBlock(compileBlock(spec), {}, { locale: "pt-BR", thousand: "mil" });
+  const cards = view.parts.flatMap((p) => (p.kind === "video_templates" ? [p] : []));
+  expect(cards.map((c) => [c.label, c.allowChoose, c.allowReference])).toEqual([
+    ["Horizontal", true, true],
+    ["Vertical", false, false],
+  ]);
+  expect(cards[0]?.items[0]).toMatchObject({ id: "documentario-vlog", recommended: true });
+  for (const c of cards) {
+    expect(new Set(c.items.map((x) => x.aspect)).size).toBe(1);
+    expect(c.items.length).toBeLessThanOrEqual(BLOCK_LIMITS.videoTemplates);
+  }
+  expect(cards.flatMap((c) => c.items.map((x) => x.id)).sort()).toEqual([...IDS].sort());
 });
 
 describe(PRESENT_VIDEO_TEMPLATES_TOOL, () => {
@@ -244,9 +264,10 @@ describe(PRESENT_VIDEO_TEMPLATES_TOOL, () => {
     const out = await present?.execute({ locale: "en", allow_reference: false }, ctx);
     const link = out?.data?.artifact as { id: string; title: string };
     expect(link.title).toBe("Editing styles");
-    const part = (await specOf(link.id)).parts[0];
+    const { parts } = await specOf(link.id);
+    const part = parts[0];
     if (part?.type !== "video_templates") throw new Error("not a card of styles");
-    expect(part.items).toHaveLength(9);
+    expect(parts.flatMap((p) => (p.type === "video_templates" ? p.items : []))).toHaveLength(IDS.length);
     expect(part.allowReference).toBe(false);
     expect(part.items[0]?.name).toBe("Premium Talking Head");
   });

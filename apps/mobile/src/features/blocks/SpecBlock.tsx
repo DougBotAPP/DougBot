@@ -1956,7 +1956,7 @@ function VideoTemplates({ part: p }: { part: Extract<BlockViewPart, { kind: "vid
   const copy = useContext(Copy);
   const base = serverUrl().replace(/\/+$/, "");
   const others = [
-    { key: `${p.key}.choose`, label: p.words.choose, say: p.words.chooseSay },
+    ...(p.allowChoose ? [{ key: `${p.key}.choose`, label: p.words.choose, say: p.words.chooseSay }] : []),
     ...(p.allowReference ? [{ key: `${p.key}.reference`, label: p.words.reference, say: p.words.referenceSay }] : []),
   ];
   return (
@@ -1967,22 +1967,24 @@ function VideoTemplates({ part: p }: { part: Extract<BlockViewPart, { kind: "vid
           {p.prompt}
         </Text>
       ) : null}
-      <View style={styles.vtOthers}>
-        {others.map((o) => {
-          const said = copy.said.has(o.key);
-          return (
-            <Button
-              key={o.key}
-              variant="secondary"
-              size="sm"
-              label={said ? t("blocks.said") : o.label}
-              icon={said ? "check" : undefined}
-              disabled={said || copy.busy}
-              onPress={() => copy.say(o.key, o.say)}
-            />
-          );
-        })}
-      </View>
+      {others.length > 0 ? (
+        <View style={styles.vtOthers}>
+          {others.map((o) => {
+            const said = copy.said.has(o.key);
+            return (
+              <Button
+                key={o.key}
+                variant="secondary"
+                size="sm"
+                label={said ? t("blocks.said") : o.label}
+                icon={said ? "check" : undefined}
+                disabled={said || copy.busy}
+                onPress={() => copy.say(o.key, o.say)}
+              />
+            );
+          })}
+        </View>
+      ) : null}
       <ScrollView
         horizontal
         showsHorizontalScrollIndicator={false}

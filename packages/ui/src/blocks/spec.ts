@@ -413,6 +413,8 @@ export type BlockPart = PartBase &
         recommended?: string;
         /** Whether the card offers to send a reference video (on unless false). */
         allowReference?: boolean;
+        /** More styles of the card before it: the offer to choose for the person isn't made again. */
+        continues?: boolean;
         items: VideoTemplateCard[];
       }
     | CreativeReviewPart
@@ -2256,6 +2258,8 @@ class Checker {
         }
         if (raw.allowReference !== undefined && typeof raw.allowReference !== "boolean")
           throw new BlockSpecError(`${at}.allowReference must be true or false`);
+        if (raw.continues !== undefined && typeof raw.continues !== "boolean")
+          throw new BlockSpecError(`${at}.continues must be true or false`);
         return {
           ...base,
           type,
@@ -2263,6 +2267,7 @@ class Checker {
           ...(prompt ? { prompt } : {}),
           ...(recommended ? { recommended } : {}),
           ...(raw.allowReference === false ? { allowReference: false } : {}),
+          ...(raw.continues === true ? { continues: true } : {}),
           items,
         };
       }
@@ -2915,6 +2920,8 @@ export type BlockViewPart = { key: string } & (
       label: string;
       prompt: string;
       allowReference: boolean;
+      /** Whether the card offers to let the agent choose: not on one that continues another. */
+      allowChoose: boolean;
       items: BlockViewVideoTemplate[];
       /** The card's own words in the reader's language, and what the buttons under it send. */
       words: VideoTemplateWords & { referenceSay: string; chooseSay: string };
@@ -4236,6 +4243,7 @@ export function viewBlock(compiled: CompiledBlock, state: Record<string, unknown
           label: p.label ?? "",
           prompt: p.prompt ?? "",
           allowReference: p.allowReference !== false,
+          allowChoose: p.continues !== true,
           items,
           words: {
             use: w.use,
