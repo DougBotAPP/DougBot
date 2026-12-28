@@ -346,7 +346,8 @@ export class CodexBrain implements Brain {
       yield { type: "error", code: "no_session", message: `The ${name} brain needs a session on a computer.` };
       return;
     }
-    const status = await this.deps.link.status(session.machineId);
+    const status =
+      turn.machineStatus !== undefined ? turn.machineStatus : await this.deps.link.status(session.machineId);
     if (!status?.online) {
       yield { type: "error", code: "machine_offline", message: "The computer is offline.", retryable: true };
       return;
@@ -445,7 +446,11 @@ export class CodexBrain implements Brain {
       return;
     }
     // No brain here sends each call of its own tools to our prompt: one that always asks reads only.
-    const permissions = askingPermissions(await this.deps.permissions?.(turn), false);
+    const [rawPermissions, agent] = await Promise.all([
+      Promise.resolve(this.deps.permissions?.(turn)),
+      Promise.resolve(this.deps.agent?.(turn)),
+    ]);
+    const permissions = askingPermissions(rawPermissions, false);
     // An older runner ignores the profile (no approvals, network on): never more power than asked for.
     if (permissions && status.protocol !== undefined && status.protocol < BRAIN_PROFILES_PROTOCOL) {
       yield {
@@ -472,10 +477,14 @@ export class CodexBrain implements Brain {
     // An older runner never finds the agent's checkouts from a Codex turn: it stays in the agent's folder, and in
     // its session, instead of being refused there.
     const checkouts = status.protocol === undefined || status.protocol >= CODEX_FOLDER_PROTOCOL;
-    const [mcp, agent, code] = await Promise.all([
+    const [mcp, code, cliMcp] = await Promise.all([
       this.deps.mcp(turn),
-      this.deps.agent?.(turn),
-      checkouts && !chat ? (turn.code ?? this.deps.prepare?.(turn, io.signal))?.catch(() => null) : null,
+      checkouts && !chat ? Promise.resolve(turn.code ?? this.deps.prepare?.(turn, io.signal)).catch(() => null) : null,
+      (this.kind === "codex" || this.kind === "opencode") &&
+      (permissions?.mode ?? "work") === "work" &&
+      (status.protocol ?? 0) >= CLI_MCP_PROTOCOL
+        ? Promise.resolve(this.deps.cliMcp?.(turn, session.machineId)).catch(() => undefined)
+        : Promise.resolve(undefined),
     ]);
     // A kept-alive Codex lists our tools once, as its thread opens: the runner starts it again when a name is new.
     // Codex compares these keys only to refresh its MCP listing. A changed
@@ -490,12 +499,6 @@ export class CodexBrain implements Brain {
         return output ? `${t.name}:${output}` : t.name;
       })
       .sort();
-    const cliMcp =
-      (this.kind === "codex" || this.kind === "opencode") &&
-      (permissions?.mode ?? "work") === "work" &&
-      (status.protocol ?? 0) >= CLI_MCP_PROTOCOL
-        ? await this.deps.cliMcp?.(turn, session.machineId).catch(() => undefined)
-        : undefined;
     const baseSystem = systemWithConversation(turn, code?.prompt);
     const skillsBlock =
       turn.skills?.length && !/^# Available skills\b/im.test(baseSystem)

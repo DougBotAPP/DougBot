@@ -47,9 +47,13 @@ test("a summary that leaves a gap before the messages read whole is rewritten be
     threadId: root.id,
   });
   await drainOutbox(f.db, handlers);
-  const asked = f.provider.calls
-    .map((c) => systemText(c.request.system))
-    .find((s) => s.includes("Earlier in this thread"));
+  const call = f.provider.calls.find(
+    (c) =>
+      (c.request.notes?.text ?? "").includes("Earlier in this thread") ||
+      systemText(c.request.system).includes("Earlier in this thread"),
+  );
+  const asked = call?.request.notes?.text ?? "";
+  expect(systemText(call?.request.system ?? "")).not.toContain("Earlier in this thread");
   expect(asked).toContain("Summary v2");
   expect(asked).not.toContain("Summary v1");
   expect((await currentThreadSummary(f.db, f.org.id, root.id))?.content).toBe("Summary v2");

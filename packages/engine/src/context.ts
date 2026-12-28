@@ -1580,44 +1580,53 @@ export async function buildRunContext(
   // A thread a task holds (ADR doug-0018) is its conversation too, though its root is an ordinary message.
   const taskHere = root ? (taskConversationOf(root.meta) ?? taskOfRoot) : null;
   const workIssueId = issueWork && issueWork.agentId === agent.id ? issueWork.issueId : null;
-  const taskAsked = taskHere ? await assignedTo(db, run.orgId, taskHere.issueId, agent.id) : false;
-  const issueBrief = workIssueId
-    ? await issueWorkBrief(db, run.orgId, workIssueId, { inConversation: false, personal }).catch(() => null)
-    : taskHere
-      ? await issueWorkBrief(db, run.orgId, taskHere.issueId, { asked: taskAsked, personal }).catch(() => null)
-      : null;
-  // A live file's conversation (ADR 0199): the file in focus, read from the artifact now.
-  const fileBrief =
-    root && channel.kind === "file"
-      ? await fileConversationBrief(db, run.orgId, root.meta, agent.id).catch(() => null)
-      : null;
-
   const sessionLevel = cliApprovalsLevel(agent.approvalsLevel, agent.cliSession, agent.cliAccess);
-  const effectiveLevel =
-    options.toolsAvailable && isRightHand(agent) && sessionLevel === "never" && channel.kind === "channel"
-      ? await effectiveApprovalsLevel(
-          db,
-          { orgId: run.orgId, agentId: agent.id, channelId: run.channelId },
-          await runAuthority(db, run),
-        )
-      : sessionLevel;
-  // A routine's background run: its routine block, time line and where it reports (ADR 0053 §4).
-  const routine = background ? await routineContext(db, run, agent, trigger, zone, personal, effectiveLevel) : null;
-  const whatsappRoutine = options.toolsAvailable
-    ? await whatsappRoutineLine(db, run, `${trigger.body}\n${routine?.block ?? ""}`).catch(() => null)
-    : null;
-  const previous = history[history.findIndex((m) => m.id === trigger.id) - 1];
-  const nowFor: NonNullable<ContextBlock["now"]> = routine
-    ? { zone: routine.zone, who: null, gapMs: null }
-    : {
-        zone,
-        who: trigger.authorUserId ? requesterName : null,
-        gapMs: previous ? Math.max(0, Date.now() - previous.createdAt.getTime()) : null,
-      };
 
-  // Overlap the tool-group judge (`options.capabilities`), right-hand prompt, lost-mail lookup, project-management
-  // check and block state notes instead of awaiting each one sequentially.
-  const [toolsText, lostMail, rightHand, pmOn, blockNotes] = await Promise.all([
+  // Overlap task/file briefs, approvals level, routine context, tool-group judge (`options.capabilities`),
+  // right-hand prompt, lost-mail lookup, project-management check and block state notes.
+  const issueWorkRead = (async () => {
+    const taskAsked = taskHere ? await assignedTo(db, run.orgId, taskHere.issueId, agent.id) : false;
+    const issueBrief = workIssueId
+      ? await issueWorkBrief(db, run.orgId, workIssueId, { inConversation: false, personal }).catch(() => null)
+      : taskHere
+        ? await issueWorkBrief(db, run.orgId, taskHere.issueId, { asked: taskAsked, personal }).catch(() => null)
+        : null;
+    return { taskAsked, issueBrief };
+  })();
+  const levelRead =
+    options.toolsAvailable && isRightHand(agent) && sessionLevel === "never" && channel.kind === "channel"
+      ? runAuthority(db, run).then((authority) =>
+          effectiveApprovalsLevel(db, { orgId: run.orgId, agentId: agent.id, channelId: run.channelId }, authority),
+        )
+      : Promise.resolve(sessionLevel);
+  const routineRead = background
+    ? levelRead.then((level) => routineContext(db, run, agent, trigger, zone, personal, level))
+    : Promise.resolve(null);
+  const whatsappRoutineRead = options.toolsAvailable
+    ? background
+      ? routineRead.then((r) => whatsappRoutineLine(db, run, `${trigger.body}\n${r?.block ?? ""}`).catch(() => null))
+      : whatsappRoutineLine(db, run, `${trigger.body}\n`).catch(() => null)
+    : Promise.resolve(null);
+
+  const [
+    { taskAsked, issueBrief },
+    fileBrief,
+    effectiveLevel,
+    routine,
+    whatsappRoutine,
+    toolsText,
+    lostMail,
+    rightHand,
+    pmOn,
+    blockNotes,
+  ] = await Promise.all([
+    issueWorkRead,
+    root && channel.kind === "file"
+      ? fileConversationBrief(db, run.orgId, root.meta, agent.id).catch(() => null)
+      : Promise.resolve(null),
+    levelRead,
+    routineRead,
+    whatsappRoutineRead,
     Promise.resolve(
       typeof options.capabilities === "function" ? options.capabilities(computer === "none") : options.capabilities,
     ),
@@ -1639,6 +1648,14 @@ export async function buildRunContext(
       : Promise.resolve(false),
     blockStateNotes(db, run.orgId, history, zone, options.blockSpec),
   ]);
+  const previous = history[history.findIndex((m) => m.id === trigger.id) - 1];
+  const nowFor: NonNullable<ContextBlock["now"]> = routine
+    ? { zone: routine.zone, who: null, gapMs: null }
+    : {
+        zone,
+        who: trigger.authorUserId ? requesterName : null,
+        gapMs: previous ? Math.max(0, Date.now() - previous.createdAt.getTime()) : null,
+      };
   const capabilities =
     toolsText && options.toolsAvailable && !options.routine && !run.background && !options.answerCompact
       ? `${toolsText}\n${RICH_ANSWER_LINE}`
@@ -1707,6 +1724,7 @@ export async function buildRunContext(
   // the agent's block per agent.
   let drainedConsultationIds: string[] = [];
   let unblock: string[] = [];
+  const googleTurnRequest = `${googleDocLine(trigger.meta)}${googleSlidesLine(trigger.meta)}`.trim();
   const capBlock: ContextBlock | null = capabilities ? { text: capabilities } : null;
   const teamBlock: ContextBlock | null = team ? { conversation: true, text: team } : null;
   const skillsBlock: ContextBlock | null =
@@ -1911,6 +1929,7 @@ export async function buildRunContext(
       now: nowFor,
     },
     ...(routine ? [{ turn: true, text: routine.timeLine }] : []),
+    ...(googleTurnRequest ? [{ turn: true, found: true, text: googleTurnRequest }] : []),
     ...(options.memoryReview?.pendingSuggestionNote
       ? [{ turn: true, text: options.memoryReview.pendingSuggestionNote }]
       : []),
@@ -2057,6 +2076,7 @@ export async function buildRunContext(
       readReports: !!options.grantedTools && canUse("history_read") && !options.routine && !run.background,
       blocks: blockNotes,
       personal,
+      deferCurrentDirectives: true,
     }),
     stats: {
       historyMessages: history.length,
@@ -2712,9 +2732,14 @@ async function originNotes(
       : [];
   const isPublic = (o: DescribedMessage) => o.channelKind === "channel" && o.visibility === "public";
   const member = new Set(inThem.map((r) => r.id));
-  for (const o of origins.values()) {
-    if (member.has(o.channelId) && !isPublic(o) && !(await peopleAllIn(db, orgId, hereId, o.channelId)))
-      member.delete(o.channelId);
+  const toCheck = [
+    ...new Set([...origins.values()].filter((o) => member.has(o.channelId) && !isPublic(o)).map((o) => o.channelId)),
+  ];
+  if (toCheck.length > 0) {
+    const allowed = await Promise.all(toCheck.map((id) => peopleAllIn(db, orgId, hereId, id)));
+    for (let i = 0; i < toCheck.length; i++) {
+      if (!allowed[i]) member.delete(toCheck[i] as string);
+    }
   }
   const notes = new Map<string, string>();
   for (const [id, originId] of from) {
@@ -3342,6 +3367,8 @@ export function toTurns(
     blocks?: Map<string, string>;
     /** A personal workspace (ADR 0159): notices speak of one person and their agents. */
     personal?: boolean;
+    /** Trigger-only directives (`googleDocLine`, `googleSlidesLine`) are carried in `# This turn` instead of the message text. */
+    deferCurrentDirectives?: boolean;
   } = {},
 ): ModelMessage[] {
   const turns: { role: "user" | "assistant"; parts: { id: string; text: string }[] }[] = [];
@@ -3362,11 +3389,23 @@ export function toTurns(
     }
   }
   const current = currentId ? history.find((m) => m.id === currentId) : undefined;
-  const cuts = oldMessages(history, cutBefore, current);
+  const cuts: Map<string, { text: string; passage?: string; rawPassage?: boolean }> = oldMessages(
+    history,
+    cutBefore,
+    current,
+  );
   let ranges: ReturnType<typeof reportRanges>;
+  let stableRanges: ReturnType<typeof reportRanges>;
+  let askedNumbers: Set<number> | undefined;
   const compacted = new Set<string>();
   if (options.readReports && current && ownTyped(current) && !Object.keys(current.meta ?? {}).length) {
     ranges = reportRanges(current.body, current.id, current.channelId, current.threadId);
+    if (ranges) {
+      // Compact historical reports without the trigger's specific numbers so earlier turns stay cache-stable;
+      // lines requested solely for this turn go into `passages` beside `currentId`.
+      stableRanges = reportRanges("Qual a situacao?", current.id, current.channelId, current.threadId);
+      askedNumbers = new Set((current.body.match(/\d+/g) ?? []).map(Number));
+    }
     const table = tableLookup(current.body, history, current.id);
     if (
       table &&
@@ -3374,7 +3413,12 @@ export function toTurns(
       table.source.threadId === current.threadId &&
       !options.blocks?.has(table.source.id)
     ) {
-      cuts.set(table.source.id, { text: `[messageId: ${table.source.id}]\n${table.body}` });
+      const lineCount = table.source.body.replace(/\r?\n$/, "").split(/\r?\n/).length;
+      cuts.set(table.source.id, {
+        text: `[messageId: ${table.source.id}]\n[Structured table with ${lineCount} lines compacted. Use history_read for the full table.]`,
+        passage: `[messageId: ${table.source.id}]\n${table.body}`,
+        rawPassage: true,
+      });
     }
   }
   const reports = reportView();
@@ -3382,7 +3426,8 @@ export function toTurns(
   for (const m of history) {
     const cut = cuts.get(m.id);
     const intact = !!current && m.id !== currentId && !cut && !options.blocks?.has(m.id);
-    const series = intact ? ranges?.(m) : undefined;
+    const askedSeries = intact ? ranges?.(m) : undefined;
+    const series = askedSeries ? (stableRanges?.(m) ?? askedSeries) : undefined;
     if (series) compacted.add(m.id);
     // Revision line numbers refer to a complete copy. A range cannot be its base.
     const view = reports(m, intact && !series);
@@ -3434,12 +3479,38 @@ export function toTurns(
     const text = series
       ? `[messageId: ${m.id}]\n[Consecutive lines compacted. Use history_read for the original.]\n${series}`
       : (cut?.text ?? view);
-    if (cut?.passage)
+    if (askedSeries && series && askedSeries !== series && askedNumbers?.size) {
+      const baseLines = new Set(series.split(/\r?\n/));
+      const matched: string[] = [];
+      for (const line of askedSeries.split(/\r?\n/)) {
+        if (baseLines.has(line)) continue;
+        if (/^\[(?:Consecutive lines|Previous line occurs)/.test(line)) continue;
+        const nums = line.match(/\d+/g);
+        if (nums?.some((n) => askedNumbers.has(Number(n)))) matched.push(line);
+      }
+      if (matched.length > 0) {
+        passages.push(
+          `[Matching lines from ${label}, earlier message ${m.id}, for reference only]\n${neutralizeUntrusted(matched.join("\n"))}`,
+        );
+      }
+    }
+    if (cut?.passage) {
       passages.push(
-        `[Matching passage from ${label}, earlier message ${m.id}, for reference only] ${neutralizeUntrusted(cut.passage)}`,
+        cut.rawPassage
+          ? cut.passage
+          : `[Matching passage from ${label}, earlier message ${m.id}, for reference only] ${neutralizeUntrusted(cut.passage)}`,
       );
-    options.onRead?.(m, cut?.passage ? `${text}\n${cut.passage}` : (cut?.text ?? m.body));
-    const said = `${quotedLine(m.meta)}${outsideWords ? neutralizeUntrusted(text) : text}${own ? "" : attachedLine(m)}${m.id === currentId ? `${googleDocLine(m.meta)}${googleSlidesLine(m.meta)}` : ""}`;
+    }
+    options.onRead?.(
+      m,
+      cut?.rawPassage && cut.passage ? cut.passage : cut?.passage ? `${text}\n${cut.passage}` : (cut?.text ?? m.body),
+    );
+    const googleDirectives =
+      !options.deferCurrentDirectives && m.id === currentId
+        ? `${googleDocLine(m.meta)}${googleSlidesLine(m.meta)}`.trim()
+        : "";
+    if (googleDirectives) passages.push(googleDirectives);
+    const said = `${quotedLine(m.meta)}${outsideWords ? neutralizeUntrusted(text) : text}${own ? "" : attachedLine(m)}`;
     const body = media && !own ? [said, mediaLine(media, names)].filter(Boolean).join("\n") : said;
     const notes = undoNotes(m.meta);
     // The agent's own sticker or GIF with no text (the silent one after its reply) has no turn of its own: below.
@@ -3449,6 +3520,8 @@ export function toTurns(
       if (last && last.role === role) last.parts.push({ id: m.id, text });
       else turns.push({ role, parts: [{ id: m.id, text }] });
     }
+    const unreached = own && m.id === latestOwn ? unreachedLine(m.meta, options.canAddAgents === true) : "";
+    if (unreached && currentId) passages.push(unreached);
     // Its own sticker or GIF, the files it attached, someone undoing (or redoing) what this reply did, or its
     // mention missing an agent that wasn't here: news for the agent, on the people's side.
     const news = own
@@ -3457,7 +3530,7 @@ export function toTurns(
           ownFilesNote(m.meta),
           options.origins?.get(m.id) ?? "",
           notes,
-          m.id === latestOwn ? unreachedLine(m.meta, options.canAddAgents === true) : "",
+          !currentId ? unreached : "",
         ]
           .filter(Boolean)
           .join("\n")
