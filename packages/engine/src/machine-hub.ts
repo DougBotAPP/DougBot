@@ -308,7 +308,8 @@ export interface MachineConnection {
   lastSeenWrite: number;
   openedAt: number;
   helloTimer: ReturnType<typeof setTimeout> | null;
-  pingTimer: ReturnType<typeof setInterval> | null;
+  /** Timestamp of the next ping due from the hub's shared ping sweep (0 before `welcome`). */
+  nextPingAt: number;
   /** The runner's protocol (from its hello). */
   protocol: number;
   /** The pause the runner last reported (protocol 9); null = not paused. `by`: who paused it from the apps. */
@@ -321,6 +322,8 @@ export interface MachineHubDeps {
   /** This process (default: random): rows record which replica holds a socket. */
   replicaId?: string;
   heartbeatMs?: number;
+  /** Flush interval for batched plain-heartbeat `last_seen_at` writes (default `Math.min(5_000, Math.max(50, heartbeatMs))`). */
+  lastSeenFlushMs?: number;
   helloTimeoutMs?: number;
   /** Cross-replica callers read the `machine_rpc` row this often (the signal usually comes first). */
   rpcPollMs?: number;
@@ -596,6 +599,8 @@ export function createMachineHub(deps: MachineHubDeps) {
   const { db, pubsub } = deps;
   const replicaId = deps.replicaId ?? crypto.randomUUID();
   const heartbeatMs = deps.heartbeatMs ?? HEARTBEAT_MS;
+  const lastSeenFlushMs = deps.lastSeenFlushMs ?? Math.min(5_000, Math.max(50, heartbeatMs));
+  const pingSweepMs = Math.min(5_000, Math.max(10, Math.floor(heartbeatMs / 5)));
   const helloTimeoutMs = deps.helloTimeoutMs ?? HELLO_TIMEOUT_MS;
   const rpcPollMs = deps.rpcPollMs ?? 500;
   const taskOfflineGraceMs = deps.taskOfflineGraceMs ?? TASK_OFFLINE_GRACE_MS;
@@ -604,6 +609,12 @@ export function createMachineHub(deps: MachineHubDeps) {
   const rpcLivenessMs = deps.rpcLivenessMs ?? 5000;
   /** Sockets on this replica, by machine id. */
   const local = new Map<string, MachineConnection>();
+  /** Plain-heartbeat machine ids awaiting the next batched `last_seen_at` flush. */
+  const pendingLastSeen = new Set<string>();
+  let lastSeenFlushTimer: ReturnType<typeof setInterval> | null = null;
+  let flushingLastSeen: Promise<void> | null = null;
+  let pingSweepTimer: ReturnType<typeof setInterval> | null = null;
+  let lastSweepTick = 0;
   const personalControlWrites = new Map<string, Promise<void>>();
   /** Cross-replica requests this replica is running, to cancel them. */
   const running = new Map<string, AbortController>();
@@ -1235,6 +1246,54 @@ export function createMachineHub(deps: MachineHubDeps) {
       );
   }
 
+  function stopLastSeenFlushTimer() {
+    if (lastSeenFlushTimer) clearInterval(lastSeenFlushTimer);
+    lastSeenFlushTimer = null;
+  }
+
+  /** Flushes queued plain-heartbeat `last_seen_at` timestamps in one batched UPDATE. */
+  async function flushLastSeen() {
+    if (flushingLastSeen) {
+      await flushingLastSeen;
+      if (pendingLastSeen.size === 0) return;
+    }
+    if (pendingLastSeen.size === 0) return;
+    const ids = [...pendingLastSeen];
+    pendingLastSeen.clear();
+    const run = (async () => {
+      const now = new Date();
+      try {
+        await db
+          .update(machines)
+          .set({ lastSeenAt: now, online: true })
+          .where(
+            and(eq(machines.connectedReplica, replicaId), sql`${machines.id} = ANY(${`{${ids.join(",")}}`}::uuid[])`),
+          );
+      } catch {
+        for (const id of ids) {
+          const conn = local.get(id);
+          if (conn && !conn.closed) conn.lastSeenWrite = 0;
+        }
+      }
+    })();
+    flushingLastSeen = run;
+    try {
+      await run;
+    } finally {
+      if (flushingLastSeen === run) flushingLastSeen = null;
+    }
+  }
+
+  function ensureLastSeenFlushTimer() {
+    if (lastSeenFlushTimer || stopping) return;
+    lastSeenFlushTimer = setInterval(() => {
+      void flushLastSeen().then(() => {
+        if (local.size === 0 && pendingLastSeen.size === 0) stopLastSeenFlushTimer();
+      });
+    }, lastSeenFlushMs);
+    lastSeenFlushTimer.unref?.();
+  }
+
   /**
    * A `pong` or active frame: `last_seen_at` at most every heartbeat (<= 25 s), and the day's load (protocol 22) or
    * its agents' browsers' traffic (protocol 23) whenever the runner has a new one.
@@ -1249,20 +1308,20 @@ export function createMachineHub(deps: MachineHubDeps) {
       networkTransition = undefined;
     }
     const minWriteGapMs = Math.min(25_000, heartbeatMs);
-    if (
-      !load &&
-      !browserTraffic &&
-      !egress &&
-      !disks &&
-      networkTransition === undefined &&
-      Date.now() - conn.lastSeenWrite < minWriteGapMs
-    )
+    const plain = !load && !browserTraffic && !egress && !disks && networkTransition === undefined;
+    if (plain) {
+      if (Date.now() - conn.lastSeenWrite < minWriteGapMs) return;
+      conn.lastSeenWrite = Date.now();
+      pendingLastSeen.add(conn.machineId);
+      ensureLastSeenFlushTimer();
       return;
+    }
     const prevWrite = conn.lastSeenWrite;
     conn.lastSeenWrite = Date.now();
     const now = new Date();
     const at = now.toISOString();
     const machineId = conn.machineId;
+    pendingLastSeen.delete(machineId);
     const stored = load
       ? await db
           .select({ load: machines.load, orgId: machines.orgId, name: machines.name })
@@ -1588,37 +1647,56 @@ export function createMachineHub(deps: MachineHubDeps) {
     await pubsub.publish(machineRpcReplyTopic(rpcId), { type: "machine.rpc.reply", rpcId }).catch(() => undefined);
   }
 
-  function startPings(conn: MachineConnection) {
-    if (conn.closed || conn.pingTimer) return;
-    let lastTick = Date.now();
-    conn.pingTimer = setInterval(() => {
+  function stopPingSweep() {
+    if (pingSweepTimer) clearInterval(pingSweepTimer);
+    pingSweepTimer = null;
+  }
+
+  function ensurePingSweep() {
+    if (pingSweepTimer || stopping) return;
+    lastSweepTick = Date.now();
+    pingSweepTimer = setInterval(() => {
       const now = Date.now();
-      if (now - lastTick - heartbeatMs > Math.min(1000, heartbeatMs / 2)) loopLateAt = now;
-      lastTick = now;
-      // The runner redials after two heartbeats without a ping. Checked once a heartbeat, nothing heard for one
-      // and a half heartbeats means the ping sent a heartbeat ago went unanswered: both ends give up on the
-      // link at about the same time, so this side stops sending work into it. Unless this process's loop ran
-      // late meanwhile: the ping went out late or its pong is still unread, and closing would only make every
-      // runner dial again into a busier server. Past four heartbeats it closes anyway.
-      const silent = now - conn.lastPong;
-      if (silent > 1.5 * heartbeatMs && (now - loopLateAt > 1.5 * heartbeatMs || silent > 4 * heartbeatMs)) {
-        try {
-          conn.socket.close(MACHINE_CLOSE.timeout, "no pong");
-        } catch {}
-        // A half-open socket may never report its close: its requests fail and the machine goes offline now.
-        void closeConn(conn, { code: MACHINE_CLOSE.timeout, reason: "no pong" });
-        return;
+      if (now - lastSweepTick - pingSweepMs > Math.min(1000, heartbeatMs / 2)) loopLateAt = now;
+      lastSweepTick = now;
+      // The runner redials after two heartbeats without a ping. Checked on the shared hub sweep, nothing heard for
+      // one and a half heartbeats means the previous ping went unanswered: both ends give up on the link at about the
+      // same time, so this side stops sending work into it. Unless this process's loop ran late meanwhile: the ping
+      // went out late or its pong is still unread, and closing would only make every runner dial again into a busier
+      // server. Past four heartbeats it closes anyway.
+      for (const conn of [...local.values()]) {
+        if (conn.closed || conn.nextPingAt === 0) continue;
+        const silent = now - conn.lastPong;
+        if (silent > 1.5 * heartbeatMs && (now - loopLateAt > 1.5 * heartbeatMs || silent > 4 * heartbeatMs)) {
+          try {
+            conn.socket.close(MACHINE_CLOSE.timeout, "no pong");
+          } catch {}
+          // A half-open socket may never report its close: its requests fail and the machine goes offline now.
+          void closeConn(conn, { code: MACHINE_CLOSE.timeout, reason: "no pong" });
+          continue;
+        }
+        if (now >= conn.nextPingAt) {
+          conn.nextPingAt = now + heartbeatMs;
+          send(conn, { type: "ping", at: now });
+        }
       }
-      send(conn, { type: "ping", at: now });
-    }, heartbeatMs);
+      if (local.size === 0) stopPingSweep();
+    }, pingSweepMs);
+    pingSweepTimer.unref?.();
+  }
+
+  function startPings(conn: MachineConnection) {
+    if (conn.closed || conn.nextPingAt > 0) return;
+    conn.nextPingAt = Date.now() + Math.floor(Math.random() * heartbeatMs);
+    ensurePingSweep();
   }
 
   /** `close`: how it closed (the first caller's word stands); none known: 1005, as a close without a code reads. */
   async function closeConn(conn: MachineConnection, close?: MachineClose) {
     if (conn.closed) return;
     conn.closed = true;
+    conn.nextPingAt = 0;
     if (conn.helloTimer) clearTimeout(conn.helloTimer);
-    if (conn.pingTimer) clearInterval(conn.pingTimer);
     // Sent and not answered: the runner aborts what still runs, but it may already have had effects.
     // `serverStop`: this server is stopping (a restart), not the computer or its network.
     const serverStop = stopping;
@@ -1626,7 +1704,12 @@ export function createMachineHub(deps: MachineHubDeps) {
       p.fail(new MachineDroppedError(conn.name || "computer", { serverStop }));
     conn.pending.clear();
     if (conn.machineId && local.get(conn.machineId) === conn) {
+      pendingLastSeen.delete(conn.machineId);
       local.delete(conn.machineId);
+      if (local.size === 0) {
+        stopPingSweep();
+        if (pendingLastSeen.size === 0) stopLastSeenFlushTimer();
+      }
       browserHooks.closed?.(conn.machineId);
       const how = serverStop ? { code: 1001, reason: "server stopping" } : (close ?? { code: 1005, reason: "" });
       await markOffline(conn, serverStop, how).catch(() => undefined);
@@ -1702,7 +1785,7 @@ export function createMachineHub(deps: MachineHubDeps) {
         lastSeenWrite: 0,
         openedAt: Date.now(),
         helloTimer: null,
-        pingTimer: null,
+        nextPingAt: 0,
         protocol: 0,
         pause: null,
       };
@@ -1945,6 +2028,10 @@ export function createMachineHub(deps: MachineHubDeps) {
     /** Stops listening and closes every socket (shutdown, tests): drops of our own, not the computers'. */
     async stop() {
       stopping = true;
+      stopPingSweep();
+      stopLastSeenFlushTimer();
+      await flushLastSeen();
+      pendingLastSeen.clear();
       for (const off of subscriptions) off();
       subscriptions.length = 0;
       for (const conn of [...local.values()]) {

@@ -160,6 +160,126 @@ export function createAppsSite(deps: AppsSiteDeps): AppsSite {
   const sendsCodes = adapters.email.delivers;
   const records = { db, pubsub };
   const feeds = new Map<string, number>();
+  const encoder = new TextEncoder();
+  const RETRY_CHUNK = encoder.encode("retry: 5000\n\n");
+  const BEAT_CHUNK = encoder.encode(": ok\n\n");
+
+  interface AppFeedClient {
+    appId: string;
+    accessEpoch: number;
+    releaseN: number;
+    principal: AppPrincipal | null;
+    cookie: string | null;
+    beat: () => void;
+    stop: () => void;
+  }
+  interface AppFeedHub {
+    slug: string;
+    clients: Set<AppFeedClient>;
+    timer: ReturnType<typeof setInterval>;
+    beating: boolean;
+  }
+  const feedHubs = new Map<string, AppFeedHub>();
+
+  function removeFeedHub(hub: AppFeedHub) {
+    clearInterval(hub.timer);
+    if (feedHubs.get(hub.slug) === hub) feedHubs.delete(hub.slug);
+  }
+
+  /**
+   * Shared per-slug heartbeat across every SSE viewer of an app: loads the hosted app once per tick, skips session
+   * lookup for guests, and deduplicates `resolveAppSession` by unique session cookie.
+   */
+  async function beatFeedHub(hub: AppFeedHub) {
+    if (hub.beating) return;
+    if (hub.clients.size === 0) return removeFeedHub(hub);
+    hub.beating = true;
+    const snapshot = [...hub.clients];
+    try {
+      if (!config.APPS_HOSTING) {
+        for (const client of snapshot) client.stop();
+        return;
+      }
+      const now = await loadHostedApp(db, hub.slug);
+      if (!now || now.closed) {
+        for (const client of snapshot) client.stop();
+        return;
+      }
+      const eligible: AppFeedClient[] = [];
+      for (const client of snapshot) {
+        if (!hub.clients.has(client)) continue;
+        if (now.appId !== client.appId || now.accessEpoch !== client.accessEpoch || now.release.n !== client.releaseN) {
+          client.stop();
+          continue;
+        }
+        eligible.push(client);
+      }
+      if (eligible.length === 0) return;
+
+      const uniqueCookies = new Set<string>();
+      for (const client of eligible) {
+        if (client.principal && client.cookie !== null) uniqueCookies.add(client.cookie);
+      }
+      const sessions = new Map<string, AppPrincipal | null>();
+      if (uniqueCookies.size > 0) {
+        await Promise.all(
+          [...uniqueCookies].map(async (cookie) => {
+            sessions.set(cookie, await resolveAppSession({ db }, now, cookie));
+          }),
+        );
+      }
+
+      const guestAllowed = opensToGuests(now);
+      for (const client of eligible) {
+        if (!hub.clients.has(client)) continue;
+        if (client.principal) {
+          const still = client.cookie !== null ? (sessions.get(client.cookie) ?? null) : null;
+          if (
+            !still ||
+            still.appUserId !== client.principal.appUserId ||
+            still.role !== client.principal.role ||
+            still.team !== client.principal.team
+          ) {
+            client.stop();
+            continue;
+          }
+        } else if (!guestAllowed) {
+          client.stop();
+          continue;
+        }
+        client.beat();
+      }
+    } catch {
+      for (const client of snapshot) client.stop();
+    } finally {
+      hub.beating = false;
+      if (hub.clients.size === 0) removeFeedHub(hub);
+    }
+  }
+
+  function addFeedClient(slug: string, client: AppFeedClient) {
+    let hub = feedHubs.get(slug);
+    if (!hub) {
+      const created: AppFeedHub = {
+        slug,
+        clients: new Set(),
+        timer: setInterval(() => void beatFeedHub(created), heartbeatMs),
+        beating: false,
+      };
+      created.timer.unref?.();
+      feedHubs.set(slug, created);
+      hub = created;
+    }
+    hub.clients.add(client);
+  }
+
+  function removeFeedClient(slug: string, client: AppFeedClient) {
+    const hub = feedHubs.get(slug);
+    if (!hub) return;
+    hub.clients.delete(client);
+    if (hub.clients.size === 0) removeFeedHub(hub);
+  }
+
   const limit = async (key: string, rule: { limit: number; windowMs: number }) => {
     if (!(await rateLimiter.consume(key, rule)).allowed) throw tooMany();
   };
@@ -379,18 +499,19 @@ export function createAppsSite(deps: AppsSiteDeps): AppsSite {
 
     const cookie = readCookie(c.req.header("cookie") ?? null, c.get("at").cookies.session);
     const heard = new Map((app.release.manifest.collections ?? []).map((col) => [col.name, hears(col, principal)]));
-    const text = new TextEncoder();
     let stop = () => {};
     const stream = new ReadableStream<Uint8Array>({
       start(controller) {
         let over = false;
         let unsubscribe: (() => unknown) | null = null;
-        const timer = setInterval(() => void beat(), heartbeatMs);
-        timer.unref?.();
+        let client: AppFeedClient | null = null;
         stop = () => {
           if (over) return;
           over = true;
-          clearInterval(timer);
+          if (client) {
+            removeFeedClient(app.slug, client);
+            client = null;
+          }
           unsubscribe?.();
           for (const key of [mine, all]) {
             const left = (feeds.get(key) ?? 1) - 1;
@@ -403,37 +524,30 @@ export function createAppsSite(deps: AppsSiteDeps): AppsSite {
             // The reader went first.
           }
         };
-        const say = (line: string) => {
+        const enqueueChunk = (chunk: Uint8Array) => {
           if (over) return;
           try {
-            controller.enqueue(text.encode(line));
+            controller.enqueue(chunk);
           } catch {
             stop();
           }
         };
-        // The same questions the first request answered, for as long as the line stays open.
-        const beat = async () => {
-          try {
-            if (!config.APPS_HOSTING) return stop();
-            const now = await loadHostedApp(db, app.slug);
-            const same = now && !now.closed && now.appId === app.appId && now.accessEpoch === app.accessEpoch;
-            if (!same || now.release.n !== app.release.n) return stop();
-            const still = await resolveAppSession({ db }, now, cookie);
-            if (
-              principal
-                ? !still ||
-                  still.appUserId !== principal.appUserId ||
-                  still.role !== principal.role ||
-                  still.team !== principal.team
-                : !opensToGuests(now)
-            )
-              return stop();
-            say(": ok\n\n");
-          } catch {
-            stop();
-          }
+        const say = (line: string) => enqueueChunk(encoder.encode(line));
+        if (c.req.raw.signal.aborted) {
+          stop();
+          return;
+        }
+        client = {
+          appId: app.appId,
+          accessEpoch: app.accessEpoch,
+          releaseN: app.release.n,
+          principal,
+          cookie,
+          beat: () => enqueueChunk(BEAT_CHUNK),
+          stop,
         };
-        say("retry: 5000\n\n");
+        addFeedClient(app.slug, client);
+        enqueueChunk(RETRY_CHUNK);
         void Promise.resolve(
           pubsub.subscribe(appRecordsTopic(app.orgId, app.appId, "live"), (message) => {
             const { collection, env, rev } = message as { collection?: unknown; env?: unknown; rev?: unknown };
@@ -660,7 +774,7 @@ export function frameCsp(libBaseUrl: string): string {
 }
 
 /** `/_doug/lib/<file>`, the same on an app's address and on the workspace's, whose previews use it. */
-export function serveAppLibrary(c: Context, path: string): Response | null {
+export function serveAppLibrary(c: Context, path: string): Response | Promise<Response> | null {
   const name = path.slice(path.indexOf(APP_LIB_PATH) + APP_LIB_PATH.length + 1);
   return appLibrary(name, c.req.header("accept-encoding") ?? null);
 }

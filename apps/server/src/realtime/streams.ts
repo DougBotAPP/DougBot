@@ -1,6 +1,6 @@
 import { isTerminalSize, STREAM_CLOSE, type StreamRequest } from "@dougbot/adapters";
 import type { Config } from "@dougbot/config";
-import type { Database } from "@dougbot/db";
+import { type Database, inArray, schema } from "@dougbot/db";
 import {
   type RunnerLink,
   SHARED_SEAT,
@@ -51,7 +51,6 @@ export interface ViewerSocketData {
   sessionValidatedAt: number;
   sessionCheckInFlight: Promise<boolean> | null;
   sessionCheckStartedAt: number;
-  sessionTimer: ReturnType<typeof setInterval> | null;
 }
 
 /** A runner's data socket. */
@@ -62,6 +61,7 @@ export interface DataSocketData {
 
 export type StreamSocketData = ViewerSocketData | DataSocketData;
 type Socket = Bun.ServerWebSocket<StreamSocketData>;
+type ViewerSocket = Bun.ServerWebSocket<ViewerSocketData>;
 
 const socketOf = (ws: Socket): StreamSocket => ({
   send: (data) => {
@@ -77,6 +77,7 @@ const socketOf = (ws: Socket): StreamSocket => ({
 const upgraded = (ok: boolean) => (ok ? undefined : new Response("WebSocket upgrade failed", { status: 400 }));
 const SESSION_RECHECK_MS = 15_000;
 const SESSION_FRAME_RECHECK_MS = 2_000;
+const SESSION_BATCH_SIZE = 500;
 
 /** What a viewer's address asks for; null when it is malformed. */
 function viewerRequest(path: string, q: URLSearchParams): StreamRequest | null {
@@ -91,9 +92,25 @@ function viewerRequest(path: string, q: URLSearchParams): StreamRequest | null {
   return isTerminalSize(cols, rows) ? { kind: "terminal", cols, rows } : null;
 }
 
-export function createStreamSockets(deps: { db: Database; auth: Auth; config: Config; broker: StreamBroker }) {
+export function createStreamSockets(deps: {
+  db: Database;
+  auth: Auth;
+  config: Config;
+  broker: StreamBroker;
+  sessionRecheckMs?: number;
+}) {
   const origins = allowedOrigins(deps.config);
   const { broker } = deps;
+  const sessionRecheckMs = deps.sessionRecheckMs ?? SESSION_RECHECK_MS;
+  const viewers = new Set<ViewerSocket>();
+  let sessionTimer: ReturnType<typeof setInterval> | null = null;
+  let sessionSweepInFlight = false;
+  let sessionSweepStartedAt = 0;
+
+  const stopSessionTimer = () => {
+    if (sessionTimer) clearInterval(sessionTimer);
+    sessionTimer = null;
+  };
 
   const closeViewer = (ws: Socket, code: number, reason: string) => {
     if (ws.data.kind !== "stream.viewer" || ws.readyState !== 1) return;
@@ -101,12 +118,74 @@ export function createStreamSockets(deps: { db: Database; auth: Auth; config: Co
     if (ws.readyState === 1) ws.close(code, reason);
   };
 
+  /**
+   * Batched periodic session sweep for all connected stream viewers: deduplicates session tokens and validates them in
+   * `SESSION_BATCH_SIZE` chunks with one query per chunk.
+   */
+  async function sweepViewerSessions() {
+    if (sessionSweepInFlight) {
+      if (Date.now() - sessionSweepStartedAt >= sessionRecheckMs) {
+        for (const ws of [...viewers]) closeViewer(ws, STREAM_CLOSE.internal, "session unavailable");
+      }
+      return;
+    }
+    const active: ViewerSocket[] = [];
+    for (const ws of [...viewers]) {
+      if (ws.readyState !== 1) viewers.delete(ws);
+      else active.push(ws);
+    }
+    if (active.length === 0) {
+      stopSessionTimer();
+      return;
+    }
+    sessionSweepInFlight = true;
+    sessionSweepStartedAt = Date.now();
+    try {
+      const tokens = [...new Set(active.map((ws) => ws.data.input.sessionToken))];
+      const rowsByToken = new Map<string, { userId: string; expiresAt: Date }>();
+      for (let i = 0; i < tokens.length; i += SESSION_BATCH_SIZE) {
+        const batch = tokens.slice(i, i + SESSION_BATCH_SIZE);
+        const rows = await deps.db
+          .select({
+            token: schema.sessions.token,
+            userId: schema.sessions.userId,
+            expiresAt: schema.sessions.expiresAt,
+          })
+          .from(schema.sessions)
+          .where(inArray(schema.sessions.token, batch));
+        for (const row of rows) rowsByToken.set(row.token, { userId: row.userId, expiresAt: row.expiresAt });
+      }
+      const now = Date.now();
+      const nowDate = new Date(now);
+      for (const ws of active) {
+        if (ws.readyState !== 1) continue;
+        const found = rowsByToken.get(ws.data.input.sessionToken);
+        if (!found || found.userId !== ws.data.input.userId || found.expiresAt <= nowDate) {
+          closeViewer(ws, STREAM_CLOSE.forbidden, "session revoked");
+        } else {
+          ws.data.sessionValidatedAt = now;
+        }
+      }
+    } catch {
+      for (const ws of active) closeViewer(ws, STREAM_CLOSE.internal, "session unavailable");
+    } finally {
+      sessionSweepInFlight = false;
+      sessionSweepStartedAt = 0;
+    }
+  }
+
+  const ensureSessionTimer = () => {
+    if (sessionTimer || viewers.size === 0) return;
+    sessionTimer = setInterval(() => void sweepViewerSessions(), sessionRecheckMs);
+    sessionTimer.unref?.();
+  };
+
   async function liveViewerSession(ws: Socket, force = false): Promise<boolean> {
     const data = ws.data;
     if (data.kind !== "stream.viewer" || ws.readyState !== 1) return false;
     if (!force && Date.now() - data.sessionValidatedAt < SESSION_FRAME_RECHECK_MS) return true;
     if (data.sessionCheckInFlight) {
-      if (force && Date.now() - data.sessionCheckStartedAt >= SESSION_RECHECK_MS) {
+      if (force && Date.now() - data.sessionCheckStartedAt >= sessionRecheckMs) {
         closeViewer(ws, STREAM_CLOSE.internal, "session unavailable");
         return false;
       }
@@ -182,7 +261,6 @@ export function createStreamSockets(deps: { db: Database; auth: Auth; config: Co
         sessionValidatedAt: 0,
         sessionCheckInFlight: null,
         sessionCheckStartedAt: 0,
-        sessionTimer: null,
       };
       return upgraded(server.upgrade(req, { data }));
     },
@@ -193,7 +271,8 @@ export function createStreamSockets(deps: { db: Database; auth: Auth; config: Co
         if (!(await liveViewerSession(ws, true))) return;
         if (ws.readyState !== 1) return;
         ws.data.stream = broker.open(socketOf(ws), ws.data.input);
-        ws.data.sessionTimer = setInterval(() => void liveViewerSession(ws, true), SESSION_RECHECK_MS);
+        viewers.add(ws as ViewerSocket);
+        ensureSessionTimer();
       }
     },
 
@@ -205,10 +284,15 @@ export function createStreamSockets(deps: { db: Database; auth: Auth; config: Co
 
     close(ws: Socket, code: number) {
       if (ws.data.kind === "stream.viewer") {
-        if (ws.data.sessionTimer) clearInterval(ws.data.sessionTimer);
-        ws.data.sessionTimer = null;
+        viewers.delete(ws as ViewerSocket);
+        if (viewers.size === 0) stopSessionTimer();
         if (ws.data.stream) broker.close(ws.data.stream, STREAM_CLOSE.normal, "the viewer left");
       } else if (ws.data.link) broker.runnerClosed(ws.data.link, code);
+    },
+
+    stop() {
+      stopSessionTimer();
+      viewers.clear();
     },
   };
 }
