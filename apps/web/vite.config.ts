@@ -23,16 +23,45 @@ import { splitCss } from "./vite-split-css";
 // process serves the API, the WebSocket and the app.
 // React Compiler: components and hooks are memoized at build time (what doesn't follow the rules of
 // React is left as written; `"use no memo"` opts a file out).
+const USE_NO_MEMO_RE = /^\s*(?:\/\/[^\n]*\n|\s|\/\*[\s\S]*?\*\/)*["']use no memo["']/;
+const REACT_OR_HOOK_RE = /from\s+["']react["']|\buse[A-Z]\w*\s*\(|forwardRef|\bmemo\s*\(/;
+const JSX_OR_REACT_RE = /\/>|<\/|from\s+["']react["']|\buse[A-Z]\w*\s*\(|forwardRef|\bmemo\s*\(/;
+const BABEL_EXCLUDES = [
+  /[\\/]node_modules[\\/]/,
+  /[\\/]packages[\\/](?:i18n|tokens|live|adapters)[\\/]/,
+  /\.gen\.(?:[jt]s)$/,
+  /\.d\.ts(?:$|\?)/,
+  /[\\/]docs[\\/]doug-docs\.ts$/,
+  /[\\/]emoji-data\.ts$/,
+  // Pure non-JSX TanStack Query option/hook wrappers: React Compiler only adds memo-cache bloat around query options.
+  /[\\/]packages[\\/]client[\\/]src[\\/]api[\\/](?:queries|feature-queries|boot-queries|portal-queries|work-queries|agenda-queries|core-queries|missions)\.ts$/,
+  /[\\/]packages[\\/]client[\\/]src[\\/](?:marketplace|cli-mcps|media|dashboards|wallet|doug-central|local-apps|kanban|calibration|scroll-tests|live|dev|crm)[\\/]queries\.ts$/,
+];
 const reactCompiler = reactCompilerPreset();
-const smartReactCompiler = {
+const tsxReactCompiler = {
   ...reactCompiler,
   rolldown: {
     ...reactCompiler.rolldown,
     // Every JSX element closes with `/>` or `</`, and every React hook/HOC calls `useXxx(`, `forwardRef`, `memo(`,
-    // or imports `"react"`. Narrowing the default `/\b[A-Z]/` filter skips ~750 pure TypeScript files in Rust before
-    // crossing into Babel.
+    // or imports `"react"`. Excluding module-level `"use no memo"` skips opted-out files in Rust before Babel runs.
     filter: {
-      code: /\/>|<\/|from\s+["']react["']|\buse[A-Z]\w*\s*\(|forwardRef|\bmemo\s*\(/,
+      code: {
+        include: JSX_OR_REACT_RE,
+        exclude: USE_NO_MEMO_RE,
+      },
+    },
+  },
+};
+const tsReactCompiler = {
+  ...reactCompiler,
+  rolldown: {
+    ...reactCompiler.rolldown,
+    // Pure `.ts` files cannot contain JSX, so omitting `/>` and `</` avoids running Babel on regexes and HTML strings.
+    filter: {
+      code: {
+        include: REACT_OR_HOOK_RE,
+        exclude: USE_NO_MEMO_RE,
+      },
     },
   },
 };
@@ -41,18 +70,19 @@ export default defineConfig({
   plugins: [
     tanstackRouter({ target: "react", autoCodeSplitting: true }),
     react(),
+    // Split JSX (`.tsx`/`.jsx`) and non-JSX (`.ts`) passes so vanilla `.js` engines and non-React `.ts` files with
+    // HTML/SVG strings never cross into single-threaded JS Babel. Production builds disable source maps.
     babel({
-      presets: [smartReactCompiler],
-      // Production builds disable source maps (`build.sourcemap: false`); skip generating discarded Babel maps
-      // and skip pure non-React data packages (15+ MB of i18n dictionaries, tokens, generated SVGs, docs data).
+      include: /\.[jt]sx(?:$|\?)/,
+      presets: [tsxReactCompiler],
       sourceMap: false,
-      exclude: [
-        /[\\/]node_modules[\\/]/,
-        /[\\/]packages[\\/](?:i18n|tokens|live|adapters)[\\/]/,
-        /\.gen\.(?:[jt]s)$/,
-        /[\\/]docs[\\/]doug-docs\.ts$/,
-        /[\\/]emoji-data\.ts$/,
-      ],
+      exclude: BABEL_EXCLUDES,
+    }),
+    babel({
+      include: /\.ts(?:$|\?)/,
+      presets: [tsReactCompiler],
+      sourceMap: false,
+      exclude: BABEL_EXCLUDES,
     }),
     preloadLocale(),
     // The pages the address opens load beside the app, not after it (vite-route-preload.ts).

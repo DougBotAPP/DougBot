@@ -1664,6 +1664,9 @@ export const messagesQuery = (api: ApiClient, orgId: string, channelId: string) 
     staleTime: 30_000,
     gcTime: CHAT_KEPT_MS,
     retryDelay: 300,
+    // `withNewer` and `withLocalCopies` already preserve message object references; skipping TanStack Query's
+    // recursive `replaceEqualDeep` avoids deep-diffing thousands of cached messages on every refetch.
+    structuralSharing: false,
   });
 
 /**
@@ -5081,6 +5084,8 @@ export const threadMessagesQuery = (api: ApiClient, orgId: string, channelId: st
     },
     staleTime: 30_000,
     refetchOnMount: "always",
+    // `withLocalCopies` preserves cached message references; skip recursive deep-diffing on thread refetches.
+    structuralSharing: false,
   });
 
 export function useThreadMessages(orgId: string, channelId: string | undefined, rootId: string) {
