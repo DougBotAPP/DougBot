@@ -61,6 +61,9 @@ export interface AgentLook {
 const pick = <T extends string>(list: readonly T[], v: unknown): T | undefined =>
   typeof v === "string" && (list as readonly string[]).includes(v) ? (v as T) : undefined;
 
+/** Two 24-point faces share a 42-point slot. Round down in smaller slots to keep the silhouettes apart. */
+export const groupFaceSize = (size: number) => Math.floor((size * 4) / 7);
+
 /** A stored color the engine can draw: a preset or a custom "#rrggbb" (lowercased), else undefined. */
 export const colorOf = (v: unknown): AgentColor | undefined =>
   pick(AGENT_COLORS, v) ?? (isHexColor(v) ? (v.toLowerCase() as AgentColor) : undefined);
