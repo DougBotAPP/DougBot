@@ -1,4 +1,3 @@
-import { reviewLinksIn } from "@dougbot/client";
 import { linkPill } from "@dougbot/client/lib/link-pills";
 import { plainInline, type TableAlign } from "@dougbot/client/lib/markdown";
 import { parseFileLink, parseMessageLink } from "@dougbot/client/lib/message-links";
@@ -215,6 +214,9 @@ const ADDRESS = /^<?(https?:\/\/[^\s<>]+)>?$/i;
 /** Words that are an address themselves ("https://…", "www.…"): the cell shows the site's name instead. */
 const ADDRESS_WORDS = /^(https?:\/\/|www\.)/i;
 
+/** Matches a link to a review item on this server (`/org/<uuid>/review/<uuid>`), without importing the review dictionary. */
+const REVIEW_LINK = /\/org\/[0-9a-f-]{36}\/review\/[0-9a-f-]{36}(?![0-9a-z-])/i;
+
 /** A cell that is nothing but a link: its address and the words written for it (the address itself when bare). */
 function cellLink(raw: string): { href: string; words: string } | null {
   const cell = raw.trim();
@@ -246,7 +248,7 @@ function LinkCell({ raw, inline, k }: { raw: string; inline: TableInline; k: str
   if (
     parseMessageLink(link.href, here) ||
     parseFileLink(link.href, here) ||
-    (link.href.startsWith(`${window.location.origin}/`) && reviewLinksIn(link.href)[0]) ||
+    (link.href.startsWith(`${window.location.origin}/`) && REVIEW_LINK.test(link.href)) ||
     (bare && linkPill(link.href))
   )
     return <>{inline(link.words === link.href ? link.href : raw, k)}</>;

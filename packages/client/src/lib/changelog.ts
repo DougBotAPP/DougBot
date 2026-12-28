@@ -4,6 +4,7 @@
  * spoke as the owner, in commit words. Each entry is written by hand when a change reaches people; a commit's subject,
  * a pull request's number or a hash never goes here (`packages/client/test/changelog.test.ts` holds it).
  */
+export { CHANGELOG_IDS, type ChangelogId, unseenChangeIds } from "./changelog-ids";
 
 /** What kind of change: something new, something that works better, something that was broken and now isn't. */
 export type ChangeKind = "new" | "better" | "fixed";
