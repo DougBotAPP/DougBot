@@ -1,0 +1,6 @@
+{
+  "name": "noop-skia-platform",
+  "version": "1.0.0",
+  "license": "MIT",
+  "description": "Empty stub for unused tvOS/macOS @shopify/react-native-skia native archives"
+}

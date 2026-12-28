@@ -1,0 +1,27 @@
+diff --git a/react-native-skia.podspec b/react-native-skia.podspec
+index 3593018eab202230497bfc9fbce66ed8bd5d3a89..a3fd2157ddd7626248da37ac835a72d49266f383 100644
+--- a/react-native-skia.podspec
++++ b/react-native-skia.podspec
+@@ -114,7 +114,8 @@ framework_names += ['libwebgpu_dawn'] if use_graphite && !has_webgpu_pkg
+ 
+ # Verify that the prebuilt binaries are available (copied in above from the npm
+ # packages, or downloaded by install-skia-graphite for in-repo Graphite builds).
+-unless Dir.exist?(File.join(__dir__, 'libs', 'ios')) && Dir.exist?(File.join(__dir__, 'libs', 'macos'))
++# DougBot targets iOS only on Apple platforms (react-native-skia-apple-macos/tvos are stubbed out).
++unless Dir.exist?(File.join(__dir__, 'libs', 'ios'))
+   expected_packages = apple_skia_packages.values.join(', ')
+   Pod::UI.warn "#{'-' * 72}"
+   Pod::UI.warn "react-native-skia: Skia prebuilt binaries not found in libs/!"
+@@ -129,7 +130,11 @@ end
+ # xcframeworks are copied into libs/ by install_apple_skia_libs above (default build)
+ # or downloaded by install-skia-graphite (Graphite build).
+ ios_frameworks = framework_names.map { |f| "libs/ios/#{f}.xcframework" }
+-osx_frameworks = framework_names.map { |f| "libs/macos/#{f}.xcframework" }
++osx_frameworks = if !Dir.exist?(File.join(__dir__, 'libs', 'macos'))
++  []
++else
++  framework_names.map { |f| "libs/macos/#{f}.xcframework" }
++end
+ # tvOS frameworks - check if libs/tvos/ exists (only populated for the default build)
+ tvos_frameworks = if use_graphite || !Dir.exist?(File.join(__dir__, 'libs', 'tvos'))
+   []
