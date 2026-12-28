@@ -426,7 +426,7 @@ test("a page of runs reads the stored transcripts of its own rows, in a list and
   // A sort works out the columns of every row it is given, so a statement that reads transcripts names its rows.
   const reading = seen.filter((query) => query.includes("transcript"));
   expect(reading).toHaveLength(2);
-  for (const query of reading) expect(query).toMatch(/"id" in \(/);
+  for (const query of reading) expect(query).toMatch(/"id" (?:in \(|= any\()/);
 });
 
 test("a run's trace: its steps without their contents, what it asked, its jobs and what it spent", async () => {
