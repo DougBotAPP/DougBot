@@ -1,6 +1,6 @@
 import type { Agent, LiveKind, LiveRef, LiveSelection } from "@dougbot/client";
 import type { TFunction } from "i18next";
-import { createContext, useContext } from "react";
+import { createContext, useContext, useSyncExternalStore } from "react";
 import type { LiveAskRequest } from "./editor";
 
 /*
@@ -10,29 +10,70 @@ import type { LiveAskRequest } from "./editor";
  * editor in it, so every conversation can read it without loading the file's page.
  */
 
-/** The open file, as its conversation beside it needs it. */
+export interface FileTalkPrefill {
+  text: string;
+  key: number;
+}
+
+/**
+ * The open file, as its conversation beside it needs it. Reactive selection (`about`) and `prefill` live behind
+ * external-store subscriptions so `FileTalkContext` stays referentially static across cursor and selection changes.
+ */
 export interface FileTalk {
   artifactId: string;
   kind: LiveKind;
   title: string;
   /** The conversation's root (the panel's thread), once it exists. */
   rootId: string | null;
-  /** What the person has selected in the file: over the composer, and on the next message sent there. */
-  about: LiveSelection | null;
+  /** Current selection quote over the composer, read imperatively (e.g. on send) without re-rendering on selection moves. */
+  getAbout(): LiveSelection | null;
+  /** Subscribes to changes in `getAbout()`. */
+  subscribeAbout(listener: () => void): () => void;
   /** The quote's ×, and once a message carried it: it goes until the selection changes. */
   dropAbout(): void;
   /** Words to put in the composer ("@Atlas faz variações desta imagem"), a new `key` for each request. */
-  prefill: { text: string; key: number } | null;
+  getPrefill(): FileTalkPrefill | null;
+  /** Subscribes to changes in `getPrefill()`. */
+  subscribePrefill(listener: () => void): () => void;
   /** The composer took `prefill`. */
   tookPrefill(): void;
   /** A message's line about this file was clicked: the editor selects that part. */
   reveal(selection: LiveSelection): void;
 }
 
+const NOOP_SUBSCRIBE = () => () => {};
+
 export const FileTalkContext = createContext<FileTalk | null>(null);
 
 /** The file open beside this conversation, if any (null in every other chat). */
 export const useFileTalk = () => useContext(FileTalkContext);
+
+/** Subscribes only the caller to the file's current composer selection quote. */
+export function useFileTalkAbout(talk: FileTalk | null): LiveSelection | null {
+  return useSyncExternalStore(
+    talk ? talk.subscribeAbout : NOOP_SUBSCRIBE,
+    () => talk?.getAbout() ?? null,
+    () => talk?.getAbout() ?? null,
+  );
+}
+
+/** Narrow boolean subscription for whether the file currently has an active composer selection quote. */
+export function useFileTalkHasAbout(talk: FileTalk | null): boolean {
+  return useSyncExternalStore(
+    talk ? talk.subscribeAbout : NOOP_SUBSCRIBE,
+    () => Boolean(talk?.getAbout()),
+    () => Boolean(talk?.getAbout()),
+  );
+}
+
+/** Subscribes only the caller to composer prefill requests from the file's buttons. */
+export function useFileTalkPrefill(talk: FileTalk | null): FileTalkPrefill | null {
+  return useSyncExternalStore(
+    talk ? talk.subscribePrefill : NOOP_SUBSCRIBE,
+    () => talk?.getPrefill() ?? null,
+    () => talk?.getPrefill() ?? null,
+  );
+}
 
 export const LiveAskContext = createContext<((request?: LiveAskRequest) => void) | null>(null);
 

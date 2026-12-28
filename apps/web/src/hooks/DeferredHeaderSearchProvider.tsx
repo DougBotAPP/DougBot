@@ -1,9 +1,11 @@
-import { lazy, type ReactNode, Suspense, useEffect, useRef, useState } from "react";
+import { lazy, type ReactNode, Suspense, useEffect, useMemo, useRef, useState } from "react";
 import { useAfterBoot } from "@/lib/after-boot";
 import {
   type CarriedSearch,
   type HeaderSearch,
   HeaderSearchContext,
+  type HeaderSearchRefs,
+  HeaderSearchRefsContext,
   isHeaderSearchRequested,
   subscribeHeaderSearchDemand,
 } from "./header-search-context";
@@ -13,9 +15,9 @@ const LazyHeaderSearchBridge = lazy(() =>
 );
 
 /**
- * Non-remounting HeaderSearch provider: keeps `HeaderSearchContext` at `null` during initial boot/home render
- * without pulling `useWorkspaceSearch`/`useDirectory`/`engine` into `org.$orgId`, then mounts on demand or once the
- * first screen is up (`useAfterBoot`).
+ * Non-remounting HeaderSearch provider: keeps `HeaderSearchRefsContext` referentially static from initial mount while
+ * keeping reactive `HeaderSearchContext` at `null` during boot without pulling `useWorkspaceSearch`/`useDirectory`
+ * into `org.$orgId`, then mounts on demand or once the first screen is up (`useAfterBoot`).
  */
 export function DeferredHeaderSearchProvider({ children }: { children: ReactNode }) {
   const booted = useAfterBoot();
@@ -24,6 +26,7 @@ export function DeferredHeaderSearchProvider({ children }: { children: ReactNode
   const [value, setValue] = useState<HeaderSearch | null>(null);
   const fieldRef = useRef<{ focus: () => void } | null>(null);
   const carryRef = useRef<CarriedSearch | null>(null);
+  const refs = useMemo<HeaderSearchRefs>(() => ({ field: fieldRef, carry: carryRef }), []);
 
   useEffect(() => {
     if (ready) return;
@@ -32,13 +35,15 @@ export function DeferredHeaderSearchProvider({ children }: { children: ReactNode
   }, [ready]);
 
   return (
-    <HeaderSearchContext.Provider value={value}>
-      {children}
-      {ready && (
-        <Suspense fallback={null}>
-          <LazyHeaderSearchBridge fieldRef={fieldRef} carryRef={carryRef} onSync={setValue} />
-        </Suspense>
-      )}
-    </HeaderSearchContext.Provider>
+    <HeaderSearchRefsContext.Provider value={refs}>
+      <HeaderSearchContext.Provider value={value}>
+        {children}
+        {ready && (
+          <Suspense fallback={null}>
+            <LazyHeaderSearchBridge fieldRef={fieldRef} carryRef={carryRef} onSync={setValue} />
+          </Suspense>
+        )}
+      </HeaderSearchContext.Provider>
+    </HeaderSearchRefsContext.Provider>
   );
 }

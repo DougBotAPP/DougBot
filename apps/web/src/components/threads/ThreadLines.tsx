@@ -42,17 +42,195 @@ import "./threads.css";
  * left the channel, one line per closed thread, and "Threads (N)" in the header.
  */
 
+export interface ChannelThreadLine {
+  thread: ThreadInfo;
+  count: number;
+}
+
 export interface ChannelThreadsView {
   /** This channel's threads by root id (open and closed; archived ones aren't shown). */
   byId: Map<string, ThreadInfo>;
   /** The thread open in the panel beside the channel (its line shows pressed). */
   open: string | null;
   /** "Responder" threads by the message their line sits under, with how many replies went to the panel. */
-  lines: Map<string, { thread: ThreadInfo; count: number }>;
+  lines: Map<string, ChannelThreadLine>;
+}
+
+/** Narrow per-message slice read by `TimelineRow` so unaffected rows skip re-renders on thread updates. */
+export interface MessageThreadView {
+  inChannel: boolean;
+  threadLine: ChannelThreadLine | undefined;
+  threadKnown: boolean;
+  isOpen: boolean;
+}
+
+interface ChannelThreadsStore {
+  get: () => ChannelThreadsView | null;
+  getMessageView: (messageId: string) => MessageThreadView;
+  set: (next: ChannelThreadsView | null) => void;
+  subscribe: (listener: () => void) => () => void;
+}
+
+const NOOP_SUBSCRIBE = () => () => {};
+
+const EMPTY_IN_CHANNEL: MessageThreadView = {
+  inChannel: true,
+  threadLine: undefined,
+  threadKnown: false,
+  isOpen: false,
+};
+
+const EMPTY_OUTSIDE_CHANNEL: MessageThreadView = {
+  inChannel: false,
+  threadLine: undefined,
+  threadKnown: false,
+  isOpen: false,
+};
+
+function sameThreadInfo(a: ThreadInfo, b: ThreadInfo): boolean {
+  if (a === b) return true;
+  return (
+    a.id === b.id &&
+    a.state === b.state &&
+    a.replyCount === b.replyCount &&
+    a.title === b.title &&
+    a.rootText === b.rootText &&
+    a.working === b.working &&
+    a.needsYou === b.needsYou &&
+    a.wait === b.wait &&
+    a.since === b.since &&
+    a.worker === b.worker &&
+    a.laterAt === b.laterAt &&
+    a.lastActivityAt === b.lastActivityAt &&
+    a.lastMessage?.createdAt === b.lastMessage?.createdAt &&
+    a.task?.id === b.task?.id &&
+    a.task?.number === b.task?.number &&
+    a.closedBy === b.closedBy &&
+    Boolean(a.context) === Boolean(b.context) &&
+    a.context?.moved === b.context?.moved &&
+    a.context?.count === b.context?.count &&
+    a.participants.length === b.participants.length &&
+    a.participants.every((p, i) => p.type === b.participants[i]?.type && p.id === b.participants[i]?.id)
+  );
+}
+
+function sameThreadLine(a: ChannelThreadLine | undefined, b: ChannelThreadLine | undefined): boolean {
+  if (a === b) return true;
+  if (!a || !b) return false;
+  return a.count === b.count && sameThreadInfo(a.thread, b.thread);
+}
+
+function createChannelThreadsStore(initial: ChannelThreadsView | null): ChannelThreadsStore {
+  let current = initial;
+  const listeners = new Set<() => void>();
+  const messageCache = new Map<string, MessageThreadView>();
+  return {
+    get: () => current,
+    getMessageView: (messageId: string) => {
+      const view = current;
+      if (!view) return EMPTY_OUTSIDE_CHANNEL;
+      const threadLine = view.lines.get(messageId);
+      const threadKnown = view.byId.has(messageId);
+      const isOpen = view.open === messageId;
+      if (!threadLine && !threadKnown && !isOpen) {
+        messageCache.delete(messageId);
+        return EMPTY_IN_CHANNEL;
+      }
+      const prev = messageCache.get(messageId);
+      if (
+        prev?.inChannel &&
+        prev.threadKnown === threadKnown &&
+        prev.isOpen === isOpen &&
+        sameThreadLine(prev.threadLine, threadLine)
+      ) {
+        return prev;
+      }
+      const next: MessageThreadView = { inChannel: true, threadLine, threadKnown, isOpen };
+      messageCache.set(messageId, next);
+      return next;
+    },
+    set: (next: ChannelThreadsView | null) => {
+      if (current === next) return;
+      current = next;
+      if (!next) messageCache.clear();
+      for (const listener of listeners) listener();
+    },
+    subscribe: (listener: () => void) => {
+      listeners.add(listener);
+      return () => {
+        listeners.delete(listener);
+      };
+    },
+  };
 }
 
 export const ChannelThreadsContext = createContext<ChannelThreadsView | null>(null);
-export const useChannelThreadsView = () => useContext(ChannelThreadsContext);
+const ChannelThreadsStoreContext = createContext<ChannelThreadsStore | null>(null);
+
+/**
+ * Provides a referentially stable external store for the channel's threads view so opening/closing the thread panel or
+ * receiving a thread reply only re-renders the affected message row(s), never the entire timeline.
+ */
+export function ChannelThreadsProvider({ value, children }: { value: ChannelThreadsView | null; children: ReactNode }) {
+  const [store] = useState(() => createChannelThreadsStore(value));
+  useLayoutEffect(() => {
+    store.set(value);
+  }, [store, value]);
+  return <ChannelThreadsStoreContext.Provider value={store}>{children}</ChannelThreadsStoreContext.Provider>;
+}
+
+export function useChannelThreadsView(): ChannelThreadsView | null {
+  const store = useContext(ChannelThreadsStoreContext);
+  const fallback = useContext(ChannelThreadsContext);
+  const fromStore = useSyncExternalStore(
+    store ? store.subscribe : NOOP_SUBSCRIBE,
+    () => (store ? store.get() : null),
+    () => (store ? store.get() : null),
+  );
+  return store ? fromStore : fallback;
+}
+
+/** Narrow map selector for `Timeline`: unaffected when only `open` changes. */
+export function useChannelThreadsById(): Map<string, ThreadInfo> | null {
+  const store = useContext(ChannelThreadsStoreContext);
+  const fallback = useContext(ChannelThreadsContext);
+  const fromStore = useSyncExternalStore(
+    store ? store.subscribe : NOOP_SUBSCRIBE,
+    () => (store ? (store.get()?.byId ?? null) : null),
+    () => (store ? (store.get()?.byId ?? null) : null),
+  );
+  return store ? fromStore : (fallback?.byId ?? null);
+}
+
+/** Narrow boolean selector for whether a given thread root is currently open in the side panel. */
+export function useIsThreadOpen(threadId: string): boolean {
+  const store = useContext(ChannelThreadsStoreContext);
+  const fallback = useContext(ChannelThreadsContext);
+  const fromStore = useSyncExternalStore(
+    store ? store.subscribe : NOOP_SUBSCRIBE,
+    () => (store ? store.get()?.open === threadId : false),
+    () => (store ? store.get()?.open === threadId : false),
+  );
+  return store ? fromStore : fallback?.open === threadId;
+}
+
+/** Narrow per-message selector with shallow equality on thread summary and open state. */
+export function useMessageThreadView(messageId: string): MessageThreadView {
+  const store = useContext(ChannelThreadsStoreContext);
+  const fallback = useContext(ChannelThreadsContext);
+  const fromStore = useSyncExternalStore(
+    store ? store.subscribe : NOOP_SUBSCRIBE,
+    () => (store ? store.getMessageView(messageId) : EMPTY_OUTSIDE_CHANNEL),
+    () => (store ? store.getMessageView(messageId) : EMPTY_OUTSIDE_CHANNEL),
+  );
+  if (store) return fromStore;
+  if (!fallback) return EMPTY_OUTSIDE_CHANNEL;
+  const threadLine = fallback.lines.get(messageId);
+  const threadKnown = fallback.byId.has(messageId);
+  const isOpen = fallback.open === messageId;
+  if (!threadLine && !threadKnown && !isOpen) return EMPTY_IN_CHANNEL;
+  return { inChannel: true, threadLine, threadKnown, isOpen };
+}
 
 /**
  * The conversation's threads / parallel conversations side panel, held by ChannelPage and read by header buttons
@@ -126,7 +304,7 @@ export function ThreadReplyLine({
   workShown?: boolean;
 }) {
   const { t } = useTranslation();
-  const view = useChannelThreadsView();
+  const open = useIsThreadOpen(thread.id);
   // A run in the thread right now (the list's `working` lags until it refetches): its agent's orbit.
   const liveAgent = useStreamsStructural(
     (s) => runsInChannel(s, thread.channelId).find((r) => r.threadId === thread.id && r.status !== "failed")?.agentId,
@@ -139,7 +317,6 @@ export function ThreadReplyLine({
   const replies = thread.task
     ? t("threads.line.taskReplies", { number: thread.task.number, count })
     : t("threads.line.replies", { count });
-  const open = view?.open === thread.id;
   return (
     <OpenThread threadId={thread.id} className="thread-line" pressed={open}>
       <ThreadLineBody
@@ -314,11 +491,11 @@ export function ThreadReplyingProvider({ channelId, children }: { channelId: str
 function ThreadReplyingRow({ messageId, agentIds }: { messageId: string; agentIds: string }) {
   const { t } = useTranslation();
   const actors = useActors();
-  const openId = useChannelThreadsView()?.open ?? null;
+  const isOpen = useIsThreadOpen(messageId);
   if (!agentIds) return null;
   const people = agentIds.split(",").map((id) => ({ type: "agent" as const, id }));
   return (
-    <OpenThread threadId={messageId} className="thread-line" pressed={openId === messageId}>
+    <OpenThread threadId={messageId} className="thread-line" pressed={isOpen}>
       <ThreadLineBody
         people={people}
         label={t("threads.line.replying", {

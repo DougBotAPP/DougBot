@@ -6,17 +6,22 @@ import { useTranslation } from "react-i18next";
 import { COMPACT_QUERY } from "@/components/NavDrawer";
 import { useOrg } from "@/components/org-context";
 import { SearchBox } from "@/components/search/SearchBox";
-import { requestHeaderSearch } from "@/hooks/header-search-context";
+import {
+  type HeaderSearch as HeaderSearchState,
+  requestHeaderSearch,
+  useHeaderSearch,
+  useHeaderSearchRefs,
+} from "@/hooks/header-search-context";
 import { useMatchMedia } from "@/hooks/useMatchMedia";
 import { DM_SIDE_NARROW_QUERY } from "@/hooks/useMembersColumn";
 import { useModalSheet } from "@/hooks/useModalSheet";
-import { useHeaderSearch } from "@/hooks/useWorkspaceSearch";
 
 /**
  * Opens the header's search from a menu ("···" › Buscar nesta conversa): once the menu has closed and handed the focus
  * back to its trigger, so the field keeps it and typing goes there.
  */
 export function focusSearchSoon(field: { current: { focus: () => void } | null } | undefined) {
+  requestHeaderSearch();
   window.setTimeout(() => field?.current?.focus(), 50);
 }
 
@@ -41,10 +46,13 @@ export function HeaderSearch({
 }) {
   const { t } = useTranslation();
   const { org } = useOrg();
+  const refs = useHeaderSearchRefs();
   const ws = useHeaderSearch();
+  const fieldRef = refs?.field ?? ws?.field;
+  const carryRef = refs?.carry ?? ws?.carry;
   useEffect(() => {
-    if (!ws) requestHeaderSearch();
-  }, [ws]);
+    if (searching && !ws && refs) requestHeaderSearch();
+  }, [searching, ws, refs]);
   const phone = useMatchMedia(COMPACT_QUERY);
   const narrow = useMatchMedia(DM_SIDE_NARROW_QUERY);
   const [sheet, setSheet] = useState(false);
@@ -54,9 +62,10 @@ export function HeaderSearch({
   /** Where the focus goes once the field or its icon is on the page. */
   const focusNext = useRef<"field" | "icon" | null>(null);
   useEffect(() => {
-    if (!ws) return;
-    ws.field.current = {
+    if (!fieldRef) return;
+    fieldRef.current = {
       focus: () => {
+        if (!ws) requestHeaderSearch();
         if (phone) return setSheet(true);
         if (input.current) return input.current.focus();
         focusNext.current = "field";
@@ -64,7 +73,7 @@ export function HeaderSearch({
       },
     };
     return () => {
-      ws.field.current = null;
+      fieldRef.current = null;
     };
   });
   const place = ws?.placeOf(channelId);
@@ -78,7 +87,7 @@ export function HeaderSearch({
   }, [place?.id]);
   // A DM's search always holds to it, whatever was searched before or picked from the recent ones; results brought
   // here by "Ir para" keep their own scope until they close, or the next hit would be gone.
-  const carried = ws?.carry.current?.channelId === channelId;
+  const carried = carryRef?.current?.channelId === channelId;
   const held = dm && ws && place && !carried ? inDmOnly(ws.chips, place) : null;
   const heldKey = held?.map(searchChipKey).join(" ");
   useEffect(() => {
@@ -88,7 +97,7 @@ export function HeaderSearch({
   // The `in:` chip it starts with is where it is, not something the person put in it.
   const holds =
     Boolean(ws?.input.trim()) || shownChips.some((c) => !(c.op === "in" && c.place.id === place?.id)) || searching;
-  const field = open || holds;
+  const field = Boolean(ws) && (open || holds);
   // Its results can close, or its words go, while the focus is elsewhere: no blur is left to close it then.
   useEffect(() => {
     if (holds) setOpen(true);
@@ -101,19 +110,19 @@ export function HeaderSearch({
     focusNext.current = null;
     (to === "field" ? input : icon).current?.focus();
   }, [field]);
-  if (!ws) return null;
+  if (!refs && !ws) return null;
   const close = (refocus: boolean) => {
     if (holds) return;
     if (refocus) focusNext.current = "icon";
     setOpen(false);
   };
-  const submit = () => {
-    if (!ws.chips.length && !ws.input.trim()) return;
-    ws.remember();
+  const submit = (activeWs: HeaderSearchState) => {
+    if (!activeWs.chips.length && !activeWs.input.trim()) return;
+    activeWs.remember();
     setSheet(false);
     onOpen();
   };
-  const box = (sheetBox: boolean) => (
+  const box = (activeWs: HeaderSearchState, sheetBox: boolean) => (
     <SearchBox
       compact
       className="channel__search"
@@ -125,22 +134,24 @@ export function HeaderSearch({
           ? t(narrow ? "searchPage.label" : "searchPage.searchHere")
           : t(modeKey(org, "searchPage.header.placeholder"), { org: org.name })
       }
-      chips={held ? held.slice(1) : ws.chips}
-      onChipsChange={held && place ? (chips) => ws.setChips(inDmOnly(chips, place)) : ws.setChips}
+      chips={held ? held.slice(1) : activeWs.chips}
+      onChipsChange={held && place ? (chips) => activeWs.setChips(inDmOnly(chips, place)) : activeWs.setChips}
       ops={dm ? DM_SEARCH_OPS : undefined}
-      text={ws.input}
-      onTextChange={ws.setInput}
-      onSubmit={submit}
-      onClear={ws.clear}
-      directory={ws.directory}
-      words={ws.words}
+      text={activeWs.input}
+      onTextChange={activeWs.setInput}
+      onSubmit={() => submit(activeWs)}
+      onClear={activeWs.clear}
+      directory={activeWs.directory}
+      words={activeWs.words}
       recent={
         dm && place
-          ? ws.recent.filter((r) => parseSearch(r, ws.directory, ws.words).chips.every((c) => chipFitsDm(c, place.id)))
-          : ws.recent
+          ? activeWs.recent.filter((r) =>
+              parseSearch(r, activeWs.directory, activeWs.words).chips.every((c) => chipFitsDm(c, place.id)),
+            )
+          : activeWs.recent
       }
-      onPickRecent={ws.pickRecent}
-      onClearRecent={() => ws.saveRecent([])}
+      onPickRecent={activeWs.pickRecent}
+      onClearRecent={() => activeWs.saveRecent([])}
       {...(sheetBox ? {} : { onEscape: () => close(true), onLeave: () => close(false) })}
     />
   );
@@ -156,14 +167,15 @@ export function HeaderSearch({
           aria-label={label}
           className="channel__icon channel__search-icon"
           onClick={() => {
+            if (!ws) requestHeaderSearch();
             if (phone) return setSheet(true);
             focusNext.current = "field";
             setOpen(true);
           }}
         />
       )}
-      {!phone && field && box(false)}
-      {phone && sheet && <SearchSheet label={label} onClose={() => setSheet(false)} box={box(true)} />}
+      {!phone && field && ws && box(ws, false)}
+      {phone && sheet && ws && <SearchSheet label={label} onClose={() => setSheet(false)} box={box(ws, true)} />}
     </>
   );
 }
