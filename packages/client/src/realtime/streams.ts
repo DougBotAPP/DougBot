@@ -169,6 +169,8 @@ export interface LiveRun {
    * that it read. Never its words: its saved reply keeps these steps where the reply shows them.
    */
   work?: LiveWork[];
+  /** Incremented on structural `work` changes (tool calls, steered reads, reconcile), never on `agent.tool.output`. */
+  workVersion?: number;
   /** That call's output so far (`agent.tool.output`), in order. */
   output?: LiveOutput[];
   /**
@@ -596,7 +598,10 @@ function applyEvent(state: StreamsState, event: StreamEvent, now: number): Strea
         })),
       ];
       const steerNow = (r.steerNow ?? []).filter((id) => !fresh.includes(id));
-      return { ...state, runs: { ...state.runs, [event.runId]: { ...r, work, steerNow } } };
+      return {
+        ...state,
+        runs: { ...state.runs, [event.runId]: { ...r, work, workVersion: (r.workVersion ?? 0) + 1, steerNow } },
+      };
     }
     case "run.continued": {
       // The stopped row (if still here) gives way to the run that picks up, a normal live run.
@@ -639,7 +644,7 @@ function applyEvent(state: StreamsState, event: StreamEvent, now: number): Strea
         const waited = (w: LiveWork) => w.kind === "call" && w.held === true && w.requestId === event.requestId;
         if (!work.some(waited)) return state;
         work = work.map((w) => (w.kind === "call" && waited(w) ? end({ ...w, held: false }, event) : w));
-        return upsert(state, event, { work });
+        return upsert(state, event, { work, workVersion: (current?.workVersion ?? 0) + 1 });
       }
       if (newCall) {
         // A new call means the previous ones ended.
@@ -679,6 +684,7 @@ function applyEvent(state: StreamsState, event: StreamEvent, now: number): Strea
         // At a call or between calls, not writing: its next `agent.typing` says it writes.
         status: "thinking",
         work,
+        workVersion: (current?.workVersion ?? 0) + 1,
         tool: event.tool,
         connector: event.connector ?? null,
         service: event.service ?? null,
@@ -703,18 +709,22 @@ function applyEvent(state: StreamsState, event: StreamEvent, now: number): Strea
       if (!current) return state;
       const chunk = { stream: event.stream, text: event.text };
       const output = appendOutput(current.output ?? [], chunk);
-      // Into its call (by id, else the last running one).
-      const work = [...(current.work ?? [])];
+      // Into its call (by id, else the last running one); `workVersion` stays unchanged for streaming output chunks.
+      const prevWork = current.work ?? [];
       let at = -1;
-      for (let i = work.length - 1; i >= 0; i--) {
-        const w = work[i];
+      for (let i = prevWork.length - 1; i >= 0; i--) {
+        const w = prevWork[i];
         if (w?.kind === "call" && (event.toolUseId ? w.id === event.toolUseId : w.running)) {
           at = i;
           break;
         }
       }
-      const call = work[at];
-      if (call?.kind === "call") work[at] = { ...call, output: appendOutput(call.output, chunk) };
+      const call = at >= 0 ? prevWork[at] : undefined;
+      let work = prevWork;
+      if (call?.kind === "call") {
+        work = [...prevWork];
+        work[at] = { ...call, output: appendOutput(call.output, chunk) };
+      }
       return { ...state, runs: { ...state.runs, [event.runId]: { ...current, output, work } } };
     }
     case "message.created": {
@@ -975,7 +985,9 @@ export function reconcileRuns(
           [a.runId]: {
             ...r,
             // Its steps so far, when this device heard none of them (a reload, a reconnect after a long gap).
-            ...(!r.work?.length && a.work?.length ? { work: liveWorkOf(a.work) } : {}),
+            ...(!r.work?.length && a.work?.length
+              ? { work: liveWorkOf(a.work), workVersion: (r.workVersion ?? 0) + 1 }
+              : {}),
             ...(!r.plan?.length && a.plan?.length ? { plan: a.plan } : {}),
             ...(a.triggerMessageId ? { triggerMessageId: a.triggerMessageId } : {}),
             ...(a.replyInThread !== undefined ? { replyInThread: a.replyInThread } : {}),
@@ -997,7 +1009,7 @@ export function reconcileRuns(
       lastEventAt: now,
       ...(a.triggerMessageId ? { triggerMessageId: a.triggerMessageId } : {}),
       ...(a.replyInThread !== undefined ? { replyInThread: a.replyInThread } : {}),
-      ...(a.work?.length ? { work: liveWorkOf(a.work) } : {}),
+      ...(a.work?.length ? { work: liveWorkOf(a.work), workVersion: 1 } : {}),
       ...(a.plan?.length ? { plan: a.plan } : {}),
     });
   }

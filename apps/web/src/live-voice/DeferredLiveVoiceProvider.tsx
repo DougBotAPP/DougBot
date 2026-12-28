@@ -1,6 +1,14 @@
 import { lazy, type ReactNode, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useAfterBoot } from "@/lib/after-boot";
-import { IDLE_PREVIEW, type LiveVoiceApi, LiveVoiceContext } from "./live-voice-context";
+import {
+  IDLE_PREVIEW,
+  type LiveVoiceActions,
+  LiveVoiceActionsContext,
+  type LiveVoiceApi,
+  LiveVoiceContext,
+  type LiveVoiceState,
+  LiveVoiceStateContext,
+} from "./live-voice-context";
 import type { VoicePreviewLike } from "./preview";
 
 const LazyLiveVoiceBridge = lazy(() => import("./LiveVoice").then((m) => ({ default: m.LiveVoiceBridge })));
@@ -80,13 +88,8 @@ export function DeferredLiveVoiceProvider({ children }: { children: ReactNode })
     [enqueue],
   );
 
-  const value = useMemo<LiveVoiceApi>(
+  const actions = useMemo<LiveVoiceActions>(
     () => ({
-      available: liveApi?.available ?? false,
-      known: liveApi?.known ?? false,
-      room: liveApi?.room ?? null,
-      roomChannel: liveApi?.roomChannel ?? null,
-      agentCall: liveApi?.agentCall ?? null,
       startRoom: (channelId, agentIds, title, options) =>
         enqueue((api) => api.startRoom(channelId, agentIds, title, options)),
       callAgent: (agentId, channelId) => enqueue((api) => api.callAgent(agentId, channelId)),
@@ -95,18 +98,46 @@ export function DeferredLiveVoiceProvider({ children }: { children: ReactNode })
         whenKnown((api) => (api.available ? api.callAgent(agentId, channelId) : needsKey())),
       listen: (message) => enqueue((api) => api.listen(message)),
       preview,
+      isAvailable: () => liveRef.current?.available ?? false,
     }),
-    [liveApi, enqueue, whenKnown, preview],
+    [enqueue, whenKnown, preview],
+  );
+
+  const state = useMemo<LiveVoiceState>(
+    () => ({
+      available: liveApi?.available ?? false,
+      known: liveApi?.known ?? false,
+      room: liveApi?.room ?? null,
+      roomChannel: liveApi?.roomChannel ?? null,
+      agentCall: liveApi?.agentCall ?? null,
+    }),
+    [liveApi?.available, liveApi?.known, liveApi?.room, liveApi?.roomChannel, liveApi?.agentCall],
+  );
+
+  const value = useMemo<LiveVoiceApi>(
+    () => ({
+      ...state,
+      startRoom: actions.startRoom,
+      callAgent: actions.callAgent,
+      callAgentOr: actions.callAgentOr,
+      listen: actions.listen,
+      preview: actions.preview,
+    }),
+    [state, actions],
   );
 
   return (
-    <LiveVoiceContext.Provider value={value}>
-      {children}
-      {needed && (
-        <Suspense fallback={null}>
-          <LazyLiveVoiceBridge onSync={handleSync} />
-        </Suspense>
-      )}
-    </LiveVoiceContext.Provider>
+    <LiveVoiceActionsContext.Provider value={actions}>
+      <LiveVoiceStateContext.Provider value={state}>
+        <LiveVoiceContext.Provider value={value}>
+          {children}
+          {needed && (
+            <Suspense fallback={null}>
+              <LazyLiveVoiceBridge onSync={handleSync} />
+            </Suspense>
+          )}
+        </LiveVoiceContext.Provider>
+      </LiveVoiceStateContext.Provider>
+    </LiveVoiceActionsContext.Provider>
   );
 }

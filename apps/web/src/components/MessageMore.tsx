@@ -23,7 +23,7 @@ import {
   tidy,
 } from "@/lib/context-menu";
 import { useToast } from "@/lib/toast";
-import { useLiveVoiceActions } from "@/live-voice/LiveVoice";
+import { useLiveVoiceStaticActions } from "@/live-voice/live-voice-context";
 import { DOWN, ReactButton, reactionOf, UP, useMessageReactions } from "./Reactions";
 
 const LazyReactionsPopover = lazy(() => import("./ReactionsPopover").then((m) => ({ default: m.ReactionsPopover })));
@@ -43,17 +43,24 @@ export const messageLink = (
   m: Pick<Message, "id" | "channelId"> & { threadId?: string | null },
 ) => `${origin}${messagePath(orgId, m)}`;
 
+/** Rebuilds `more` entries lazily on menu open so deferred voice availability updates without re-rendering rows. */
+const freshEntriesMap = new WeakMap<MenuEntry[], () => MenuEntry[]>();
+
 /** "…" on any message: the same list as its right click (`useMessageMenu`'s `more`). */
 export function MessageMoreMenu({ entries }: { entries: MenuEntry[] }) {
   const { t } = useTranslation();
+  const [open, setOpen] = useState(false);
   if (!entries.length) return null;
+  const build = freshEntriesMap.get(entries);
+  const shown = open && build ? build() : entries;
   return (
     <Menu
       align="end"
       label={t("channel.more")}
+      onOpenChange={setOpen}
       trigger={<Button variant="ghost" size="sm" iconOnly icon="more" aria-label={t("channel.more")} />}
     >
-      <MenuEntries entries={entries} />
+      <MenuEntries entries={shown} />
     </Menu>
   );
 }
@@ -114,7 +121,7 @@ export function useMessageMenu(
   const { org } = useOrg();
   const toast = useToast();
   const actions = useChannelActions();
-  const live = useLiveVoiceActions();
+  const live = useLiveVoiceStaticActions();
   const reactions = useMessageReactions(message.id, message.reactions, { feedback: options.feedback });
   // What Salvar na wiki saves: the selection when it was asked, else the whole message.
   const [saving, setSaving] = useState<string | null>(null);
@@ -285,7 +292,7 @@ export function useMessageMenu(
           ] satisfies MenuEntry[])
         : []),
       // Ouvir (ADR doug-0006): told by voice, as its agent would tell it, reactions included.
-      ...(words && live?.available
+      ...(words && live?.isAvailable()
         ? ([
             {
               kind: "item",
@@ -354,6 +361,7 @@ export function useMessageMenu(
   };
   const onContextMenu = contextMenuHandler((e) => entries(selectedTextAt(e.target)));
   const more = tidy(entries(""));
+  freshEntriesMap.set(more, () => tidy(entries("")));
   // A tap on touch opens the same menu the bar's "…" does.
   const touch = more;
   const dialog = (

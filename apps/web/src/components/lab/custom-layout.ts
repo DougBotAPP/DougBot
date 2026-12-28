@@ -1,6 +1,6 @@
 import type { SidebarLayout } from "@dougbot/client";
 import { usePatchSidebarLayout, useSidebarView } from "@dougbot/client/core-queries";
-import { createContext, useContext, useState } from "react";
+import { createContext, useCallback, useContext, useMemo, useRef, useState } from "react";
 import { currentWidth, widthLimits } from "@/lib/sidebar-width";
 
 export const DEFAULT_LAYOUT = {
@@ -20,46 +20,81 @@ export function useLayoutEditor(orgId: string) {
   const draft = session?.orgId === orgId ? session.draft : null;
   const write = usePatchSidebarLayout(orgId);
   const layout = draft ?? view;
-  const change = (patch: SidebarLayout) => {
-    if (!write.isPending) {
-      setSession((now) => (now?.orgId === orgId ? { orgId, draft: { ...now.draft, ...patch } } : now));
+
+  const orgIdRef = useRef(orgId);
+  orgIdRef.current = orgId;
+  const viewRef = useRef(view);
+  viewRef.current = view;
+  const draftRef = useRef(draft);
+  draftRef.current = draft;
+  const writeRef = useRef(write);
+  writeRef.current = write;
+
+  const change = useCallback((patch: SidebarLayout) => {
+    const currentOrgId = orgIdRef.current;
+    if (!writeRef.current.isPending) {
+      setSession((now) =>
+        now?.orgId === currentOrgId ? { orgId: currentOrgId, draft: { ...now.draft, ...patch } } : now,
+      );
     }
-  };
-  const close = () => {
+  }, []);
+
+  const close = useCallback(() => {
     setSession(null);
     requestAnimationFrame(() =>
       document.querySelector<HTMLElement>("[data-rail-more]")?.focus({ preventScroll: true }),
     );
-  };
-  return {
-    layout,
-    editing: draft !== null,
-    saving: write.isPending && draft !== null,
-    failed: write.isError,
-    begin() {
-      write.reset();
-      setSession({
-        orgId,
-        draft: {
-          rail: view.rail ?? null,
-          railSide: view.railSide ?? "right",
-          railLook: view.railLook ?? "icons",
-          chatSide: view.chatSide ?? "left",
-          chatWidth: view.chatWidth ?? currentWidth("lab"),
-          avatarSize: view.avatarSize ?? "medium",
-        },
-      });
+  }, []);
+
+  const begin = useCallback(() => {
+    const currentView = viewRef.current;
+    writeRef.current.reset();
+    setSession({
+      orgId: orgIdRef.current,
+      draft: {
+        rail: currentView.rail ?? null,
+        railSide: currentView.railSide ?? "right",
+        railLook: currentView.railLook ?? "icons",
+        chatSide: currentView.chatSide ?? "left",
+        chatWidth: currentView.chatWidth ?? currentWidth("lab"),
+        avatarSize: currentView.avatarSize ?? "medium",
+      },
+    });
+  }, []);
+
+  const resize = useCallback(
+    (chatWidth: number) => {
+      if (draftRef.current) change({ chatWidth });
+      else writeRef.current.mutate({ layout: { chatWidth }, resize: true });
     },
-    change,
-    resize(chatWidth: number) {
-      if (draft) change({ chatWidth });
-      else write.mutate({ layout: { chatWidth }, resize: true });
-    },
-    save() {
-      if (draft && !write.isPending) write.mutate({ layout: draft }, { onSuccess: close });
-    },
-    close,
-  };
+    [change],
+  );
+
+  const save = useCallback(() => {
+    const currentDraft = draftRef.current;
+    if (currentDraft && !writeRef.current.isPending) {
+      writeRef.current.mutate({ layout: currentDraft }, { onSuccess: close });
+    }
+  }, [close]);
+
+  const editing = draft !== null;
+  const saving = write.isPending && editing;
+  const failed = write.isError;
+
+  return useMemo(
+    () => ({
+      layout,
+      editing,
+      saving,
+      failed,
+      begin,
+      change,
+      resize,
+      save,
+      close,
+    }),
+    [layout, editing, saving, failed, begin, change, resize, save, close],
+  );
 }
 
 export const LayoutContext = createContext<ReturnType<typeof useLayoutEditor> | null>(null);

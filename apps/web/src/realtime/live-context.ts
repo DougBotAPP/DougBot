@@ -4,13 +4,14 @@ import type {
   ConsultsState,
   LiveRun,
   MemoryUpdate,
+  MessageReceipt,
   RealtimeConnection,
   ReceiptsState,
   SecretRequest,
   StreamsState,
   TypingState,
 } from "@dougbot/client";
-import { createContext, useContext, useEffect, useRef, useState } from "react";
+import { createContext, use, useContext, useEffect, useRef, useState } from "react";
 import type { StreamsStore } from "./context";
 
 /** An agent I mentioned and my roles don't let me call, per channel: only for me, never stored. */
@@ -71,6 +72,10 @@ export interface RealtimeValue {
 }
 
 export const RealtimeContext = createContext<RealtimeValue | null>(null);
+/** Static store context: never changes identity when the socket attaches or reconnects. */
+export const RealtimeStreamsContext = createContext<StreamsStore | null>(null);
+/** Connection-only context: updates when the socket attaches, disconnects, or reconnects. */
+export const RealtimeConnectionContext = createContext<RealtimeConnection | null | undefined>(undefined);
 
 export interface BridgeStoreHandle {
   store: StreamsStore;
@@ -89,6 +94,8 @@ export function createBridgeStore(onDemand: () => void): BridgeStoreHandle {
   const sliceUnsubs = new Map<LiveSlice, () => void>();
   const runListeners = new Map<string, Set<() => void>>();
   const runUnsubs = new Map<string, () => void>();
+  const receiptListeners = new Map<string, Set<() => void>>();
+  const receiptUnsubs = new Map<string, () => void>();
   const pending: Array<(s: StreamsStore) => void> = [];
   const notify = () => {
     for (const l of listeners) l();
@@ -99,6 +106,10 @@ export function createBridgeStore(onDemand: () => void): BridgeStoreHandle {
   };
   const notifyRun = (runId: string) => {
     const set = runListeners.get(runId);
+    if (set) for (const l of set) l();
+  };
+  const notifyReceipt = (messageId: string) => {
+    const set = receiptListeners.get(messageId);
     if (set) for (const l of set) l();
   };
   const bindSlice = (next: StreamsStore, slice: LiveSlice) => {
@@ -115,6 +126,13 @@ export function createBridgeStore(onDemand: () => void): BridgeStoreHandle {
       next.subscribeRun(runId, () => notifyRun(runId)),
     );
   };
+  const bindReceipt = (next: StreamsStore, messageId: string) => {
+    if (receiptUnsubs.has(messageId)) return;
+    receiptUnsubs.set(
+      messageId,
+      next.subscribeReceipt(messageId, () => notifyReceipt(messageId)),
+    );
+  };
 
   const attach = (next: StreamsStore | null) => {
     unsubReal?.();
@@ -123,17 +141,21 @@ export function createBridgeStore(onDemand: () => void): BridgeStoreHandle {
     sliceUnsubs.clear();
     for (const u of runUnsubs.values()) u();
     runUnsubs.clear();
+    for (const u of receiptUnsubs.values()) u();
+    receiptUnsubs.clear();
     real = next;
     if (next) {
       unsubReal = next.subscribe(notify);
       for (const slice of sliceListeners.keys()) bindSlice(next, slice);
       for (const runId of runListeners.keys()) bindRun(next, runId);
+      for (const messageId of receiptListeners.keys()) bindReceipt(next, messageId);
       const queued = pending.splice(0, pending.length);
       for (const run of queued) run(next);
     }
     notify();
     for (const slice of sliceListeners.keys()) notifySlice(slice);
     for (const runId of runListeners.keys()) notifyRun(runId);
+    for (const messageId of receiptListeners.keys()) notifyReceipt(messageId);
   };
 
   const store = new Proxy(
@@ -183,6 +205,25 @@ export function createBridgeStore(onDemand: () => void): BridgeStoreHandle {
           }
         };
       },
+      subscribeReceipt: (messageId: string, listener: () => void) => {
+        let set = receiptListeners.get(messageId);
+        if (!set) {
+          set = new Set();
+          receiptListeners.set(messageId, set);
+          if (real) bindReceipt(real, messageId);
+        }
+        set.add(listener);
+        return () => {
+          const cur = receiptListeners.get(messageId);
+          if (!cur) return;
+          cur.delete(listener);
+          if (cur.size === 0) {
+            receiptListeners.delete(messageId);
+            receiptUnsubs.get(messageId)?.();
+            receiptUnsubs.delete(messageId);
+          }
+        };
+      },
       sweep: () => (real ? real.sweep() : []),
     } as unknown as StreamsStore,
     {
@@ -221,10 +262,18 @@ export function useRealtime() {
 }
 
 /** The workspace's socket, for what listens to its person's own events (a voice room's signals, ADR doug-0006). */
-export const useRealtimeConnection = () => useContext(RealtimeContext)?.connection ?? null;
+export function useRealtimeConnection(): RealtimeConnection | null {
+  const conn = useContext(RealtimeConnectionContext);
+  if (conn !== undefined) return conn;
+  return use(RealtimeContext)?.connection ?? null;
+}
 
-export function useLiveStore() {
-  return useRealtime().streams;
+export function useLiveStore(): StreamsStore {
+  const streams = useContext(RealtimeStreamsContext);
+  if (streams) return streams;
+  const legacy = use(RealtimeContext);
+  if (legacy) return legacy.streams;
+  throw new Error("useRealtime must be used inside RealtimeProvider");
 }
 
 function shallowEqual(a: unknown, b: unknown): boolean {
@@ -240,17 +289,41 @@ function shallowEqual(a: unknown, b: unknown): boolean {
   return ka.length === kb.length && ka.every((k) => Object.hasOwn(b, k) && Object.is(ra[k], rb[k]));
 }
 
+function isActiveCodingRun(item: unknown): item is LiveRun {
+  if (typeof item !== "object" || item === null || !("runId" in item) || !("code" in item)) return false;
+  const run = item as Partial<LiveRun>;
+  return (
+    typeof run.runId === "string" &&
+    Boolean(run.code) &&
+    Array.isArray(run.work) &&
+    run.work.some((w) => w.kind === "call" && w.running)
+  );
+}
+
+function activeCodingRunKey(value: unknown): string {
+  if (!Array.isArray(value) || value.length === 0) return "";
+  let key = "";
+  for (const item of value) {
+    if (isActiveCodingRun(item)) key = key ? `${key}\0${item.runId}` : item.runId;
+  }
+  return key;
+}
+
 function useLiveWithSubscription<T>(
   subscribe: (store: StreamsStore, listener: () => void) => () => void,
   subKey: string,
   select: (state: LiveState) => T,
   isEqual: (a: T, b: T) => boolean = Object.is,
+  extraRunKey?: (value: T) => string,
 ): T {
-  const store = useContext(RealtimeContext)?.streams ?? getQuietStore();
+  const staticStore = useContext(RealtimeStreamsContext);
+  const store = staticStore ?? use(RealtimeContext)?.streams ?? getQuietStore();
   const selectRef = useRef(select);
   selectRef.current = select;
   const subscribeRef = useRef(subscribe);
   subscribeRef.current = subscribe;
+  const isEqualRef = useRef(isEqual);
+  isEqualRef.current = isEqual;
   const [value, setValue] = useState(() => select(store.get()));
   const valueRef = useRef(value);
   valueRef.current = value;
@@ -263,29 +336,38 @@ function useLiveWithSubscription<T>(
     changedRevRef.current += 1;
   }
   const changedRev = changedRevRef.current;
+  const current = changed ? derived : value;
+  const codingKey = extraRunKey ? extraRunKey(current) : "";
+  const fullSubKey = codingKey ? `${subKey}|runs:${codingKey}` : subKey;
   // biome-ignore lint/correctness/useExhaustiveDependencies: the selector, subscribe fn and isEqual are read through refs
   useEffect(() => {
     const check = () => {
       const next = selectRef.current(store.get());
       // As the render's check: a selector that builds a new array of the same items re-renders nothing per delta.
-      if (!isEqual(valueRef.current, next) && !shallowEqual(valueRef.current, next)) {
+      if (!isEqualRef.current(valueRef.current, next) && !shallowEqual(valueRef.current, next)) {
         valueRef.current = next;
         setValue(() => next);
       }
     };
     check();
-    return subscribeRef.current(store, check);
-  }, [store, subKey]);
+    const offPrimary = subscribeRef.current(store, check);
+    if (!codingKey || typeof store.subscribeRun !== "function") return offPrimary;
+    const offs = codingKey.split("\0").map((id) => store.subscribeRun(id, check));
+    return () => {
+      offPrimary();
+      for (const off of offs) off();
+    };
+  }, [store, fullSubKey]);
   // biome-ignore lint/correctness/useExhaustiveDependencies: derived value is held in derivedRef
   useEffect(() => {
     if (!changed) return;
     const next = derivedRef.current;
-    if (!isEqual(valueRef.current, next) && !shallowEqual(valueRef.current, next)) {
+    if (!isEqualRef.current(valueRef.current, next) && !shallowEqual(valueRef.current, next)) {
       valueRef.current = next;
       setValue(() => next);
     }
   }, [changed, changedRev]);
-  return changed ? derived : value;
+  return current;
 }
 
 const subAll = (store: StreamsStore, l: () => void) => store.subscribe(l);
@@ -333,6 +415,7 @@ export function useStreamsStructural<T>(select: (state: StreamsState) => T, isEq
     "slice:streamsStructural",
     (s) => select(s.streams),
     isEqual,
+    activeCodingRunKey,
   );
 }
 
@@ -347,8 +430,25 @@ export function useLiveRun(runId: string | null | undefined): LiveRun | undefine
   );
 }
 
+/** Subscribes ONLY to a single message's receipt by `messageId` (zero wakeups from unrelated messages or slices). */
+export function useLiveReceipt(messageId: string | null | undefined): MessageReceipt | undefined {
+  return useLiveWithSubscription(
+    (store, l) => (messageId ? store.subscribeReceipt(messageId, l) : noopUnsub),
+    messageId ? `receipt:${messageId}` : "receipt:none",
+    (s) => (messageId ? s.receipts[messageId] : undefined),
+  );
+}
+
 export function useConnectionStatus(): ConnectionStatus {
-  const { connection } = useRealtime();
+  const conn = useContext(RealtimeConnectionContext);
+  let connection: RealtimeConnection | null;
+  if (conn !== undefined) {
+    connection = conn;
+  } else {
+    const legacy = use(RealtimeContext);
+    if (!legacy) throw new Error("useRealtime must be used inside RealtimeProvider");
+    connection = legacy.connection;
+  }
   const [status, setStatus] = useState<ConnectionStatus>(connection?.status ?? "idle");
   useEffect(() => {
     if (!connection) {

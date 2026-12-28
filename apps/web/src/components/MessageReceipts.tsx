@@ -35,7 +35,7 @@ const LazyFailedRunFix = lazy(() => import("@/components/NoAi").then((m) => ({ d
 import { useDirectory } from "@/hooks/useDirectory";
 import { STORAGE_KEYS, sessionStore } from "@/lib/storage";
 import { useToast } from "@/lib/toast";
-import { useLiveSlice, useStreamsStructural } from "@/realtime/context";
+import { useLiveReceipt, useStreamsStructural } from "@/realtime/context";
 import { CallAgentMenu, useChannelActions } from "./channel-actions";
 import { useOrg } from "./org-context";
 
@@ -188,7 +188,7 @@ function SteerMark({ steer, size }: { steer: SteerState; size?: 14 }) {
  */
 export function MessageReceipts({ message, part }: { message: Message; part: "check" | "line" }) {
   const { org } = useOrg();
-  const receipt = useLiveSlice("receipts", (r) => r[message.id]);
+  const receipt = useLiveReceipt(message.id);
   const steer = useSteerState(org.id, message.channelId, part === "check" ? message.id : "");
   const hasEveryone =
     part === "line" && Boolean((message.meta as { everyoneShape?: unknown } | undefined)?.everyoneShape);
