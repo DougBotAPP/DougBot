@@ -25,7 +25,7 @@ function loadShadowCss(): Promise<string> {
   if (cachedShadowCss !== null) return Promise.resolve(cachedShadowCss);
   shadowCssPromise ??= import("./content.shadow.css?inline")
     .then((m) => {
-      cachedShadowCss = m.default;
+      cachedShadowCss = typeof m.default === "string" ? m.default : "";
       return cachedShadowCss;
     })
     .catch((error) => {
@@ -36,6 +36,7 @@ function loadShadowCss(): Promise<string> {
 }
 
 function applyShadowCss(root: ShadowRoot, css: string): HTMLStyleElement | null {
+  if (!css) return null;
   if (
     typeof CSSStyleSheet !== "undefined" &&
     typeof CSSStyleSheet.prototype.replaceSync === "function" &&
