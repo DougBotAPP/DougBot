@@ -51,7 +51,7 @@ Licensing: AGPL-3.0-only for everything public, outside contributions under the 
 
 ## Commands
 
-`bun run ci:local` (every CI check but the image boot) · `bun test` · `bun run typecheck` · `bun run lint` · `bun run format` · `bun run check:boundaries` · `bun run check:licenses` · `bun run db:generate <name>` · `bun run docs:env` · `bun run dev`
+`bun run ci:local` (every CI check but the image boot) · `bun test` · `bun run typecheck` (`bun run typecheck:changed`: only what the branch changed and its dependents) · `bun run lint` · `bun run format` · `bun run check:boundaries` · `bun run check:licenses` · `bun run db:generate <name>` · `bun run docs:env` · `bun run dev`
 
 Run lint, typecheck, tests and boundaries before declaring work done.
 
