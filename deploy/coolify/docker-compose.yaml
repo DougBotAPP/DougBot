@@ -37,6 +37,30 @@ services:
     # Docker gives a container 64 MB of /dev/shm, where Postgres keeps its statistics and parallel queries' memory;
     # past that, any statement can fail with "could not resize shared memory segment". A ceiling, not an allocation.
     shm_size: 1gb
+    # PostgreSQL 18 OLTP defaults unless Coolify overrides the memory variables: LZ4 TOAST and WAL compression cut
+    # write/read latency on JSONB and text payloads, and jit=off avoids compilation stalls on short OLTP queries.
+    command:
+      - postgres
+      - -c
+      - default_toast_compression=lz4
+      - -c
+      - shared_buffers=${POSTGRES_SHARED_BUFFERS:-256MB}
+      - -c
+      - effective_cache_size=${POSTGRES_EFFECTIVE_CACHE_SIZE:-768MB}
+      - -c
+      - work_mem=${POSTGRES_WORK_MEM:-8MB}
+      - -c
+      - maintenance_work_mem=${POSTGRES_MAINTENANCE_WORK_MEM:-128MB}
+      - -c
+      - wal_compression=lz4
+      - -c
+      - random_page_cost=1.1
+      - -c
+      - jit=off
+      - -c
+      - max_wal_size=2GB
+      - -c
+      - checkpoint_completion_target=0.9
     environment:
       POSTGRES_USER: "${POSTGRES_USER:-dougbot}"
       POSTGRES_PASSWORD: ${SERVICE_PASSWORD_POSTGRES}
