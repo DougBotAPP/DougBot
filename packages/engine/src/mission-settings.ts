@@ -38,8 +38,10 @@ import { requirePermission } from "./organizations";
  * Who may set an agent's defaults: who manages it (`managesAgent`, ADR 0085 addendum of 2026-11-17) or its owner.
  */
 async function mayManageAgent(deps: Pick<MissionDeps, "db">, userId: string, orgId: string, agentId: string) {
-  const membership = await requirePermission(deps.db, userId, orgId, "read");
-  const agent = await getAgent(deps.db, orgId, agentId);
+  const [membership, agent] = await Promise.all([
+    requirePermission(deps.db, userId, orgId, "read"),
+    getAgent(deps.db, orgId, agentId),
+  ]);
   if (!agent || agent.archivedAt) throw new NotFoundError("Agent not found");
   return { agent, allowed: managesAgent(agent, userId, membership) || agent.ownerUserId === userId };
 }
@@ -104,15 +106,18 @@ export async function removeCommandRule(
     ? await removeMissionAllowRule(deps.db, mission, ruleId, { userId })
     : null;
   if (!removed) throw new NotFoundError("That rule isn't allowed in this mission", "mission.rule_not_found");
-  await recordAudit(deps.db, {
-    orgId,
-    ...actingFor(userId),
-    action: "mission.command_rule_removed",
-    target: { type: "mission", id: mission.id },
-    details: { ruleId, rule: removed.rule },
-  });
-  await publishMissionEvent(deps, mission, "command", { ruleId });
-  return { rules: await missionAllowRuleRows(deps.db, mission.id) };
+  const [, , rules] = await Promise.all([
+    recordAudit(deps.db, {
+      orgId,
+      ...actingFor(userId),
+      action: "mission.command_rule_removed",
+      target: { type: "mission", id: mission.id },
+      details: { ruleId, rule: removed.rule },
+    }),
+    publishMissionEvent(deps, mission, "command", { ruleId }),
+    missionAllowRuleRows(deps.db, mission.id),
+  ]);
+  return { rules };
 }
 
 /**
@@ -146,7 +151,11 @@ export async function setMissionResumeTasks(
         details: { from: mission.resumeTasks, to: value },
       });
     });
-    await publishMissionEvent(deps, mission, "settings", { resumeTasks: value });
+    const [, view] = await Promise.all([
+      publishMissionEvent(deps, mission, "settings", { resumeTasks: value }),
+      getMission(deps, userId, orgId, missionId),
+    ]);
+    return view;
   }
   return getMission(deps, userId, orgId, missionId);
 }

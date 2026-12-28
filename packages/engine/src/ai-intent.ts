@@ -1,4 +1,4 @@
-import { isKnownProvider, PROVIDERS } from "@dougbot/providers";
+import { isKnownProvider, PROVIDERS } from "@dougbot/providers/catalog";
 import { cutText } from "./format";
 import type { Judge, JudgeAnswer } from "./judge";
 
@@ -34,6 +34,11 @@ const INTENTS: Record<ConnectIntentKind, string> = {
 
 const TASK: ConnectIntent = { intent: "task" };
 
+const CONNECT_PROVIDERS: Record<string, string> = {
+  ...Object.fromEntries(Object.entries(PROVIDERS).map(([id, p]) => [id, `${p.label} API`])),
+  none: "No provider named",
+};
+
 const probabilityOf = (answer: JudgeAnswer | undefined, option: string) => answer?.probabilities?.[option] ?? 0;
 
 /**
@@ -47,10 +52,6 @@ export async function aiConnectIntent(
 ): Promise<ConnectIntent> {
   const text = input.text.trim();
   if (!judge || !text) return TASK;
-  const providers: Record<string, string> = {
-    ...Object.fromEntries(Object.entries(PROVIDERS).map(([id, p]) => [id, `${p.label} API`])),
-    none: "No provider named",
-  };
   try {
     const answers = await judge.ask({
       orgId: input.orgId,
@@ -69,7 +70,7 @@ export async function aiConnectIntent(
         provider: {
           type: "choice",
           instructions: "Which AI provider does `message` name, if any?",
-          criteria: providers,
+          criteria: CONNECT_PROVIDERS,
         },
       },
     });

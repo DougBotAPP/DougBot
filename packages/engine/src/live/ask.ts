@@ -36,14 +36,17 @@ export async function askAgentAbout(
   const text = input.text.trim();
   if (!text) throw new ValidationError("Say what the agent should do");
   if (text.length > MAX_MESSAGE_LENGTH) throw new ValidationError("That is too long to send");
-  const access = await liveFileAccess(deps, { type: "person", userId }, orgId, fileId);
+  const [access, [agent]] = await Promise.all([
+    liveFileAccess(deps, { type: "person", userId }, orgId, fileId),
+    deps.db
+      .select({ id: agents.id, handle: agents.handle })
+      .from(agents)
+      .where(
+        and(eq(agents.orgId, orgId), eq(agents.id, input.agentId), isNull(agents.archivedAt), isNull(agents.deletedAt)),
+      )
+      .limit(1),
+  ]);
   if (!access || access.artifact.deletedAt) throw new NotFoundError("Artifact not found", "artifact.not_found");
-  const [agent] = await deps.db
-    .select({ id: agents.id, handle: agents.handle })
-    .from(agents)
-    .where(
-      and(eq(agents.orgId, orgId), eq(agents.id, input.agentId), isNull(agents.archivedAt), isNull(agents.deletedAt)),
-    );
   if (!agent) throw new NotFoundError("Agent not found");
   const file = access.artifact;
   const selection = cleanSelection(input.selection);
@@ -53,7 +56,8 @@ export async function askAgentAbout(
   const [member] = await deps.db
     .select({ id: channelMembers.id })
     .from(channelMembers)
-    .where(and(eq(channelMembers.channelId, conversation.channelId), eq(channelMembers.agentId, agent.id)));
+    .where(and(eq(channelMembers.channelId, conversation.channelId), eq(channelMembers.agentId, agent.id)))
+    .limit(1);
   if (member) {
     const sent = await postPersonMessage(deps, userId, orgId, conversation.channelId, {
       body: `@${agent.handle} ${text}`,

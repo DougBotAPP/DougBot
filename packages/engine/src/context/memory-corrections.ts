@@ -74,8 +74,11 @@ async function pendingText(db: Database, actorId: string, item: ContextItem) {
 
 export async function memorySource(db: Database, actorId: string, citation: Citation) {
   const item = await citedItem(db, actorId, citation);
-  const agent = item.agentId ? await getAgent(db, item.orgId, item.agentId) : null;
   const current = item.status === "active" && !item.supersededBy;
+  const [agent, pending] = await Promise.all([
+    item.agentId ? getAgent(db, item.orgId, item.agentId) : Promise.resolve(null),
+    current ? pendingText(db, actorId, item) : Promise.resolve(null),
+  ]);
   return {
     text: itemWords(item).text,
     agent: agent?.name ?? null,
@@ -84,7 +87,7 @@ export async function memorySource(db: Database, actorId: string, citation: Cita
     copies: !!agent && memoryReach(item) === "all",
     current,
     base: editable(item) && (!item.agentId || (agent && !agent.archivedAt)) ? revision(item) : null,
-    pending: current ? await pendingText(db, actorId, item) : null,
+    pending,
   };
 }
 

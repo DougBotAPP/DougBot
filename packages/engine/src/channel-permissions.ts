@@ -34,11 +34,13 @@ const forbidden = (message: string) => new ForbiddenError(message, "channel.perm
 
 /** The channel and the actor's membership, when the actor manages it (`managesChannel`). */
 async function managedChannel(db: Database, actorId: string, orgId: string, channelId: string) {
-  const membership = await requireActiveMembership(db, actorId, orgId);
-  const [channel] = await db
-    .select()
-    .from(channels)
-    .where(and(eq(channels.id, channelId), eq(channels.orgId, orgId)));
+  const [membership, [channel]] = await Promise.all([
+    requireActiveMembership(db, actorId, orgId),
+    db
+      .select()
+      .from(channels)
+      .where(and(eq(channels.id, channelId), eq(channels.orgId, orgId))),
+  ]);
   if (!channel || channel.archivedAt || channel.kind !== "channel") throw new NotFoundError("Channel not found");
   if (!(await managesChannel(db, membership, actorId, channel))) {
     throw forbidden("Only who manages this channel changes its permissions");
@@ -84,34 +86,41 @@ export async function setChannelOverride(
   if (allow.some((k) => deny.includes(k))) throw new ValidationError("A permission is either allowed or denied");
   const { target } = input;
   const owner = membership.role === "owner";
-  if (target.type === "role") {
-    const [role] = await db
-      .select({ kind: orgRoles.kind, position: orgRoles.position })
-      .from(orgRoles)
-      .where(and(eq(orgRoles.orgId, orgId), eq(orgRoles.id, target.id)));
+  const which = and(
+    eq(overrides.channelId, channelId),
+    target.type === "role" ? eq(overrides.roleId, target.id) : eq(overrides.userId, target.id),
+  );
+  const [targetRow, [before], ownResult] = await Promise.all([
+    target.type === "role"
+      ? db
+          .select({ kind: orgRoles.kind, position: orgRoles.position })
+          .from(orgRoles)
+          .where(and(eq(orgRoles.orgId, orgId), eq(orgRoles.id, target.id)))
+          .then(([role]) => ({ type: "role" as const, role }))
+      : getMembership(db, target.id, orgId).then((person) => ({ type: "person" as const, person })),
+    db.select().from(overrides).where(which),
+    owner
+      ? Promise.resolve(null)
+      : db.execute(
+          sql`select ${channelOverridesSql(sql`${orgId}::uuid`, sql`${channelId}::uuid`, sql`${actorId}::text`)} as o`,
+        ),
+  ]);
+  if (targetRow.type === "role") {
+    const { role } = targetRow;
     if (!role) throw new ValidationError("That role is not one of the workspace's");
     if (role.kind === "custom" && !outranks(membership, role.position)) {
       throw forbidden("You only change roles below your own");
     }
   } else {
-    const person = await getMembership(db, target.id, orgId);
+    const { person } = targetRow;
     if (!person) throw new ValidationError("That person is not a member of this organization");
     if (!owner && (target.id === actorId || person.role === "owner" || !outranks(membership, person.rank))) {
       throw forbidden("You only change people below you");
     }
   }
-  const which = and(
-    eq(overrides.channelId, channelId),
-    target.type === "role" ? eq(overrides.roleId, target.id) : eq(overrides.userId, target.id),
-  );
-  const [before] = await db.select().from(overrides).where(which);
-  if (!owner) {
+  if (!owner && ownResult) {
     // Their own keys in this channel: what they hold is what they may hand out or take away.
-    const [own] = rowsOf<{ o: Parameters<typeof parseOverrides>[0] }>(
-      await db.execute(
-        sql`select ${channelOverridesSql(sql`${orgId}::uuid`, sql`${channelId}::uuid`, sql`${actorId}::text`)} as o`,
-      ),
-    );
+    const [own] = rowsOf<{ o: Parameters<typeof parseOverrides>[0] }>(ownResult);
     const held = channelPermissions(membership.permissions, parseOverrides(own?.o));
     const was = (k: string) => (before?.allow.includes(k) ? 1 : before?.deny.includes(k) ? -1 : 0);
     const now = (k: string) => (allow.includes(k) ? 1 : deny.includes(k) ? -1 : 0);
@@ -158,22 +167,24 @@ export async function setChannelOverride(
   caches.channelMembers.delete(`${orgId}:${channelId}`);
   caches.channelOverrides.delete(`${orgId}:${channelId}`);
   caches.channelOverrides.delete(`${orgId}:all`);
-  await recordAudit(db, {
-    orgId,
-    ...actingFor(actorId),
-    action: "channel.permissions_changed",
-    target: { type: "channel", id: channelId },
-    channelId,
-    details: {
-      target,
-      from: before ? { allow: before.allow, deny: before.deny } : null,
-      to: row ? { allow, deny } : null,
-    },
-  });
-  await publishOrgEvent(options.pubsub, {
-    type: "org.broadcast",
-    orgId,
-    event: { type: "channel.permissions", channelId },
-  });
+  await Promise.all([
+    recordAudit(db, {
+      orgId,
+      ...actingFor(actorId),
+      action: "channel.permissions_changed",
+      target: { type: "channel", id: channelId },
+      channelId,
+      details: {
+        target,
+        from: before ? { allow: before.allow, deny: before.deny } : null,
+        to: row ? { allow, deny } : null,
+      },
+    }),
+    publishOrgEvent(options.pubsub, {
+      type: "org.broadcast",
+      orgId,
+      event: { type: "channel.permissions", channelId },
+    }),
+  ]);
   return row ? view(row) : null;
 }

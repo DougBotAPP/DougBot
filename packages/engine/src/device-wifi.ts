@@ -1,16 +1,16 @@
+import type { PubSub } from "@dougbot/adapters";
 import {
   IPHONE_DEV_MODE_PROTOCOL,
   type PhonePairFailure,
   type PhonePairing,
   type PhonePairState,
-  type PubSub,
   type WifiIphone,
   XCODE_BLOCKED,
   XCODE_FIX_PROTOCOL,
   XCODE_FIX_STATES,
   type XcodeFix,
   type XcodeFixKind,
-} from "@dougbot/adapters";
+} from "@dougbot/adapters/machine-protocol";
 import { and, type Database, eq, isNull, schema } from "@dougbot/db";
 import { recordAudit } from "./audit";
 import { actingFor } from "./audit-chain";
@@ -57,8 +57,10 @@ const FAILURES: readonly PhonePairFailure[] = [
 type Deps = { db: Database; hub: Pick<MachineCaller, "call"> };
 
 async function pairingHost(db: Database, actorId: string, orgId: string, machineId: string) {
-  const membership = await requirePermission(db, actorId, orgId, "read");
-  const machine = await getMachine(db, orgId, machineId);
+  const [membership, machine] = await Promise.all([
+    requirePermission(db, actorId, orgId, "read"),
+    getMachine(db, orgId, machineId),
+  ]);
   if (!machine || machine.kind === "managed") throw new NotFoundError("Device not found", "device.not_found");
   if (!mayManageDevice(membership, actorId, machine.pairedByUserId)) {
     throw new ForbiddenError("Only the computer's owner or an admin can pair phones with it", "device.forbidden");
@@ -101,6 +103,7 @@ async function viewOf(db: Database, orgId: string, machineId: string, r: PhonePa
             isNull(machinePhones.deletedAt),
           ),
         )
+        .limit(1)
     : [];
   return phone ? { ...view, phoneId: phone.id } : { ...view, state: "connecting" };
 }
@@ -137,14 +140,17 @@ export async function startWifiPairing(
     if (error instanceof MachineRequestError) return failed(way, "failed");
     throw error;
   }
-  await recordAudit(deps.db, {
-    orgId,
-    ...actingFor(actorId),
-    action: "device.wifi_pairing",
-    target: { type: "machine", id: machine.id },
-    details: { way },
-  });
-  return viewOf(deps.db, orgId, machine.id, reply);
+  const [, view] = await Promise.all([
+    recordAudit(deps.db, {
+      orgId,
+      ...actingFor(actorId),
+      action: "device.wifi_pairing",
+      target: { type: "machine", id: machine.id },
+      details: { way },
+    }),
+    viewOf(deps.db, orgId, machine.id, reply),
+  ]);
+  return view;
 }
 
 /** `GET …/wifi-pairings/{pairingId}`: where it stands (the QR isn't said again). */
@@ -185,8 +191,10 @@ export async function cancelWifiPairing(
  * offline or too old to look simply doesn't.
  */
 export async function lookForPhones(deps: Deps, actorId: string, orgId: string, machineId: string): Promise<void> {
-  await requirePermission(deps.db, actorId, orgId, "read");
-  const machine = await getMachine(deps.db, orgId, machineId);
+  const [, machine] = await Promise.all([
+    requirePermission(deps.db, actorId, orgId, "read"),
+    getMachine(deps.db, orgId, machineId),
+  ]);
   if (!machine || machine.kind === "managed") throw new NotFoundError("Device not found", "device.not_found");
   await deps.hub.call(machine.id, { op: "phone.look" }).catch(() => undefined);
 }
@@ -242,14 +250,16 @@ export async function pickIphoneOverWifi(
     if (tooOld(error)) return { available: [], update: true };
     throw error;
   }
-  await recordAudit(deps.db, {
-    orgId,
-    ...actingFor(actorId),
-    action: "device.iphone_wifi",
-    target: { type: "machine", id: machine.id },
-    details: { on: true },
-  });
-  await publishDevicesChanged(deps.pubsub, orgId);
+  await Promise.all([
+    recordAudit(deps.db, {
+      orgId,
+      ...actingFor(actorId),
+      action: "device.iphone_wifi",
+      target: { type: "machine", id: machine.id },
+      details: { on: true },
+    }),
+    publishDevicesChanged(deps.pubsub, orgId),
+  ]);
   return { available: wifiList(reply) };
 }
 

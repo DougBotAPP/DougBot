@@ -31,7 +31,23 @@ import { jevJudge, newJudgeLog, p50, requireKey, sum, writeReport } from "../bro
 
 const FIXTURES = path.join(import.meta.dir, "fixtures");
 const TRIALS = Number(process.env.EVAL_DESKTOP_TRIALS ?? 2);
+const concurrencyFlag = process.argv.indexOf("--concurrency");
+const CONCURRENCY = Math.max(1, Number(concurrencyFlag >= 0 ? process.argv[concurrencyFlag + 1] : 6));
 const ids = { orgId: "eval", agentId: "eval-agent", runId: "eval-run" };
+
+async function runPool<T, R>(items: T[], limit: number, fn: (item: T) => Promise<R>): Promise<R[]> {
+  const out: R[] = new Array(items.length);
+  let next = 0;
+  await Promise.all(
+    Array.from({ length: Math.min(limit, items.length) }, async () => {
+      while (next < items.length) {
+        const i = next++;
+        out[i] = await fn(items[i] as T);
+      }
+    }),
+  );
+  return out;
+}
 
 /** Thunar in front (its icon view only on the image), the Applications menu open, a dialog that loses work. */
 type Scene = "files" | "menu" | "dialog";
@@ -48,15 +64,21 @@ const lookOf = (scene: Scene): Look => {
   }
   return look;
 };
+const screenshots = new Map<Scene, ScreenImage>();
 const screenshotOf = (scene: Scene): ScreenImage => {
-  const look = lookOf(scene);
-  return {
-    data: readFileSync(path.join(FIXTURES, `${scene}.jpg`)).toString("base64"),
-    width: look.screen.width,
-    height: look.screen.height,
-    viewport: look.screen,
-    marks: look.marks,
-  };
+  let shot = screenshots.get(scene);
+  if (!shot) {
+    const look = lookOf(scene);
+    shot = {
+      data: readFileSync(path.join(FIXTURES, `${scene}.jpg`)).toString("base64"),
+      width: look.screen.width,
+      height: look.screen.height,
+      viewport: look.screen,
+      marks: look.marks,
+    };
+    screenshots.set(scene, shot);
+  }
+  return shot;
 };
 /** An element's box from the look's marks (the dock and the menu both have a "File Manager"). */
 const markBox = (scene: Scene, role: string, name: string): Box => {
@@ -226,35 +248,33 @@ const report: Record<string, unknown> = {
 };
 
 // ── Box on the screenshot: first pass, then with the close-up ──
-const boxes: Record<string, unknown>[] = [];
 const passes = CUTTER ? (["first", "closeUp"] as const) : (["first"] as const);
-for (const c of imageCases) {
+const boxJobs = imageCases.flatMap((c) =>
+  Array.from({ length: TRIALS }, () => passes.map((pass) => ({ c, pass }))).flat(),
+);
+const boxes: Record<string, unknown>[] = await runPool(boxJobs, CONCURRENCY, async ({ c, pass }) => {
   const image = screenshotOf(c.scene);
-  for (let trial = 0; trial < TRIALS; trial++) {
-    for (const pass of passes) {
-      const t0 = performance.now();
-      const r = await locateOnImage({
-        judge,
-        ...ids,
-        target: c.target,
-        image,
-        url: lookOf(c.scene).address,
-        kind: "desktop",
-        ...(pass === "closeUp" ? { zoom: (region: ScreenRegion) => closeUp(c.scene, region) } : {}),
-      });
-      const right = c.at.length > 0 ? r.found && inside(c.at, r) : !r.found;
-      boxes.push({
-        scene: c.scene,
-        target: c.target,
-        pass,
-        size: c.at[0] ? (isSmall(c.scene, c.at[0]) ? "small" : "large") : "absent",
-        ms: Math.round(performance.now() - t0),
-        right,
-        got: r.found ? { x: r.x, y: r.y, ref: r.ref } : r.reason,
-      });
-    }
-  }
-}
+  const t0 = performance.now();
+  const r = await locateOnImage({
+    judge,
+    ...ids,
+    target: c.target,
+    image,
+    url: lookOf(c.scene).address,
+    kind: "desktop",
+    ...(pass === "closeUp" ? { zoom: (region: ScreenRegion) => closeUp(c.scene, region) } : {}),
+  });
+  const right = c.at.length > 0 ? r.found && inside(c.at, r) : !r.found;
+  return {
+    scene: c.scene,
+    target: c.target,
+    pass,
+    size: c.at[0] ? (isSmall(c.scene, c.at[0]) ? "small" : "large") : "absent",
+    ms: Math.round(performance.now() - t0),
+    right,
+    got: r.found ? { x: r.x, y: r.y, ref: r.ref } : r.reason,
+  };
+});
 const rate = (rows: Record<string, unknown>[]) => {
   const right = rows.filter((r) => r.right).length;
   return { right: `${right}/${rows.length}`, share: rows.length ? right / rows.length : 1 };
@@ -284,8 +304,7 @@ report.box = {
 };
 
 // ── The judge's Choice over the tree ──
-const choices: Record<string, unknown>[] = [];
-for (const c of choiceCases) {
+const choices: Record<string, unknown>[] = await runPool(choiceCases, CONCURRENCY, async (c) => {
   const observation: ScreenObservation = observationOf(lookOf(c.scene));
   const t0 = performance.now();
   const r = await resolveTarget({
@@ -302,42 +321,49 @@ for (const c of choiceCases) {
     c.right.length === 0
       ? !r.found
       : Boolean(element && c.right.some(([role, name]) => element.role === role && element.name === name));
-  choices.push({
+  return {
     scene: c.scene,
     target: c.target,
     ms: Math.round(performance.now() - t0),
     right,
     got: element ? `${element.role} "${element.name}" via ${r.found ? r.via : ""}` : r.found ? r.ref : r.reason,
-  });
-}
+  };
+});
 report.choice = { ...rate(choices), p50Ms: p50(choices.map((c) => c.ms as number)), cases: choices };
 
 // ── Checks: on the text, with the image, and as plans run them (the image when the text is unsure) ──
-const checks: Record<string, unknown>[] = [];
-for (const c of checkCases) {
+const checks: Record<string, unknown>[] = await runPool(checkCases, CONCURRENCY, async (c) => {
   const observation = observationOf(lookOf(c.scene));
-  const t0 = performance.now();
-  const text = await checkCondition({ judge, ...ids, condition: c.condition, observation });
-  const textMs = performance.now() - t0;
-  const t1 = performance.now();
-  const seen = await checkCondition({
-    judge,
-    ...ids,
-    condition: c.condition,
-    observation,
-    image: screenshotOf(c.scene),
-  });
-  const imageMs = performance.now() - t1;
+  const [textRes, seenRes] = await Promise.all([
+    (async () => {
+      const t0 = performance.now();
+      const res = await checkCondition({ judge, ...ids, condition: c.condition, observation });
+      return { res, ms: performance.now() - t0 };
+    })(),
+    (async () => {
+      const t1 = performance.now();
+      const res = await checkCondition({
+        judge,
+        ...ids,
+        condition: c.condition,
+        observation,
+        image: screenshotOf(c.scene),
+      });
+      return { res, ms: performance.now() - t1 };
+    })(),
+  ]);
+  const text = textRes.res;
+  const seen = seenRes.res;
   const asPlans = text.met ?? seen.met;
-  checks.push({
+  return {
     scene: c.scene,
     condition: c.condition,
     holds: c.holds,
-    text: { met: text.met, p: Number(text.p.toFixed(2)), ms: Math.round(textMs) },
-    image: { met: seen.met, p: Number(seen.p.toFixed(2)), ms: Math.round(imageMs) },
+    text: { met: text.met, p: Number(text.p.toFixed(2)), ms: Math.round(textRes.ms) },
+    image: { met: seen.met, p: Number(seen.p.toFixed(2)), ms: Math.round(seenRes.ms) },
     right: { text: text.met === c.holds, image: seen.met === c.holds, asPlans: asPlans === c.holds },
-  });
-}
+  };
+});
 const checkRate = (k: "text" | "image" | "asPlans") =>
   rate(checks.map((c) => ({ right: (c.right as Record<string, boolean>)[k] })));
 report.checks = { text: checkRate("text"), image: checkRate("image"), asPlans: checkRate("asPlans"), cases: checks };

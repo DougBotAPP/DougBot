@@ -57,11 +57,17 @@ export async function rememberCorrection(
   if (input.scope === "work" && !input.work)
     throw new ValidationError("Say which kind of work the correction is for", "copy_craft.work_missing");
   // A rule's words are read as that person's approval: a correction never grants anything.
-  await checkPermissionText(deps.judge, orgId, text);
-  const [channel] = await db
-    .select({ isolated: channels.isolated })
-    .from(channels)
-    .where(and(eq(channels.orgId, orgId), eq(channels.id, message.channelId)));
+  const [, channelRows] = await Promise.all([
+    checkPermissionText(deps.judge, orgId, text),
+    input.scope === "work"
+      ? db
+          .select({ isolated: channels.isolated })
+          .from(channels)
+          .where(and(eq(channels.orgId, orgId), eq(channels.id, message.channelId)))
+          .limit(1)
+      : Promise.resolve([]),
+  ]);
+  const channel = channelRows[0];
   const keptHere: KeptHere | null =
     input.scope !== "work" ? null : channel?.isolated ? "isolated" : namesAnEntity(text) ? "names_entity" : null;
   const scope: StandingScope = keptHere ? "conversation" : input.scope;
@@ -96,7 +102,8 @@ export async function rememberCorrection(
           eq(contextItems.channelIds, channelIds),
           isNull(contextItems.supersededBy),
         ),
-      );
+      )
+      .limit(1);
     if (same) return { ruleId: same.id, scope, work, keptHere };
     const item = await insertContextItem(tx, {
       orgId,

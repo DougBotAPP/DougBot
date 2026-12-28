@@ -1,5 +1,5 @@
 import { and, type Database, eq, gte, inArray, isNotNull, schema, sql } from "@dougbot/db";
-import { costNanoUsd, isAutoModel, modelForTier, modelInfo } from "@dougbot/providers";
+import { costNanoUsd, isAutoModel, modelForTier, modelInfo } from "@dougbot/providers/catalog";
 import { isWidgetSchedule, scheduleRunsPerDay } from "@dougbot/ui/widgets/spec";
 import { isComputerBrain } from "../brains/types";
 import { ValidationError } from "../errors";

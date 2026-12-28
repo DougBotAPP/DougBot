@@ -568,48 +568,50 @@ if (which === "jev") {
 }
 
 let right = 0;
-const rows = await Promise.all(
-  CASES.map(async (c) => {
-    const scores = await mentionNeedsNothing(judge, {
-      orgId: ORG,
-      body: c.body,
-      author: `@${c.from}`,
-      answering: c.answering ?? null,
-      targets: [{ agentId: c.to.handle, handle: c.to.handle, name: c.to.name, role: c.to.role }],
-    });
-    const nothing = scores.get(c.to.handle) ?? 0;
-    return { c, nothing, ok: 1 - nothing >= MENTION_WAKE_THRESHOLD === c.wakes };
-  }),
-);
+const call = { orgId: ORG, agentId: ORG, runId: ORG };
+const [rows, notes, dms] = await Promise.all([
+  Promise.all(
+    CASES.map(async (c) => {
+      const scores = await mentionNeedsNothing(judge, {
+        orgId: ORG,
+        body: c.body,
+        author: `@${c.from}`,
+        answering: c.answering ?? null,
+        targets: [{ agentId: c.to.handle, handle: c.to.handle, name: c.to.name, role: c.to.role }],
+      });
+      const nothing = scores.get(c.to.handle) ?? 0;
+      return { c, nothing, ok: 1 - nothing >= MENTION_WAKE_THRESHOLD === c.wakes };
+    }),
+  ),
+  Promise.all(
+    Object.entries(NOTE_REPLIES).flatMap(([language, moments]) =>
+      (Object.entries(moments) as [NoteKind, { note: string; reply: string }][]).map(async ([kind, m]) => {
+        const matters = await noteReplyMatters(judge, { ...call, note: m.note, reply: m.reply });
+        return { id: `note-${language}-${kind}`, want: MATTERS[kind], matters };
+      }),
+    ),
+  ),
+  Promise.all(
+    Object.entries(DM_FOLLOW_THROUGH).flatMap(([language, moments]) =>
+      (Object.entries(moments) as [DmKind, { request: string; reply: string }][]).map(async ([kind, m]) => {
+        const verdict = await followThroughVerdict(judge, { ...call, request: m.request, reply: m.reply });
+        const ok =
+          kind === "later" ? verdict === "unkept" : kind === "done" ? verdict === "done" : verdict !== "unkept";
+        return { id: `dm-${language}-${kind}`, kind, verdict, ok };
+      }),
+    ),
+  ),
+]);
 for (const { c, nothing, ok } of rows) {
   if (ok) right++;
   console.log(`${ok ? "PASS" : "FAIL"}  nothing ${nothing.toFixed(2)}  ${c.wakes ? "wakes " : "asleep"}  ${c.id}`);
 }
-
-const call = { orgId: ORG, agentId: ORG, runId: ORG };
-const notes = await Promise.all(
-  Object.entries(NOTE_REPLIES).flatMap(([language, moments]) =>
-    (Object.entries(moments) as [NoteKind, { note: string; reply: string }][]).map(async ([kind, m]) => {
-      const matters = await noteReplyMatters(judge, { ...call, note: m.note, reply: m.reply });
-      return { id: `note-${language}-${kind}`, want: MATTERS[kind], matters };
-    }),
-  ),
-);
 for (const n of notes) {
   if (n.matters === n.want) right++;
   console.log(
     `${n.matters === n.want ? "PASS" : "FAIL"}  ${n.matters ? "goes back" : "nothing  "}  ${n.want ? "result   " : "courtesy "}  ${n.id}`,
   );
 }
-const dms = await Promise.all(
-  Object.entries(DM_FOLLOW_THROUGH).flatMap(([language, moments]) =>
-    (Object.entries(moments) as [DmKind, { request: string; reply: string }][]).map(async ([kind, m]) => {
-      const verdict = await followThroughVerdict(judge, { ...call, request: m.request, reply: m.reply });
-      const ok = kind === "later" ? verdict === "unkept" : kind === "done" ? verdict === "done" : verdict !== "unkept";
-      return { id: `dm-${language}-${kind}`, kind, verdict, ok };
-    }),
-  ),
-);
 for (const d of dms) {
   if (d.ok) right++;
   console.log(`${d.ok ? "PASS" : "FAIL"}  ${d.verdict.padEnd(7)}  ${d.kind.padEnd(9)}  ${d.id}`);

@@ -147,19 +147,23 @@ async function evalCase(c: BehaviorCase, attempt: number): Promise<CaseReport> {
     nano += run.costNanoUsd;
     checks = [...deterministicChecks(c.expect, run), ...(run.stepChecks ?? [])];
     if (useJudge) {
-      const j = await judge(c, run, {
-        apiKey: apiKey as string,
-        provider,
-        model: judgeModel,
-        agentModel,
-        lang,
-        ...(gradeWithJev && jevKey ? { jev: { apiKey: jevKey } } : {}),
-      });
+      const [j, l] = await Promise.all([
+        judge(c, run, {
+          apiKey: apiKey as string,
+          provider,
+          model: judgeModel,
+          agentModel,
+          lang,
+          ...(gradeWithJev && jevKey ? { jev: { apiKey: jevKey } } : {}),
+        }),
+        compareLlm
+          ? judge(c, run, { apiKey: apiKey as string, provider, model: judgeModel, agentModel, lang })
+          : Promise.resolve(null),
+      ]);
       checks.push(...j.checks);
       nano += j.costNanoUsd;
       judgeNano += j.costNanoUsd;
-      if (compareLlm) {
-        const l = await judge(c, run, { apiKey: apiKey as string, provider, model: judgeModel, agentModel, lang });
+      if (l) {
         llmNano += l.costNanoUsd;
         for (const k of l.checks) {
           const mine = j.checks.find((x) => x.id === k.id);

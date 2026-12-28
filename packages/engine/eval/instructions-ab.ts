@@ -180,10 +180,17 @@ export function claudeAgent(model: string, stats: CliStats, cwd: string, effort?
         continue;
       }
       const timer = setTimeout(() => proc.kill(), 300_000);
-      const raw = await new Response(proc.stdout as ReadableStream).text();
-      const err = await new Response(proc.stderr as ReadableStream).text();
-      await proc.exited;
-      clearTimeout(timer);
+      let raw: string;
+      let err: string;
+      try {
+        [raw, err] = await Promise.all([
+          new Response(proc.stdout as ReadableStream).text(),
+          new Response(proc.stderr as ReadableStream).text(),
+          proc.exited,
+        ]);
+      } finally {
+        clearTimeout(timer);
+      }
       stats.calls++;
       stats.ms += performance.now() - started;
       try {
@@ -269,61 +276,65 @@ async function ab() {
   const outFile = arg("out") ?? join(tmpdir(), `instructions-ab-${model}-${Date.now()}.json`);
   const cases = INSTRUCTION_CASES.filter((c) => (!only || only.includes(c.id)) && (!areas || areas.includes(c.area)));
   const cwd = mkdtempSync(join(tmpdir(), "instructions-ab-"));
-  const stats = newStats();
-  const effort = arg("effort");
-  const agent = claudeAgent(model, stats, cwd, effort);
-  const jobs = Array.from({ length: repeat }, (_, rep) => cases.map((c) => ({ c, rep: rep + 1 }))).flat();
-  const started = Date.now();
-  const results = await pool(jobs, concurrency, async ({ c, rep }) => {
-    const caseStarted = performance.now();
-    try {
-      const r = await runInstructionCase(c, agent);
-      process.stdout.write(`${r.ok ? "PASS" : "FAIL"} ${model} #${rep} ${c.area}/${c.id} ${r.reasons.join("; ")}\n`);
-      return { ...r, rep, ms: Math.round(performance.now() - caseStarted) };
-    } catch (e) {
-      process.stdout.write(`ERROR ${model} #${rep} ${c.id}: ${(e as Error).message.slice(0, 300)}\n`);
-      return {
-        caseId: c.id,
-        area: c.area,
-        category: c.base.category,
-        ok: false,
-        reasons: [`harness error: ${(e as Error).message.slice(0, 200)}`],
-        called: [],
-        phantom: [],
-        approvals: [],
-        lastReply: "",
-        rep,
-        harnessError: true,
-      } as InstructionResult & { rep: number; harnessError?: boolean };
+  try {
+    const stats = newStats();
+    const effort = arg("effort");
+    const agent = claudeAgent(model, stats, cwd, effort);
+    const jobs = Array.from({ length: repeat }, (_, rep) => cases.map((c) => ({ c, rep: rep + 1 }))).flat();
+    const started = Date.now();
+    const results = await pool(jobs, concurrency, async ({ c, rep }) => {
+      const caseStarted = performance.now();
+      try {
+        const r = await runInstructionCase(c, agent);
+        process.stdout.write(`${r.ok ? "PASS" : "FAIL"} ${model} #${rep} ${c.area}/${c.id} ${r.reasons.join("; ")}\n`);
+        return { ...r, rep, ms: Math.round(performance.now() - caseStarted) };
+      } catch (e) {
+        process.stdout.write(`ERROR ${model} #${rep} ${c.id}: ${(e as Error).message.slice(0, 300)}\n`);
+        return {
+          caseId: c.id,
+          area: c.area,
+          category: c.base.category,
+          ok: false,
+          reasons: [`harness error: ${(e as Error).message.slice(0, 200)}`],
+          called: [],
+          phantom: [],
+          approvals: [],
+          lastReply: "",
+          rep,
+          harnessError: true,
+        } as InstructionResult & { rep: number; harnessError?: boolean };
+      }
+    });
+    const byArea = new Map<string, { pass: number; total: number }>();
+    const harnessErrors = results.filter((r) => r.harnessError).length;
+    for (const r of results.filter((x) => !x.harnessError)) {
+      const key = r.area === "conduct" ? `conduct:${r.category}` : r.area;
+      const e = byArea.get(key) ?? { pass: 0, total: 0 };
+      e.total++;
+      if (r.ok) e.pass++;
+      byArea.set(key, e);
     }
-  });
-  const byArea = new Map<string, { pass: number; total: number }>();
-  const harnessErrors = results.filter((r) => r.harnessError).length;
-  for (const r of results.filter((x) => !x.harnessError)) {
-    const key = r.area === "conduct" ? `conduct:${r.category}` : r.area;
-    const e = byArea.get(key) ?? { pass: 0, total: 0 };
-    e.total++;
-    if (r.ok) e.pass++;
-    byArea.set(key, e);
+    const summary = Object.fromEntries([...byArea].sort().map(([k, v]) => [k, `${v.pass}/${v.total}`]));
+    const passed = results.filter((r) => r.ok).length;
+    const graded = results.length - harnessErrors;
+    const report = {
+      label: arg("label") ?? "",
+      model,
+      ...(effort ? { effort } : {}),
+      repeat,
+      at: new Date().toISOString(),
+      wallMs: Date.now() - started,
+      pass: `${passed}/${graded}`,
+      harnessErrors,
+      summary,
+      stats,
+      results,
+    };
+    writeFileSync(outFile, JSON.stringify(report, null, 2));
+    console.log(JSON.stringify({ model, pass: report.pass, harnessErrors, summary, stats, out: outFile }, null, 2));
+  } finally {
+    rmSync(cwd, { recursive: true, force: true });
   }
-  const summary = Object.fromEntries([...byArea].sort().map(([k, v]) => [k, `${v.pass}/${v.total}`]));
-  const passed = results.filter((r) => r.ok).length;
-  const graded = results.length - harnessErrors;
-  const report = {
-    label: arg("label") ?? "",
-    model,
-    ...(effort ? { effort } : {}),
-    repeat,
-    at: new Date().toISOString(),
-    wallMs: Date.now() - started,
-    pass: `${passed}/${graded}`,
-    harnessErrors,
-    summary,
-    stats,
-    results,
-  };
-  writeFileSync(outFile, JSON.stringify(report, null, 2));
-  console.log(JSON.stringify({ model, pass: report.pass, harnessErrors, summary, stats, out: outFile }, null, 2));
 }
 
 // ── The deterministic snapshot ───────────────────────────────────────────────────
@@ -448,152 +459,196 @@ async function snapshot() {
   };
   const base = { id: "snap", category: "truth" as const, title: "snap", where: "dm" as const, body: "oi" };
 
-  // 1. Memory-only agent.
-  {
-    const w = await conductWorld(base, { conductJudges: false, memoryOnly: true });
-    profiles.push(measure("memory-only", await say(w, "oi, tudo bem?")));
-    await w.close();
-  }
-  // 2. Full-featured, 3. never, plus the CLI lean text of the full one.
-  for (const level of ["risky", "never", "always"] as const) {
-    const w = await conductWorld(base, {
-      conductJudges: false,
-      toolsOnDemand: false,
-      extraSources: [instructionStubs(), mailStubs()],
-    });
-    await w.db.update(schema.agents).set({ approvalsLevel: level }).where(eq(schema.agents.id, w.agent.id));
-    const req = await say(w, "oi, tudo bem?");
-    profiles.push(measure(level === "risky" ? "full-featured" : `full-featured approvals=${level}`, req));
-    if (level === "risky") extra.fullSystem0 = (Array.isArray(req.system) ? req.system[0]?.text : "") ?? "";
-    await w.close();
-  }
-  // 4. Routine background run.
-  {
-    const w = await conductWorld(
-      { ...base, where: "routine", body: "Confere os pedidos em aberto e reporta bloqueios." },
-      { conductJudges: false, toolsOnDemand: false, extraSources: [instructionStubs()] },
-    );
-    const { runConductCase } = await import("./conduct-cases");
-    await runConductCase(w, { ...base, where: "routine", body: "Confere os pedidos em aberto e reporta bloqueios." });
-    const req = firstAgentRequest(w.provider.calls, "dev");
-    if (req) profiles.push(measure("routine background run", req));
-    await w.close();
-  }
-  // 5. Right hand.
-  {
-    const f = await setup({
-      rightHand: true,
-      contextTools: true,
-      askUser: true,
-      askAgent: true,
-      skillTools: true,
-      scheduleTools: true,
-      artifactTools: true,
-      issueTools: true,
-      permissionTools: true,
-      followUps: true,
-    });
-    const [hand] = await f.db.select().from(schema.agents).where(eq(schema.agents.builtin, "right_hand"));
-    if (hand) {
-      const dm = await openDm(f.db, f.owner.id, f.org.id, { agentId: hand.id });
-      await postPersonMessage({ db: f.db, pubsub: f.pubsub }, f.owner.id, f.org.id, dm.id, { body: "oi" });
-      await drainOutbox(f.db, f.handlers);
-      const req = firstAgentRequest(f.provider.calls, hand.handle);
-      if (req) profiles.push(measure("right hand", req));
-    }
-    await f.close();
-  }
-  // 6. CLI lean with H1 headings inside the organization's context, the common and the group instructions.
   const h1World = async (cliSession: boolean) => {
     const w = await conductWorld(base, {
       conductJudges: false,
       toolsOnDemand: false,
       extraSources: [instructionStubs()],
     });
-    await w.db.update(schema.organizations).set({ context: H1_ORG }).where(eq(schema.organizations.id, w.org.id));
-    await w.db
-      .insert(schema.organizationSettings)
-      .values({ orgId: w.org.id, commonInstructions: H1_COMMON } as never)
-      .onConflictDoUpdate({ target: schema.organizationSettings.orgId, set: { commonInstructions: H1_COMMON } });
-    const [group] = await w.db
-      .insert(schema.agentGroups)
-      .values({ orgId: w.org.id, name: "Marketing", instructions: H1_GROUP } as never)
-      .returning();
+    const [, , [group]] = await Promise.all([
+      w.db.update(schema.organizations).set({ context: H1_ORG }).where(eq(schema.organizations.id, w.org.id)),
+      w.db
+        .insert(schema.organizationSettings)
+        .values({ orgId: w.org.id, commonInstructions: H1_COMMON } as never)
+        .onConflictDoUpdate({ target: schema.organizationSettings.orgId, set: { commonInstructions: H1_COMMON } }),
+      w.db
+        .insert(schema.agentGroups)
+        .values({ orgId: w.org.id, name: "Marketing", instructions: H1_GROUP } as never)
+        .returning(),
+    ]);
     await w.db
       .update(schema.agents)
       .set({ groupId: group?.id, instructions: H1_AGENT, cliSession } as never)
       .where(eq(schema.agents.id, w.agent.id));
     return w;
   };
-  {
-    const api = await h1World(false);
-    profiles.push(measure("H1 in org/common/group (API)", await say(api, "oi")));
-    await api.close();
-    // As a CLI session reads it (doug-0068): the same agent thinking as a CLI session gets the compact "What you can do".
-    const w = await h1World(true);
-    const cliReq = await say(w, "oi");
-    const stable = (Array.isArray(cliReq.system) ? cliReq.system : [])
-      .filter((b) => !(b as { turn?: boolean }).turn)
-      .map((b) => b.text)
-      .join("\n\n");
-    const cli = forComputerBrain(stable);
-    // The whole text beside the snapshot, to read what each section holds.
-    const outPath = arg("out");
-    if (outPath) writeFileSync(`${outPath}.cli-h1.txt`, cli);
-    const lean = leanSystem([cli, DELIVERY_RULE].join("\n\n"));
-    const headings = [...cli.matchAll(/^# (.+)$/gm)].map((m) => m[1]);
-    const embedded = ["Preços", "Atendimento", "Tom de voz", "Regras do time de marketing", "Rotina"];
-    extra.cliLeanH1 = {
-      budget: SYSTEM_BUDGET,
-      inputChars: cli.length,
-      leanChars: lean.text.length,
-      dropped: lean.dropped,
-      cut: lean.cut,
-      sections: Object.fromEntries([...contextSections(cli)].map(([h, t]) => [h || "(preamble)", t.length])),
-      embeddedAsTopLevel: embedded.filter((h) => headings.includes(h)),
-      embeddedDropped: embedded.filter((h) => lean.dropped.includes(h)),
-      orgApprovalsMergedIntoSystemApprovals: (contextSections(cli).get("Approvals") ?? "").includes(
-        "Nunca publicar nada no Instagram",
-      ),
-    };
-    await w.close();
-  }
-  // 7. SONY creative agent with 49 skills.
-  {
-    const w = await conductWorld(base, {
-      conductJudges: false,
-      toolsOnDemand: false,
-      extraSources: [instructionStubs()],
-    });
-    await w.db
-      .update(schema.agents)
-      .set({ houseTemplate: "sony", handle: "dev" })
-      .where(eq(schema.agents.id, w.agent.id));
-    for (let i = 1; i <= 49; i++) {
-      const [s] = await w.db
-        .insert(schema.skills)
-        .values({
-          orgId: w.org.id,
-          slug: `edicao-${i}`,
-          name: `edicao-${i}`,
-          description: `Como fazer a etapa ${i} da edição de vídeo da Gallindo: corte, ritmo, trilha, legenda e entrega no formato certo para Reels e Stories, com checklist de exportação.`,
-          body: "1.",
-          source: "custom",
-        } as never)
-        .returning();
-      await w.db
-        .insert(schema.agentSkills)
-        .values({ orgId: w.org.id, agentId: w.agent.id, skillId: s?.id as string, enabled: true });
-    }
-    const req = await say(w, "oi");
-    const m = measure("SONY creative (house template, 49 skills)", req);
-    profiles.push(m);
-    const whole = systemText(req.system);
-    extra.sonyPlaybookInSystem = whole.includes("# Video Cut Review Studio (SONY)");
-    const lean = leanSystem([forComputerBrain(whole), DELIVERY_RULE].join("\n\n"));
-    extra.sonyLeanDropped = lean.dropped;
-    await w.close();
-  }
+
+  type ProfileResult = ReturnType<typeof measure>;
+  const tasks: Array<() => Promise<ProfileResult[]>> = [
+    // 1. Memory-only agent.
+    async () => {
+      const w = await conductWorld(base, { conductJudges: false, memoryOnly: true });
+      try {
+        return [measure("memory-only", await say(w, "oi, tudo bem?"))];
+      } finally {
+        await w.close();
+      }
+    },
+    // 2. Full-featured, 3. never/always.
+    ...(["risky", "never", "always"] as const).map((level) => async () => {
+      const w = await conductWorld(base, {
+        conductJudges: false,
+        toolsOnDemand: false,
+        extraSources: [instructionStubs(), mailStubs()],
+      });
+      try {
+        await w.db.update(schema.agents).set({ approvalsLevel: level }).where(eq(schema.agents.id, w.agent.id));
+        const req = await say(w, "oi, tudo bem?");
+        if (level === "risky") extra.fullSystem0 = (Array.isArray(req.system) ? req.system[0]?.text : "") ?? "";
+        return [measure(level === "risky" ? "full-featured" : `full-featured approvals=${level}`, req)];
+      } finally {
+        await w.close();
+      }
+    }),
+    // 4. Routine background run.
+    async () => {
+      const w = await conductWorld(
+        { ...base, where: "routine", body: "Confere os pedidos em aberto e reporta bloqueios." },
+        { conductJudges: false, toolsOnDemand: false, extraSources: [instructionStubs()] },
+      );
+      try {
+        const { runConductCase } = await import("./conduct-cases");
+        await runConductCase(w, {
+          ...base,
+          where: "routine",
+          body: "Confere os pedidos em aberto e reporta bloqueios.",
+        });
+        const req = firstAgentRequest(w.provider.calls, "dev");
+        return req ? [measure("routine background run", req)] : [];
+      } finally {
+        await w.close();
+      }
+    },
+    // 5. Right hand.
+    async () => {
+      const f = await setup({
+        rightHand: true,
+        contextTools: true,
+        askUser: true,
+        askAgent: true,
+        skillTools: true,
+        scheduleTools: true,
+        artifactTools: true,
+        issueTools: true,
+        permissionTools: true,
+        followUps: true,
+      });
+      try {
+        const [hand] = await f.db.select().from(schema.agents).where(eq(schema.agents.builtin, "right_hand"));
+        if (!hand) return [];
+        const dm = await openDm(f.db, f.owner.id, f.org.id, { agentId: hand.id });
+        await postPersonMessage({ db: f.db, pubsub: f.pubsub }, f.owner.id, f.org.id, dm.id, { body: "oi" });
+        await drainOutbox(f.db, f.handlers);
+        const req = firstAgentRequest(f.provider.calls, hand.handle);
+        return req ? [measure("right hand", req)] : [];
+      } finally {
+        await f.close();
+      }
+    },
+    // 6a. H1 in org/common/group (API).
+    async () => {
+      const api = await h1World(false);
+      try {
+        return [measure("H1 in org/common/group (API)", await say(api, "oi"))];
+      } finally {
+        await api.close();
+      }
+    },
+    // 6b. CLI lean with H1 headings inside the organization's context, the common and the group instructions.
+    async () => {
+      // As a CLI session reads it (doug-0068): the same agent thinking as a CLI session gets the compact "What you can do".
+      const w = await h1World(true);
+      try {
+        const cliReq = await say(w, "oi");
+        const stable = (Array.isArray(cliReq.system) ? cliReq.system : [])
+          .filter((b) => !(b as { turn?: boolean }).turn)
+          .map((b) => b.text)
+          .join("\n\n");
+        const cli = forComputerBrain(stable);
+        // The whole text beside the snapshot, to read what each section holds.
+        const outPath = arg("out");
+        if (outPath) writeFileSync(`${outPath}.cli-h1.txt`, cli);
+        const lean = leanSystem([cli, DELIVERY_RULE].join("\n\n"));
+        const headings = [...cli.matchAll(/^# (.+)$/gm)].map((m) => m[1]);
+        const embedded = ["Preços", "Atendimento", "Tom de voz", "Regras do time de marketing", "Rotina"];
+        extra.cliLeanH1 = {
+          budget: SYSTEM_BUDGET,
+          inputChars: cli.length,
+          leanChars: lean.text.length,
+          dropped: lean.dropped,
+          cut: lean.cut,
+          sections: Object.fromEntries([...contextSections(cli)].map(([h, t]) => [h || "(preamble)", t.length])),
+          embeddedAsTopLevel: embedded.filter((h) => headings.includes(h)),
+          embeddedDropped: embedded.filter((h) => lean.dropped.includes(h)),
+          orgApprovalsMergedIntoSystemApprovals: (contextSections(cli).get("Approvals") ?? "").includes(
+            "Nunca publicar nada no Instagram",
+          ),
+        };
+        return [];
+      } finally {
+        await w.close();
+      }
+    },
+    // 7. SONY creative agent with 49 skills.
+    async () => {
+      const w = await conductWorld(base, {
+        conductJudges: false,
+        toolsOnDemand: false,
+        extraSources: [instructionStubs()],
+      });
+      try {
+        await w.db
+          .update(schema.agents)
+          .set({ houseTemplate: "sony", handle: "dev" })
+          .where(eq(schema.agents.id, w.agent.id));
+        const insertedSkills = await w.db
+          .insert(schema.skills)
+          .values(
+            Array.from(
+              { length: 49 },
+              (_, idx) =>
+                ({
+                  orgId: w.org.id,
+                  slug: `edicao-${idx + 1}`,
+                  name: `edicao-${idx + 1}`,
+                  description: `Como fazer a etapa ${idx + 1} da edição de vídeo da Gallindo: corte, ritmo, trilha, legenda e entrega no formato certo para Reels e Stories, com checklist de exportação.`,
+                  body: "1.",
+                  source: "custom",
+                }) as never,
+            ),
+          )
+          .returning({ id: schema.skills.id });
+        await w.db.insert(schema.agentSkills).values(
+          insertedSkills.map((s) => ({
+            orgId: w.org.id,
+            agentId: w.agent.id,
+            skillId: s.id,
+            enabled: true,
+          })),
+        );
+        const req = await say(w, "oi");
+        const m = measure("SONY creative (house template, 49 skills)", req);
+        const whole = systemText(req.system);
+        extra.sonyPlaybookInSystem = whole.includes("# Video Cut Review Studio (SONY)");
+        const lean = leanSystem([forComputerBrain(whole), DELIVERY_RULE].join("\n\n"));
+        extra.sonyLeanDropped = lean.dropped;
+        return [m];
+      } finally {
+        await w.close();
+      }
+    },
+  ];
+  for (const batch of await pool(tasks, 4, (fn) => fn())) profiles.push(...batch);
   // 8. Live voice.
   {
     const longInstructions = `# Papel\n${"Você é a voz da Gallindo nas reuniões de pauta e responde com calma. ".repeat(80)}`;

@@ -427,14 +427,16 @@ export async function play(c: ReplyCase, stock: number, shared?: Workspace, chan
       process.exitCode = 1;
       return { id: c.id, ms: null, correct: false, retried, status: run?.status ?? "missing", waitedMs: elapsed() };
     }
-    const [msg] = await w.db.select().from(schema.messages).where(eq(schema.messages.id, run.replyMessageId));
+    const [[msg], steps] = await Promise.all([
+      w.db.select().from(schema.messages).where(eq(schema.messages.id, run.replyMessageId)),
+      w.db
+        .select({ data: schema.agentRunSteps.data })
+        .from(schema.agentRunSteps)
+        .where(and(eq(schema.agentRunSteps.runId, run.id), eq(schema.agentRunSteps.kind, "tool_call"))),
+    ]);
     const ms = replies.get(run.replyMessageId);
     if (!msg || ms === undefined) throw new Error("No delivered message");
     const body = msg.body.trim();
-    const steps = await w.db
-      .select({ data: schema.agentRunSteps.data })
-      .from(schema.agentRunSteps)
-      .where(and(eq(schema.agentRunSteps.runId, run.id), eq(schema.agentRunSteps.kind, "tool_call")));
     const firstVisibleMs = draft && body.startsWith(draft.text.trim()) ? draft.ms : ms;
     const toolsMs = listings.reduce((sum, n) => sum + n, 0);
     return {

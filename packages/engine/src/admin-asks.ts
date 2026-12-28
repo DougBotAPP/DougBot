@@ -43,44 +43,55 @@ export async function askAdmins(deps: NotificationDeps, actorId: string, orgId: 
   const membership = await requirePermission(deps.db, actorId, orgId, "read");
   if (can(membership, DECIDES[ask.what])) throw new ConflictError("You can do this yourself", "admin_ask.self");
   const source: { channelId?: string; agentId?: string; label?: string } = {};
+  let userIds: string[];
   if (ask.what === "channel_agent") {
-    const [channel] = await deps.db
-      .select({ name: schema.channels.name })
-      .from(schema.channels)
-      .where(
-        and(
-          eq(schema.channels.id, ask.channelId),
-          eq(schema.channels.orgId, orgId),
-          isNull(schema.channels.archivedAt),
-        ),
-      );
-    const [agent] = await deps.db
-      .select({ id: schema.agents.id })
-      .from(schema.agents)
-      .where(and(eq(schema.agents.id, ask.agentId), eq(schema.agents.orgId, orgId)));
+    const [[channel], [agent], admins] = await Promise.all([
+      deps.db
+        .select({ name: schema.channels.name })
+        .from(schema.channels)
+        .where(
+          and(
+            eq(schema.channels.id, ask.channelId),
+            eq(schema.channels.orgId, orgId),
+            isNull(schema.channels.archivedAt),
+          ),
+        )
+        .limit(1),
+      deps.db
+        .select({ id: schema.agents.id })
+        .from(schema.agents)
+        .where(and(eq(schema.agents.id, ask.agentId), eq(schema.agents.orgId, orgId)))
+        .limit(1),
+      adminsOf(deps, orgId, DECIDES[ask.what]),
+    ]);
     if (!channel || !agent) throw new NotFoundError("Channel or agent not found");
     Object.assign(source, { channelId: ask.channelId, agentId: ask.agentId, label: channel.name });
+    userIds = admins;
+  } else {
+    userIds = await adminsOf(deps, orgId, DECIDES[ask.what]);
   }
-  const sent = await notify(deps, {
-    orgId,
-    userIds: await adminsOf(deps, orgId, DECIDES[ask.what]),
-    kind: "admin_ask",
-    groupKey: adminAskKey(orgId, ask, actorId),
-    waiting: ask.what === "channel_agent",
-    actor: { type: "user", id: actorId },
-    source,
-    latest: {
-      reason: ask.what,
-      ...(ask.what === "webhook" ? { title: SERVICE_NAMES[ask.provider] ?? ask.provider } : {}),
-    },
-  });
-  await recordAudit(deps.db, {
-    orgId,
-    ...actingFor(actorId),
-    action: "admin.ask",
-    target: { type: "organization", id: orgId },
-    details: { ...ask },
-  });
+  const [sent] = await Promise.all([
+    notify(deps, {
+      orgId,
+      userIds,
+      kind: "admin_ask",
+      groupKey: adminAskKey(orgId, ask, actorId),
+      waiting: ask.what === "channel_agent",
+      actor: { type: "user", id: actorId },
+      source,
+      latest: {
+        reason: ask.what,
+        ...(ask.what === "webhook" ? { title: SERVICE_NAMES[ask.provider] ?? ask.provider } : {}),
+      },
+    }),
+    recordAudit(deps.db, {
+      orgId,
+      ...actingFor(actorId),
+      action: "admin.ask",
+      target: { type: "organization", id: orgId },
+      details: { ...ask },
+    }),
+  ]);
   return { sent: sent.length };
 }
 

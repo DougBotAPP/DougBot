@@ -164,11 +164,10 @@ const mine = (orgId: string, userId: string) =>
 
 /** How the person left Tarefas in this workspace (the default when they never changed it). */
 export async function myIssuesView(db: Database, orgId: string, userId: string): Promise<IssuesView> {
-  await requirePermission(db, userId, orgId, "read");
-  const [row] = await db
-    .select({ view: organizationMembers.issuesView })
-    .from(organizationMembers)
-    .where(mine(orgId, userId));
+  const [, [row]] = await Promise.all([
+    requirePermission(db, userId, orgId, "read"),
+    db.select({ view: organizationMembers.issuesView }).from(organizationMembers).where(mine(orgId, userId)).limit(1),
+  ]);
   return issuesViewOf(row?.view);
 }
 

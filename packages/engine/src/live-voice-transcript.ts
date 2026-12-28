@@ -116,10 +116,13 @@ export async function transcriptMessage(
   if (transcript.length <= INLINE_TRANSCRIPT_CHARS && whole.length <= MAX_MESSAGE_LENGTH)
     return { body: whole, attachments: [] };
 
-  const file = await saveTranscript(deps, call);
+  const [file, agentOpensFiles] = await Promise.all([
+    saveTranscript(deps, call),
+    deps.artifacts && call.readerAgentId ? opensFiles(deps, call.orgId, call.readerAgentId) : Promise.resolve(true),
+  ]);
   const attachments = file ? [file.id] : [];
   const where = file ? `«${file.title}» (artifact ${file.id})` : "";
-  const readable = Boolean(file) && (!call.readerAgentId || (await opensFiles(deps, call.orgId, call.readerAgentId)));
+  const readable = Boolean(file) && agentOpensFiles;
 
   // Nowhere for the agent to read it from: every word goes in the message while it fits.
   if (!readable) {

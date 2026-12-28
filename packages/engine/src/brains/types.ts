@@ -10,7 +10,7 @@ import {
   type BrainTurnTimings,
   GEMINI_ANY_OS_PROTOCOL,
   type ProviderFailureCause,
-} from "@dougbot/adapters";
+} from "@dougbot/adapters/machine-protocol";
 import type { ToolImage } from "@dougbot/providers";
 import { planOf } from "@dougbot/providers/plans";
 import type { CodeSetup } from "../git/machine";

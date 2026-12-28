@@ -778,10 +778,16 @@ export async function runCase(c: BehaviorCase, options: RunOptions): Promise<Cas
     const triggered = [
       ...new Set(otherRuns.filter((r) => r.id !== askerRunId).map((r) => others.get(r.agentId) ?? "")),
     ].filter(Boolean);
-    for (const r of otherRuns.filter((r) => !running.has(r.agentId))) {
+    const stoppedRunIds = otherRuns.filter((r) => !running.has(r.agentId)).map((r) => r.id);
+    if (stoppedRunIds.length > 0) {
       await db
         .delete(schema.outbox)
-        .where(and(eq(schema.outbox.kind, "agent_run.execute"), sql`${schema.outbox.payload}->>'runId' = ${r.id}`));
+        .where(
+          and(
+            eq(schema.outbox.kind, "agent_run.execute"),
+            inArray(sql`${schema.outbox.payload}->>'runId'`, stoppedRunIds),
+          ),
+        );
     }
     /** Runs what is queued, retrying a transient model failure now (production retries it after a backoff). */
     const settle = async () => {
@@ -820,13 +826,45 @@ export async function runCase(c: BehaviorCase, options: RunOptions): Promise<Cas
         )
         .orderBy(asc(schema.agentRuns.createdAt));
       const runIds = runs.map((r) => r.id);
-      const steps = runIds.length
-        ? await db
-            .select()
-            .from(schema.agentRunSteps)
-            .where(inArray(schema.agentRunSteps.runId, runIds))
-            .orderBy(asc(schema.agentRunSteps.createdAt), asc(schema.agentRunSteps.seq))
-        : [];
+      const [steps, approvalRows, posted, lineRows] = runIds.length
+        ? await Promise.all([
+            db
+              .select()
+              .from(schema.agentRunSteps)
+              .where(inArray(schema.agentRunSteps.runId, runIds))
+              .orderBy(asc(schema.agentRunSteps.createdAt), asc(schema.agentRunSteps.seq)),
+            db
+              .select({
+                tool: schema.approvals.tool,
+                title: schema.approvals.title,
+                detail: schema.approvals.detail,
+                why: schema.approvals.why,
+              })
+              .from(schema.approvals)
+              .where(inArray(schema.approvals.runId, runIds))
+              .orderBy(asc(schema.approvals.createdAt)),
+            db
+              .select({ body: schema.messages.body, runId: schema.messages.agentRunId, at: schema.messages.createdAt })
+              .from(schema.messages)
+              .innerJoin(schema.agentRuns, eq(schema.agentRuns.id, schema.messages.agentRunId))
+              .where(
+                and(
+                  eq(schema.messages.orgId, org.id),
+                  // Where each run answers: not a question or a note it sent another agent (a DM).
+                  eq(schema.messages.channelId, schema.agentRuns.channelId),
+                  inArray(schema.messages.agentRunId, runIds),
+                ),
+              )
+              .orderBy(asc(schema.messages.createdAt)),
+            // The lines said before slow work (`say_now`, ADR 0207): the agent's messages with no run of their own
+            // (`meta.sayNow` names the run), so never in `posted`: never the reply.
+            db
+              .select({ body: schema.messages.body, meta: schema.messages.meta, at: schema.messages.createdAt })
+              .from(schema.messages)
+              .where(and(eq(schema.messages.orgId, org.id), sql`${schema.messages.meta}->'sayNow' is not null`))
+              .orderBy(asc(schema.messages.createdAt)),
+          ])
+        : [[], [], [], []];
       const results = new Map(
         steps.filter((s) => s.kind === "tool_result").map((s) => [String(s.data.toolUseId), s.data] as const),
       );
@@ -844,42 +882,6 @@ export async function runCase(c: BehaviorCase, options: RunOptions): Promise<Cas
             runId: s.runId,
           };
         });
-      const approvalRows = runIds.length
-        ? await db
-            .select({
-              tool: schema.approvals.tool,
-              title: schema.approvals.title,
-              detail: schema.approvals.detail,
-              why: schema.approvals.why,
-            })
-            .from(schema.approvals)
-            .where(inArray(schema.approvals.runId, runIds))
-            .orderBy(asc(schema.approvals.createdAt))
-        : [];
-      const posted = runIds.length
-        ? await db
-            .select({ body: schema.messages.body, runId: schema.messages.agentRunId, at: schema.messages.createdAt })
-            .from(schema.messages)
-            .innerJoin(schema.agentRuns, eq(schema.agentRuns.id, schema.messages.agentRunId))
-            .where(
-              and(
-                eq(schema.messages.orgId, org.id),
-                // Where each run answers: not a question or a note it sent another agent (a DM).
-                eq(schema.messages.channelId, schema.agentRuns.channelId),
-                inArray(schema.messages.agentRunId, runIds),
-              ),
-            )
-            .orderBy(asc(schema.messages.createdAt))
-        : [];
-      // The lines said before slow work (`say_now`, ADR 0207): the agent's messages with no run of their own
-      // (`meta.sayNow` names the run), so never in `posted`: never the reply.
-      const lineRows = runIds.length
-        ? await db
-            .select({ body: schema.messages.body, meta: schema.messages.meta, at: schema.messages.createdAt })
-            .from(schema.messages)
-            .where(and(eq(schema.messages.orgId, org.id), sql`${schema.messages.meta}->'sayNow' is not null`))
-            .orderBy(asc(schema.messages.createdAt))
-        : [];
       const said = lineRows.flatMap((m) => {
         const runId = (m.meta.sayNow as { runId?: unknown } | undefined)?.runId;
         return typeof runId === "string" && runIds.includes(runId) ? [{ runId, text: m.body, at: m.at }] : [];
@@ -948,16 +950,57 @@ export async function runCase(c: BehaviorCase, options: RunOptions): Promise<Cas
     const { runs, runIds, steps, calls, approvalRows, posted, said, byRun, turns } = await observe(null);
     const approvals = approvalRows.map((r) => r.tool);
     // A routine's ledger row: a report every time (`always`) can arrive without a hand_off (`auto_report`).
-    const [ledger] = routine
-      ? await db
-          .select({
-            status: schema.routineRuns.status,
-            code: schema.routineRuns.code,
-            messageId: schema.routineRuns.messageId,
-          })
-          .from(schema.routineRuns)
-          .where(eq(schema.routineRuns.id, routine.routine.runId))
-      : [];
+    const u = schema.usageRecords;
+    const [[ledger], [usage], [tokens], receiptRows, handOffRows, here, allRunRows] = await Promise.all([
+      routine
+        ? db
+            .select({
+              status: schema.routineRuns.status,
+              code: schema.routineRuns.code,
+              messageId: schema.routineRuns.messageId,
+            })
+            .from(schema.routineRuns)
+            .where(eq(schema.routineRuns.id, routine.routine.runId))
+        : Promise.resolve([]),
+      db
+        .select({ cost: sql<number>`coalesce(sum(${u.costNanoUsd}), 0)::bigint` })
+        .from(u)
+        .where(eq(u.orgId, org.id)),
+      // The agents' model calls (tools on demand: what each call carries).
+      db
+        .select({
+          calls: sql<number>`count(*)::int`,
+          input: sql<number>`coalesce(sum(${u.inputTokens}), 0)::int`,
+          cacheRead: sql<number>`coalesce(sum(${u.cacheReadTokens}), 0)::int`,
+          cacheWrite: sql<number>`coalesce(sum(${u.cacheWriteTokens}), 0)::int`,
+          output: sql<number>`coalesce(sum(${u.outputTokens}), 0)::int`,
+        })
+        .from(u)
+        .where(and(eq(u.orgId, org.id), eq(u.kind, "agent"))),
+      // Act with undo: the receipts the run's messages carry.
+      runIds.length
+        ? db
+            .select({ kind: schema.agentActions.kind })
+            .from(schema.agentActions)
+            .where(and(inArray(schema.agentActions.runId, runIds), sql`${schema.agentActions.messageId} is not null`))
+        : Promise.resolve([]),
+      db
+        .select({
+          askerAgentId: schema.agentConsultations.askerAgentId,
+          targetAgentId: schema.agentConsultations.targetAgentId,
+        })
+        .from(schema.agentConsultations)
+        .where(and(eq(schema.agentConsultations.orgId, org.id), eq(schema.agentConsultations.kind, "note"))),
+      db
+        .select()
+        .from(schema.messages)
+        .where(and(eq(schema.messages.orgId, org.id), eq(schema.messages.channelId, channelId)))
+        .orderBy(asc(schema.messages.createdAt), asc(schema.messages.id)),
+      db
+        .select({ id: schema.agentRuns.id, agentId: schema.agentRuns.agentId })
+        .from(schema.agentRuns)
+        .where(eq(schema.agentRuns.orgId, org.id)),
+    ]);
     const routineRun = ledger ? { status: ledger.status, code: ledger.code } : undefined;
     // The routine's own message where it reports (its hand_off, or its final text delivered for it): it carries no
     // run's id (nobody is behind it), so `posted` misses it, yet it is what the people read.
@@ -967,32 +1010,8 @@ export async function runCase(c: BehaviorCase, options: RunOptions): Promise<Cas
           .from(schema.messages)
           .where(and(eq(schema.messages.orgId, org.id), eq(schema.messages.id, ledger.messageId)))
       : [];
-    const u = schema.usageRecords;
-    const [usage] = await db
-      .select({ cost: sql<number>`coalesce(sum(${u.costNanoUsd}), 0)::bigint` })
-      .from(u)
-      .where(eq(u.orgId, org.id));
-    // The agents' model calls (tools on demand: what each call carries).
-    const [tokens] = await db
-      .select({
-        calls: sql<number>`count(*)::int`,
-        input: sql<number>`coalesce(sum(${u.inputTokens}), 0)::int`,
-        cacheRead: sql<number>`coalesce(sum(${u.cacheReadTokens}), 0)::int`,
-        cacheWrite: sql<number>`coalesce(sum(${u.cacheWriteTokens}), 0)::int`,
-        output: sql<number>`coalesce(sum(${u.outputTokens}), 0)::int`,
-      })
-      .from(u)
-      .where(and(eq(u.orgId, org.id), eq(u.kind, "agent")));
     const contextStep = steps.find((s) => s.kind === "context");
-    // Act with undo: the receipts the run's messages carry.
-    const receipts = runIds.length
-      ? (
-          await db
-            .select({ kind: schema.agentActions.kind })
-            .from(schema.agentActions)
-            .where(and(inArray(schema.agentActions.runId, runIds), sql`${schema.agentActions.messageId} is not null`))
-        ).map((r) => r.kind)
-      : [];
+    const receipts = receiptRows.map((r) => r.kind);
     const cards = [
       ...calls.filter((t) => t.name === "propose_mission" && t.executed && !t.isError).map((t) => missionCard(t.input)),
       // An approval's card: the action, its parameters and the agent's reason (ADR 0053 §8).
@@ -1003,22 +1022,14 @@ export async function runCase(c: BehaviorCase, options: RunOptions): Promise<Cas
     const handleOf = (id: string) => (id === agent.id ? agent.handle : (others.get(id) ?? "?"));
     // Hand-offs, what the person saw where the case happens, and every agent's runs (ADR 0095).
     const handOffs: Record<string, number> = {};
-    for (const n of await db
-      .select()
-      .from(schema.agentConsultations)
-      .where(and(eq(schema.agentConsultations.orgId, org.id), eq(schema.agentConsultations.kind, "note")))) {
+    for (const n of handOffRows) {
       const pair = `${handleOf(n.askerAgentId)}>${handleOf(n.targetAgentId)}`;
       handOffs[pair] = (handOffs[pair] ?? 0) + 1;
     }
-    const here = await db
-      .select()
-      .from(schema.messages)
-      .where(and(eq(schema.messages.orgId, org.id), eq(schema.messages.channelId, channelId)))
-      .orderBy(asc(schema.messages.createdAt), asc(schema.messages.id));
     const notice = (m: { meta: Record<string, unknown> }) =>
       m.meta.notice as { kind?: string; refs?: Record<string, string> } | undefined;
     const agentRuns: Record<string, number> = { all: 0 };
-    for (const r of await db.select().from(schema.agentRuns).where(eq(schema.agentRuns.orgId, org.id))) {
+    for (const r of allRunRows) {
       if (r.id === askerRunId) continue;
       agentRuns.all = (agentRuns.all ?? 0) + 1;
       agentRuns[handleOf(r.agentId)] = (agentRuns[handleOf(r.agentId)] ?? 0) + 1;

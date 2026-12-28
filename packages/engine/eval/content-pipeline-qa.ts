@@ -200,36 +200,43 @@ async function studio(options: { judge?: "jev" | "none" | Judge; team?: "doug" |
     secret: SECRET,
   });
   const clients = { db: t.db, publicUrl: PUBLIC_URL, secret: SECRET };
-  await upsertPortalClient(clients, t.org.id, { name: "Café Aurora", client: "cafe-aurora" }, t.owner.id);
-  await upsertPortalClient(clients, t.org.id, { name: "Padaria Sol", client: "padaria-sol" }, t.owner.id);
-  const thisWeek = await portal.createList("cafe-aurora", "Semana 15 a 21 dez", "plan", {
-    from: "2026-12-15",
-    to: "2026-12-21",
-  });
-  await portal.createList("cafe-aurora", "Semana 2", "plan", { from: "2026-12-22", to: "2026-12-28" });
-  const materials = await portal.createList("cafe-aurora", "Materiais da marca", "materials");
-  const finance = await portal.createList("cafe-aurora", "Financeiro", "finance");
-  await portal.createList("padaria-sol", "Semana do pão", "plan", { from: "2026-12-15", to: "2026-12-21" });
+  await Promise.all([
+    upsertPortalClient(clients, t.org.id, { name: "Café Aurora", client: "cafe-aurora" }, t.owner.id),
+    upsertPortalClient(clients, t.org.id, { name: "Padaria Sol", client: "padaria-sol" }, t.owner.id),
+  ]);
   const agent = (name: string, handle: string, role: string) =>
     createAgent(t.db, t.owner.id, t.org.id, { name, handle, role, credentialId: t.credential.id }, brain);
-  const team =
+  const [cafeLists, , writer, designer, editor, ads, channel] = await Promise.all([
+    (async () => {
+      const thisWeek = await portal.createList("cafe-aurora", "Semana 15 a 21 dez", "plan", {
+        from: "2026-12-15",
+        to: "2026-12-21",
+      });
+      await portal.createList("cafe-aurora", "Semana 2", "plan", { from: "2026-12-22", to: "2026-12-28" });
+      const materials = await portal.createList("cafe-aurora", "Materiais da marca", "materials");
+      const finance = await portal.createList("cafe-aurora", "Financeiro", "finance");
+      return { thisWeek, materials, finance };
+    })(),
+    portal.createList("padaria-sol", "Semana do pão", "plan", { from: "2026-12-15", to: "2026-12-21" }),
     options.team === "custom"
-      ? {
-          writer: await agent("Bruno", "redator-bruno", "Redator e estrategista"),
-          designer: await agent("Ana", "designer-ana", "Designer gráfica e carrosséis"),
-          editor: await agent("Lucas", "editor-lucas", "Editor de vídeos e Reels"),
-          ads: null,
-        }
-      : {
-          writer: await agent("CHESS", "chess", "Estrategista de conteúdo"),
-          designer: await agent("Rosa", "rosa", "Designer e direção de arte"),
-          editor: await agent("Sony", "sony", "Editor de vídeo e Reels"),
-          ads: await agent("Mark", "mark", "Gestor de tráfego e anúncios"),
-        };
-  const channel = await createChannel(t.db, t.owner.id, t.org.id, { name: "cafe-aurora", topic: "Posts do Café" });
-  for (const a of [team.writer, team.designer, team.editor, team.ads]) {
-    if (a) await addChannelMember(t.db, t.owner.id, t.org.id, channel.id, { agentId: a.id });
-  }
+      ? agent("Bruno", "redator-bruno", "Redator e estrategista")
+      : agent("CHESS", "chess", "Estrategista de conteúdo"),
+    options.team === "custom"
+      ? agent("Ana", "designer-ana", "Designer gráfica e carrosséis")
+      : agent("Rosa", "rosa", "Designer e direção de arte"),
+    options.team === "custom"
+      ? agent("Lucas", "editor-lucas", "Editor de vídeos e Reels")
+      : agent("Sony", "sony", "Editor de vídeo e Reels"),
+    options.team === "custom" ? Promise.resolve(null) : agent("Mark", "mark", "Gestor de tráfego e anúncios"),
+    createChannel(t.db, t.owner.id, t.org.id, { name: "cafe-aurora", topic: "Posts do Café" }),
+  ]);
+  const { thisWeek, materials, finance } = cafeLists;
+  const team = { writer, designer, editor, ads };
+  await Promise.all(
+    [team.writer, team.designer, team.editor, team.ads]
+      .filter((a): a is NonNullable<typeof a> => Boolean(a))
+      .map((a) => addChannelMember(t.db, t.owner.id, t.org.id, channel.id, { agentId: a.id })),
+  );
   const jev = jevJudge(t.db);
   const judge =
     options.judge === "none"
@@ -489,12 +496,14 @@ async function measureBefore() {
     });
     await drainOutbox(t.db, t.handlers);
     const elapsed = performance.now() - started;
-    const runs = await t.db.select().from(schema.agentRuns).where(eq(schema.agentRuns.agentId, s.team.writer.id));
-    const cardsAfterCopy = await s.portal.cards();
-    const tasks = await t.db
-      .select({ id: schema.issues.id })
-      .from(schema.issues)
-      .where(eq(schema.issues.orgId, t.org.id));
+    const [runs, cardsAfterCopy, tasks] = await Promise.all([
+      t.db
+        .select({ id: schema.agentRuns.id })
+        .from(schema.agentRuns)
+        .where(eq(schema.agentRuns.agentId, s.team.writer.id)),
+      s.portal.cards(),
+      t.db.select({ id: schema.issues.id }).from(schema.issues).where(eq(schema.issues.orgId, t.org.id)),
+    ]);
     // The finished art answered the same way: nothing ties it to a card.
     const slide = await agentFile(t, s.team.designer.id, s.channel.id, "carrossel-01.png");
     const review = await showBlock(t, t.org.id, s.team.designer.id, s.channel.id, "Carrossel pronto", ART_REVIEW, [
@@ -502,8 +511,10 @@ async function measureBefore() {
     ]);
     await replyToBlock({ ...t.artifactDeps, pubsub: t.pubsub }, t.owner.id, t.org.id, review.id, { text: "Aprovado" });
     await drainOutbox(t.db, t.handlers);
-    const cardsAfterArt = await s.portal.cards();
-    const posts = await t.db.select().from(schema.portalPosts).where(eq(schema.portalPosts.orgId, t.org.id));
+    const [cardsAfterArt, posts] = await Promise.all([
+      s.portal.cards(),
+      t.db.select({ id: schema.portalPosts.id }).from(schema.portalPosts).where(eq(schema.portalPosts.orgId, t.org.id)),
+    ]);
     const editsOnCards = CAROUSEL_WORDS.filter((w) => cardsAfterArt.some((c) => c.description.includes(w))).length;
     Object.assign(before, {
       clicks: 1,
@@ -572,7 +583,7 @@ async function q2() {
       !!card?.description.includes("[0:05] Água fervendo queima o grão | Tela: 92 graus"),
     );
     const sonySaid = await t.db
-      .select()
+      .select({ id: schema.messages.id })
       .from(schema.messages)
       .where(eq(schema.messages.authorAgentId, s.team.editor.id));
     check("Q2", "Sony started on the task", sonySaid.length > 0 && !!done.execution.taskId);
@@ -628,14 +639,20 @@ async function q3() {
       clientRequestId: "send-0000001",
       action: "send_to_client_portal",
     });
-    const posts = await t.db.select().from(schema.portalPosts).where(eq(schema.portalPosts.orgId, t.org.id));
+    const [posts, cardsAfterSend] = await Promise.all([
+      t.db
+        .select({ id: schema.portalPosts.id, card: schema.portalPosts.card })
+        .from(schema.portalPosts)
+        .where(eq(schema.portalPosts.orgId, t.org.id)),
+      s.portal.cards(),
+    ]);
     same(
       "Q3",
       "one client post, tied to the same card",
       posts.map((x) => [x.id, x.card]),
       [[sent.execution.postId, cardId]],
     );
-    same("Q3", "no second card after sending", (await s.portal.cards()).length, 1);
+    same("Q3", "no second card after sending", cardsAfterSend.length, 1);
     after.cardContinuityPct = posts[0]?.card === cardId && cards.length === 1 ? 100 : 0;
     after.clientPostsMade = posts.length;
   });
@@ -1028,6 +1045,19 @@ async function q8() {
 }
 
 async function q9() {
+  // The app's HTTP routes run in their own suite (apps/server owns the server's harness): overlap with scenario("Q9").
+  const root = new URL("../../../", import.meta.url).pathname;
+  const suite = "apps/server/test/block-pipeline-routes.test.ts";
+  const httpSuiteP = timed("http-suite", async () => {
+    const proc = Bun.spawn(["bun", "test", suite], { cwd: root, stdout: "pipe", stderr: "pipe" });
+    const [stdout, stderr, exitCode] = await Promise.all([
+      new Response(proc.stdout).text(),
+      new Response(proc.stderr).text(),
+      proc.exited,
+    ]);
+    return { stdout, stderr, exitCode };
+  });
+
   await scenario("Q9", {}, async (s) => {
     const { t } = s;
     const { block, done } = await carouselToCard(s, "Q9");
@@ -1064,13 +1094,8 @@ async function q9() {
     check("Q9", "the untrusted values carry no _pipeline", !text.slice(0, text.indexOf(line)).includes("_pipeline"));
   });
 
-  // The app's HTTP routes run in their own suite (apps/server owns the server's harness): this runs it as it is.
-  const root = new URL("../../../", import.meta.url).pathname;
-  const suite = "apps/server/test/block-pipeline-routes.test.ts";
-  const ran = await timed("http-suite", async () =>
-    Bun.spawnSync(["bun", "test", suite], { cwd: root, stdout: "pipe", stderr: "pipe" }),
-  );
-  const output = `${ran.stdout.toString()}\n${ran.stderr.toString()}`;
+  const ran = await httpSuiteP;
+  const output = `${ran.stdout}\n${ran.stderr}`;
   const passes = Number(/(\d+) pass/.exec(output)?.[1] ?? 0);
   const fails = Number(/(\d+) fail/.exec(output)?.[1] ?? 0);
   check(

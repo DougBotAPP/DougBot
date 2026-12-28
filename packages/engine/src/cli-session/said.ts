@@ -56,11 +56,14 @@ export function unsaid(
       continue;
     }
     const text = block.text.trim();
+    if (!text) continue;
+    const needle = `\n\n${text}`;
+    const at = left.indexOf(needle);
     // A block the clip cut is no longer whole: it stays as it is, and isn't counted as said.
-    if (!text || !left.includes(`\n\n${text}`)) continue;
+    if (at < 0) continue;
     const hash = hashOf(text);
     if (known[block.name] === hash) {
-      left = left.replace(`\n\n${text}`, () => "");
+      left = left.slice(0, at) + left.slice(at + needle.length);
       still.push(block.name);
     } else known[block.name] = hash;
   }

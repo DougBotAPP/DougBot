@@ -207,11 +207,12 @@ const GENERAL: Case[] = [
   },
 ];
 
+const CASE_ORDER = new Map([...CASES, ...GENERAL].map((c, i) => [c, i]));
 const RUNS = [
   ...(set === "general" ? [] : CASES.map((c) => ({ c, onList: true }))),
   ...(set === "general" ? [] : CASES.map((c) => ({ c, onList: false }))),
   ...(set === "whatsapp" ? [] : GENERAL.map((c) => ({ c, onList: true }))),
-].sort((a, b) => [...CASES, ...GENERAL].indexOf(a.c) - [...CASES, ...GENERAL].indexOf(b.c));
+].sort((a, b) => (CASE_ORDER.get(a.c) ?? 0) - (CASE_ORDER.get(b.c) ?? 0));
 
 const adapter = createModelProviders()[providerId];
 if (!adapter) throw new Error(`no adapter for ${providerId}`);
@@ -281,15 +282,24 @@ async function world(onList: boolean) {
   });
   const dougId = await rightHandId(f.db, f.org.id);
   if (!dougId) throw new Error("no Doug");
-  await createChannel(f.db, f.owner.id, f.org.id, { name: "marketing" });
-  const dm = await openDm(f.db, f.owner.id, f.org.id, { agentId: dougId });
+  const [, dm] = await Promise.all([
+    createChannel(f.db, f.owner.id, f.org.id, { name: "marketing" }),
+    openDm(f.db, f.owner.id, f.org.id, { agentId: dougId }),
+  ]);
   return { ...f, deps, account, dougId, dm };
 }
 
-const rows: Record<string, unknown>[] = [];
-for (let n = 0; n < repeat; n++) {
-  for (const { c, onList } of RUNS.filter((x) => !only || only.includes(x.c.id))) {
-    {
+const concurrency = Math.max(1, Number(arg("concurrency") ?? (pace > 0 ? 1 : 4)));
+const jobs = Array.from({ length: repeat }, (_, n) =>
+  RUNS.filter((x) => !only || only.includes(x.c.id)).map((run) => ({ n, ...run })),
+).flat();
+const rows: Record<string, unknown>[] = new Array(jobs.length);
+let nextJob = 0;
+await Promise.all(
+  Array.from({ length: Math.min(concurrency, jobs.length) }, async () => {
+    while (nextJob < jobs.length) {
+      const idx = nextJob++;
+      const { n, c, onList } = jobs[idx] as (typeof jobs)[number];
       const w = await world(onList);
       const label = `${c.id}${c.check ? (onList ? " on-list " : " off-list") : ""}${repeat > 1 ? ` #${n + 1}` : ""}`;
       try {
@@ -345,7 +355,7 @@ for (let n = 0; n < repeat; n++) {
         console.log(
           `${miss ? "MISS" : "OK  "} ${label}: ${miss ?? "done"}${saidCant ? " · said it can't" : ""} · ${called.join(", ") || "no tools"}\n     ${last.replace(/\s+/g, " ").slice(0, 220)}`,
         );
-        rows.push({
+        rows[idx] = {
           case: c.id,
           whatsapp: Boolean(c.check),
           onList,
@@ -356,16 +366,16 @@ for (let n = 0; n < repeat; n++) {
           called,
           last,
           calls: results.length,
-        });
+        };
       } catch (error) {
         console.log(`ERR  ${label}: ${String(error).slice(0, 300)}`);
-        rows.push({ case: c.id, onList, run: n + 1, error: String(error) });
+        rows[idx] = { case: c.id, onList, run: n + 1, error: String(error) };
       } finally {
         await w.close();
       }
     }
-  }
-}
+  }),
+);
 
 const done = rows.filter((r) => !r.error);
 const summary = {

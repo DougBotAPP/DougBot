@@ -2,7 +2,7 @@
 // One request. Discovery and one successful read are allowed. A rejected
 // call, an incorrect source, a second read or a follow-up cannot score.
 import assert from "node:assert/strict";
-import { MACHINE_PROTOCOL_VERSION } from "@dougbot/adapters";
+import { MACHINE_PROTOCOL_VERSION } from "@dougbot/adapters/machine-protocol";
 import { eq, schema } from "@dougbot/db";
 import { laidOut, systemText, textOf } from "@dougbot/providers";
 import {

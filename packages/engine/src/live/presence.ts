@@ -206,12 +206,16 @@ export function createPresenceBoard(deps: PresenceBoardDeps) {
       const ids = [...said.keys()];
       said.clear();
       // About 45 bytes a file: a hundred files an event stays well under NOTIFY's limit.
+      const clears: Promise<void>[] = [];
       for (let i = 0; i < ids.length; i += 100) {
         const files = Object.fromEntries(ids.slice(i, i + 100).map((id) => [id, [] as Packed[]]));
-        await deps.pubsub
-          .publish(livePresenceTopic, { type: "live.presence", from: deps.replicaId, files })
-          .catch(() => {});
+        clears.push(
+          deps.pubsub
+            .publish(livePresenceTopic, { type: "live.presence", from: deps.replicaId, files })
+            .catch(() => {}),
+        );
       }
+      await Promise.all(clears);
     },
   };
 }

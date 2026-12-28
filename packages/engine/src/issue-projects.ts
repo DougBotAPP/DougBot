@@ -1,5 +1,5 @@
 import type { PubSub } from "@dougbot/adapters";
-import { and, asc, type Database, eq, inArray, schema, sql } from "@dougbot/db";
+import { and, asc, type Database, eq, inArray, isNull, schema, sql } from "@dougbot/db";
 import type * as AppApi from "@dougbot/ui/app-api";
 import { ForbiddenError, isUniqueViolation, NotFoundError, ValidationError } from "./errors";
 import { publishOrgEvent } from "./events";
@@ -24,7 +24,7 @@ export interface IssueProjectView extends IssueProjectRef {
 
 type ProjectRow = typeof issueProjects.$inferSelect;
 
-export const projectRef = (p: ProjectRow): IssueProjectRef => ({
+export const projectRef = (p: Pick<ProjectRow, "id" | "name" | "color" | "archivedAt">): IssueProjectRef => ({
   id: p.id,
   name: p.name,
   color: p.color,
@@ -66,7 +66,17 @@ async function projectRows(db: Database, orgId: string) {
 /** The projects of these tasks, by project id. */
 export async function projectsById(db: Database, ids: (string | null)[]) {
   const wanted = [...new Set(ids.filter((id): id is string => id !== null))];
-  const rows = wanted.length ? await db.select().from(issueProjects).where(inArray(issueProjects.id, wanted)) : [];
+  const rows = wanted.length
+    ? await db
+        .select({
+          id: issueProjects.id,
+          name: issueProjects.name,
+          color: issueProjects.color,
+          archivedAt: issueProjects.archivedAt,
+        })
+        .from(issueProjects)
+        .where(inArray(issueProjects.id, wanted))
+    : [];
   return new Map(rows.map((p) => [p.id, projectRef(p)]));
 }
 
@@ -108,12 +118,15 @@ async function announce(deps: ProjectDeps, orgId: string) {
 async function insertProject(db: Database, orgId: string, input: { name: string; color?: string }) {
   const name = cleanName(input.name);
   const color = checkColor(input.color) ?? "graphite";
-  const existing = await db
-    .select({ id: issueProjects.id, name: issueProjects.name })
+  const [stats] = await db
+    .select({
+      n: sql<number>`count(*)::int`,
+      taken: sql<boolean>`coalesce(bool_or(lower(${issueProjects.name}) = lower(${name})), false)`,
+    })
     .from(issueProjects)
     .where(eq(issueProjects.orgId, orgId));
-  if (existing.some((p) => p.name.toLowerCase() === name.toLowerCase())) throw nameTaken(name);
-  if (existing.length >= PROJECTS_MAX) {
+  if (stats?.taken) throw nameTaken(name);
+  if ((stats?.n ?? 0) >= PROJECTS_MAX) {
     throw new ValidationError(`A workspace holds at most ${PROJECTS_MAX} projects`, "issue_project.too_many", {
       max: PROJECTS_MAX,
     });
@@ -150,11 +163,13 @@ export async function updateIssueProject(
   projectId: string,
   patch: { name?: string; color?: string; archived?: boolean },
 ): Promise<IssueProjectRef> {
-  await requirePoster(deps.db, userId, orgId);
-  const [current] = await deps.db
-    .select()
-    .from(issueProjects)
-    .where(and(eq(issueProjects.id, projectId), eq(issueProjects.orgId, orgId)));
+  const [, [current]] = await Promise.all([
+    requirePoster(deps.db, userId, orgId),
+    deps.db
+      .select()
+      .from(issueProjects)
+      .where(and(eq(issueProjects.id, projectId), eq(issueProjects.orgId, orgId))),
+  ]);
   if (!current) throw new NotFoundError("Project not found");
   const set: Partial<typeof issueProjects.$inferInsert> = {};
   if (patch.name !== undefined) {
@@ -229,7 +244,12 @@ export async function projectByName(
     await announce(deps, orgId);
     return row;
   }
-  const names = (await projectRows(deps.db, orgId)).filter((p) => !p.archivedAt).map((p) => `"${p.name}"`);
+  const activeRows = await deps.db
+    .select({ name: issueProjects.name })
+    .from(issueProjects)
+    .where(and(eq(issueProjects.orgId, orgId), isNull(issueProjects.archivedAt)))
+    .orderBy(asc(sql`lower(${issueProjects.name})`));
+  const names = activeRows.map((p) => `"${p.name}"`);
   const message = names.length
     ? `There is no project named "${wanted}". The projects are: ${names.join(", ")}. Use one of them, or set new_project only when the person asked for a new project.`
     : `There is no project named "${wanted}", and no projects yet. Set new_project only when the person asked for a new project.`;

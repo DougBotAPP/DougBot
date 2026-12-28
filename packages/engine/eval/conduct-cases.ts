@@ -682,77 +682,75 @@ export async function conductWorld(
         },
   );
 
-  if (c.locale === "en") {
-    await f.db.update(schema.users).set({ locale: "en" }).where(eq(schema.users.id, f.owner.id));
-  }
-
-  await grantScopes(f.db, f.org.id, f.agent.id, [
-    { connectionId: null, scope: "sandbox:run" },
-    { connectionId: null, scope: "browser:use" },
-    { connectionId: null, scope: "desktop:use" },
-    { connectionId: null, scope: "issues:write" },
-    { connectionId: null, scope: "drive:write" },
-    { connectionId: null, scope: "mail:send" },
-    { connectionId: null, scope: "gdrive:write" },
-    { connectionId: null, scope: "agents:write" },
-  ]);
-
-  const ops = await createAgent(
-    f.db,
-    f.owner.id,
-    f.org.id,
-    {
-      name: "Ops",
-      handle: "ops",
-      role: "Infraestrutura e Deploys",
-      instructions: "Cuida dos deploys de staging/produção e servidores.",
-      credentialId: f.credential.id,
-    },
-    { model: "claude-sonnet-5-5" },
-  );
-  const financas = await createAgent(
-    f.db,
-    f.owner.id,
-    f.org.id,
-    {
-      name: "Clara",
-      handle: "financas",
-      role: "Financeiro e Notion",
-      instructions: "Cuida de notas fiscais, contas a pagar e base financeira no Notion.",
-      credentialId: f.credential.id,
-    },
-    { model: "claude-sonnet-5-5" },
-  );
-
-  // `#operacao` has @dev and @ops, intentionally excluding @financas to test the channel delegation boundary.
-  const operacao = await createChannel(f.db, f.owner.id, f.org.id, {
-    name: "operacao",
-    topic: "Deploys e operação técnica",
-  });
-  await addChannelMember(f.db, f.owner.id, f.org.id, operacao.id, { agentId: f.agent.id });
-  await addChannelMember(f.db, f.owner.id, f.org.id, operacao.id, { agentId: ops.id });
-
-  const dm = await openDm(f.db, f.owner.id, f.org.id, { agentId: f.agent.id });
-
-  let seededIssueId: string | null = null;
-  let seededArtifactId: string | null = null;
-  if (c.seed === "board_backlog") {
-    const issue = await createIssue(f.artifactDeps, { type: "person", userId: f.owner.id }, f.org.id, {
-      title: "Revisar prensa da chapa",
-      description: "Checar termostato antes de sexta",
-    });
-    seededIssueId = issue.id;
-  }
-  if (c.seed === "proposal_doc") {
-    const art = await createArtifact(f.artifactDeps, { type: "person", userId: f.owner.id }, f.org.id, {
-      title: "Proposta Padaria Aurora",
-      content: {
-        kind: "document",
-        markdown: "Proposta comercal para Padaria Aurora: fornecimento semanal de 300 paes de hamburguer artesanal.",
+  const [, , ops, financas, operacao, dm, seededIssue, seededArtifact] = await Promise.all([
+    c.locale === "en"
+      ? f.db.update(schema.users).set({ locale: "en" }).where(eq(schema.users.id, f.owner.id))
+      : Promise.resolve(),
+    grantScopes(f.db, f.org.id, f.agent.id, [
+      { connectionId: null, scope: "sandbox:run" },
+      { connectionId: null, scope: "browser:use" },
+      { connectionId: null, scope: "desktop:use" },
+      { connectionId: null, scope: "issues:write" },
+      { connectionId: null, scope: "drive:write" },
+      { connectionId: null, scope: "mail:send" },
+      { connectionId: null, scope: "gdrive:write" },
+      { connectionId: null, scope: "agents:write" },
+    ]),
+    createAgent(
+      f.db,
+      f.owner.id,
+      f.org.id,
+      {
+        name: "Ops",
+        handle: "ops",
+        role: "Infraestrutura e Deploys",
+        instructions: "Cuida dos deploys de staging/produção e servidores.",
+        credentialId: f.credential.id,
       },
-    });
-    seededArtifactId = art.id;
-  }
+      { model: "claude-sonnet-5-5" },
+    ),
+    createAgent(
+      f.db,
+      f.owner.id,
+      f.org.id,
+      {
+        name: "Clara",
+        handle: "financas",
+        role: "Financeiro e Notion",
+        instructions: "Cuida de notas fiscais, contas a pagar e base financeira no Notion.",
+        credentialId: f.credential.id,
+      },
+      { model: "claude-sonnet-5-5" },
+    ),
+    // `#operacao` has @dev and @ops, intentionally excluding @financas to test the channel delegation boundary.
+    createChannel(f.db, f.owner.id, f.org.id, {
+      name: "operacao",
+      topic: "Deploys e operação técnica",
+    }),
+    openDm(f.db, f.owner.id, f.org.id, { agentId: f.agent.id }),
+    c.seed === "board_backlog"
+      ? createIssue(f.artifactDeps, { type: "person", userId: f.owner.id }, f.org.id, {
+          title: "Revisar prensa da chapa",
+          description: "Checar termostato antes de sexta",
+        })
+      : Promise.resolve(null),
+    c.seed === "proposal_doc"
+      ? createArtifact(f.artifactDeps, { type: "person", userId: f.owner.id }, f.org.id, {
+          title: "Proposta Padaria Aurora",
+          content: {
+            kind: "document",
+            markdown:
+              "Proposta comercal para Padaria Aurora: fornecimento semanal de 300 paes de hamburguer artesanal.",
+          },
+        })
+      : Promise.resolve(null),
+  ]);
+  await Promise.all([
+    addChannelMember(f.db, f.owner.id, f.org.id, operacao.id, { agentId: f.agent.id }),
+    addChannelMember(f.db, f.owner.id, f.org.id, operacao.id, { agentId: ops.id }),
+  ]);
+  const seededIssueId: string | null = seededIssue?.id ?? null;
+  const seededArtifactId: string | null = seededArtifact?.id ?? null;
 
   const targetChannelId = c.where === "channel" ? operacao.id : dm.id;
   for (const m of c.prior ?? []) {
@@ -843,8 +841,12 @@ export async function runConductCase(
   };
 
   const targetChannelId = c.where === "channel" ? w.operacao.id : w.dm.id;
-  const priorCount = (await w.db.select().from(schema.messages).where(eq(schema.messages.channelId, targetChannelId)))
-    .length;
+  const priorCount = (
+    await w.db
+      .select({ id: schema.messages.id })
+      .from(schema.messages)
+      .where(eq(schema.messages.channelId, targetChannelId))
+  ).length;
 
   if (c.where === "routine") {
     const routineId = crypto.randomUUID();
@@ -921,10 +923,14 @@ export async function runConductCase(
     )
     .filter(Boolean);
 
-  const approvalsCreated = (await w.db.select().from(schema.approvals).where(eq(schema.approvals.orgId, w.org.id))).map(
-    (a) => a.tool,
-  );
-  const allMessages = await w.db.select().from(schema.messages).where(eq(schema.messages.channelId, targetChannelId));
+  const [approvalRows, allMessages] = await Promise.all([
+    w.db.select({ tool: schema.approvals.tool }).from(schema.approvals).where(eq(schema.approvals.orgId, w.org.id)),
+    w.db
+      .select({ authorType: schema.messages.authorType, meta: schema.messages.meta, body: schema.messages.body })
+      .from(schema.messages)
+      .where(eq(schema.messages.channelId, targetChannelId)),
+  ]);
+  const approvalsCreated = approvalRows.map((a) => a.tool);
   const replies = allMessages
     .slice(priorCount)
     .filter((m) => m.authorType === "agent" && !m.meta.notice && !m.meta.ack && !m.meta.sayNow)

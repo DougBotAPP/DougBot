@@ -1,6 +1,6 @@
 import { randomInt, randomUUID } from "node:crypto";
 import type { RateLimiter } from "@dougbot/adapters";
-import { type Database, type Executor, eq, schema, sql } from "@dougbot/db";
+import { type Database, type Executor, eq, inArray, schema, sql } from "@dougbot/db";
 import { sha256 } from "./crypto";
 import { type EmailLocale, type EmailTemplate, emailLocale, queueEmail } from "./email";
 import { ConflictError, ForbiddenError, TooManyError, ValidationError } from "./errors";
@@ -94,26 +94,34 @@ const lockProofCodes = (tx: Executor, userId: string) =>
   tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`deletion-code:${userId}`}))`);
 /** The account's wrong tries in its day (`CODE_LIMITS.wrongDay`): one `verifications` row, the count till the day ends. */
 const wrongTriesId = (userId: string) => `deletion-code:${userId}:wrong`;
-async function wrongTries(tx: Executor, userId: string, now: Date) {
-  const [row] = await tx
-    .select()
-    .from(verifications)
-    .where(eq(verifications.identifier, wrongTriesId(userId)));
-  return row && row.expiresAt > now
+const wrongTriesOf = (row: { value: string; expiresAt: Date } | undefined, now: Date) =>
+  row && row.expiresAt > now
     ? { count: Number(row.value), until: row.expiresAt }
     : { count: 0, until: new Date(now.getTime() + DAY_MS) };
+async function fetchProofRows(tx: Executor, userId: string, id: string) {
+  const wrongId = wrongTriesId(userId);
+  const rows = await tx
+    .select({
+      identifier: verifications.identifier,
+      value: verifications.value,
+      expiresAt: verifications.expiresAt,
+      createdAt: verifications.createdAt,
+    })
+    .from(verifications)
+    .where(inArray(verifications.identifier, [wrongId, id]));
+  return {
+    wrongRow: rows.find((r) => r.identifier === wrongId),
+    codeRow: rows.find((r) => r.identifier === id),
+  };
 }
-const triesSpent = async (tx: Executor, userId: string, now: Date) =>
-  (await wrongTries(tx, userId, now)).count >= CODE_LIMITS.wrongDay;
-async function countWrongTry(tx: Executor, userId: string, now: Date) {
+async function countWrongTry(tx: Executor, userId: string, now: Date, current: { count: number; until: Date }) {
   const id = wrongTriesId(userId);
-  const { count, until } = await wrongTries(tx, userId, now);
   await tx.delete(verifications).where(eq(verifications.identifier, id));
   await tx.insert(verifications).values({
     id: randomUUID(),
     identifier: id,
-    value: String(count + 1),
-    expiresAt: until,
+    value: String(current.count + 1),
+    expiresAt: current.until,
     createdAt: now,
     updatedAt: now,
   });
@@ -155,12 +163,9 @@ export async function sendProofCode(
   const id = proofCodeId(userId, purpose);
   return db.transaction(async (tx) => {
     await lockProofCodes(tx, userId);
-    if (await triesSpent(tx, userId, now)) throw codeLimit("reauth");
-    const [row] = await tx
-      .select({ sentAt: verifications.createdAt })
-      .from(verifications)
-      .where(eq(verifications.identifier, id));
-    const wait = codeWaitMs(row?.sentAt, now);
+    const { wrongRow, codeRow } = await fetchProofRows(tx, userId, id);
+    if (wrongTriesOf(wrongRow, now).count >= CODE_LIMITS.wrongDay) throw codeLimit("reauth");
+    const wait = codeWaitMs(codeRow?.createdAt, now);
     if (wait > 0) throw codeWait("reauth", wait);
     // ponytail: counted in the rate limiter (in memory on a self-hosted server), so a restart resets them; count them
     // in the database, as asking to join does, if that ever matters.
@@ -213,8 +218,9 @@ export async function spendProofCode(
   const id = proofCodeId(userId, purpose);
   const refused = await deps.db.transaction(async (tx) => {
     await lockProofCodes(tx, userId);
-    if (await triesSpent(tx, userId, now)) return "limit";
-    const [row] = await tx.select().from(verifications).where(eq(verifications.identifier, id));
+    const { wrongRow, codeRow: row } = await fetchProofRows(tx, userId, id);
+    const wrong = wrongTriesOf(wrongRow, now);
+    if (wrong.count >= CODE_LIMITS.wrongDay) return "limit";
     const waiting = row ? waitingCode(row.value) : null;
     const verdict = codeVerdict(
       waiting && row ? { ...waiting, expiresAt: row.expiresAt } : null,
@@ -232,7 +238,7 @@ export async function spendProofCode(
       .update(verifications)
       .set({ value: JSON.stringify({ ...waiting, tries } satisfies WaitingCode), updatedAt: now })
       .where(eq(verifications.identifier, id));
-    await countWrongTry(tx, userId, now);
+    await countWrongTry(tx, userId, now, wrong);
     return tries >= CODE_TRIES ? "tries" : "wrong";
   });
   if (refused === "limit") throw codeLimit("reauth");

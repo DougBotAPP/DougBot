@@ -31,7 +31,8 @@ interface Case {
 const here = import.meta.dir;
 const load = (file: string): Case[] =>
   existsSync(join(here, file)) ? (JSON.parse(readFileSync(join(here, file), "utf8")) as Case[]) : [];
-const cases = [...load("memory-cases.json"), ...load("memory-cases.local.json")];
+const localCases = load("memory-cases.local.json");
+const cases = [...load("memory-cases.json"), ...localCases];
 
 const ORG = "00000000-0000-0000-0000-000000000000";
 const existingItem = (c: Case) =>
@@ -122,10 +123,12 @@ function viaJudge(name: string, judge: Judge): Strategy {
 }
 
 const only = process.argv.includes("--only") ? process.argv[process.argv.indexOf("--only") + 1]?.split(",") : null;
+const concurrencyFlag = process.argv.indexOf("--concurrency");
+const concurrency = Math.max(1, Number(concurrencyFlag >= 0 ? process.argv[concurrencyFlag + 1] : 6));
 const labels = Object.keys(RELATIONS) as Relation[];
 const pct = (n: number, d: number) => (d === 0 ? "  -  " : `${((100 * n) / d).toFixed(0).padStart(3)}%`);
 
-console.log(`${cases.length} cases (${load("memory-cases.local.json").length} local)\n`);
+console.log(`${cases.length} cases (${localCases.length} local)\n`);
 for (const [key, make] of Object.entries(strategies)) {
   if (only && !only.includes(key)) continue;
   const s = make();
@@ -143,15 +146,31 @@ for (const [key, make] of Object.entries(strategies)) {
   const per = new Map(labels.map((l) => [l, { tp: 0, fp: 0, fn: 0 }]));
   const wrong: string[] = [];
   const started = performance.now();
-  for (const c of cases) {
-    let got: { relation: Relation; p: number };
-    try {
-      got = await s.judge(c);
-    } catch (error) {
+  const outcomes: Array<
+    { ok: true; c: Case; got: { relation: Relation; p: number } } | { ok: false; c: Case; error: unknown }
+  > = new Array(cases.length);
+  let nextCase = 0;
+  await Promise.all(
+    Array.from({ length: Math.min(concurrency, cases.length) }, async () => {
+      while (nextCase < cases.length) {
+        const idx = nextCase++;
+        const c = cases[idx] as Case;
+        try {
+          outcomes[idx] = { ok: true, c, got: await s.judge(c) };
+        } catch (error) {
+          outcomes[idx] = { ok: false, c, error };
+        }
+      }
+    }),
+  );
+  for (const outcome of outcomes) {
+    const { c } = outcome;
+    if (!outcome.ok) {
       failed++;
-      wrong.push(`  ${c.id}: error ${error instanceof Error ? error.message : String(error)}`);
+      wrong.push(`  ${c.id}: error ${outcome.error instanceof Error ? outcome.error.message : String(outcome.error)}`);
       continue;
     }
+    const { got } = outcome;
     const gold = goldAction(c);
     const predicted = action(decide(newItem(c), [{ candidate: existingItem(c), relation: got.relation, p: got.p }]));
     if (got.relation === c.label) right++;

@@ -505,6 +505,7 @@ async function runArmCli(spec: ArmSpec, workDir: string, pluginRoot: string, emp
   let answerText = "";
   const toolCounts: Record<string, number> = {};
   const eventLines: string[] = [];
+  const stderrP = new Response(proc.stderr).text();
 
   try {
     const decoder = new TextDecoder();
@@ -544,8 +545,7 @@ async function runArmCli(spec: ArmSpec, workDir: string, pluginRoot: string, emp
     clearTimeout(timer);
   }
 
-  const exitCode = await proc.exited;
-  const stderr = await new Response(proc.stderr).text();
+  const [exitCode, stderr] = await Promise.all([proc.exited, stderrP]);
   const durationMs = Math.round(performance.now() - started);
 
   writeFileSync(path.join(workDir, "claude-events.jsonl"), `${eventLines.join("\n")}\n`);
@@ -575,7 +575,17 @@ async function runArmCli(spec: ArmSpec, workDir: string, pluginRoot: string, emp
   };
 }
 
-function inspectAndRenderTrack(track: TrackId, workDir: string, renderDir: string) {
+async function runAsync(cmd: string[], cwd?: string) {
+  const proc = Bun.spawn(cmd, { cwd, stdout: "pipe", stderr: "pipe" });
+  const [stdout, stderr, exitCode] = await Promise.all([
+    new Response(proc.stdout).text(),
+    new Response(proc.stderr).text(),
+    proc.exited,
+  ]);
+  return { stdout, stderr, exitCode };
+}
+
+async function inspectAndRenderTrack(track: TrackId, workDir: string, renderDir: string) {
   mkdirSync(renderDir, { recursive: true });
   const targetHtml = track === "rosa" ? "moodboard.html" : "report.html";
   const htmlPath = path.join(workDir, targetHtml);
@@ -681,15 +691,12 @@ with sync_playwright() as p:
 print(json.dumps(out))
 `;
 
-  const res = Bun.spawnSync(["python3", "-c", script, workDir, renderDir, targetHtml, track], {
-    stdout: "pipe",
-    stderr: "pipe",
-  });
+  const res = await runAsync(["python3", "-c", script, workDir, renderDir, targetHtml, track]);
   rmSync(path.join(renderDir, "_tmp_pdf_pages"), { recursive: true, force: true });
   if (res.exitCode !== 0) {
-    throw new Error(`Render/inspect failed in ${workDir}: ${new TextDecoder().decode(res.stderr)}`);
+    throw new Error(`Render/inspect failed in ${workDir}: ${res.stderr}`);
   }
-  const parsed = JSON.parse(new TextDecoder().decode(res.stdout).trim()) as Omit<
+  const parsed = JSON.parse(res.stdout.trim()) as Omit<
     ArmMetrics,
     | "track"
     | "arm"
@@ -724,20 +731,15 @@ print(json.dumps(out))
   }
 
   if (track === "general") {
-    const testRun = Bun.spawnSync(["bun", "test"], { cwd: workDir, stdout: "pipe", stderr: "pipe" });
-    const testOut = `${new TextDecoder().decode(testRun.stdout)}\n${new TextDecoder().decode(testRun.stderr)}`;
+    const [testRun, tscRun] = await Promise.all([
+      runAsync(["bun", "test"], workDir),
+      runAsync(["bunx", "tsc", "--noEmit", "--target", "ES2022", "--module", "ESNext", "src/reconcile.ts"], workDir),
+    ]);
+    const testOut = `${testRun.stdout}\n${testRun.stderr}`;
     const passMatch = /(\d+)\s+pass/i.exec(testOut);
     const failMatch = /(\d+)\s+fail/i.exec(testOut);
     parsed.generalTestsPassed = passMatch ? Number(passMatch[1]) : testRun.exitCode === 0 ? 1 : 0;
     parsed.generalTestsFailed = failMatch ? Number(failMatch[1]) : testRun.exitCode === 0 ? 0 : 1;
-    const tscRun = Bun.spawnSync(
-      ["bunx", "tsc", "--noEmit", "--target", "ES2022", "--module", "ESNext", "src/reconcile.ts"],
-      {
-        cwd: workDir,
-        stdout: "pipe",
-        stderr: "pipe",
-      },
-    );
     parsed.generalTypecheckOk = tscRun.exitCode === 0;
   }
 
@@ -882,15 +884,15 @@ async function main() {
 
   const results: ArmMetrics[] = [];
   if (renderOnly) {
-    for (const spec of arms) {
+    await runPool(arms, concurrency, async (spec) => {
       const armDir = path.join(targetOut, "arms", spec.track, spec.id);
-      if (!existsSync(armDir)) continue;
+      if (!existsSync(armDir)) return;
       const prev = JSON.parse(readFileSync(path.join(armDir, "metrics.json"), "utf8")) as ArmMetrics;
-      const rendered = inspectAndRenderTrack(spec.track, armDir, path.join(armDir, "renders"));
+      const rendered = await inspectAndRenderTrack(spec.track, armDir, path.join(armDir, "renders"));
       const merged: ArmMetrics = { ...prev, ...rendered };
       writeFileSync(path.join(armDir, "metrics.json"), `${JSON.stringify(merged, null, 2)}\n`);
       results.push(merged);
-    }
+    });
   } else {
     console.log(`[claude-parity] Output directory: ${targetOut}`);
     await runPool(arms, concurrency, async (spec) => {
@@ -898,7 +900,7 @@ async function main() {
       mkdirSync(armDir, { recursive: true });
       console.log(`[claude-parity] Starting [${spec.track}] ${spec.id} (${spec.model} / effort=${spec.effort})...`);
       const cli = await runArmCli(spec, armDir, pluginRoot, emptyMcpPath, timeoutMs);
-      const rendered = inspectAndRenderTrack(spec.track, armDir, path.join(armDir, "renders"));
+      const rendered = await inspectAndRenderTrack(spec.track, armDir, path.join(armDir, "renders"));
       const metrics: ArmMetrics = {
         ...cli,
         ...rendered,

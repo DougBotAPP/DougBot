@@ -45,13 +45,16 @@ export async function proposeDashboardAudience(
   },
 ): Promise<void> {
   const { db } = deps;
-  const [board] = await db
-    .select()
-    .from(dashboards)
-    .where(and(eq(dashboards.orgId, input.orgId), eq(dashboards.id, input.dashboardId), isNull(dashboards.deletedAt)));
+  const [[board], roles] = await Promise.all([
+    db
+      .select()
+      .from(dashboards)
+      .where(and(eq(dashboards.orgId, input.orgId), eq(dashboards.id, input.dashboardId), isNull(dashboards.deletedAt)))
+      .limit(1),
+    input.audience === "roles" ? liveRoles(deps, input.orgId, input.roleIds) : Promise.resolve([]),
+  ]);
   if (!board) throw new NotFoundError("Dashboard not found", DASHBOARD_ERRORS.notFound);
   if (board.kind === "home") throw new ValidationError("A home is always its owner's", DASHBOARD_ERRORS.homeFixed);
-  const roles = input.audience === "roles" ? await liveRoles(deps, input.orgId, input.roleIds) : [];
   if (input.audience === "roles" && roles.length === 0) {
     throw new ValidationError("Pick at least one of the workspace's roles", DASHBOARD_ERRORS.rolesRequired);
   }
@@ -73,19 +76,24 @@ export async function proposeDashboardAudience(
     .where(eq(dashboards.id, board.id))
     .returning();
   // A request it replaces is done; the new one waits on the person.
-  await resolveDashboardProposal(deps, input.orgId, board.id).catch(() => {});
-  await notifyDashboardProposal(deps, {
-    orgId: input.orgId,
-    userId: board.ownerUserId,
-    dashboardId: board.id,
-    agentId: input.agentId,
-    title: board.title,
-    audience: input.audience,
-    roleNames: roles.map((r) => r.name),
-    why: proposal.why,
-    at,
-  }).catch(() => {});
-  await publishDashboardChanged(deps.pubsub, updated ?? board).catch(() => {});
+  await Promise.all([
+    resolveDashboardProposal(deps, input.orgId, board.id)
+      .catch(() => {})
+      .then(() =>
+        notifyDashboardProposal(deps, {
+          orgId: input.orgId,
+          userId: board.ownerUserId,
+          dashboardId: board.id,
+          agentId: input.agentId,
+          title: board.title,
+          audience: input.audience,
+          roleNames: roles.map((r) => r.name),
+          why: proposal.why,
+          at,
+        }).catch(() => {}),
+      ),
+    publishDashboardChanged(deps.pubsub, updated ?? board).catch(() => {}),
+  ]);
 }
 
 /**
@@ -132,7 +140,10 @@ export async function decideDashboardProposal(
     .where(eq(dashboards.id, board.id))
     .returning();
   next = cleared ?? next;
-  await resolveDashboardProposal(deps, orgId, board.id).catch(() => {});
-  await publishDashboardChanged(deps.pubsub, next).catch(() => {});
-  return dashboardView(db, next, viewer);
+  const [, , view] = await Promise.all([
+    resolveDashboardProposal(deps, orgId, board.id).catch(() => {}),
+    publishDashboardChanged(deps.pubsub, next).catch(() => {}),
+    dashboardView(db, next, viewer),
+  ]);
+  return view;
 }
