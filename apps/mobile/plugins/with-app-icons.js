@@ -54,17 +54,20 @@ const GENERATOR = "scripts/made-icons.mjs";
 /** What the made icons are drawn from: a change to any of these draws them again. */
 const GENERATOR_SOURCES = [GENERATOR, "scripts/icon-png.mjs", "src/brand/doug-icons.js", "src/brand/dougbot-avatar.js"];
 
-/** The folder with the made icons' files, drawn now if these scripts never drew them. */
-function madeFiles(projectRoot) {
+/** The folder with the made icons' files for `platform` (`"ios"`, `"android"`, or `"all"`), drawn once per hash. */
+function madeFiles(projectRoot, platform = "all") {
   const hash = createHash("sha1");
   for (const file of GENERATOR_SOURCES) hash.update(fs.readFileSync(path.join(projectRoot, file)));
   hash.update(fs.readFileSync(require.resolve("@dougbot/ui/brand/dougbot-avatar")));
-  const dir = path.join(projectRoot, "node_modules", ".cache", "app-icons", hash.digest("hex").slice(0, 16));
+  const key = `${hash.digest("hex").slice(0, 16)}-${platform}`;
+  const dir = path.join(projectRoot, "node_modules", ".cache", "app-icons", key);
   const done = path.join(dir, "done");
   if (!fs.existsSync(done)) {
-    console.log(`with-app-icons: drawing ${MADE_IDS.length} icons (a few minutes, once)`);
+    console.log(`with-app-icons: drawing ${MADE_IDS.length} ${platform} icons (cached)`);
     fs.rmSync(dir, { recursive: true, force: true });
-    execFileSync(process.execPath, [path.join(projectRoot, GENERATOR), dir], { stdio: "inherit" });
+    const args = [path.join(projectRoot, GENERATOR), dir];
+    if (platform === "ios" || platform === "android") args.push("--platform", platform);
+    execFileSync(process.execPath, args, { stdio: "inherit" });
     fs.writeFileSync(done, "");
   }
   return dir;
@@ -117,7 +120,7 @@ function withIosIcons(config) {
         });
         fs.writeFileSync(path.join(dir, "Contents.json"), `${JSON.stringify(iosContents(files), null, 2)}\n`);
       }
-      const made = madeFiles(projectRoot);
+      const made = madeFiles(projectRoot, "ios");
       for (const id of MADE_IDS) {
         const dir = path.join(catalog, `${iosName(id)}.appiconset`);
         fs.mkdirSync(dir, { recursive: true });
@@ -223,7 +226,7 @@ function withAndroidIcons(config) {
         fs.mkdirSync(path.join(res, "mipmap-anydpi-v26"), { recursive: true });
         fs.writeFileSync(path.join(res, "mipmap-anydpi-v26", `${name}.xml`), adaptiveXml(name));
       }
-      const made = madeFiles(projectRoot);
+      const made = madeFiles(projectRoot, "android");
       for (const pose of MADE.poses) {
         for (const ground of MADE.grounds)
           for (const color of MADE.colors)

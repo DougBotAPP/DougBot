@@ -204,8 +204,8 @@ struct AgentStagePage: View {
       Button {
         Task { await store.startCall(agent: agent) }
       } label: {
-        WatchVoiceOrb(color: WatchTheme.agentColor(agent), orbSize: 104, isDimmed: isLuminanceReduced) {
-          WatchDougFace(agent: agent, store: store, size: 74, mood: mood)
+        WatchVoiceOrb(color: WatchTheme.agentColor(agent), orbSize: 104, isDimmed: isLuminanceReduced || !isFocused) {
+          WatchDougFace(agent: agent, store: store, size: 74, mood: mood, animated: isFocused && !isLuminanceReduced)
             .opacity(isLuminanceReduced ? 0.78 : 1)
         }
       }
@@ -349,7 +349,7 @@ struct AgentActionsSheet: View {
 
   private func header(_ agent: WatchAgent) -> some View {
     HStack(spacing: 8) {
-      WatchDougFace(agent: agent, store: store, size: 34, mood: WatchFaceMood.of(status: agent.status))
+      WatchDougFace(agent: agent, store: store, size: 34, mood: WatchFaceMood.of(status: agent.status), animated: false)
       VStack(alignment: .leading, spacing: 2) {
         Text(agent.name)
           .font(.system(size: 15, weight: .bold))

@@ -38,11 +38,13 @@ struct LiveCallView: View {
     .sheet(isPresented: $showOptions) {
       callOptions
         .environmentObject(store)
+        .environmentObject(store.audioMeter)
         .tint(WatchTheme.clear)
     }
     .sheet(isPresented: $showApprovals) {
       CommandCenterView()
         .environmentObject(store)
+        .environmentObject(store.audioMeter)
         .tint(WatchTheme.clear)
     }
   }
@@ -83,7 +85,7 @@ struct LiveCallView: View {
 
   private var liveSession: some View {
     ZStack {
-      WatchAuroraGlow(color: WatchTheme.lime, level: isConnecting ? 0.1 : store.audioLevel)
+      LiveAuroraGlow(color: WatchTheme.lime, fixedLevel: isConnecting ? 0.1 : nil)
       VStack(spacing: 0) {
         if !isConnecting { topLine }
         if isConnecting {
@@ -126,11 +128,9 @@ struct LiveCallView: View {
           WatchHaptics.tap()
           orbMode = true
         } label: {
-          WatchVoiceOrb(color: accent, orbSize: 24, level: store.audioLevel, isDimmed: true) {
-            WatchDougFace(
-              agent: agent, store: store, size: 18, mood: WatchFaceMood.of(call: store.callState),
-              level: store.audioLevel)
-          }
+          LiveAgentOrb(
+            agent: agent, store: store, accent: accent, orbSize: 24, faceSize: 18,
+            mood: WatchFaceMood.of(call: store.callState), isDimmed: true)
         }
         .buttonStyle(.plain)
         .accessibilityLabel(t.showOrb)
@@ -194,16 +194,14 @@ struct LiveCallView: View {
   private var orb: some View {
     VStack(spacing: 3) {
       Spacer(minLength: 0)
-      WatchVoiceOrb(color: accent, orbSize: 66, level: store.audioLevel) {
-        WatchDougFace(
-          agent: agent, store: store, size: 48, mood: WatchFaceMood.of(call: store.callState),
-          level: store.audioLevel)
-      }
+      LiveAgentOrb(
+        agent: agent, store: store, accent: accent, orbSize: 66, faceSize: 48,
+        mood: WatchFaceMood.of(call: store.callState), isDimmed: false)
       if store.isWorking, let delegation = store.activeDelegationText {
         delegationPill(delegation)
       } else {
         if store.callState != .muted {
-          WatchWaveformView(level: store.audioLevel, height: 14)
+          LiveWaveform(height: 14)
         }
         HStack(spacing: 5) {
           Circle()
@@ -403,7 +401,7 @@ struct LiveCallView: View {
   private var walkie: some View {
     let sending = store.callState == .walkieSending
     return ZStack {
-      WatchAuroraGlow(color: sending ? WatchTheme.lime : WatchTheme.crimson, level: store.audioLevel)
+      LiveAuroraGlow(color: sending ? WatchTheme.lime : WatchTheme.crimson, fixedLevel: sending ? 0 : nil)
       VStack(spacing: 6) {
         walkieHeader(sending: sending)
 
@@ -417,9 +415,7 @@ struct LiveCallView: View {
             .tracking(1.2)
             .foregroundStyle(WatchTheme.ink2)
         } else {
-          WatchRecordingOrb(level: store.audioLevel)
-          WatchWaveformView(
-            level: store.audioLevel, color: WatchTheme.crimson, highlight: WatchTheme.rgb(0xFFD6D7), height: 18)
+          LiveRecordingMeter()
         }
 
         Spacer(minLength: 0)
@@ -576,23 +572,75 @@ struct LiveCallView: View {
   }
 }
 
+/// Leaf meter views observing `WatchAudioMeter` directly so 20 Hz amplitude updates never invalidate `LiveCallView`
+/// or its transcript `LazyVStack`.
+private struct LiveAuroraGlow: View {
+  @EnvironmentObject private var audioMeter: WatchAudioMeter
+  let color: Color
+  let fixedLevel: Double?
+
+  var body: some View {
+    WatchAuroraGlow(color: color, level: fixedLevel ?? audioMeter.level)
+  }
+}
+
+private struct LiveAgentOrb: View {
+  @EnvironmentObject private var audioMeter: WatchAudioMeter
+  let agent: WatchAgent?
+  let store: WatchStore
+  let accent: Color
+  let orbSize: CGFloat
+  let faceSize: CGFloat
+  let mood: WatchFaceMood
+  let isDimmed: Bool
+
+  var body: some View {
+    WatchVoiceOrb(color: accent, orbSize: orbSize, level: audioMeter.level, isDimmed: isDimmed) {
+      WatchDougFace(agent: agent, store: store, size: faceSize, mood: mood, level: audioMeter.level)
+    }
+  }
+}
+
+private struct LiveWaveform: View {
+  @EnvironmentObject private var audioMeter: WatchAudioMeter
+  let height: CGFloat
+
+  var body: some View {
+    WatchWaveformView(level: audioMeter.level, height: height)
+  }
+}
+
+private struct LiveRecordingMeter: View {
+  @EnvironmentObject private var audioMeter: WatchAudioMeter
+
+  var body: some View {
+    WatchRecordingOrb(level: audioMeter.level)
+    WatchWaveformView(
+      level: audioMeter.level, color: WatchTheme.crimson, highlight: WatchTheme.rgb(0xFFD6D7), height: 18)
+  }
+}
+
 /// The recording light: a red orb that swells with the voice and pulses while it listens.
 struct WatchRecordingOrb: View {
   let level: Double
 
+  @Environment(\.isLuminanceReduced) private var isLuminanceReduced
+  @Environment(\.scenePhase) private var scenePhase
   @State private var pulse = false
 
   init(level: Double) {
     self.level = level
   }
 
+  private var active: Bool { !isLuminanceReduced && scenePhase == .active }
+
   var body: some View {
     ZStack {
       Circle()
         .stroke(WatchTheme.crimson.opacity(0.3), lineWidth: 1)
         .frame(width: 62, height: 62)
-        .scaleEffect(pulse ? 1.12 : 0.94)
-        .animation(.easeInOut(duration: 1.1).repeatForever(autoreverses: true), value: pulse)
+        .scaleEffect(active && pulse ? 1.12 : 0.94)
+        .animation(active ? .easeInOut(duration: 1.1).repeatForever(autoreverses: true) : .default, value: pulse)
       Circle()
         .fill(
           RadialGradient(
@@ -613,7 +661,8 @@ struct WatchRecordingOrb: View {
         .font(.system(size: 17, weight: .bold))
         .foregroundStyle(.white)
     }
-    .onAppear { pulse = true }
+    .onAppear { pulse = active }
+    .onChange(of: active) { _, isActive in pulse = isActive }
     .accessibilityHidden(true)
   }
 }

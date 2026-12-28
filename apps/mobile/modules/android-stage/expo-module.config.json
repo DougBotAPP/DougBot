@@ -1,6 +1,9 @@
 {
-  "platforms": ["android"],
+  "platforms": ["android", "apple"],
   "android": {
     "modules": ["app.dougbot.androidstage.AndroidStageModule"]
+  },
+  "apple": {
+    "modules": ["StageViewModule"]
   }
 }

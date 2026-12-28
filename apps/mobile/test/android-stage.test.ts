@@ -22,11 +22,12 @@ function bodyOf(source: string, signature: string): string {
 }
 
 describe("the Android stage module", () => {
-  test("is an Android-only local Expo module, set up like the others", () => {
+  test("is a local Expo module for Android and Apple, set up like the others", () => {
     const config = JSON.parse(read("modules/android-stage/expo-module.config.json"));
     expect(config).toEqual({
-      platforms: ["android"],
+      platforms: ["android", "apple"],
       android: { modules: ["app.dougbot.androidstage.AndroidStageModule"] },
+      apple: { modules: ["StageViewModule"] },
     });
     const gradle = read("modules/android-stage/android/build.gradle");
     expect(gradle).toContain("id 'com.android.library'");
