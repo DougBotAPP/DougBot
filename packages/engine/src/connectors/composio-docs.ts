@@ -71,21 +71,21 @@ const TITLES: Record<DocsVerb, string> = {
 const ACCOUNT_NOTE =
   "With several Google Docs accounts connected, the account that opens the document is used (tried in turn).";
 
-const docsInputSchema = (verb: DocsVerb): JsonSchema => {
-  const spec = DOCS_SPECS[verb];
-  return {
-    type: "object",
-    properties: spec.input.properties,
-    ...(spec.input.required ? { required: spec.input.required } : {}),
-    additionalProperties: false,
-  };
-};
+const docsInputSchemas: Partial<Record<DocsVerb, JsonSchema>> = {};
 
-const DOCS_INPUT_SCHEMAS: Record<DocsVerb, JsonSchema> = {
-  docs_read: docsInputSchema("docs_read"),
-  docs_view: docsInputSchema("docs_view"),
-  docs_edit: docsInputSchema("docs_edit"),
-  docs_undo: docsInputSchema("docs_undo"),
+const docsInputSchemaFor = (verb: DocsVerb): JsonSchema => {
+  let cached = docsInputSchemas[verb];
+  if (!cached) {
+    const spec = DOCS_SPECS[verb];
+    cached = {
+      type: "object",
+      properties: spec.input.properties,
+      ...(spec.input.required ? { required: spec.input.required } : {}),
+      additionalProperties: false,
+    };
+    docsInputSchemas[verb] = cached;
+  }
+  return cached;
 };
 
 /** A live Google Docs connection through Composio. */
@@ -420,7 +420,7 @@ function definition(
   return {
     name: exposedToolName(prefix, verb),
     description: `[${named}${account}] ${spec.description} ${ACCOUNT_NOTE}`,
-    inputSchema: DOCS_INPUT_SCHEMAS[verb],
+    inputSchema: docsInputSchemaFor(verb),
     scope: scopeOf(connection, verb),
     connectionId: connection.id,
     connector: { key: connectorKeyOf({ toolkit: TOOLKIT }), via: "composio", tool: verb },

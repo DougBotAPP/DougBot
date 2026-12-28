@@ -172,12 +172,26 @@ const TRASH_SCHEMA: JsonSchema = {
 };
 
 const OUTGOING_BODY = { type: "string", minLength: 1, maxLength: 100_000, description: "Plain text." } as const;
-const OUTGOING_ATTACHMENTS = {
-  type: "array",
-  items: { type: "string", maxLength: 100 },
-  maxItems: ATTACH_MAX_FILES,
-  description: `Files to attach, up to 18 MB together; a written document goes as its PDF. Each: ${DRIVE_FILE_INPUT}`,
-} as const;
+let cachedOutgoingAttachments:
+  | {
+      readonly type: "array";
+      readonly items: { readonly type: "string"; readonly maxLength: 100 };
+      readonly maxItems: number;
+      readonly description: string;
+    }
+  | undefined;
+
+function outgoingAttachmentsSchema() {
+  if (!cachedOutgoingAttachments) {
+    cachedOutgoingAttachments = {
+      type: "array",
+      items: { type: "string", maxLength: 100 },
+      maxItems: ATTACH_MAX_FILES,
+      description: `Files to attach, up to 18 MB together; a written document goes as its PDF. Each: ${DRIVE_FILE_INPUT}`,
+    };
+  }
+  return cachedOutgoingAttachments;
+}
 
 interface OutgoingSchemas {
   send: JsonSchema;
@@ -194,13 +208,14 @@ function outgoingSchemasFor(hasFiles: boolean, fromDescription: string): Outgoin
   const hit = outgoingSchemasCache.get(key);
   if (hit) return hit;
   const from = { type: "string", maxLength: 320, description: fromDescription };
+  const attachments = hasFiles ? outgoingAttachmentsSchema() : undefined;
   const outgoingProps = {
     to: ARRAY_OF_ADDRESSES,
     cc: ARRAY_OF_ADDRESSES,
     bcc: ARRAY_OF_ADDRESSES,
     subject: { type: "string", maxLength: 500 },
     body: OUTGOING_BODY,
-    ...(hasFiles ? { attachments: OUTGOING_ATTACHMENTS } : {}),
+    ...(attachments ? { attachments } : {}),
     from,
   };
   const built: OutgoingSchemas = {
@@ -216,7 +231,7 @@ function outgoingSchemasFor(hasFiles: boolean, fromDescription: string): Outgoin
       properties: {
         message_id: MESSAGE_ID,
         body: OUTGOING_BODY,
-        ...(hasFiles ? { attachments: OUTGOING_ATTACHMENTS } : {}),
+        ...(attachments ? { attachments } : {}),
         reply_all: { type: "boolean" },
         cc: ARRAY_OF_ADDRESSES,
         bcc: ARRAY_OF_ADDRESSES,
