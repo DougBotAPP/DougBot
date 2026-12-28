@@ -141,7 +141,7 @@ import {
   searchGaps,
 } from "./directory";
 import { canonicalJson, validateJson } from "./json-schema";
-import { withListingMemo } from "./listing-memo";
+import { onceInListing, withListingMemo } from "./listing-memo";
 import { madeWhole, madeWholeNote } from "./own-input";
 import { missingPermissions, REQUEST_PERMISSION_TOOL } from "./permission";
 import { FIELD_ORDER, type RecordSelection } from "./record-selection";
@@ -789,7 +789,24 @@ async function costOf(ctx: ToolContext, name: string, input: Record<string, unkn
 
 /** Who is behind the call's run (ADR 0053). Null for a mission task's call: no run, the mission's own gates. */
 const authorityOf = (ctx: ToolContext): Promise<RunAuthority | null> =>
-  ctx.runId ? runAuthorityById(ctx.db, ctx.orgId, ctx.runId) : Promise.resolve(null);
+  ctx.runId
+    ? onceInListing(`gateway:authority:${ctx.orgId}:${ctx.runId}`, () => runAuthorityById(ctx.db, ctx.orgId, ctx.runId))
+    : Promise.resolve(null);
+
+const grantedKeysOf = (ctx: ToolContext): Promise<Set<string>> =>
+  onceInListing(`gateway:scopes:${ctx.orgId}:${ctx.agentId}`, () => freshGrantedKeys(ctx.db, ctx.orgId, ctx.agentId));
+
+const approvalsLevelOf = (ctx: ToolContext, authority: RunAuthority | null): Promise<ApprovalsLevel> =>
+  onceInListing(
+    `gateway:approvals:${ctx.orgId}:${ctx.agentId}:${ctx.channelId}:${authority?.kind ?? ""}:${authority?.personId ?? ""}`,
+    () => effectiveApprovalsLevel(ctx.db, ctx, authority),
+  );
+
+const dataCatalogOf = (ctx: ToolContext) =>
+  onceInListing(`gateway:catalog:${ctx.orgId}`, () => getDataCatalog(ctx.db, ctx.orgId));
+
+const guardrailsOf = (ctx: ToolContext) =>
+  onceInListing(`gateway:guardrails:${ctx.orgId}`, () => getGuardrailsConfig(ctx.db, ctx.orgId));
 
 const ALLOWED: PolicyDecision = { action: "allow" };
 const policyFor = (
@@ -906,30 +923,44 @@ export function createToolGateway(deps: {
   const now = deps.now ?? (() => new Date());
 
   async function allTools(ctx: ToolContext, listing?: ToolListing) {
+    if (!listing) {
+      return withListingMemo(() =>
+        onceInListing(`gateway:allTools:${ctx.orgId}:${ctx.agentId}:${ctx.personalControl ? 1 : 0}`, () =>
+          listAllTools(ctx),
+        ),
+      );
+    }
     return withListingMemo(() => listAllTools(ctx, listing));
   }
 
   /** Exact names only need their own server. Aliases must be unambiguous across every connection. */
   async function toolsForNames(ctx: ToolContext, names: string[], invokedAs?: string) {
-    const listing: ToolListing = { names };
-    // A built-in from the first source wins every subsequent collision. For use_tool, first
-    // check every source that can own either directory name. A collision needs the full list.
-    const first = deps.sources[0];
-    const [name] = names;
-    const indirect = invokedAs === ON_DEMAND_USE && deps.fixedNames;
-    if (
-      (invokedAs === name || indirect) &&
-      first?.name === "web" &&
-      (name === WEB_FETCH_TOOL || name === WEB_SEARCH_TOOL)
-    ) {
-      const sources = indirect ? deps.sources.filter((s) => s === first || !indirect.has(s)) : [first];
-      const web = await withListingMemo(() => listAllTools(ctx, { names }, sources));
-      const tool = web.get(name);
-      if (tool && !tool.connectionId && (!indirect || (!web.has(ON_DEMAND_USE) && !web.has(ON_DEMAND_FIND))))
-        return web;
-    }
-    const found = await allTools(ctx, listing);
-    return listing.deferred && names.some((n) => !found.has(n)) ? allTools(ctx) : found;
+    return withListingMemo(() =>
+      onceInListing(
+        `gateway:toolsForNames:${ctx.orgId}:${ctx.agentId}:${ctx.personalControl ? 1 : 0}:${invokedAs ?? ""}:${names.join(",")}`,
+        async () => {
+          const listing: ToolListing = { names };
+          // A built-in from the first source wins every subsequent collision. For use_tool, first
+          // check every source that can own either directory name. A collision needs the full list.
+          const first = deps.sources[0];
+          const [name] = names;
+          const indirect = invokedAs === ON_DEMAND_USE && deps.fixedNames;
+          if (
+            (invokedAs === name || indirect) &&
+            first?.name === "web" &&
+            (name === WEB_FETCH_TOOL || name === WEB_SEARCH_TOOL)
+          ) {
+            const sources = indirect ? deps.sources.filter((s) => s === first || !indirect.has(s)) : [first];
+            const web = await listAllTools(ctx, { names }, sources);
+            const tool = web.get(name);
+            if (tool && !tool.connectionId && (!indirect || (!web.has(ON_DEMAND_USE) && !web.has(ON_DEMAND_FIND))))
+              return web;
+          }
+          const found = await allTools(ctx, listing);
+          return listing.deferred && names.some((n) => !found.has(n)) ? allTools(ctx) : found;
+        },
+      ),
+    );
   }
 
   async function personalAppTools(ctx: ToolContext) {
@@ -943,7 +974,7 @@ export function createToolGateway(deps: {
     if (ctx.personalControl) sources = sources.filter((s) => s.personalApps || s.personalControlSource);
     // Sources are independent reads: all run at once, and the merge below keeps their order.
     const [agent, lists] = await Promise.all([
-      getAgentCached(ctx.db, ctx.orgId, ctx.agentId),
+      onceInListing(`gateway:agent:${ctx.orgId}:${ctx.agentId}`, () => getAgentCached(ctx.db, ctx.orgId, ctx.agentId)),
       Promise.all(sources.map((source) => source.tools(ctx, listing))),
     ]);
     const rightHand = isRightHand(agent);
@@ -975,7 +1006,7 @@ export function createToolGateway(deps: {
   async function allToolsWith(ctx: ToolContext, name: string) {
     const all = await allTools(ctx);
     if (all.has(name) || !(await reread(ctx, [name])).reloaded) return all;
-    return allTools(ctx);
+    return listAllTools(ctx);
   }
 
   /**
@@ -1002,11 +1033,13 @@ export function createToolGateway(deps: {
     listing?: ToolListing,
   ): Promise<ToolDefinition[]> {
     const [keys, all, level, decides, catalog] = await Promise.all([
-      grantedScopeKeys(ctx.db, ctx.orgId, ctx.agentId),
+      onceInListing(`gateway:grantedScopeKeys:${ctx.orgId}:${ctx.agentId}`, () =>
+        grantedScopeKeys(ctx.db, ctx.orgId, ctx.agentId),
+      ),
       known ?? allTools(ctx, listing),
-      effectiveApprovalsLevel(ctx.db, ctx, authority),
+      approvalsLevelOf(ctx, authority),
       creatorDecides(ctx, authority),
-      getDataCatalog(ctx.db, ctx.orgId),
+      dataCatalogOf(ctx),
     ]);
     const hand = await rightHandRoutine(ctx, authority, level);
     return [...all.values()]
@@ -1263,7 +1296,7 @@ export function createToolGateway(deps: {
     pageTotals: boolean,
     recordKey?: RecordSelection,
   ): Promise<ToolOutput> {
-    const entry = tool.connectionId ? catalogEntryOf(await getDataCatalog(ctx.db, ctx.orgId), tool.connectionId) : null;
+    const entry = tool.connectionId ? catalogEntryOf(await dataCatalogOf(ctx), tool.connectionId) : null;
     // Thrown errors already have an envelope around just the connector's words.
     if (text !== undefined) {
       const frame = (value: string) => {
@@ -2026,7 +2059,7 @@ export function createToolGateway(deps: {
         authorityOf(ctx),
       ]);
       let all = listed;
-      const level = await effectiveApprovalsLevel(ctx.db, ctx, authority);
+      const level = await approvalsLevelOf(ctx, authority);
       // A directory (tools/directory.ts): `use_tool` runs the tool it names by that tool's own name, so everything
       // below (steps, policy, scope, schema, checks, approval) is that tool's; `find_tools` runs as is. Any tool goes
       // through any `use_tool`, a directory's own and one already listed too: a computer brain's harness may still
@@ -2098,7 +2131,7 @@ export function createToolGateway(deps: {
       if (unknownInDirectory) {
         const again = await reread(ctx, calledNames(sought));
         if (again.reloaded) {
-          all = await allTools(ctx);
+          all = await listAllTools(ctx);
           await resolveNamed();
         }
         if (unknownInDirectory && again.problems.length > 0) {
@@ -2172,7 +2205,7 @@ export function createToolGateway(deps: {
         const kind = toolKind(tool).kind;
         if (!auditsCall(kind, tool, outcome)) return Promise.resolve();
         const at = tool;
-        return getDataCatalog(ctx.db, ctx.orgId).then((catalog) =>
+        return dataCatalogOf(ctx).then((catalog) =>
           recordToolCall(ctx.db, {
             orgId: ctx.orgId,
             agentId: ctx.agentId,
@@ -2308,7 +2341,7 @@ export function createToolGateway(deps: {
         const actions = tool.actions(bare);
         if (actions?.length && actions.every((a) => actionLevel(a) === "read")) {
           const read: ToolDefinition = { ...tool, scope: tool.readScope, sensitive: false };
-          freshKeys = await freshGrantedKeys(ctx.db, ctx.orgId, ctx.agentId);
+          freshKeys = await grantedKeysOf(ctx);
           if (isAllowed(accessWithNeeds(freshKeys, read).state)) {
             tool = read;
             call = { ...call, input: bare };
@@ -2365,7 +2398,7 @@ export function createToolGateway(deps: {
       }
       // A directory's search lists only tools the agent already holds; each real tool is checked on its own.
       if (tool !== directoryTool) {
-        const granted = freshKeys ?? (await freshGrantedKeys(ctx.db, ctx.orgId, ctx.agentId));
+        const granted = freshKeys ?? (await grantedKeysOf(ctx));
         const access = accessWithNeeds(granted, tool);
         if (!isAllowed(access.state)) {
           const refusal = await refusalOf(ctx, tool, access, granted);
@@ -2492,7 +2525,7 @@ export function createToolGateway(deps: {
       }
       // The workspace's guardrails (docs/adr/doug-0136-guardrails-and-governance.md), on every brain: the web domains
       // and recipients it allows, what DLP finds in what leaves, and the calls it says a person approves.
-      const guardrails = await getGuardrailsConfig(ctx.db, ctx.orgId);
+      const guardrails = await guardrailsOf(ctx);
       const destination = destinationBlock(guardrails, tool, call.input);
       if (destination) return finish(destination, "refused");
       /** Why the workspace's DLP holds this call for a person (`approve`), when it does. */
@@ -2547,7 +2580,7 @@ export function createToolGateway(deps: {
        * standing rule, a merge allowed alone, "Nunca perguntar"), and its card offers no "Aprovar sempre".
        */
       // A source the data catalog classifies sensitive: a person approves every access (docs/adr/doug-0152-data-foundation.md).
-      const catalogAsks = asksForAccess(catalogEntryOf(await getDataCatalog(ctx.db, ctx.orgId), tool.connectionId))
+      const catalogAsks = asksForAccess(catalogEntryOf(await dataCatalogOf(ctx), tool.connectionId))
         ? "The workspace's data catalog classifies this source as sensitive: a person approves every access."
         : null;
       const check = await checkToolCall(tool, call.input, ctx);

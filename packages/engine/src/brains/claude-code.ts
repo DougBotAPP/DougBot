@@ -446,7 +446,10 @@ export function createClaudeCodeBrain(deps: ClaudeCodeBrainDeps): Brain {
         yield err("no_session", "This agent has no computer for Claude Code.", true);
         return;
       }
-      const status = await deps.hub.status(session.machineId).catch(() => null);
+      const status =
+        turn.machineStatus !== undefined
+          ? turn.machineStatus
+          : await deps.hub.status(session.machineId).catch(() => null);
       const unavailable = claudeCodeAvailability(status, turn.account);
       if (unavailable) {
         yield unavailable;
@@ -463,11 +466,12 @@ export function createClaudeCodeBrain(deps: ClaudeCodeBrainDeps): Brain {
         if (event) queue.push({ kind: "event", event: toBrainEvent(event) });
       });
       try {
-        const [agent, personalMcp] = await Promise.all([
+        const [agent, personalMcp, rawPermissions] = await Promise.all([
           deps.agentScope(turn),
           Promise.resolve(deps.personalMcp?.(turn) ?? false),
+          Promise.resolve(deps.permissions?.(turn)),
         ]);
-        const permissions = askingPermissions(await deps.permissions?.(turn), (status?.protocol ?? 0) >= ASKS_PROTOCOL);
+        const permissions = askingPermissions(rawPermissions, (status?.protocol ?? 0) >= ASKS_PROTOCOL);
         // The team's right hand on a plan (ADR 0137 §4): only a runner that locks the CLI down to our tools gets it,
         // in its own empty folder, with no checkout and none of the owner's servers.
         const chat = permissions?.mode === "chat";
@@ -489,11 +493,14 @@ export function createClaudeCodeBrain(deps: ClaudeCodeBrainDeps): Brain {
           );
           return;
         }
-        const code = chat ? null : await (turn.code ?? deps.prepare?.(turn, io.signal))?.catch(() => null);
-        const cliMcp =
+        const [code, cliMcp] = await Promise.all([
+          chat
+            ? Promise.resolve(null)
+            : Promise.resolve(turn.code ?? deps.prepare?.(turn, io.signal)).catch(() => null),
           (permissions?.mode ?? "work") === "work" && (status?.protocol ?? 0) >= CLI_MCP_PROTOCOL
-            ? await deps.cliMcp?.(turn, session.machineId).catch(() => undefined)
-            : undefined;
+            ? Promise.resolve(deps.cliMcp?.(turn, session.machineId)).catch(() => undefined)
+            : Promise.resolve(undefined),
+        ]);
         // A runner that takes the conversation apart reads it at the start of the session: the system text stays the
         // agent's, the same in each of its conversations (and its cached prefix with it).
         const apart = (status?.protocol ?? 0) >= CONVERSATION_PROTOCOL;

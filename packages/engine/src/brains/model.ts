@@ -2,6 +2,7 @@ import type { BrainEffort } from "@dougbot/adapters";
 import { type ModelMessage, modelInfo, modelProvider, type SystemBlock, type ToolSpec } from "@dougbot/providers";
 import type { Agent } from "../agents";
 import { turnNotes } from "../context";
+import { EXPAND_TOOL } from "../context/tools";
 import { cutOldToolSteps } from "../context-budget";
 import type { GatewayResult, ModelGateway } from "../gateway";
 import { type PrefixHashes, prefixHashes } from "../prompt-prefix";
@@ -61,6 +62,38 @@ export class ModelBrain implements Brain {
   last: GatewayResult | null = null;
   /** The prompt-cache prefix the last `run()` sent, segment by segment (`prompt-prefix.ts`). */
   prefix: PrefixHashes | null = null;
+  private cutCache: {
+    hasExpand: boolean;
+    messages: ModelMessage[];
+    contents: ModelMessage["content"][];
+    result: ModelMessage[];
+  } | null = null;
+  private notesCache: {
+    notesAt: number | undefined;
+    system: SystemBlock[];
+    systemTexts: string[];
+    prefixMessages: ModelMessage[];
+    prefixContents: ModelMessage["content"][];
+    laidSystem: SystemBlock[];
+    laidNotes: { at: number; text: string } | undefined;
+    unmarkedTrigger: ModelMessage | undefined;
+  } | null = null;
+  private toolsCache: {
+    tools: BrainTurn["tools"];
+    specs: ToolSpec[];
+    hasExpand: boolean;
+  } | null = null;
+  private prefixCache: {
+    model: string;
+    tools: ToolSpec[] | undefined;
+    system: SystemBlock[];
+    first: ModelMessage | undefined;
+    firstRole: ModelMessage["role"] | undefined;
+    firstContent: ModelMessage["content"] | undefined;
+    notes0: { at: number; text: string } | undefined;
+    notes0Text: string | undefined;
+    hashes: PrefixHashes;
+  } | null = null;
 
   constructor(private readonly options: ModelBrainOptions) {}
 
@@ -73,15 +106,84 @@ export class ModelBrain implements Brain {
     const { agent } = this.options;
     const conversation = this.options.conversation();
     const { system, notesAt } = conversation;
-    const messages = cutOldToolSteps(conversation.messages, turn.tools);
-    const laid = turnNotes(system, notesAt, messages);
+    const prevTools = this.toolsCache;
+    const toolsSame =
+      prevTools !== null &&
+      prevTools.tools.length === turn.tools.length &&
+      prevTools.tools.every((t, i) => t === turn.tools[i]);
+    const specs: ToolSpec[] = toolsSame
+      ? prevTools.specs
+      : turn.tools.map((t) => ({
+          name: t.name,
+          description: t.description,
+          inputSchema: apiToolSchema(t.inputSchema),
+          ...(t.stable ? { stable: true } : {}),
+        }));
+    const hasExpand = toolsSame ? prevTools.hasExpand : turn.tools.some((t) => t.name === EXPAND_TOOL);
+    if (!toolsSame) this.toolsCache = { tools: [...turn.tools], specs, hasExpand };
+
+    const rawMessages = conversation.messages;
+    const prevCut = this.cutCache;
+    let messages: ModelMessage[];
+    if (!hasExpand) {
+      messages = rawMessages;
+    } else if (
+      prevCut?.hasExpand &&
+      prevCut.messages.length === rawMessages.length &&
+      prevCut.messages.every((m, i) => m === rawMessages[i] && prevCut.contents[i] === rawMessages[i]?.content)
+    ) {
+      messages = prevCut.result;
+    } else {
+      messages = cutOldToolSteps(rawMessages, turn.tools);
+      this.cutCache = {
+        hasExpand,
+        messages: [...rawMessages],
+        contents: rawMessages.map((m) => m.content),
+        result: messages,
+      };
+    }
+
+    // `turnNotes` only reads `system`, `notesAt`, and `messages[0..notesAt]`: reuse across tool steps when unchanged.
+    const prefixLen = notesAt === undefined ? 0 : Math.min(messages.length, notesAt + 1);
+    const prevNotes = this.notesCache;
+    const notesSame =
+      prevNotes !== null &&
+      prevNotes.notesAt === notesAt &&
+      prevNotes.system.length === system.length &&
+      prevNotes.system.every((b, i) => b === system[i] && prevNotes.systemTexts[i] === system[i]?.text) &&
+      prevNotes.prefixMessages.length === prefixLen &&
+      prevNotes.prefixMessages.every(
+        (m, i) => m === messages[i] && prevNotes.prefixContents[i] === messages[i]?.content,
+      );
+    let laidSystem: SystemBlock[];
+    let laidNotes: { at: number; text: string } | undefined;
+    let laidMessages: ModelMessage[];
+    if (notesSame) {
+      laidSystem = prevNotes.laidSystem;
+      laidNotes = prevNotes.laidNotes;
+      if (notesAt !== undefined && prevNotes.unmarkedTrigger !== undefined) {
+        laidMessages = messages.slice();
+        laidMessages[notesAt] = prevNotes.unmarkedTrigger;
+      } else {
+        laidMessages = messages;
+      }
+    } else {
+      const laid = turnNotes(system, notesAt, messages);
+      laidSystem = laid.system;
+      laidNotes = laid.notes;
+      laidMessages = laid.messages ?? messages;
+      this.notesCache = {
+        notesAt,
+        system: [...system],
+        systemTexts: system.map((b) => b.text),
+        prefixMessages: messages.slice(0, prefixLen),
+        prefixContents: messages.slice(0, prefixLen).map((m) => m.content),
+        laidSystem,
+        laidNotes,
+        unmarkedTrigger: notesAt !== undefined && laid.messages ? laid.messages[notesAt] : undefined,
+      };
+    }
     const effort = turn.effort ?? defaultModelEffort(agent.model);
-    const specs: ToolSpec[] = turn.tools.map((t) => ({
-      name: t.name,
-      description: t.description,
-      inputSchema: apiToolSchema(t.inputSchema),
-      ...(t.stable ? { stable: true } : {}),
-    }));
     return {
       orgId: turn.orgId,
       agentId: turn.agentId,
@@ -89,9 +191,9 @@ export class ModelBrain implements Brain {
       runId: turn.runId,
       personId: turn.personId ?? null,
       personWaiting: turn.personWaiting ?? false,
-      system: laid.system,
-      messages: laid.messages ?? messages,
-      ...(laid.notes ? { notes: laid.notes } : {}),
+      system: laidSystem,
+      messages: laidMessages,
+      ...(laidNotes ? { notes: laidNotes } : {}),
       tools: specs.length > 0 ? specs : undefined,
       // The agent's effort, or "Automático"'s; the API takes low, medium and high. A fixed economic-tier model with
       // no effort set thinks low by default (doug-0226: output tokens are the expensive side; low still answers
@@ -116,7 +218,37 @@ export class ModelBrain implements Brain {
     const { gateway, maxOutputTokens } = this.options;
     this.last = null;
     const request = this.request(turn);
-    this.prefix = prefixHashes({ ...request, model: this.options.agent.model });
+    const model = this.options.agent.model;
+    const first = request.messages[0];
+    const notes0 = request.notes?.at === 0 ? request.notes : undefined;
+    const prevPrefix = this.prefixCache;
+    if (
+      prevPrefix !== null &&
+      prevPrefix.model === model &&
+      prevPrefix.tools === request.tools &&
+      prevPrefix.system === request.system &&
+      prevPrefix.first === first &&
+      prevPrefix.firstRole === first?.role &&
+      prevPrefix.firstContent === first?.content &&
+      prevPrefix.notes0 === notes0 &&
+      prevPrefix.notes0Text === notes0?.text
+    ) {
+      this.prefix = prevPrefix.hashes;
+    } else {
+      const hashes = prefixHashes({ ...request, model });
+      this.prefixCache = {
+        model,
+        tools: request.tools,
+        system: request.system,
+        first,
+        firstRole: first?.role,
+        firstContent: first?.content,
+        notes0,
+        notes0Text: notes0?.text,
+        hashes,
+      };
+      this.prefix = hashes;
+    }
     const deltas = eventQueue<BrainEvent>();
     const call = gateway
       .stream({

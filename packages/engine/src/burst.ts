@@ -8,6 +8,9 @@ const { messages } = schema;
 /** However long a person keeps writing, a run started on their message waits at most this many quiet windows. */
 export const BURST_MAX_WINDOWS = 4;
 
+/** Safety margin above the local clock so app/DB clock skew never skips an open burst window. */
+export const CLOCK_SKEW_MARGIN_MS = 2_000;
+
 /**
  * Without a sign of more coming (a `user.typing` from the person here, or another message of theirs), the wait ends
  * this long after their message instead of the whole window: long enough for the typing frame the apps send the
@@ -115,6 +118,8 @@ export async function waitForBurst(
   signal?: AbortSignal,
   /** With it, the wait ends after `typingGraceMs` when the person hasn't typed since their message (`typingLogFor`). */
   typing?: TypingLog,
+  /** Called once right before the first real sleep (never when the window is already over). */
+  onSleep?: () => void,
 ): Promise<void> {
   const author = trigger.authorUserId;
   if (!author || quietMs <= 0) return;
@@ -124,7 +129,7 @@ export async function waitForBurst(
       ? (offset: number) =>
           (typing.lastTyped(where) ?? Number.NEGATIVE_INFINITY) + offset >= trigger.createdAt.getTime()
       : null;
-  await waitQuiet(db, { ...trigger, authorUserId: author }, quietMs, signal, typed, typingGraceMs(trigger));
+  await waitQuiet(db, { ...trigger, authorUserId: author }, quietMs, signal, typed, typingGraceMs(trigger), onSleep);
 }
 
 async function waitQuiet(
@@ -135,14 +140,18 @@ async function waitQuiet(
   /** Whether the person typed after their message, given the database clock minus this process's. */
   typed: ((offset: number) => boolean) | null,
   graceMs: number,
+  onSleep?: () => void,
 ): Promise<void> {
   const author = trigger.authorUserId;
+  const from = trigger.createdAt.getTime();
+  // Once the hard cap plus a clock-skew margin has already elapsed, no burst window can remain open.
+  if (Date.now() - from >= quietMs * BURST_MAX_WINDOWS + CLOCK_SKEW_MARGIN_MS) return;
   // Parar or a shutdown drain ends the wait at once: the run frees its slot instead of sitting out the window.
   const aborted = signal
     ? new Promise<void>((resolve) => signal.addEventListener("abort", () => resolve(), { once: true }))
     : null;
-  const from = trigger.createdAt.getTime();
   const cap = from + quietMs * BURST_MAX_WINDOWS;
+  let notifiedSleep = false;
   for (;;) {
     if (signal?.aborted) return;
     // Message times come from the database's clock: the wait is measured on it too, never the app's.
@@ -168,6 +177,10 @@ async function waitQuiet(
     const quiet = typed && !typed(row.now - Date.now()) && last - from < 1;
     const wait = Math.min(quiet ? from + Math.min(graceMs, quietMs) : last + quietMs, cap) - row.now;
     if (wait <= 0) return;
+    if (!notifiedSleep) {
+      notifiedSleep = true;
+      onSleep?.();
+    }
     const nap = Bun.sleep(Math.min(wait, quietMs));
     await (aborted ? Promise.race([nap, aborted]) : nap);
   }

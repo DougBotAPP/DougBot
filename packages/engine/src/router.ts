@@ -11,6 +11,7 @@ import {
   isNull,
   lte,
   ne,
+  or,
   schema,
   sql,
 } from "@dougbot/db";
@@ -1019,6 +1020,95 @@ export async function routeMessage(
   if (deps.hasAi && !(await deps.hasAi(message.orgId))) return unrouted(NO_AI);
   if (await deps.platformCapReached?.(message.orgId)) return unrouted(PLATFORM_CAP);
   const quietMs = byAgent ? 0 : (deps.quietMs ?? 0);
+  if (quietMs > 0 && !byAgent && message.authorUserId && message.mentionedUserIds.length > 0) {
+    // A person-to-person @mention is for people unless it directly answers a candidate agent's recent question
+    // to this person. Check the single latest message from someone else before holding a worker slot for `quietMs`.
+    const [latestOther, [channelExists]] = await Promise.all([
+      db
+        .select({
+          authorAgentId: messages.authorAgentId,
+          mentionedUserIds: messages.mentionedUserIds,
+          body: messages.body,
+          createdAt: messages.createdAt,
+        })
+        .from(messages)
+        .where(
+          and(
+            eq(messages.orgId, message.orgId),
+            eq(messages.channelId, message.channelId),
+            message.threadId
+              ? or(eq(messages.threadId, message.threadId), eq(messages.id, message.threadId))
+              : isNull(messages.threadId),
+            isNull(messages.deletedAt),
+            ne(messages.id, message.id),
+            lte(messages.createdAt, message.createdAt),
+            sql`${messages.authorUserId} is distinct from ${message.authorUserId}`,
+          ),
+        )
+        .orderBy(desc(messages.createdAt))
+        .limit(1)
+        .then((rows) => rows[0]),
+      db
+        .select({ id: channels.id })
+        .from(channels)
+        .where(and(eq(channels.id, message.channelId), eq(channels.orgId, message.orgId))),
+    ]);
+    if (!channelExists) return { runs: [], skipped: "message_missing" };
+    const answeredAgent =
+      latestOther?.authorAgentId &&
+      candidates.some((a) => a.agentId === latestOther.authorAgentId) &&
+      latestOther.mentionedUserIds.includes(message.authorUserId) &&
+      hasQuestionMark(latestOther.body) &&
+      message.createdAt.getTime() - latestOther.createdAt.getTime() <= ASKED_REPLY_WINDOW_MS;
+    if (!answeredAgent) return unrouted("for people");
+  }
+  const readChannel = () =>
+    db
+      .select({ id: channels.id, name: channels.name, topic: channels.topic })
+      .from(channels)
+      .where(and(eq(channels.id, message.channelId), eq(channels.orgId, message.orgId)));
+  const readPeople = () =>
+    db
+      .select({ id: users.id, name: users.name, handle: organizationMembers.handle })
+      .from(organizationMembers)
+      .innerJoin(users, eq(users.id, organizationMembers.userId))
+      .where(eq(organizationMembers.orgId, message.orgId));
+  const readPersonal = () => isPersonalWorkspace(db, message.orgId);
+  const readGranted = (ids: string[]) =>
+    db
+      .select({ agentId: agentScopes.agentId, scope: agentScopes.scope, connectionLabel: connectorConnections.label })
+      .from(agentScopes)
+      .leftJoin(
+        connectorConnections,
+        and(
+          eq(connectorConnections.id, agentScopes.connectionId),
+          isNull(connectorConnections.revokedAt),
+          isNull(connectorConnections.ownerUserId),
+        ),
+      )
+      .where(and(eq(agentScopes.orgId, message.orgId), inArray(agentScopes.agentId, ids)));
+  const readConnections = () =>
+    db
+      .select({ label: connectorConnections.label })
+      .from(connectorConnections)
+      .where(
+        and(
+          eq(connectorConnections.orgId, message.orgId),
+          isNull(connectorConnections.revokedAt),
+          isNull(connectorConnections.ownerUserId),
+        ),
+      );
+  const readMachines = (ids: string[]) =>
+    agentMachines(db, message.orgId, ids).catch(() => new Map<string, TeamMachine>());
+
+  let prefetched: {
+    channel: ReturnType<typeof readChannel>;
+    people: ReturnType<typeof readPeople>;
+    personal: ReturnType<typeof readPersonal>;
+    granted: ReturnType<typeof readGranted>;
+    connections: ReturnType<typeof readConnections>;
+    machineOf: ReturnType<typeof readMachines>;
+  } | null = null;
   if (quietMs > 0) {
     const end = message.createdAt.getTime() + quietMs;
     // Token-trim B11: past a short grace, the rest of the window only while the person is typing here.
@@ -1034,19 +1124,31 @@ export async function routeMessage(
         userId: message.authorUserId as string,
       }) ?? Number.NEGATIVE_INFINITY) >= from;
     const grace = from + Math.min(typingGraceMs(message), quietMs);
+    const nowMs = Date.now();
+    const willSleep = (log !== null && grace > nowMs) || ((!log || typed()) && end > nowMs);
+    if (willSleep) {
+      const candidateIds = candidates.map((c) => c.agentId);
+      prefetched = {
+        channel: readChannel(),
+        people: readPeople(),
+        personal: readPersonal(),
+        granted: readGranted(candidateIds),
+        connections: readConnections(),
+        machineOf: readMachines(candidateIds),
+      };
+      for (const p of Object.values(prefetched)) p.catch(() => {});
+    }
     // ponytail: the wait holds a worker slot; a delayed job of its own if routing ever runs short of slots.
     if (log && grace > Date.now()) await Bun.sleep(grace - Date.now());
     if (!log || typed()) {
       const wait = end - Date.now();
       if (wait > 0) await Bun.sleep(wait);
     }
-    if (await continuedSoon(db, message, quietMs)) return { runs: [], skipped: "continued" };
+    if (await continuedSoon(db, message, quietMs)) {
+      if (prefetched) await Promise.allSettled(Object.values(prefetched));
+      return { runs: [], skipped: "continued" };
+    }
   }
-  const [channel] = await db
-    .select({ id: channels.id, name: channels.name, topic: channels.topic })
-    .from(channels)
-    .where(and(eq(channels.id, message.channelId), eq(channels.orgId, message.orgId)));
-  if (!channel) return { runs: [], skipped: "message_missing" };
   const historyOf = (where: ReturnType<typeof and>) =>
     db
       .select({
@@ -1080,7 +1182,8 @@ export async function routeMessage(
         and(eq(routingDecisions.orgId, messages.orgId), eq(routingDecisions.messageId, messages.id)),
       )
       .where(and(eq(messages.orgId, message.orgId), eq(messages.channelId, message.channelId), where));
-  const [history, [root], people, personal] = await Promise.all([
+  const [[channel], history, [root], people, personal] = await Promise.all([
+    prefetched ? prefetched.channel : readChannel(),
     historyOf(
       and(
         isNull(messages.deletedAt),
@@ -1095,14 +1198,14 @@ export async function routeMessage(
       .limit(ROUTER_SLICE.messages),
     // A reply in a thread: the message it is under is what the thread is about, however long ago.
     message.threadId ? historyOf(and(eq(messages.id, message.threadId), isNull(messages.deletedAt))) : [],
-    db
-      .select({ id: users.id, name: users.name, handle: organizationMembers.handle })
-      .from(organizationMembers)
-      .innerJoin(users, eq(users.id, organizationMembers.userId))
-      .where(eq(organizationMembers.orgId, message.orgId)),
+    prefetched ? prefetched.people : readPeople(),
     // A personal workspace (ADR 0159): the person mostly talks to their agents, not to other people.
-    isPersonalWorkspace(db, message.orgId),
+    prefetched ? prefetched.personal : readPersonal(),
   ]);
+  if (!channel) {
+    if (prefetched) await Promise.allSettled(Object.values(prefetched));
+    return { runs: [], skipped: "message_missing" };
+  }
   // The person's messages right before this one, here, each within the quiet period of the next and one the
   // router decides on itself (`routable`): decided with it, as one message (their own jobs stopped as `continued`).
   const run: typeof history = [];
@@ -1135,7 +1238,10 @@ export async function routeMessage(
   const answersAgent = onlyMentions ? null : askedAgentId;
   // Decide before loading capabilities or asking a model. No fallback or reaction
   // may take a message for people, even when it also names an agent in passing.
-  if (mentionsPeople && !answersAgent) return unrouted("for people");
+  if (mentionsPeople && !answersAgent) {
+    if (prefetched) await Promise.allSettled(Object.values(prefetched));
+    return unrouted("for people");
+  }
 
   if (byAgent) {
     // Bringing someone in: agents that already spoke here aren't new voices. Filter before loading scopes/connections/machines.
@@ -1149,42 +1255,10 @@ export async function routeMessage(
   // What each one can reach, by name ("Sentry"): a question about an app goes to who has it. A person's own
   // connection is never named: the router's reason is read by the whole conversation.
   const [granted, connections, machineOf] = await Promise.all([
-    db
-      .select({ agentId: agentScopes.agentId, scope: agentScopes.scope, connectionLabel: connectorConnections.label })
-      .from(agentScopes)
-      .leftJoin(
-        connectorConnections,
-        and(
-          eq(connectorConnections.id, agentScopes.connectionId),
-          isNull(connectorConnections.revokedAt),
-          isNull(connectorConnections.ownerUserId),
-        ),
-      )
-      .where(
-        and(
-          eq(agentScopes.orgId, message.orgId),
-          inArray(
-            agentScopes.agentId,
-            candidates.map((c) => c.agentId),
-          ),
-        ),
-      ),
-    db
-      .select({ label: connectorConnections.label })
-      .from(connectorConnections)
-      .where(
-        and(
-          eq(connectorConnections.orgId, message.orgId),
-          isNull(connectorConnections.revokedAt),
-          isNull(connectorConnections.ownerUserId),
-        ),
-      ),
+    prefetched ? prefetched.granted : readGranted(candidates.map((c) => c.agentId)),
+    prefetched ? prefetched.connections : readConnections(),
     // Which computer each works on, said only when they span several (docs/adr/doug-0160-cross-machine-agent-channels.md).
-    agentMachines(
-      db,
-      message.orgId,
-      candidates.map((c) => c.agentId),
-    ).catch(() => new Map<string, TeamMachine>()),
+    prefetched ? prefetched.machineOf : readMachines(candidates.map((c) => c.agentId)),
   ]);
   const orgApps = connections.map((c) => c.label);
   for (const c of candidates) {

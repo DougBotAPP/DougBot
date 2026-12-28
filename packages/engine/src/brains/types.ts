@@ -14,6 +14,7 @@ import {
 import type { ToolImage } from "@dougbot/providers";
 import { planOf } from "@dougbot/providers/plans";
 import type { CodeSetup } from "../git/machine";
+import type { MachineStatus } from "../machine-hub";
 import type { SessionReplacement, SessionStartReason } from "./session-metrics";
 
 export type BrainKind = "model" | "claude_code" | "codex" | "cursor" | "opencode" | "grok" | "antigravity" | "devin";
@@ -227,6 +228,10 @@ export interface BrainTurn {
    * starting one (`prepareAgentCode`).
    */
   code?: Promise<CodeSetup | null>;
+  /**
+   * Computer brains: machine status already read before launching the turn, skipping a duplicate `machines.status` RPC.
+   */
+  machineStatus?: MachineStatus | null;
 }
 
 export interface ToolResult {
