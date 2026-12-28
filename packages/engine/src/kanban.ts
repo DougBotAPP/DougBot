@@ -212,14 +212,14 @@ function validHttpUrl(raw: string): string {
 /** Who may read: any active member, or an agent of this workspace. */
 async function mayRead(db: Database, actor: KanbanActor, orgId: string) {
   if (actor.type === "person") {
-    await requireActiveMembership(db, actor.userId, orgId);
-    return;
+    return requireActiveMembership(db, actor.userId, orgId);
   }
   const [agent] = await db
     .select({ id: agents.id })
     .from(agents)
     .where(and(eq(agents.id, actor.agentId), eq(agents.orgId, orgId)));
   if (!agent) throw new ForbiddenError();
+  return null;
 }
 
 /** Who may change: a member who may post (a read-only guest only looks), or an agent of this workspace. */
@@ -811,33 +811,46 @@ async function recordCardActivity(
 // ── Boards ────────────────────────────────────────────────────────────────────────────────────────────────────────
 
 export async function listBoards(db: Database, actor: KanbanActor, orgId: string): Promise<KanbanBoardSummary[]> {
-  await mayRead(db, actor, orgId);
-  const rows = await db
-    .select({
-      board: kanbanBoards,
-      // Named in full: Drizzle writes a lone table's columns without it, which the subquery would read as its own.
-      lists: sql<number>`(select count(*)::int from "kanban_lists" l where l.board_id = "kanban_boards"."id")`,
-      cards: sql<number>`(select count(*)::int from "kanban_cards" c where c.board_id = "kanban_boards"."id" and c.archived_at is null)`,
-      done: sql<number>`(select count(*)::int from "kanban_cards" c where c.board_id = "kanban_boards"."id" and c.archived_at is null and c.done)`,
-    })
-    .from(kanbanBoards)
-    .where(eq(kanbanBoards.orgId, orgId))
-    .orderBy(desc(kanbanBoards.updatedAt));
-
-  const visibleRows = await filterVisibleBoards(
-    db,
-    actor,
-    orgId,
-    rows.map((r) => ({ ...r.board, _meta: r })),
-  );
-
+  const actorMembership = await mayRead(db, actor, orgId);
   const uid = actor.type === "person" ? actor.userId : (actor.onBehalfOfUserId ?? null);
-  const membership = uid ? await getMembership(db, uid, orgId) : null;
+  const [boards, membership] = await Promise.all([
+    db.select().from(kanbanBoards).where(eq(kanbanBoards.orgId, orgId)).orderBy(desc(kanbanBoards.updatedAt)),
+    actorMembership ? Promise.resolve(actorMembership) : uid ? getMembership(db, uid, orgId) : Promise.resolve(null),
+  ]);
+
+  const visibleBoards = await filterVisibleBoards(db, actor, orgId, boards);
+  if (visibleBoards.length === 0) return [];
+
+  const boardIds = visibleBoards.map((b) => b.id);
+  const [listRows, cardRows] = await Promise.all([
+    db
+      .select({
+        boardId: kanbanLists.boardId,
+        lists: sql<number>`count(*)::int`,
+      })
+      .from(kanbanLists)
+      .where(and(eq(kanbanLists.orgId, orgId), inArray(kanbanLists.boardId, boardIds)))
+      .groupBy(kanbanLists.boardId),
+    db
+      .select({
+        boardId: kanbanCards.boardId,
+        cards: sql<number>`count(*)::int`,
+        done: sql<number>`(count(*) filter (where ${kanbanCards.done}))::int`,
+      })
+      .from(kanbanCards)
+      .where(and(eq(kanbanCards.orgId, orgId), inArray(kanbanCards.boardId, boardIds), isNull(kanbanCards.archivedAt)))
+      .groupBy(kanbanCards.boardId),
+  ]);
+
+  const listCounts = new Map(listRows.map((r) => [r.boardId, Number(r.lists ?? 0)]));
+  const cardCounts = new Map(
+    cardRows.map((r) => [r.boardId, { cards: Number(r.cards ?? 0), done: Number(r.done ?? 0) }]),
+  );
   const isOrgAdmin = membership ? membership.role === "owner" || can(membership, "administrator") : false;
 
-  return visibleRows.map((entry) => {
-    const { board, lists, cards, done } = entry._meta;
+  return visibleBoards.map((board) => {
     const isCreator = Boolean(uid && board.createdByType === "person" && board.createdById === uid);
+    const counts = cardCounts.get(board.id);
     return {
       id: board.id,
       name: board.name,
@@ -847,9 +860,9 @@ export async function listBoards(db: Database, actor: KanbanActor, orgId: string
       views: board.views ?? [],
       audience: boardAudienceOf(board),
       canManageAccess: Boolean(uid && (isCreator || isOrgAdmin)),
-      lists: Number(lists ?? 0),
-      cards: Number(cards ?? 0),
-      done: Number(done ?? 0),
+      lists: listCounts.get(board.id) ?? 0,
+      cards: counts?.cards ?? 0,
+      done: counts?.done ?? 0,
       createdBy: { type: board.createdByType, id: board.createdById },
       createdAt: board.createdAt.toISOString(),
       updatedAt: board.updatedAt.toISOString(),

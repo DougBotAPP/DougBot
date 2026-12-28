@@ -14,6 +14,7 @@ import {
   ne,
   notInArray,
   or,
+  rowsOf,
   type SQL,
   schema,
   sql,
@@ -29,11 +30,11 @@ import { publishUserEvent } from "./events";
 import type { PreviewMediaKind, PreviewMeta } from "./message-preview";
 import { noticeOn, noticePrefsOf, readNoticePrefs } from "./notice-prefs";
 import { listMemberships, requirePermission } from "./organizations";
-import { enqueuePush } from "./push";
+import { enqueuePush, pushWorthy } from "./push";
 import type { RoutineAlertCard, RoutineAlertReply } from "./routine-alerts";
 import type { ApprovalOrigin } from "./tools/run-policy";
 
-const { notifications, organizationMembers } = schema;
+const { notifications, organizationMembers, outbox, pushDevices } = schema;
 
 /**
  * In-app notifications: one inbox per person per organization.
@@ -912,7 +913,7 @@ export async function resolveNotifications(
     users.add(r.userId);
     await publishUserEvent(deps.pubsub, orgId, r.userId, { type: "notification.removed", id: r.id });
   }
-  for (const userId of users) await publishCounts(deps, orgId, userId);
+  await publishCountsForUsers(deps, orgId, [...users]);
   return rows.length;
 }
 
@@ -1223,9 +1224,11 @@ export type AlertPlace = Pick<NotificationSource, "channelId" | "threadId" | "me
 export async function placeRoutineAlerts(
   deps: NotificationDeps,
   orgId: string,
-  match: { userId: string; groupKey: string } | { userId: string; channelId: string },
+  match: { userId: string; groupKey: string | string[] } | { userId: string; channelId: string },
   place: AlertPlace | null,
 ) {
+  const groupKeys = "groupKey" in match ? [match.groupKey].flat() : null;
+  if (groupKeys && groupKeys.length === 0) return;
   const kept = sql`${notifications.source} - 'channelId' - 'threadId' - 'messageId' - 'dmId'`;
   const rows = await deps.db
     .update(notifications)
@@ -1235,9 +1238,9 @@ export async function placeRoutineAlerts(
         eq(notifications.orgId, orgId),
         eq(notifications.userId, match.userId),
         eq(notifications.kind, "routine_alert"),
-        "groupKey" in match
-          ? and(eq(notifications.groupKey, match.groupKey), isNull(notifications.doneAt))
-          : sql`${notifications.source}->>'channelId' = ${match.channelId}`,
+        groupKeys
+          ? and(inArray(notifications.groupKey, groupKeys), isNull(notifications.doneAt))
+          : sql`${notifications.source}->>'channelId' = ${(match as { userId: string; channelId: string }).channelId}`,
       ),
     )
     .returning();
@@ -1328,6 +1331,8 @@ export async function retargetNotifications(
     .select()
     .from(notifications)
     .where(and(eq(notifications.orgId, orgId), eq(notifications.groupKey, groupKey), isNull(notifications.doneAt)));
+  const updates: { id: string; source: Record<string, unknown>; latest: Record<string, unknown> }[] = [];
+  const byId = new Map<string, { row: Row; source: Record<string, unknown>; latest: Record<string, unknown> }>();
   const done: string[] = [];
   for (const r of rows) {
     const next = pick(r.userId);
@@ -1335,16 +1340,43 @@ export async function retargetNotifications(
       done.push(r.userId);
       continue;
     }
+    const source = { ...r.source, ...next.source };
+    const latest = compact({ ...r.latest, ...next.latest }) as Record<string, unknown>;
+    updates.push({ id: r.id, source, latest });
+    byId.set(r.id, { row: r, source, latest });
+  }
+  if (updates.length === 1) {
+    const u = updates[0] as (typeof updates)[number];
     const [row] = await deps.db
       .update(notifications)
-      .set({ source: { ...r.source, ...next.source }, latest: compact({ ...r.latest, ...next.latest }) })
-      .where(eq(notifications.id, r.id))
+      .set({ source: u.source, latest: u.latest })
+      .where(eq(notifications.id, u.id))
       .returning();
     if (row)
-      await publishUserEvent(deps.pubsub, orgId, r.userId, {
+      await publishUserEvent(deps.pubsub, orgId, row.userId, {
         type: "notification.upserted",
         notification: notificationView(row),
       });
+  } else if (updates.length > 1) {
+    const updated = rowsOf<{ id: string }>(
+      await deps.db.execute(sql`update ${notifications} n
+        set source = v.source, latest = v.latest
+        from jsonb_to_recordset(${JSON.stringify(updates)}::jsonb) as v(id uuid, source jsonb, latest jsonb)
+        where n.org_id = ${orgId}::uuid and n.id = v.id
+        returning n.id`),
+    );
+    await Promise.all(
+      updated.flatMap(({ id }) => {
+        const entry = byId.get(id);
+        if (!entry) return [];
+        return [
+          publishUserEvent(deps.pubsub, orgId, entry.row.userId, {
+            type: "notification.upserted",
+            notification: notificationView({ ...entry.row, source: entry.source, latest: entry.latest }),
+          }),
+        ];
+      }),
+    );
   }
   if (done.length) await resolveNotifications(deps, orgId, { groupKey, userIds: done });
 }
@@ -1377,17 +1409,72 @@ export async function remindNotifications(
       ),
     )
     .returning();
-  for (const row of rows) {
-    const prefs = await readNoticePrefs(deps.db, orgId, row.userId);
-    if (!(row.snoozedUntil && row.snoozedUntil.getTime() > now.getTime()))
-      await publishUserEvent(deps.pubsub, orgId, row.userId, {
-        type: "notification.upserted",
-        notification: notificationView(row),
-        alert: noticeOn(prefs, row.kind, row.waiting),
-      });
-    await publishCounts(deps, orgId, row.userId);
-    await enqueuePush(deps.db, row, now, prefs, `push.send:${row.id}:${key}`).catch(() => false);
+  if (rows.length === 0) return 0;
+  const userIds = [...new Set(rows.map((r) => r.userId))];
+  const pushCandidateUsers = [
+    ...new Set(
+      rows
+        .filter((r) => !r.readAt && !r.doneAt && !(r.snoozedUntil && r.snoozedUntil.getTime() > now.getTime()))
+        .map((r) => r.userId),
+    ),
+  ];
+  const [prefRows, hasDevice, countsByUser] = await Promise.all([
+    deps.db
+      .select({ userId: organizationMembers.userId, prefs: organizationMembers.noticePrefs })
+      .from(organizationMembers)
+      .where(and(eq(organizationMembers.orgId, orgId), inArray(organizationMembers.userId, userIds))),
+    usersWithPushDevices(deps.db, pushCandidateUsers),
+    deps.pubsub ? countsForUsers(deps.db, orgId, userIds, now).catch(() => null) : Promise.resolve(null),
+  ]);
+  const prefsByUser = new Map(prefRows.map((p) => [p.userId, noticePrefsOf(p.prefs)]));
+  const toPush = rows.filter(
+    (row) => pushWorthy(row, now, prefsByUser.get(row.userId) ?? {}) && hasDevice.has(row.userId),
+  );
+  const events: Promise<unknown>[] = [];
+  if (toPush.length > 0) {
+    const enqueueAt = new Date();
+    events.push(
+      deps.db
+        .insert(outbox)
+        .values(
+          toPush.map((row) => ({
+            orgId: row.orgId,
+            kind: "push.send",
+            payload: { notificationId: row.id },
+            dedupeKey: `push.send:${row.id}:${key}`,
+            nextAttemptAt: enqueueAt,
+            maxAttempts: 4,
+          })),
+        )
+        .onConflictDoNothing()
+        .catch(() => {}),
+    );
   }
+  for (const row of rows) {
+    const prefs = prefsByUser.get(row.userId) ?? {};
+    if (!(row.snoozedUntil && row.snoozedUntil.getTime() > now.getTime())) {
+      events.push(
+        publishUserEvent(deps.pubsub, orgId, row.userId, {
+          type: "notification.upserted",
+          notification: notificationView(row),
+          alert: noticeOn(prefs, row.kind, row.waiting),
+        }),
+      );
+    }
+  }
+  if (countsByUser) {
+    for (const userId of userIds) {
+      const c = countsByUser.get(userId) ?? { unread: 0, waiting: 0 };
+      events.push(
+        publishUserEvent(deps.pubsub, orgId, userId, {
+          type: "notification.counts",
+          unread: c.unread,
+          waiting: c.waiting,
+        }),
+      );
+    }
+  }
+  await Promise.all(events);
   return rows.length;
 }
 
@@ -1704,6 +1791,108 @@ async function publishCounts(deps: NotificationDeps, orgId: string, userId: stri
       unread: c.unread,
       waiting: c.waiting,
     });
+}
+
+/**
+ * Unread and waiting counts for multiple users in `orgId`: one `GROUP BY user_id` pass handles every user without
+ * open `approval` notifications; only users with open approval rows run the per-user `stillDecides` check.
+ */
+async function countsForUsers(
+  db: Database,
+  orgId: string,
+  userIds: readonly string[],
+  now: Date,
+): Promise<Map<string, { unread: number; waiting: number }>> {
+  const unique = [...new Set(userIds)];
+  const out = new Map<string, { unread: number; waiting: number }>();
+  if (unique.length === 0) return out;
+  for (const u of unique) out.set(u, { unread: 0, waiting: 0 });
+  const rows = await db
+    .select({
+      userId: notifications.userId,
+      waiting: sql<number>`(count(*) filter (where ${notifications.waiting}))::int`,
+      unread: sql<number>`(count(*) filter (where ${notifications.readAt} is null))::int`,
+      hasApproval: sql<boolean>`coalesce(bool_or(${notifications.kind} = 'approval'), false)`,
+    })
+    .from(notifications)
+    .where(
+      and(
+        listed,
+        eq(notifications.orgId, orgId),
+        inArray(notifications.userId, unique),
+        isNull(notifications.doneAt),
+        or(isNull(notifications.snoozedUntil), lte(notifications.snoozedUntil, now)),
+      ),
+    )
+    .groupBy(notifications.userId);
+  const approvalUsers: string[] = [];
+  for (const r of rows) {
+    if (r.hasApproval) approvalUsers.push(r.userId);
+    else out.set(r.userId, { unread: Number(r.unread ?? 0), waiting: Number(r.waiting ?? 0) });
+  }
+  if (approvalUsers.length > 0) {
+    const withApprovals = await orgHasApprovals(db, orgId);
+    if (!withApprovals) {
+      for (const r of rows) {
+        if (r.hasApproval) out.set(r.userId, { unread: Number(r.unread ?? 0), waiting: Number(r.waiting ?? 0) });
+      }
+    } else {
+      const refined = await Promise.all(
+        approvalUsers.map(async (u) => [u, await countsOf(db, orgId, u, now, true)] as const),
+      );
+      for (const [u, c] of refined) out.set(u, { unread: c.unread, waiting: c.waiting });
+    }
+  }
+  return out;
+}
+
+/** Publishes fresh badge counts for a batch of users in one grouped read instead of one query per person. */
+async function publishCountsForUsers(deps: NotificationDeps, orgId: string, userIds: readonly string[]) {
+  if (!deps.pubsub || userIds.length === 0) return;
+  const unique = [...new Set(userIds)];
+  if (unique.length === 1) {
+    await publishCounts(deps, orgId, unique[0] as string);
+    return;
+  }
+  const counts = await countsForUsers(deps.db, orgId, unique, nowOf(deps)).catch(() => null);
+  if (!counts) return;
+  await Promise.all(
+    unique.map((userId) => {
+      const c = counts.get(userId) ?? { unread: 0, waiting: 0 };
+      return publishUserEvent(deps.pubsub, orgId, userId, {
+        type: "notification.counts",
+        unread: c.unread,
+        waiting: c.waiting,
+      });
+    }),
+  );
+}
+
+/** Which of `userIds` have at least one registered push device, batched into a single query for cache misses. */
+async function usersWithPushDevices(db: Database, userIds: readonly string[]): Promise<Set<string>> {
+  const out = new Set<string>();
+  if (userIds.length === 0) return out;
+  const toQuery: string[] = [];
+  if (cachesEnabled()) {
+    for (const uid of userIds) {
+      const cached = caches.orgResources.get(`user:pushDevices:${uid}`) as boolean | undefined;
+      if (cached === true) out.add(uid);
+      else if (cached === undefined) toQuery.push(uid);
+    }
+  } else {
+    toQuery.push(...userIds);
+  }
+  if (toQuery.length === 0) return out;
+  const rows = await db
+    .selectDistinct({ userId: pushDevices.userId })
+    .from(pushDevices)
+    .where(inArray(pushDevices.userId, toQuery));
+  const found = new Set(rows.map((r) => r.userId));
+  for (const uid of found) out.add(uid);
+  if (cachesEnabled()) {
+    for (const uid of toQuery) caches.orgResources.set(`user:pushDevices:${uid}`, found.has(uid));
+  }
+  return out;
 }
 
 // ── The person's actions ──────────────────────────────────────────────────────

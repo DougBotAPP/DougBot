@@ -295,7 +295,7 @@ export async function listCrmCompanies(
   }
   const limit = Math.max(1, Math.min(200, Math.floor(query.limit ?? 50)));
   const offset = Math.max(0, Math.floor(query.offset ?? 0));
-  const [rows, countRows, visibleBoards] = await Promise.all([
+  const [rows, visibleBoards] = await Promise.all([
     db
       .select()
       .from(crmCompanies)
@@ -303,41 +303,47 @@ export async function listCrmCompanies(
       .orderBy(desc(crmCompanies.updatedAt))
       .limit(limit)
       .offset(offset),
-    db
-      .select({ n: sql<number>`count(*)::int` })
-      .from(crmCompanies)
-      .where(and(...conditions)),
     visibleBoardIdsFor(db, actor, orgId),
   ]);
 
-  const total = Number(countRows[0]?.n ?? 0);
+  const needsCount = offset > 0 || rows.length >= limit;
   const ids = rows.map((r) => r.id);
+  const visibleBoardList = [...visibleBoards];
   const contactCounts = new Map<string, number>();
   const cardCounts = new Map<string, number>();
 
-  if (ids.length > 0) {
-    const [ctRows, cdRows] = await Promise.all([
-      db
-        .select({ companyId: crmContacts.companyId, n: sql<number>`count(*)::int` })
-        .from(crmContacts)
-        .where(and(eq(crmContacts.orgId, orgId), inArray(crmContacts.companyId, ids), isNull(crmContacts.archivedAt)))
-        .groupBy(crmContacts.companyId),
-      visibleBoards.size > 0
-        ? db
-            .select({ companyId: kanbanCards.companyId, boardId: kanbanCards.boardId })
-            .from(kanbanCards)
-            .where(
-              and(eq(kanbanCards.orgId, orgId), inArray(kanbanCards.companyId, ids), isNull(kanbanCards.archivedAt)),
-            )
-        : Promise.resolve([]),
-    ]);
-    for (const c of ctRows) if (c.companyId) contactCounts.set(c.companyId, Number(c.n));
-    for (const cd of cdRows) {
-      if (cd.companyId && visibleBoards.has(cd.boardId)) {
-        cardCounts.set(cd.companyId, (cardCounts.get(cd.companyId) ?? 0) + 1);
-      }
-    }
-  }
+  const [countRows, ctRows, cdRows] = await Promise.all([
+    needsCount
+      ? db
+          .select({ n: sql<number>`count(*)::int` })
+          .from(crmCompanies)
+          .where(and(...conditions))
+      : Promise.resolve(null),
+    ids.length > 0
+      ? db
+          .select({ companyId: crmContacts.companyId, n: sql<number>`count(*)::int` })
+          .from(crmContacts)
+          .where(and(eq(crmContacts.orgId, orgId), inArray(crmContacts.companyId, ids), isNull(crmContacts.archivedAt)))
+          .groupBy(crmContacts.companyId)
+      : Promise.resolve([]),
+    ids.length > 0 && visibleBoardList.length > 0
+      ? db
+          .select({ companyId: kanbanCards.companyId, n: sql<number>`count(*)::int` })
+          .from(kanbanCards)
+          .where(
+            and(
+              eq(kanbanCards.orgId, orgId),
+              inArray(kanbanCards.companyId, ids),
+              inArray(kanbanCards.boardId, visibleBoardList),
+              isNull(kanbanCards.archivedAt),
+            ),
+          )
+          .groupBy(kanbanCards.companyId)
+      : Promise.resolve([]),
+  ]);
+  const total = countRows ? Number(countRows[0]?.n ?? 0) : rows.length;
+  for (const c of ctRows) if (c.companyId) contactCounts.set(c.companyId, Number(c.n));
+  for (const cd of cdRows) if (cd.companyId) cardCounts.set(cd.companyId, Number(cd.n));
 
   return {
     companies: rows.map((r) => companyView(r, contactCounts.get(r.id) ?? 0, cardCounts.get(r.id) ?? 0)),
@@ -564,7 +570,7 @@ export async function listCrmContacts(
 
   const limit = Math.max(1, Math.min(200, Math.floor(query.limit ?? 50)));
   const offset = Math.max(0, Math.floor(query.offset ?? 0));
-  const [rows, countRows, visibleBoards] = await Promise.all([
+  const [rows, visibleBoards] = await Promise.all([
     db
       .select()
       .from(crmContacts)
@@ -572,43 +578,45 @@ export async function listCrmContacts(
       .orderBy(desc(crmContacts.updatedAt))
       .limit(limit)
       .offset(offset),
-    db
-      .select({ n: sql<number>`count(*)::int` })
-      .from(crmContacts)
-      .where(and(...conditions)),
     visibleBoardIdsFor(db, actor, orgId),
   ]);
 
-  const total = Number(countRows[0]?.n ?? 0);
+  const needsCount = offset > 0 || rows.length >= limit;
   const companyIds = [...new Set(rows.flatMap((r) => (r.companyId ? [r.companyId] : [])))];
   const contactIds = rows.map((r) => r.id);
-  const [companyRows, cardRows] = await Promise.all([
+  const visibleBoardList = [...visibleBoards];
+  const [countRows, companyRows, cardRows] = await Promise.all([
+    needsCount
+      ? db
+          .select({ n: sql<number>`count(*)::int` })
+          .from(crmContacts)
+          .where(and(...conditions))
+      : Promise.resolve(null),
     companyIds.length > 0
       ? db
           .select({ id: crmCompanies.id, name: crmCompanies.name })
           .from(crmCompanies)
           .where(inArray(crmCompanies.id, companyIds))
       : Promise.resolve([]),
-    contactIds.length > 0 && visibleBoards.size > 0
+    contactIds.length > 0 && visibleBoardList.length > 0
       ? db
-          .select({ contactId: kanbanCards.contactId, boardId: kanbanCards.boardId })
+          .select({ contactId: kanbanCards.contactId, n: sql<number>`count(*)::int` })
           .from(kanbanCards)
           .where(
             and(
               eq(kanbanCards.orgId, orgId),
               inArray(kanbanCards.contactId, contactIds),
+              inArray(kanbanCards.boardId, visibleBoardList),
               isNull(kanbanCards.archivedAt),
             ),
           )
+          .groupBy(kanbanCards.contactId)
       : Promise.resolve([]),
   ]);
+  const total = countRows ? Number(countRows[0]?.n ?? 0) : rows.length;
   const companyMap = new Map(companyRows.map((c) => [c.id, c.name]));
   const cardCounts = new Map<string, number>();
-  for (const cd of cardRows) {
-    if (cd.contactId && visibleBoards.has(cd.boardId)) {
-      cardCounts.set(cd.contactId, (cardCounts.get(cd.contactId) ?? 0) + 1);
-    }
-  }
+  for (const cd of cardRows) if (cd.contactId) cardCounts.set(cd.contactId, Number(cd.n));
 
   return {
     contacts: rows.map((r) =>

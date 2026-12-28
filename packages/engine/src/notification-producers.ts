@@ -1120,15 +1120,38 @@ export async function notifyRoutineAlerts(
   if (!r || r.draft) return { raised: 0, resolved: 0 };
   const open = await openRoutineAlerts(deps.db, input.orgId, input.routineId);
   const listed = new Set(input.alerts.map((a) => a.key));
-  let resolved = 0;
-  for (const gone of open.filter((o) => !listed.has(o.key)))
-    resolved += await resolveNotifications(deps, input.orgId, {
-      groupKey: routineAlertGroup(input.routineId, gone.key),
-      kind: "routine_alert",
-    });
+  const goneKeys = open.filter((o) => !listed.has(o.key)).map((o) => routineAlertGroup(input.routineId, o.key));
   const to = r.creator ?? r.owner;
-  if (!to) return { raised: 0, resolved };
-  const place = input.said ? await alertPlace(deps, input.orgId, to, input.said) : null;
+  if (!to) {
+    const resolved =
+      goneKeys.length > 0
+        ? await resolveNotifications(deps, input.orgId, { groupKey: goneKeys, kind: "routine_alert" })
+        : 0;
+    return { raised: 0, resolved };
+  }
+  const candidateExecutorIds = [
+    ...new Set(
+      input.alerts.flatMap((a) =>
+        a.executorAgentId && /^[0-9a-f-]{36}$/i.test(a.executorAgentId) ? [a.executorAgentId] : [],
+      ),
+    ),
+  ];
+  const [resolved, place, validExecutorRows] = await Promise.all([
+    goneKeys.length > 0
+      ? resolveNotifications(deps, input.orgId, { groupKey: goneKeys, kind: "routine_alert" })
+      : Promise.resolve(0),
+    input.said ? alertPlace(deps, input.orgId, to, input.said) : Promise.resolve(null),
+    candidateExecutorIds.length > 0
+      ? deps.db
+          .select({ id: agents.id })
+          .from(agents)
+          .where(
+            and(eq(agents.orgId, input.orgId), inArray(agents.id, candidateExecutorIds), isNull(agents.archivedAt)),
+          )
+      : Promise.resolve([]),
+  ]);
+  const validExecutors = new Map(validExecutorRows.map((a) => [a.id.toLowerCase(), a.id]));
+  const openByKey = new Map(open.map((o) => [o.key, o]));
   const same = (a: RoutineAlert, b: RoutineAlert | undefined) =>
     b !== undefined &&
     a.title === b.title &&
@@ -1136,17 +1159,11 @@ export async function notifyRoutineAlerts(
     (a.dueAt ?? "") === (b.dueAt ?? "") &&
     JSON.stringify(a.card ?? null) === JSON.stringify(b.card ?? null) &&
     (a.executorAgentId ?? "") === (b.executorAgentId ?? "");
-  let raised = 0;
+
+  const unchangedGroupKeys: string[] = [];
+  const changed: { asked: RoutineAlert; alert: RoutineAlert; groupKey: string }[] = [];
   for (const asked of input.alerts) {
-    let executorAgentId: string | undefined;
-    if (asked.executorAgentId && /^[0-9a-f-]{36}$/i.test(asked.executorAgentId)) {
-      const [execAgent] = await deps.db
-        .select({ id: agents.id })
-        .from(agents)
-        .where(and(eq(agents.id, asked.executorAgentId), eq(agents.orgId, input.orgId), isNull(agents.archivedAt)))
-        .limit(1);
-      if (execAgent) executorAgentId = execAgent.id;
-    }
+    const executorAgentId = asked.executorAgentId ? validExecutors.get(asked.executorAgentId.toLowerCase()) : undefined;
     // As it is kept, so it compares with what is open.
     const alert: RoutineAlert = {
       key: asked.key,
@@ -1157,31 +1174,43 @@ export async function notifyRoutineAlerts(
       ...(executorAgentId ? { executorAgentId } : {}),
     };
     const groupKey = routineAlertGroup(input.routineId, alert.key);
-    if (
-      same(
-        alert,
-        open.find((o) => o.key === alert.key),
-      )
-    ) {
-      if (place) await placeRoutineAlerts(deps, input.orgId, { userId: to, groupKey }, place);
+    if (same(alert, openByKey.get(alert.key))) {
+      if (place) unchangedGroupKeys.push(groupKey);
       continue;
     }
+    changed.push({ asked, alert, groupKey });
+  }
+
+  const changedGroupKeys = [...new Set(changed.map((c) => c.groupKey))];
+  const [, settledRows] = await Promise.all([
+    place && unchangedGroupKeys.length > 0
+      ? placeRoutineAlerts(deps, input.orgId, { userId: to, groupKey: unchangedGroupKeys }, place)
+      : Promise.resolve(),
     // Resolved by the person with these same words: still resolved for them.
-    const [settled] = await deps.db
-      .select({ id: notifications.id })
-      .from(notifications)
-      .where(
-        and(
-          eq(notifications.orgId, input.orgId),
-          eq(notifications.userId, to),
-          eq(notifications.groupKey, groupKey),
-          eq(notifications.doneByUser, true),
-          sql`${notifications.latest}->>'title' = ${alert.title}`,
-        ),
-      )
-      .limit(1);
-    if (settled) continue;
-    const resolvedRef = await resolveRoutineAlertRef(deps.db, input.orgId, to, asked.ref);
+    changedGroupKeys.length > 0
+      ? deps.db
+          .select({
+            groupKey: notifications.groupKey,
+            title: sql<string | null>`${notifications.latest}->>'title'`,
+          })
+          .from(notifications)
+          .where(
+            and(
+              eq(notifications.orgId, input.orgId),
+              eq(notifications.userId, to),
+              inArray(notifications.groupKey, changedGroupKeys),
+              eq(notifications.doneByUser, true),
+            ),
+          )
+      : Promise.resolve([]),
+  ]);
+  const settledPairs = new Set(settledRows.flatMap((s) => (s.title !== null ? [`${s.groupKey}\0${s.title}`] : [])));
+  const toRaise = changed.filter((c) => !settledPairs.has(`${c.groupKey}\0${c.alert.title}`));
+  const resolvedRefs = await Promise.all(
+    toRaise.map((c) => resolveRoutineAlertRef(deps.db, input.orgId, to, c.asked.ref)),
+  );
+  let raised = 0;
+  for (const [i, { alert, groupKey }] of toRaise.entries()) {
     const made = await notify(deps, {
       orgId: input.orgId,
       userIds: [to],
@@ -1196,7 +1225,7 @@ export async function notifyRoutineAlerts(
         ...(r.agentId ? { agentId: r.agentId } : {}),
         ...(input.routineRunId ? { runId: input.routineRunId } : {}),
         ...place,
-        ...resolvedRef,
+        ...resolvedRefs[i],
       },
       latest: {
         title: alert.title,
