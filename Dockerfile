@@ -13,24 +13,39 @@ RUN rm -rf .source-offer \
  && bun install --frozen-lockfile \
  && bun -e 'import { probeSecondBrain } from "./packages/engine/src/context/second-brain"; if (probeSecondBrain() !== "qmd") throw Error("QMD probe failed")' \
  && bun run --filter '@dougbot/web' build \
- && bun build apps/server/runner/main.ts --target=node --banner '#!/usr/bin/env node' --outfile apps/web/dist/runner/agentes-runner.mjs \
+ && bun build apps/server/runner/main.ts --target=node --minify --banner '#!/usr/bin/env node' --outfile apps/web/dist/runner/agentes-runner.mjs \
  && cp apps/web/dist/runner/agentes-runner.mjs apps/web/dist/runner/dougbot-runner.mjs
 # The runner under both its names (apps/server/runner/names.ts): a computer's update fetches the one it runs as.
 # DougBot: the setup the installer runs, served at /install/setup.js so it matches this image
 # (docs/adr/doug-0044-dougbot-official-repo.md), and the `doug` command, at /install/doug.js
 # (docs/adr/doug-0220-local-folder-and-cli.md).
-RUN bun build packages/setup/src/index.ts --target=node --banner '#!/usr/bin/env node' --outfile apps/web/dist/install/setup.js \
- && bun build packages/cli/src/index.ts --target=node --banner '#!/usr/bin/env node' --outfile apps/web/dist/install/doug.js
+RUN bun build packages/setup/src/index.ts --target=node --minify --banner '#!/usr/bin/env node' --outfile apps/web/dist/install/setup.js \
+ && bun build packages/cli/src/index.ts --target=node --minify --banner '#!/usr/bin/env node' --outfile apps/web/dist/install/doug.js
 # The Doug team's texts, when the build context has them (`.doug-texts/texts.json`, never in git:
 # docs/adr/doug-0063-protected-house-material.md, addendum 2026-12-03): taken out of the code tree into /doug-texts.
 # Only the bundle the cleaning made goes in. Without a file, or with a broken, incomplete or original one, the image
 # carries none and the build goes on, saying why (also in doug-team-texts.status).
 RUN bun packages/engine/scripts/doug-team-image.ts .doug-texts /doug-texts
-# The packages again, for the platform the image runs on (amd64 → x64, arm64 → arm64). No install scripts: they
-# would run this machine's binaries against the other platform's, and nothing the server runs needs one.
+# The packages again, for the platform the image runs on (amd64 → x64, arm64 → arm64), scoped to the server and
+# client workspaces without optional peer contagion (`--omit=peer` keeps mobile/RN/Expo/TS/esbuild peers out).
+# No install scripts: they would run this machine's binaries against the other platform's, and nothing the server
+# runs needs one. Bundle the server entrypoint and freeze-watch worker so startup avoids cold-transpiling ~3,200 TS
+# files, keeping native/WASM packages external and wired beside the bundle alongside migrations and brand fonts.
 ARG TARGETARCH
 RUN find . -name node_modules -type d -prune -exec rm -rf {} + \
- && bun install --frozen-lockfile --ignore-scripts --os=linux --cpu="$([ "$TARGETARCH" = amd64 ] && echo x64 || echo "${TARGETARCH:-x64}")"
+ && bun install --frozen-lockfile --ignore-scripts --os=linux --cpu="$([ "$TARGETARCH" = amd64 ] && echo x64 || echo "${TARGETARCH:-x64}")" --production --filter '@dougbot/server' --filter '@dougbot/clients' --omit=peer \
+ && bun build apps/server/src/main.ts apps/server/src/freeze-watch-worker.ts --target=bun --minify --outdir apps/server/dist \
+      --external @electric-sql/pglite --external @electric-sql/pglite-pgvector --external @electric-sql/pglite-tools \
+      --external libpg-query --external @resvg/resvg-wasm --external @1password/sdk \
+ && ln -sfn ../../packages/db/migrations apps/server/migrations \
+ && ln -sfn ../../packages/engine/assets apps/server/assets \
+ && mkdir -p apps/server/dist/node_modules/@electric-sql apps/server/dist/node_modules/@resvg apps/server/dist/node_modules/@1password \
+ && ln -sfn ../../../../../packages/db/node_modules/@electric-sql/pglite apps/server/dist/node_modules/@electric-sql/pglite \
+ && ln -sfn ../../../../../packages/db/node_modules/@electric-sql/pglite-pgvector apps/server/dist/node_modules/@electric-sql/pglite-pgvector \
+ && ln -sfn ../../../../../packages/db/node_modules/@electric-sql/pglite-tools apps/server/dist/node_modules/@electric-sql/pglite-tools \
+ && ln -sfn ../../../../packages/engine/node_modules/libpg-query apps/server/dist/node_modules/libpg-query \
+ && ln -sfn ../../../../../packages/engine/node_modules/@resvg/resvg-wasm apps/server/dist/node_modules/@resvg/resvg-wasm \
+ && ln -sfn ../../../../../packages/adapters/node_modules/@1password/sdk apps/server/dist/node_modules/@1password/sdk
 
 # Firecrawl Local (docs/adr/doug-0113-firecrawl-local.md): the pinned release, compiled from its source. Like Bun above,
 # the compiler runs on the machine that builds: for the other platform it cross-compiles, so an amd64 server doesn't
@@ -144,6 +159,6 @@ EXPOSE 3000
 # minute after that, since each check starts a Bun of its own, a cost a small server feels.
 HEALTHCHECK --interval=60s --timeout=5s --start-period=120s --start-interval=5s \
   CMD ["bun", "-e", "const b='http://127.0.0.1:'+(process.env.PORT||3000);Promise.all([fetch(b+'/api/health'),fetch(b+'/'),fetch(b+'/index.html')]).then(async([h,root,p])=>{if(!h.ok||!root.ok||!p.ok)process.exit(1);const t=(await p.text()).replace(/<noscript\\b[^>]*>[\\s\\S]*?<\\/noscript>/gi,'');const sm=/<script\\b(?=[^>]*\\btype=[\"']?module[\"']?)[^>]*\\bsrc=[\"'](\\/assets\\/[^\"']+)[\"']/i.exec(t);const cm=/<link\\b(?=[^>]*\\brel=[\"']?stylesheet[\"']?)[^>]*\\bhref=[\"'](\\/assets\\/[^\"']+)[\"']/i.exec(t);if(!sm||!cm)process.exit(1);const [s,c]=await Promise.all([fetch(b+sm[1]),fetch(b+cm[1])]);process.exit(s.ok&&c.ok?0:1)},()=>process.exit(1))"]
-# ENTRYPOINT, not CMD, so `docker compose run --rm agentes migrate` reaches main.ts as argv. An
+# ENTRYPOINT, not CMD, so `docker compose run --rm agentes migrate` reaches main.js as argv. An
 # absolute path: `docker run -w /work … setup` runs it from the directory being set up.
-ENTRYPOINT ["bun", "/app/apps/server/src/main.ts"]
+ENTRYPOINT ["bun", "/app/apps/server/dist/main.js"]

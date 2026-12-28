@@ -10,7 +10,7 @@ import {
   STREAM_LIMITS,
   type StreamHello,
   type StreamRequest,
-} from "@dougbot/adapters";
+} from "@dougbot/adapters/machine-protocol";
 import type { Database } from "@dougbot/db";
 import { type MachineHub, MachineRequestError } from "./machine-hub";
 import { authenticateMachine, MachineOfflineError, MachinePausedError } from "./machines";

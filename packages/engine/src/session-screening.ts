@@ -1,4 +1,4 @@
-import { type AgentScope, DESKTOP_TEXT_PROTOCOL } from "@dougbot/adapters";
+import { type AgentScope, DESKTOP_TEXT_PROTOCOL } from "@dougbot/adapters/machine-protocol";
 import type { Database } from "@dougbot/db";
 import { getAgentCached } from "./agents";
 import { type MachineCaller, MachineRequestError } from "./machine-hub";

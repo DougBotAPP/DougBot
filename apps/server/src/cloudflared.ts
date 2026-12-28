@@ -2,7 +2,8 @@ import { createHash, randomUUID } from "node:crypto";
 import { lstat, mkdir, rename, rm, writeFile } from "node:fs/promises";
 import { dirname, join, resolve } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
-import { exeName, findSidecar, readCapped } from "@dougbot/adapters";
+import { exeName, findSidecar } from "../../../packages/adapters/src/ffmpeg";
+import { readCapped } from "../../../packages/adapters/src/read-capped";
 import { killTree } from "./firecrawl-local/driver";
 
 const RELEASE = "https://github.com/cloudflare/cloudflared/releases/download/2026.12.0";

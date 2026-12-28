@@ -11,7 +11,7 @@
 import { parseArgs } from "node:util";
 import { loadConfig } from "@dougbot/config";
 import { createDatabase } from "@dougbot/db";
-import { autonomyReport, autonomyTable } from "@dougbot/engine";
+import { autonomyReport, autonomyTable } from "../../../packages/engine/src/autonomy-report";
 
 const { values } = parseArgs({ options: { day: { type: "string" }, org: { type: "string" } } });
 const day = values.day ?? new Date(Date.now() - 86_400_000).toISOString().slice(0, 10);

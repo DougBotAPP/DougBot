@@ -304,7 +304,14 @@ jobs:
         with:
           bun-version-file: package.json
 
-      - run: bun install --frozen-lockfile
+      - name: Cache Bun downloads (web)
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.bun/install/cache
+          key: bun-web-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('bun.lock') }}
+          restore-keys: bun-web-${{ runner.os }}-${{ runner.arch }}-
+
+      - run: bun install --frozen-lockfile --filter '!@dougbot/mobile' --filter '!@dougbot/desktop'
 
       # The Doug team's texts, sealed, from the published image (docs/adr/doug-0063-protected-house-material.md, addendum
       # 2026-12-06): the app's own server has no /usr/local/share/dougbot, so they go in its server/ folder. An image
@@ -359,8 +366,15 @@ jobs:
         with:
           bun-version-file: package.json
 
-      # Install both arm64 and x64 darwin optional deps so @koromix/koffi-darwin-x64 sits alongside arm64 when packing the x64 build on an arm64 runner.
-      - run: bun install --frozen-lockfile --cpu="*"
+      - name: Cache Bun downloads (desktop)
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.bun/install/cache
+          key: bun-desktop-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('bun.lock') }}
+          restore-keys: bun-desktop-${{ runner.os }}-${{ runner.arch }}-
+
+      # Install both arm64 and x64 darwin optional deps for desktop+server only (so @koromix/koffi-darwin-x64 sits alongside arm64 without unpacking mobile/Skia/web).
+      - run: bun install --frozen-lockfile --omit=peer --cpu="*" --filter '@dougbot/desktop' --filter '@dougbot/server'
 
       # Signing and notarization (Developer ID .p12 + App Store Connect API key) are optional (ADR 0036 §10): with all
       # six Apple secrets the app is signed and notarized by electron-builder; with none, it is signed with our own
@@ -442,8 +456,8 @@ jobs:
         shell: bash
         run: |
           mkdir -p "$BIN_DIR/arm64" "$BIN_DIR/x64"
-          bun build --compile --target=bun-darwin-arm64 apps/server/runner/main.ts --outfile "$BIN_DIR/arm64/agentes-runner"
-          bun build --compile --target=bun-darwin-x64 apps/server/runner/main.ts --outfile "$BIN_DIR/x64/agentes-runner"
+          bun build --compile --minify --bytecode --target=bun-darwin-arm64 apps/server/runner/main.ts --outfile "$BIN_DIR/arm64/agentes-runner"
+          bun build --compile --minify --bytecode --target=bun-darwin-x64 apps/server/runner/main.ts --outfile "$BIN_DIR/x64/agentes-runner"
           chmod +x "$BIN_DIR/arm64/agentes-runner" "$BIN_DIR/x64/agentes-runner"
           file "$BIN_DIR/arm64/agentes-runner" "$BIN_DIR/x64/agentes-runner"
 
@@ -821,14 +835,21 @@ jobs:
         with:
           bun-version-file: package.json
 
-      - run: bun install --frozen-lockfile --cpu="*"
+      - name: Cache Bun downloads (desktop)
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.bun/install/cache
+          key: bun-desktop-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('bun.lock') }}
+          restore-keys: bun-desktop-${{ runner.os }}-${{ runner.arch }}-
+
+      - run: bun install --frozen-lockfile --omit=peer --cpu="*" --filter '@dougbot/desktop' --filter '@dougbot/server'
 
       - name: Compile the runners
         run: |
           mkdir -p "$BIN_DIR/x64" "$BIN_DIR/arm64"
           # The baseline build for x64: some x64 CPUs lack AVX2.
-          bun build --compile --target=bun-windows-x64-baseline apps/server/runner/main.ts --outfile "$BIN_DIR/x64/agentes-runner.exe"
-          bun build --compile --target=bun-windows-arm64 apps/server/runner/main.ts --outfile "$BIN_DIR/arm64/agentes-runner.exe"
+          bun build --compile --minify --bytecode --target=bun-windows-x64-baseline apps/server/runner/main.ts --outfile "$BIN_DIR/x64/agentes-runner.exe"
+          bun build --compile --minify --bytecode --target=bun-windows-arm64 apps/server/runner/main.ts --outfile "$BIN_DIR/arm64/agentes-runner.exe"
           test -s "$BIN_DIR/x64/agentes-runner.exe"
           test -s "$BIN_DIR/arm64/agentes-runner.exe"
 
@@ -1166,13 +1187,20 @@ jobs:
         with:
           bun-version-file: package.json
 
-      - run: bun install --frozen-lockfile
+      - name: Cache Bun downloads (desktop)
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.bun/install/cache
+          key: bun-desktop-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('bun.lock') }}
+          restore-keys: bun-desktop-${{ runner.os }}-${{ runner.arch }}-
+
+      - run: bun install --frozen-lockfile --omit=peer --filter '@dougbot/desktop' --filter '@dougbot/server'
 
       - name: Compile the runner
         shell: bash
         run: |
           mkdir -p "$BIN_DIR"
-          bun build --compile --target=${{ matrix.bun }} apps/server/runner/main.ts --outfile "$BIN_DIR/agentes-runner"
+          bun build --compile --minify --bytecode --target=${{ matrix.bun }} apps/server/runner/main.ts --outfile "$BIN_DIR/agentes-runner"
           chmod +x "$BIN_DIR/agentes-runner"
 
       - name: Fetch agent-browser

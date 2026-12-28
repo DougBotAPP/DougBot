@@ -1,4 +1,5 @@
-import { OutboundAddressError, readCappedStream } from "@dougbot/adapters";
+import { OutboundAddressError } from "../../../adapters/src/outbound-url";
+import { readCappedStream } from "../../../adapters/src/read-capped";
 import { sniffModelImage } from "../avatars";
 import { ValidationError } from "../errors";
 import { imageSize } from "../image-size";

@@ -1,5 +1,6 @@
-import { type BrainPlanItem, brainPlanItems, type PubSub } from "@dougbot/adapters";
+import { type BrainPlanItem, brainPlanItems } from "@dougbot/adapters/machine-protocol";
 import type { Executor } from "@dougbot/db";
+import type { PubSub } from "../../adapters/src/pubsub";
 import { publishChannelEvent } from "./events";
 import { type AgentRun, addRunStep } from "./runs";
 

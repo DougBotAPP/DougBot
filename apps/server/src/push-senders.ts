@@ -1,16 +1,11 @@
-import {
-  type ApnsKey,
-  createApnsPushSender,
-  createFcmPushSender,
-  createPhonePushSender,
-  createRelayPushSender,
-  type KeyWrapper,
-  type LiveActivitySender,
-  type PushSender,
-} from "@dougbot/adapters";
 import type { Config } from "@dougbot/config";
 import type { Database } from "@dougbot/db";
-import { relayCredentials } from "@dougbot/engine";
+import type { KeyWrapper } from "../../../packages/adapters/src/keys";
+import { createPhonePushSender, type PushSender } from "../../../packages/adapters/src/push";
+import { type ApnsKey, createApnsPushSender, type LiveActivitySender } from "../../../packages/adapters/src/push-apns";
+import { createFcmPushSender } from "../../../packages/adapters/src/push-fcm";
+import { createRelayPushSender } from "../../../packages/adapters/src/push-relay";
+import { relayCredentials } from "../../../packages/engine/src/push-relay-client";
 
 /** The config a server's own phone credentials come from. */
 type PushConfig = Pick<

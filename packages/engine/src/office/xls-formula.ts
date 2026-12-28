@@ -1,4 +1,5 @@
-import { colName, type ErrorCode } from "@dougbot/live";
+import { colName } from "../../../live/src/spreadsheet/a1";
+import type { ErrorCode } from "../../../live/src/spreadsheet/values";
 
 /**
  * A legacy workbook's formulas (BIFF8 parsed expressions, MS-XLS 2.5.198) written back as A1 text (ADR 0198): the

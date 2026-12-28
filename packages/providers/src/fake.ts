@@ -81,7 +81,13 @@ export function createFakeProvider(reply?: (request: ModelRequest, call: number)
       { apiKey, workspaceId, endpoint, session, onDelta, onReasoning, onOutput },
     ): Promise<ModelResult> {
       calls.push({
-        request: structuredClone({ ...request, signal: undefined }),
+        request: {
+          ...request,
+          signal: undefined,
+          messages: request.messages.slice(),
+          ...(Array.isArray(request.system) ? { system: request.system.slice() } : {}),
+          ...(request.tools ? { tools: request.tools.slice() } : {}),
+        },
         apiKey,
         workspaceId,
         ...(endpoint ? { endpoint } : {}),
