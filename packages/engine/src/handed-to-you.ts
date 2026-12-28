@@ -47,7 +47,8 @@ export async function handedToYou(
   });
   if (!any) return [];
   const rows = rowsOf<Row>(
-    await db.execute(sql`select c.created_at, c.kind, c.status, c.question, c.answer, c.answered_at, a.handle,
+    await db.execute(sql`select c.created_at, c.kind, c.status, left(c.question, 600) as question,
+        left(c.answer, 600) as answer, c.answered_at, a.handle,
         tr.status as target_run_status, tr.created_at as target_run_started
       from agent_consultations c
       join agent_runs ar on ar.id = c.asker_run_id

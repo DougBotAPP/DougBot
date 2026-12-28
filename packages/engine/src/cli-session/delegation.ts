@@ -1,4 +1,4 @@
-import { and, desc, type Executor, eq, schema } from "@dougbot/db";
+import { and, desc, type Executor, eq, schema, sql } from "@dougbot/db";
 import type { BrainTool } from "../brains/types";
 
 /**
@@ -62,7 +62,7 @@ export async function awaitedEvents(db: Executor, run: { id: string; orgId: stri
       id: agentConsultations.id,
       status: agentConsultations.status,
       kind: agentConsultations.kind,
-      question: agentConsultations.question,
+      question: sql<string>`left(${agentConsultations.question}, 600)`,
       handle: agents.handle,
     })
     .from(agentConsultations)

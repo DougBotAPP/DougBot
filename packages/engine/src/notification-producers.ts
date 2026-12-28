@@ -1,3 +1,4 @@
+import { holdEvents } from "@dougbot/adapters";
 import { and, asc, eq, inArray, isNotNull, isNull, rowsOf, schema, sql } from "@dougbot/db";
 import { appLocale } from "@dougbot/i18n/locale";
 import type { PlanModel } from "@dougbot/providers/plans";
@@ -1527,9 +1528,10 @@ export async function notifyRunFailed(
   };
   const said = { reason: cause?.code ?? reason.split(":")[0] ?? reason, ...(cause?.plan ? { plan: cause.plan } : {}) };
   // One at a time per person, so a burst of failures finds the row the first one made.
+  const events = holdEvents(deps.pubsub);
   await deps.db.transaction(async (tx) => {
     await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`run-failed:${run.orgId}:${to}`}))`);
-    const d = { ...deps, db: tx };
+    const d = { ...deps, db: tx, pubsub: events.pubsub };
     if (await joinRunFailure(d, run.orgId, to, { key: groupKey, ...source }, said)) return;
     await notify(d, {
       orgId: run.orgId,
@@ -1541,6 +1543,7 @@ export async function notifyRunFailed(
       latest: { ...said, failures: [{ key: groupKey, ...source }] },
     });
   });
+  await events.flush();
 }
 
 /** The agent's run in that conversation ended well: its failure there is done (it leaves a shared row). */

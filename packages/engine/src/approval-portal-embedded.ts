@@ -425,19 +425,21 @@ export function createEmbeddedApprovalPortal(deps: EmbeddedPortalDeps): Approval
       ...uploads.map((u, position) => ({ u, position, role: "media" as const })),
       ...(cover ? [{ u: cover, position: 0, role: "cover" as const }] : []),
     ];
-    for (const { u, position, role } of files) {
-      await tx.insert(portalPostFiles).values({
-        orgId,
-        postId: post.id,
-        version,
-        position,
-        role,
-        name: u.name,
-        contentType: u.contentType,
-        size: u.size,
-        blobKey: u.blobKey,
-        storageConfigId: u.storageConfigId,
-      });
+    if (files.length > 0) {
+      await tx.insert(portalPostFiles).values(
+        files.map(({ u, position, role }) => ({
+          orgId,
+          postId: post.id,
+          version,
+          position,
+          role,
+          name: u.name,
+          contentType: u.contentType,
+          size: u.size,
+          blobKey: u.blobKey,
+          storageConfigId: u.storageConfigId,
+        })),
+      );
     }
     // Keep the previous version's reel cover when the replacement send omits a new cover.
     let hasCover = Boolean(cover);
@@ -941,6 +943,56 @@ export function createEmbeddedApprovalPortal(deps: EmbeddedPortalDeps): Approval
     },
 
     send: async (input) => {
+      // Fast-path idempotent retries before doing any S3 I/O or taking the transaction lock.
+      if (input.key) {
+        const existing = await jobForKey(orgId, input.key);
+        if (existing) return jobOf(existing);
+      }
+      // Verify uploaded blob presence in storage BEFORE acquiring db.transaction() and pg_advisory_xact_lock,
+      // so S3 HTTP round-trips never hold DB connections or advisory locks open.
+      const verifyBlobPresent = async (u: Pick<typeof portalUploads.$inferSelect, "name" | "size" | "blobKey">) => {
+        if (u.size <= 0) {
+          throw new ApprovalPortalError(400, `The uploaded file "${u.name}" is empty`);
+        }
+        const present = blobs.getRange
+          ? await blobs.getRange(u.blobKey, 0, 0).catch(() => null)
+          : await blobs.get(u.blobKey).catch(() => null);
+        if (!present) {
+          throw new ApprovalPortalError(400, `The uploaded file "${u.name}" is missing from storage`);
+        }
+      };
+      const verifiedBlobKeys = new Set<string>();
+      const wantedIds = [...new Set(input.cover ? [...input.files, input.cover] : input.files)];
+      if (wantedIds.length > 0) {
+        const preRows = await db
+          .select()
+          .from(portalUploads)
+          .where(and(eq(portalUploads.orgId, orgId), inArray(portalUploads.id, wantedIds)));
+        const byId = new Map(preRows.map((r) => [r.id, r]));
+        const allPresent = wantedIds.every((id) => byId.has(id));
+        if (allPresent) {
+          const preUploads = input.files.map((id) => byId.get(id) as typeof portalUploads.$inferSelect);
+          const preCover = input.cover ? (byId.get(input.cover) as typeof portalUploads.$inferSelect) : null;
+          if (input.type === "reel") {
+            const first = preUploads[0];
+            const firstType = first ? first.contentType || portalContentType(first.name) : "";
+            if (preUploads.length !== 1 || firstType.startsWith("image/")) {
+              throw new ApprovalPortalError(
+                400,
+                "A reel needs one video file; send its cover in the cover field, not as the reel file",
+              );
+            }
+          }
+          const toCheck = preCover ? [...preUploads, preCover] : preUploads;
+          const uniqueByKey = [...new Map(toCheck.map((u) => [u.blobKey, u])).values()];
+          await Promise.all(
+            uniqueByKey.map(async (u) => {
+              await verifyBlobPresent(u);
+              verifiedBlobKeys.add(u.blobKey);
+            }),
+          );
+        }
+      }
       // One send per key, whatever arrives at the same moment: the job's `(org_id, key)` is unique, so a second
       // request's insert loses and answers the first one's row instead of sending a second post. Without a key the
       // insert always goes, as the contract says (a key is the caller's own way of making a send idempotent).
@@ -969,17 +1021,15 @@ export function createEmbeddedApprovalPortal(deps: EmbeddedPortalDeps): Approval
               );
             }
           }
-          // Verify every uploaded blob actually exists and is non-empty before creating the post or consuming a card.
+          // Every upload's blob was verified before opening the transaction; only fallback if a new blobKey appeared.
           const allUploads = cover ? [...uploads, cover] : uploads;
           for (const u of allUploads) {
             if (u.size <= 0) {
               throw new ApprovalPortalError(400, `The uploaded file "${u.name}" is empty`);
             }
-            const present = blobs.getRange
-              ? await blobs.getRange(u.blobKey, 0, 0).catch(() => null)
-              : await blobs.get(u.blobKey).catch(() => null);
-            if (!present) {
-              throw new ApprovalPortalError(400, `The uploaded file "${u.name}" is missing from storage`);
+            if (!verifiedBlobKeys.has(u.blobKey)) {
+              await verifyBlobPresent(u);
+              verifiedBlobKeys.add(u.blobKey);
             }
           }
           const video = input.type === "reel" || uploads.some((u) => isVideoFile(u.name, u.contentType));
@@ -1012,19 +1062,21 @@ export function createEmbeddedApprovalPortal(deps: EmbeddedPortalDeps): Approval
             ...uploads.map((u, position) => ({ u, position, role: "media" as const })),
             ...(cover ? [{ u: cover, position: 0, role: "cover" as const }] : []),
           ];
-          for (const { u, position, role } of files) {
-            await tx.insert(portalPostFiles).values({
-              orgId,
-              postId: post.id,
-              version: 1,
-              position,
-              role,
-              name: u.name,
-              contentType: u.contentType,
-              size: u.size,
-              blobKey: u.blobKey,
-              storageConfigId: u.storageConfigId,
-            });
+          if (files.length > 0) {
+            await tx.insert(portalPostFiles).values(
+              files.map(({ u, position, role }) => ({
+                orgId,
+                postId: post.id,
+                version: 1,
+                position,
+                role,
+                name: u.name,
+                contentType: u.contentType,
+                size: u.size,
+                blobKey: u.blobKey,
+                storageConfigId: u.storageConfigId,
+              })),
+            );
           }
           // Confirm every expected post file is stored before touching or consuming any card.
           const verifiedFiles = await tx
@@ -1124,19 +1176,21 @@ export function createEmbeddedApprovalPortal(deps: EmbeddedPortalDeps): Approval
         }
         const uploads = await uploadsOf(orgId, input.files, tx);
         const version = post.version + 1;
-        for (const [position, u] of uploads.entries()) {
-          await tx.insert(portalPostFiles).values({
-            orgId,
-            postId: post.id,
-            version,
-            position,
-            role: "media",
-            name: u.name,
-            contentType: u.contentType,
-            size: u.size,
-            blobKey: u.blobKey,
-            storageConfigId: u.storageConfigId,
-          });
+        if (uploads.length > 0) {
+          await tx.insert(portalPostFiles).values(
+            uploads.map((u, position) => ({
+              orgId,
+              postId: post.id,
+              version,
+              position,
+              role: "media" as const,
+              name: u.name,
+              contentType: u.contentType,
+              size: u.size,
+              blobKey: u.blobKey,
+              storageConfigId: u.storageConfigId,
+            })),
+          );
         }
         await tx
           .delete(portalUploads)

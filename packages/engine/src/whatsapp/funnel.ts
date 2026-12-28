@@ -1,4 +1,4 @@
-import { jidPhone } from "@dougbot/adapters";
+import { holdEvents, jidPhone } from "@dougbot/adapters";
 import { and, type Database, eq, lte, rowsOf, schema, sql } from "@dougbot/db";
 import { recordAudit } from "../audit";
 import { actingFor } from "../audit-chain";
@@ -177,6 +177,7 @@ export async function remindWhatsAppDeals(deps: NotificationDeps, now = new Date
     .limit(200);
   let count = 0;
   for (const { id } of pending) {
+    const events = holdEvents(deps.pubsub);
     count += await deps.db.transaction(async (tx) => {
       const [row] = await tx
         .select({
@@ -191,7 +192,7 @@ export async function remindWhatsAppDeals(deps: NotificationDeps, now = new Date
         .for("update", { of: chats, skipLocked: true });
       if (!row?.deal?.followUpAt) return 0;
       const notices = await notify(
-        { ...deps, db: tx },
+        { ...deps, db: tx, pubsub: events.pubsub },
         {
           orgId: row.orgId,
           userIds: row.people,
@@ -206,6 +207,7 @@ export async function remindWhatsAppDeals(deps: NotificationDeps, now = new Date
       await tx.update(chats).set({ dealDueAt: null }).where(eq(chats.id, id));
       return notices.length;
     });
+    await events.flush();
   }
   return count;
 }

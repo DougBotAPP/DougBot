@@ -1,5 +1,5 @@
 import type { PubSub } from "@dougbot/adapters";
-import { and, type Database, type Executor, eq, gt, inArray, isNull, schema, sql } from "@dougbot/db";
+import { and, type Database, type Executor, eq, gt, inArray, isNull, type SQL, schema, sql } from "@dougbot/db";
 import { type AgentWork, agentWorkFor, bareWork, type QuotaWait, quotaWaitOf } from "./agent-work";
 import { type Agent, getAgentCached } from "./agents";
 import { LATER_JOB } from "./brakes";
@@ -14,6 +14,7 @@ import { requirePermission } from "./organizations";
 import { type OutOfOffice, outOfOffice } from "./out-of-office";
 import { rightHandId } from "./right-hand";
 import { routineSeer } from "./routines";
+import { messageIdCreatedAtWindow } from "./run-resume";
 import { computerWaitOf, outageParkedOf, outageParkedSql, outageQuotaSql, usageWaitOf } from "./runs";
 import { SECRET_HOLD_MS } from "./secret-hold";
 import { toolGroupKey } from "./tools/directory";
@@ -636,11 +637,17 @@ export async function statusCandidates(
       : null,
     triggerMeta !== undefined
       ? { meta: triggerMeta }
-      : db
-          .select({ meta: messages.meta })
-          .from(messages)
-          .where(and(eq(messages.orgId, run.orgId), eq(messages.id, run.triggerMessageId)))
-          .then((r) => r[0] ?? null),
+      : (async () => {
+          const loadTrigger = (window?: SQL) =>
+            db
+              .select({ meta: messages.meta })
+              .from(messages)
+              .where(and(eq(messages.orgId, run.orgId), eq(messages.id, run.triggerMessageId), window));
+          const window = messageIdCreatedAtWindow(run.triggerMessageId);
+          let [row] = await loadTrigger(window);
+          if (!row && window) [row] = await loadTrigger();
+          return row ?? null;
+        })(),
   ]);
   // A line is read by the whole workspace: a title or a name shows only where everyone may see it (a public channel;
   // a task with no channel is the workspace's).

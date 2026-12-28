@@ -23,6 +23,7 @@ import {
   mayEditItem,
   memoryScorecard,
   memorySource,
+  messageIdCreatedAtWindow,
   NotFoundError,
   ownerDecides,
   type Proposal as ProposalRow,
@@ -389,6 +390,7 @@ async function viewerSources(db: Database, orgId: string, viewerId: string, item
   >();
   const ids = [...new Set(items.flatMap((i) => i.sourceIds))];
   if (ids.length === 0) return out;
+  const window = messageIdCreatedAtWindow(ids);
   const said = await db
     .select({
       id: schema.messages.id,
@@ -403,6 +405,7 @@ async function viewerSources(db: Database, orgId: string, viewerId: string, item
       and(
         eq(schema.messages.orgId, orgId),
         inArray(schema.messages.id, ids),
+        window,
         eq(schema.messages.authorType, "person"),
         eq(schema.messages.authorUserId, viewerId),
       ),

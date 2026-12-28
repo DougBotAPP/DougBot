@@ -1,5 +1,5 @@
 import type { PubSub } from "@dougbot/adapters";
-import { and, type Database, eq, inArray, schema } from "@dougbot/db";
+import { and, type Database, eq, inArray, type SQL, schema } from "@dougbot/db";
 import { getAgentCached } from "./agents";
 import { runBrainOf } from "./brains/select";
 import { effectiveBusyMessageMode } from "./busy-mode";
@@ -15,6 +15,7 @@ import { enqueue } from "./outbox";
 import { moveToSibling, quotedRunId, siblingRuns, taskOf } from "./parallel-work";
 import { holdsMessages } from "./run-hold";
 import { handOnMessages, markTriage, queueAfterRun, releaseFromRun } from "./run-inbox";
+import { messageIdCreatedAtWindow } from "./run-resume";
 import { type AgentRun, computerWaitOf, outageParkedOf, replyThreadOf } from "./runs";
 import { onMessageWhileWaiting } from "./waits";
 import { sharesWorkings } from "./workings";
@@ -320,11 +321,15 @@ async function sharedConversation(
     .where(and(eq(channels.orgId, input.orgId), eq(channels.id, input.channelId)));
   if (channel?.kind !== "channel") return null;
   if (await missionOfThread(db, input.orgId, run.threadRootId)) return null;
-  const [trigger] = await db
-    .select({ authorUserId: messages.authorUserId })
-    .from(messages)
-    .where(and(eq(messages.orgId, run.orgId), eq(messages.id, run.triggerMessageId)))
-    .limit(1);
+  const loadTrigger = (window?: SQL) =>
+    db
+      .select({ authorUserId: messages.authorUserId })
+      .from(messages)
+      .where(and(eq(messages.orgId, run.orgId), eq(messages.id, run.triggerMessageId), window))
+      .limit(1);
+  const window = messageIdCreatedAtWindow(run.triggerMessageId);
+  let [trigger] = await loadTrigger(window);
+  if (!trigger && window) [trigger] = await loadTrigger();
   return { fromAsker: trigger?.authorUserId === input.userId };
 }
 

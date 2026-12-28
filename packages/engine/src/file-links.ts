@@ -1,6 +1,7 @@
 import { and, type Executor, eq, inArray, schema } from "@dougbot/db";
 import { fileLink } from "./message-links";
 
+const HAS_GOOGLE_URL = /\.google\.com\//i;
 /** An address on Google's file sites, up to what ends a link in Markdown or in plain words. */
 const GOOGLE_FILE = /https?:\/\/(?:drive|docs|sheets|slides)\.google\.com\/[^\s<>()[\]"'`|\\*]*/gi;
 const ID = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/i;
@@ -11,6 +12,7 @@ const ID = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/i;
  * that is no file of this workspace is left as written. Words with no such address cost no query.
  */
 export async function withOwnFileLinks(db: Executor, orgId: string, text: string): Promise<string> {
+  if (!HAS_GOOGLE_URL.test(text)) return text;
   const ids = (text.match(GOOGLE_FILE) ?? []).flatMap((url) => ID.exec(url)?.[0].toLowerCase() ?? []);
   if (ids.length === 0) return text;
   const rows = await db

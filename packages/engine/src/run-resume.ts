@@ -1,5 +1,5 @@
 import type { PubSub } from "@dougbot/adapters";
-import { and, type Database, type Executor, eq, schema, sql } from "@dougbot/db";
+import { and, type Database, type Executor, eq, gte, lte, type SQL, schema, sql } from "@dougbot/db";
 import { routineBriefOfRun } from "./background";
 import type { ToolResult } from "./brains/types";
 import { deliverNotice, publishDelivery } from "./delivery";
@@ -13,6 +13,41 @@ import { type AgentRun, replyThreadOf } from "./runs";
 import { runStretchOf } from "./stretch";
 
 const { agentRuns, messages } = schema;
+
+const UUID_V7 = /^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+/** A message's `created_at` can precede its UUIDv7 id by up to `PLACE_KEPT_MS` (10 min), plus clock-skew slack. */
+const MSG_ID_BEFORE_MS = 15 * 60_000;
+const MSG_ID_AFTER_MS = 5 * 60_000;
+
+/** Millisecond timestamp encoded in a UUIDv7, or null for non-UUIDv7 ids (e.g. UUIDv4 test fixtures). */
+export function uuidV7TimestampMs(id: string): number | null {
+  if (!UUID_V7.test(id)) return null;
+  const ms = Number.parseInt(id.slice(0, 8) + id.slice(9, 13), 16);
+  // Sanity-check plausible epoch range (2020-01-01 .. 2100-01-01) so synthetic hex IDs never prune falsely.
+  return ms >= 1_577_836_800_000 && ms <= 4_102_444_800_000 ? ms : null;
+}
+
+/**
+ * Plan-time partition-pruning `created_at` window for one or more message UUIDv7 ids, or `undefined` when any id is
+ * not UUIDv7. Callers probing by id pass this in `WHERE` so PostgreSQL prunes monthly `messages` partitions before
+ * planning, retrying once without the window on an unexpected miss (backdated test or migrated rows).
+ */
+export function messageIdCreatedAtWindow(ids: string | readonly string[]): SQL | undefined {
+  const list = typeof ids === "string" ? [ids] : ids;
+  if (list.length === 0) return undefined;
+  let min = Number.POSITIVE_INFINITY;
+  let max = Number.NEGATIVE_INFINITY;
+  for (const id of list) {
+    const ms = uuidV7TimestampMs(id);
+    if (ms === null) return undefined;
+    if (ms < min) min = ms;
+    if (ms > max) max = ms;
+  }
+  return and(
+    gte(messages.createdAt, new Date(min - MSG_ID_BEFORE_MS)),
+    lte(messages.createdAt, new Date(max + MSG_ID_AFTER_MS)),
+  );
+}
 
 /** A wait the run stopped waiting on (`waits.ts` `detachWait`): its result comes later as a notice. */
 export interface DetachedWait {
@@ -146,11 +181,19 @@ export async function lateResult(
 
 /** What a run was asked, read from its trigger: what it goes on with once what it waited for comes. "" when gone. */
 export async function askedOfRun(db: Executor, orgId: string, runId: string) {
-  const [asked] = await db
-    .select({ body: messages.body })
+  const [run] = await db
+    .select({ triggerMessageId: agentRuns.triggerMessageId })
     .from(agentRuns)
-    .innerJoin(messages, and(eq(messages.orgId, agentRuns.orgId), eq(messages.id, agentRuns.triggerMessageId)))
     .where(and(eq(agentRuns.orgId, orgId), eq(agentRuns.id, runId)));
+  if (!run) return "";
+  const load = (window?: SQL) =>
+    db
+      .select({ body: messages.body })
+      .from(messages)
+      .where(and(eq(messages.orgId, orgId), eq(messages.id, run.triggerMessageId), window));
+  const window = messageIdCreatedAtWindow(run.triggerMessageId);
+  let [asked] = await load(window);
+  if (!asked && window) [asked] = await load();
   return asked?.body ? cutText(asked.body, 600) : "";
 }
 
@@ -161,9 +204,11 @@ export async function askedOfRun(db: Executor, orgId: string, runId: string) {
  */
 export async function lateNoticeSent(
   tx: Executor,
-  run: Pick<AgentRun, "orgId" | "channelId" | "agentId">,
+  run: Pick<AgentRun, "orgId" | "channelId" | "agentId"> & { createdAt?: Date },
   waitId: string,
 ) {
+  const sinceMs = run.createdAt ? run.createdAt.getTime() : uuidV7TimestampMs(waitId);
+  const since = sinceMs !== null ? gte(messages.createdAt, new Date(sinceMs - 60_000)) : undefined;
   const [sent] = await tx
     .select({ id: messages.id })
     .from(messages)
@@ -172,6 +217,7 @@ export async function lateNoticeSent(
         eq(messages.orgId, run.orgId),
         eq(messages.channelId, run.channelId),
         eq(messages.authorAgentId, run.agentId),
+        since,
         sql`${messages.meta}->'notice'->'refs'->>'waitId' = ${waitId}`,
       ),
     )

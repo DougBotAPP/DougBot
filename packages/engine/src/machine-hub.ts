@@ -38,7 +38,7 @@ import {
   TASKS_PROTOCOL,
   type Unsubscribe,
 } from "@dougbot/adapters";
-import { and, type Database, eq, inArray, isNull, lt, schema, sql } from "@dougbot/db";
+import { and, type Database, eq, inArray, isNull, lt, rowsOf, schema, sql } from "@dougbot/db";
 import type { ToolImage } from "@dougbot/providers";
 import { getAgentCached } from "./agents";
 import { UUID } from "./authority";
@@ -1263,54 +1263,114 @@ export function createMachineHub(deps: MachineHubDeps) {
     const now = new Date();
     const at = now.toISOString();
     const machineId = conn.machineId;
-    const stored = load
-      ? await db
-          .select({ load: machines.load, orgId: machines.orgId, name: machines.name })
-          .from(machines)
-          .where(eq(machines.id, machineId))
-          .then(([m]) => m ?? null)
-          .catch(() => null)
-      : null;
-    const prev = stored?.load;
-    // ADR 0115: a report without the disk's figures (a runner that just started) keeps the last ones.
-    const next =
-      load && load.diskUse === undefined && prev?.diskUse !== undefined
-        ? {
-            ...load,
-            diskUse: prev.diskUse,
-            ...(prev.diskFreeGb === undefined ? {} : { diskFreeGb: prev.diskFreeGb }),
-            ...(prev.sharedGb === undefined ? {} : { sharedGb: prev.sharedGb }),
-          }
-        : load;
-    const wasWarned = prev?.diskWarned === true;
-    const use = next?.diskUse;
-    const diskWarned = use === undefined ? wasWarned : use >= DISK_WARN_USE || (wasWarned && use >= DISK_REARM_USE);
-    const changed = await db
-      .update(machines)
-      .set({
-        lastSeenAt: now,
-        online: true,
-        ...(networkTransition !== undefined ? { networkTransition } : {}),
-        ...(next ? { load: { ...next, ...(diskWarned ? { diskWarned } : {}), at } } : {}),
-        ...(browserTraffic ? { browserTraffic: { ...browserTraffic, at } } : {}),
-        ...(disks ? { disks } : {}),
-        ...(conn.kind !== "managed" ? { egress: null } : egress ? { egress: { ...egress, at } } : {}),
-      })
-      .where(and(eq(machines.id, machineId), eq(machines.connectedReplica, replicaId)))
-      .returning({ id: machines.id })
-      .catch(() => []);
-    if (!changed.length) conn.lastSeenWrite = prevWrite;
-    if (networkTransition !== undefined && changed.length && conn.orgId) {
+    const loadSql = load
+      ? load.diskUse !== undefined
+        ? load.diskUse >= DISK_WARN_USE
+          ? sql`${JSON.stringify({ ...load, diskWarned: true, at })}::jsonb`
+          : load.diskUse >= DISK_REARM_USE
+            ? sql`case when (${machines.load}->>'diskWarned') = 'true'
+                then ${JSON.stringify({ ...load, diskWarned: true, at })}::jsonb
+                else ${JSON.stringify({ ...load, at })}::jsonb end`
+            : sql`${JSON.stringify({ ...load, at })}::jsonb`
+        : sql`${JSON.stringify({ ...load, at })}::jsonb
+            || case when ${machines.load} ? 'diskUse'
+                 then jsonb_strip_nulls(jsonb_build_object(
+                   'diskUse', ${machines.load}->'diskUse',
+                   'diskFreeGb', ${machines.load}->'diskFreeGb',
+                   'sharedGb', ${machines.load}->'sharedGb'
+                 ))
+                 else '{}'::jsonb end
+            || case when (
+                 (${machines.load} ? 'diskUse' and ((${machines.load}->>'diskUse')::double precision >= ${DISK_WARN_USE}
+                   or ((${machines.load}->>'diskWarned') = 'true' and (${machines.load}->>'diskUse')::double precision >= ${DISK_REARM_USE})))
+                 or (not (${machines.load} ? 'diskUse') and (${machines.load}->>'diskWarned') = 'true')
+               )
+                 then '{"diskWarned":true}'::jsonb
+                 else '{}'::jsonb end`
+      : undefined;
+    // Only need the previous `diskWarned` flag when the update can cross into the disk-full warning state.
+    const mayWarnDisk = Boolean(load && (load.diskUse === undefined || load.diskUse >= DISK_WARN_USE));
+    let updated = false;
+    let warnRow: {
+      orgId: string;
+      name: string;
+      load: schema.MachineLoadRecord | null;
+      prevLoad: schema.MachineLoadRecord | null;
+    } | null = null;
+    if (mayWarnDisk && loadSql) {
+      const sets = [
+        sql`last_seen_at = ${now}`,
+        sql`online = true`,
+        ...(networkTransition !== undefined
+          ? [
+              networkTransition === null
+                ? sql`network_transition = null`
+                : sql`network_transition = ${JSON.stringify(networkTransition)}::jsonb`,
+            ]
+          : []),
+        sql`load = ${loadSql}`,
+        ...(browserTraffic ? [sql`browser_traffic = ${JSON.stringify({ ...browserTraffic, at })}::jsonb`] : []),
+        ...(disks ? [sql`disks = ${JSON.stringify(disks)}::jsonb`] : []),
+        ...(conn.kind !== "managed"
+          ? [sql`egress = null`]
+          : egress
+            ? [sql`egress = ${JSON.stringify({ ...egress, at })}::jsonb`]
+            : []),
+      ];
+      const [row] = await db
+        .execute(
+          sql`update ${machines} set ${sql.join(sets, sql`, `)}
+            from (select id, load as prev_load from ${machines} where id = ${machineId}::uuid) prev
+            where ${machines.id} = prev.id and ${machines.connectedReplica} = ${replicaId}
+            returning ${machines.id} as id, ${machines.orgId} as "orgId", ${machines.name} as name,
+              ${machines.load} as load, prev.prev_load as "prevLoad"`,
+        )
+        .then((res) =>
+          rowsOf<{
+            id: string;
+            orgId: string;
+            name: string;
+            load: schema.MachineLoadRecord | null;
+            prevLoad: schema.MachineLoadRecord | null;
+          }>(res),
+        )
+        .catch(() => []);
+      if (row) {
+        updated = true;
+        warnRow = row;
+      }
+    } else {
+      const changed = await db
+        .update(machines)
+        .set({
+          lastSeenAt: now,
+          online: true,
+          ...(networkTransition !== undefined ? { networkTransition } : {}),
+          ...(loadSql ? { load: loadSql } : {}),
+          ...(browserTraffic ? { browserTraffic: { ...browserTraffic, at } } : {}),
+          ...(disks ? { disks } : {}),
+          ...(conn.kind !== "managed" ? { egress: null } : egress ? { egress: { ...egress, at } } : {}),
+        })
+        .where(and(eq(machines.id, machineId), eq(machines.connectedReplica, replicaId)))
+        .returning({ id: machines.id })
+        .catch(() => []);
+      updated = changed.length > 0;
+    }
+    if (!updated) conn.lastSeenWrite = prevWrite;
+    if (networkTransition !== undefined && updated && conn.orgId) {
       await publishMachineUpdated(pubsub, conn.orgId, machineId, { networkTransition });
     }
-    if (egress && changed.length && conn.orgId) {
+    if (egress && updated && conn.orgId) {
       await publishMachineUpdated(pubsub, conn.orgId, machineId, { egress: egress.ip ? { ...egress, at } : null });
     }
-    if (stored && diskWarned && !wasWarned && use !== undefined) {
+    const nextLoad = warnRow?.load;
+    const wasWarned = warnRow?.prevLoad?.diskWarned === true;
+    const use = nextLoad?.diskUse;
+    if (warnRow && nextLoad?.diskWarned === true && !wasWarned && use !== undefined) {
       await notifyComputerDiskFull(
         { db, pubsub },
-        { id: machineId, orgId: stored.orgId, name: stored.name },
-        { diskUse: use, ...(next?.diskFreeGb === undefined ? {} : { diskFreeGb: next.diskFreeGb }) },
+        { id: machineId, orgId: warnRow.orgId, name: warnRow.name },
+        { diskUse: use, ...(nextLoad.diskFreeGb === undefined ? {} : { diskFreeGb: nextLoad.diskFreeGb }) },
         now,
       ).catch((error) => deps.log?.warn("disk warning failed", { machineId, error: String(error) }));
     }

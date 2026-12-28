@@ -235,9 +235,22 @@ export function momentFromFields(fields: Partial<MomentFields>, timezone: string
   return splitLocalDateTime(local) ? { localDateTime: local } : { error: "unreadable" };
 }
 
+function stripJsonFence(text: string): string {
+  let s = text.trim();
+  if (s.startsWith("```")) {
+    s = s.slice(3);
+    if (s.startsWith("json")) s = s.slice(4);
+    s = s.trimStart();
+  }
+  if (s.endsWith("```")) {
+    s = s.slice(0, -3).trimEnd();
+  }
+  return s;
+}
+
 const parseJson = (text: string) => {
   try {
-    return JSON.parse(text.trim().replace(/^```(?:json)?\s*|\s*```$/g, "")) as Record<string, unknown>;
+    return JSON.parse(stripJsonFence(text)) as Record<string, unknown>;
   } catch {
     return null;
   }
