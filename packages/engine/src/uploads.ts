@@ -9,6 +9,7 @@ import {
   addFileVersion,
   createFileArtifact,
   fileReach,
+  type SpooledFile,
 } from "./artifacts";
 import { recordAudit } from "./audit";
 import { ConflictError, ForbiddenError, NotFoundError, ValidationError } from "./errors";
@@ -115,6 +116,11 @@ export async function failUpload(deps: { db: Database; pubsub?: PubSub }, upload
   return row ?? null;
 }
 
+/** Uploaded bytes in memory or already counted, hashed and spooled (`SpooledFile`). */
+export type UploadBytesInput =
+  | { bytes: Uint8Array; spooled?: undefined; size?: undefined }
+  | { spooled: SpooledFile; bytes?: undefined; size?: number };
+
 /**
  * Stores the bytes of a pending upload as a `file` artifact (or a new
  * version of its target), as the agent in its run's channel and thread.
@@ -127,13 +133,12 @@ export async function completeUpload(
   uploadId: string,
   input: {
     name: string;
-    bytes: Uint8Array;
     contentType?: string | null;
     /** Hex; checked when given. */
     sha256?: string | null;
     /** The machine sending it (connected machines); must match the upload's. */
     machineId?: string | null;
-  },
+  } & UploadBytesInput,
 ): Promise<{ upload: UploadRow; artifact: ArtifactDetailView }> {
   const { db } = deps;
   const row = await getUpload(db, uploadId);
@@ -146,12 +151,15 @@ export async function completeUpload(
     await failUpload(deps, row.id, "the upload expired");
     throw new ConflictError("This upload expired", "upload.expired");
   }
-  if (input.bytes.byteLength > row.maxBytes) {
+  const byteLength = input.spooled ? input.spooled.size : input.bytes.byteLength;
+  if (byteLength > row.maxBytes) {
     const maxMb = Math.round(row.maxBytes / 1024 / 1024);
     await failUpload(deps, row.id, `the file is too large (max ${maxMb} MB)`);
     throw new ValidationError(`the file is too large (max ${maxMb} MB)`, "artifact.file_too_large", { maxMb });
   }
-  const sha = new Bun.CryptoHasher("sha256").update(input.bytes).digest("hex");
+  const sha = input.spooled
+    ? input.spooled.sha256.toLowerCase()
+    : new Bun.CryptoHasher("sha256").update(input.bytes).digest("hex");
   if (input.sha256 && input.sha256.toLowerCase() !== sha) {
     await failUpload(deps, row.id, "the file arrived damaged (SHA-256 mismatch)");
     throw new ValidationError("The file arrived damaged (SHA-256 mismatch)", "upload.sha_mismatch");
@@ -170,12 +178,13 @@ export async function completeUpload(
     threadId: row.threadId,
     runId: row.runId,
   };
+  const payload = input.spooled ? { spooled: input.spooled } : { bytes: input.bytes };
   let artifact: ArtifactDetailView;
   try {
     artifact = row.targetArtifactId
       ? await addFileVersion(deps.artifacts, actor, row.orgId, row.targetArtifactId, {
           name: input.name,
-          bytes: input.bytes,
+          ...payload,
           contentType: input.contentType,
           note: row.note ?? `Uploaded from ${row.path}`,
           title: row.title ?? undefined,
@@ -183,7 +192,7 @@ export async function completeUpload(
       : await createFileArtifact(deps.artifacts, actor, row.orgId, {
           title: row.title || input.name,
           name: input.name,
-          bytes: input.bytes,
+          ...payload,
           contentType: input.contentType,
           note: row.note,
         });
@@ -205,7 +214,7 @@ export async function completeUpload(
       uploadId: row.id,
       version: artifact.shownVersion,
       path: row.path,
-      size: input.bytes.byteLength,
+      size: byteLength,
       sha256: sha,
       computer: row.computer,
     },
@@ -222,12 +231,18 @@ export async function completeUpload(
  */
 export async function receiveMachineUpload(
   deps: UploadDeps,
-  input: { uploadId: string; machineId: string; name: string; contentType: string; sha256: string; body: Uint8Array },
+  input: {
+    uploadId: string;
+    machineId: string;
+    name: string;
+    contentType: string;
+    sha256: string;
+  } & ({ body: Uint8Array; spooled?: undefined } | { spooled: SpooledFile; body?: undefined }),
 ) {
   if (!input.machineId) throw new ForbiddenError("This upload is for another computer", "upload.wrong_machine");
   return completeUpload(deps, input.uploadId, {
     name: input.name,
-    bytes: input.body,
+    ...(input.spooled ? { spooled: input.spooled, size: input.spooled.size } : { bytes: input.body }),
     contentType: input.contentType,
     sha256: input.sha256,
     machineId: input.machineId,

@@ -978,17 +978,26 @@ async function apply(
   }
 }
 
+/** The number of this kind listening at this address, or null: asked before an event's body is read. */
+export async function findWhatsAppHookAccount(
+  deps: Pick<InboundDeps, "db">,
+  secret: string,
+  provider: WhatsAppAccountRow["provider"] = "evolution",
+): Promise<WhatsAppAccountRow | null> {
+  const [account] = await deps.db
+    .select()
+    .from(schema.whatsappAccounts)
+    .where(and(eq(schema.whatsappAccounts.hookHash, hookHash(secret)), eq(schema.whatsappAccounts.provider, provider)));
+  return account ?? null;
+}
+
 /** Whether a number of this kind listens at this address: asked before an event's body is read. */
 export async function whatsappHookKnown(
   deps: Pick<InboundDeps, "db">,
   secret: string,
   provider: WhatsAppAccountRow["provider"] = "evolution",
 ) {
-  const [account] = await deps.db
-    .select({ id: schema.whatsappAccounts.id })
-    .from(schema.whatsappAccounts)
-    .where(and(eq(schema.whatsappAccounts.hookHash, hookHash(secret)), eq(schema.whatsappAccounts.provider, provider)));
-  return account !== undefined;
+  return (await findWhatsAppHookAccount(deps, secret, provider)) !== null;
 }
 
 /**
@@ -997,11 +1006,20 @@ export async function whatsappHookKnown(
  * its own address checks Meta's signature, which this one would let anyone go around. `NotFoundError`: no number
  * listens at this address.
  */
-export async function handleWhatsAppEvent(deps: InboundDeps, secret: string, payload: unknown) {
-  const [account] = await deps.db
-    .select()
-    .from(schema.whatsappAccounts)
-    .where(eq(schema.whatsappAccounts.hookHash, hookHash(secret)));
+export async function handleWhatsAppEvent(
+  deps: InboundDeps,
+  secret: string,
+  payload: unknown,
+  resolvedAccount?: WhatsAppAccountRow,
+) {
+  const account =
+    resolvedAccount ??
+    (
+      await deps.db
+        .select()
+        .from(schema.whatsappAccounts)
+        .where(eq(schema.whatsappAccounts.hookHash, hookHash(secret)))
+    )[0];
   if (!account || account.provider === "meta") throw new NotFoundError("No WhatsApp number listens at this address");
   const event = parseEvolutionEvent(payload);
   if (!event) return { kind: "ignored" as const };
@@ -1012,11 +1030,15 @@ export async function handleWhatsAppEvent(deps: InboundDeps, secret: string, pay
 }
 
 /** The Meta number listening at this address, and what Meta's console gave for it. */
-async function metaNumber(deps: InboundDeps, secret: string) {
-  const [account] = await deps.db
-    .select()
-    .from(schema.whatsappAccounts)
-    .where(eq(schema.whatsappAccounts.hookHash, hookHash(secret)));
+async function metaNumber(deps: InboundDeps, secret: string, resolvedAccount?: WhatsAppAccountRow) {
+  const account =
+    resolvedAccount ??
+    (
+      await deps.db
+        .select()
+        .from(schema.whatsappAccounts)
+        .where(eq(schema.whatsappAccounts.hookHash, hookHash(secret)))
+    )[0];
   if (account?.provider !== "meta" || !deps.keyWrappers) {
     throw new NotFoundError("No WhatsApp number listens at this address");
   }
@@ -1093,8 +1115,9 @@ export async function handleMetaWhatsAppWebhook(
   secret: string,
   rawBody: string | Uint8Array,
   signatureHeader: string | undefined,
+  resolvedAccount?: WhatsAppAccountRow,
 ): Promise<{ events: number }> {
-  const { account, credentials } = await metaNumber(deps, secret);
+  const { account, credentials } = await metaNumber(deps, secret, resolvedAccount);
   if (credentials.appSecret && !verifyMetaWebhookSignature(rawBody, signatureHeader, credentials.appSecret)) {
     throw new ForbiddenError("The signature doesn't match");
   }

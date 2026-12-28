@@ -1,4 +1,7 @@
+import { mkdtemp, rm } from "node:fs/promises";
 import { isIP } from "node:net";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import {
   CALIBRATION_AREAS,
   CALIBRATION_CAUSES,
@@ -14,7 +17,6 @@ import {
   CLI_MCP_TRANSPORTS,
   INSTALLABLE_CLIS,
   limitIp,
-  readCappedStream,
   uploadHeaderOf,
 } from "@dougbot/adapters";
 import {
@@ -58,6 +60,7 @@ import {
   removeMachineMcp,
   renameMachine,
   restoreHostComputer,
+  type SpooledFile,
   safeEqual,
   setAgentComputerTarget,
   setAgentsComputerTarget,
@@ -78,6 +81,7 @@ import { createRoute, type OpenAPIHono, z } from "@hono/zod-openapi";
 import { installScript, withoutTrailingSlashes } from "../../runner/install-script";
 import { requestIp, requestLimitIp } from "../http/client-ip";
 import { apiError, domainErrorResponse, errorResponse } from "../http/errors";
+import { IN_MEMORY_UPLOAD_BYTES } from "../http/multipart-stream";
 import {
   type AppDeps,
   body,
@@ -94,6 +98,153 @@ const tags = ["Connected computers"];
 
 /** Headers and framing around a pushed file: the body may be a little over the file limit. */
 const UPLOAD_SLACK_BYTES = 64 * 1024;
+/** First bytes kept alongside a disk-spooled machine upload for image dimensions and short text previews. */
+const SPOOL_HEAD_BYTES = 1024 * 1024;
+/** Flush threshold when writing large machine uploads to disk. */
+const SPOOL_FLUSH_BYTES = 1024 * 1024;
+const EMPTY_SHA256 = new Bun.CryptoHasher("sha256").digest("hex");
+
+function concatChunks(chunks: Uint8Array[], total: number): Uint8Array {
+  if (chunks.length === 0) return new Uint8Array(0);
+  if (chunks.length === 1 && chunks[0]) return chunks[0];
+  const out = new Uint8Array(total);
+  let offset = 0;
+  for (const chunk of chunks) {
+    out.set(chunk, offset);
+    offset += chunk.byteLength;
+  }
+  return out;
+}
+
+/**
+ * Streams a raw machine upload body while computing SHA-256 and enforcing `maxBytes`.
+ * Payloads up to `inMemoryMaxBytes` (default 4 MiB) stay in memory; larger payloads spill to a temp file
+ * inside `tmpdir()` (`dougbot-upload-*`) so 50 MiB uploads never sit whole in RAM. Always cleans up on
+ * overflow, error, or abort; callers must invoke `discard()` in `finally` once stored or refused.
+ */
+export async function spoolMachineUpload(
+  body: ReadableStream<Uint8Array> | null,
+  maxBytes: number,
+  options: { inMemoryMaxBytes?: number; declaredLength?: number } = {},
+): Promise<{ file: SpooledFile; discard(): Promise<void> } | null> {
+  const inMemoryMaxBytes = options.inMemoryMaxBytes ?? IN_MEMORY_UPLOAD_BYTES;
+  if (!body) {
+    return {
+      file: { bytes: new Uint8Array(0), size: 0, sha256: EMPTY_SHA256, head: new Uint8Array(0) },
+      discard: async () => {},
+    };
+  }
+  const hasher = new Bun.CryptoHasher("sha256");
+  let total = 0;
+  const chunks: Uint8Array[] = [];
+  const headChunks: Uint8Array[] = [];
+  let headSize = 0;
+  let dir: string | null = null;
+  let filePath: string | null = null;
+  let sink: ReturnType<ReturnType<typeof Bun.file>["writer"]> | null = null;
+  let unflushed = 0;
+  const spillImmediately =
+    options.declaredLength !== undefined &&
+    Number.isFinite(options.declaredLength) &&
+    options.declaredLength > inMemoryMaxBytes;
+
+  const discard = async () => {
+    if (!dir) return;
+    const target = dir;
+    dir = null;
+    await rm(target, { recursive: true, force: true });
+  };
+
+  const openSink = async (): Promise<ReturnType<ReturnType<typeof Bun.file>["writer"]>> => {
+    dir = await mkdtemp(join(tmpdir(), "dougbot-upload-"));
+    filePath = join(dir, "file");
+    const created = Bun.file(filePath).writer({ highWaterMark: SPOOL_FLUSH_BYTES });
+    if (chunks.length > 0) {
+      for (const chunk of chunks) {
+        if (headSize < SPOOL_HEAD_BYTES) {
+          const take = chunk.subarray(0, SPOOL_HEAD_BYTES - headSize);
+          headChunks.push(take.byteLength === chunk.byteLength ? chunk : new Uint8Array(take));
+          headSize += take.byteLength;
+        }
+        created.write(chunk);
+        unflushed += chunk.byteLength;
+      }
+      chunks.length = 0;
+      if (unflushed >= SPOOL_FLUSH_BYTES) {
+        await created.flush();
+        unflushed = 0;
+      }
+    }
+    return created;
+  };
+
+  const reader = body.getReader();
+  try {
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      if (!value || value.byteLength === 0) continue;
+      total += value.byteLength;
+      if (total > maxBytes) {
+        await reader.cancel().catch(() => {});
+        if (sink) await Promise.resolve(sink.end()).catch(() => {});
+        sink = null;
+        await discard();
+        return null;
+      }
+      hasher.update(value);
+      if (sink === null && !spillImmediately && total <= inMemoryMaxBytes) {
+        chunks.push(new Uint8Array(value));
+        continue;
+      }
+      if (sink === null) sink = await openSink();
+      if (headSize < SPOOL_HEAD_BYTES) {
+        const take = value.subarray(0, SPOOL_HEAD_BYTES - headSize);
+        headChunks.push(new Uint8Array(take));
+        headSize += take.byteLength;
+      }
+      sink.write(value);
+      unflushed += value.byteLength;
+      if (unflushed >= SPOOL_FLUSH_BYTES) {
+        await sink.flush();
+        unflushed = 0;
+      }
+    }
+    const sha256 = hasher.digest("hex");
+    if (sink && filePath) {
+      await sink.end();
+      sink = null;
+      return {
+        file: {
+          path: filePath,
+          size: total,
+          sha256,
+          head: concatChunks(headChunks, headSize),
+        },
+        discard,
+      };
+    }
+    const bytes = concatChunks(chunks, total);
+    chunks.length = 0;
+    return {
+      file: {
+        bytes,
+        size: total,
+        sha256,
+        head: bytes.byteLength <= SPOOL_HEAD_BYTES ? bytes : bytes.subarray(0, SPOOL_HEAD_BYTES),
+      },
+      discard,
+    };
+  } catch (error) {
+    await reader.cancel().catch(() => {});
+    if (sink) await Promise.resolve(sink.end()).catch(() => {});
+    sink = null;
+    await discard();
+    throw error;
+  } finally {
+    reader.releaseLock();
+  }
+}
 
 const MachinePause = z
   .object({
@@ -1912,7 +2063,9 @@ export function registerMachinePublicRoutes(api: OpenAPIHono, deps: AppDeps) {
     const maxMb = ARTIFACT_LIMITS.heldFileBytes / 1024 / 1024;
     const tooLarge = () =>
       apiError(c, 413, "artifact.file_too_large", `The file is too large (max ${maxMb} MB)`, { maxMb });
-    if (Number(c.req.header("content-length") ?? "0") > max) return tooLarge();
+    const rawLength = c.req.header("content-length");
+    const declaredLength = rawLength !== undefined && rawLength.trim() !== "" ? Number(rawLength) : Number.NaN;
+    if (Number.isFinite(declaredLength) && declaredLength > max) return tooLarge();
     const uploadId = c.req.param("uploadId");
     if (!UUID.test(uploadId)) return apiError(c, 404, "upload.not_found", "Upload not found");
     // Runners send DougBot's names and the older ones; one not yet updated sends only the older (doug-0209).
@@ -1927,8 +2080,10 @@ export function registerMachinePublicRoutes(api: OpenAPIHono, deps: AppDeps) {
     if (headerUpload && headerUpload !== uploadId) {
       return apiError(c, 400, "invalid_request", "x-dougbot-upload-id does not match the URL");
     }
-    const bytes = await readCappedStream(c.req.raw.body, max);
-    if (!bytes) return tooLarge();
+    const streamed = await spoolMachineUpload(c.req.raw.body, max, {
+      ...(Number.isFinite(declaredLength) ? { declaredLength } : {}),
+    });
+    if (!streamed) return tooLarge();
     try {
       const { artifact } = await receiveMachineUpload(
         { db, artifacts: deps.extras?.artifacts ?? missingArtifacts(), pubsub: adapters.pubsub },
@@ -1938,7 +2093,7 @@ export function registerMachinePublicRoutes(api: OpenAPIHono, deps: AppDeps) {
           name: name.slice(0, 255),
           contentType: c.req.header("content-type") ?? "application/octet-stream",
           sha256: uploadHeaderOf(header, "sha256") ?? "",
-          body: bytes,
+          spooled: streamed.file,
         },
       );
       return c.json({ ok: true, artifactId: artifact.id, version: artifact.shownVersion }, 200);
@@ -1946,6 +2101,8 @@ export function registerMachinePublicRoutes(api: OpenAPIHono, deps: AppDeps) {
       const mapped = domainErrorResponse(error, c);
       if (mapped) return mapped;
       throw error;
+    } finally {
+      await streamed.discard();
     }
   });
 

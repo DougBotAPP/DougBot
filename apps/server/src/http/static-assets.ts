@@ -10,9 +10,12 @@ export interface PrecompressedStaticOptions {
   path?: string;
   /** Optional bounded in-memory asset cache size in bytes (default 32 MiB). */
   maxCacheBytes?: number;
+  /** Maximum size of a single file cached in RAM (default 512 KiB); larger files stream directly via Bun.file(). */
+  maxEntryBytes?: number;
 }
 
 const DEFAULT_MAX_CACHE_BYTES = 32 * 1024 * 1024;
+const DEFAULT_MAX_ENTRY_BYTES = 512 * 1024;
 const ENCODING_ORDER: readonly SupportedEncoding[] = ["br", "zstd", "gzip"];
 const ENCODING_EXT: Record<SupportedEncoding, string> = {
   zstd: ".zst",
@@ -138,10 +141,11 @@ function contentTypeFor(filePath: string): string {
 }
 
 function stripWeak(tag: string): string {
-  return tag.startsWith("W/") ? tag.slice(2) : tag;
+  return tag.startsWith("W/") || tag.startsWith("w/") ? tag.slice(2) : tag;
 }
 
-function matchesIfNoneMatch(header: string | undefined, etag: string): boolean {
+/** Weak-comparison `If-None-Match` check (RFC 9110 §13.1.2). */
+export function matchesIfNoneMatch(header: string | undefined, etag: string): boolean {
   if (!header) return false;
   const trimmed = header.trim();
   if (trimmed === "*") return true;
@@ -187,6 +191,7 @@ export function createPrecompressedStatic(options: PrecompressedStaticOptions): 
   const rootDir = resolve(options.root);
   const rootPrefix = rootDir.endsWith(sep) ? rootDir : `${rootDir}${sep}`;
   const maxCacheBytes = Math.max(0, options.maxCacheBytes ?? DEFAULT_MAX_CACHE_BYTES);
+  const maxEntryBytes = Math.max(0, Math.min(maxCacheBytes, options.maxEntryBytes ?? DEFAULT_MAX_ENTRY_BYTES));
   const fixedPath = options.path !== undefined ? resolve(rootDir, options.path.replace(/^\/+/, "")) : null;
 
   if (fixedPath && fixedPath !== rootDir && !fixedPath.startsWith(rootPrefix)) {
@@ -212,7 +217,7 @@ export function createPrecompressedStatic(options: PrecompressedStaticOptions): 
 
   function setCached(key: string, entry: CacheEntry): void {
     const size = entry.bytes.byteLength;
-    if (size > maxCacheBytes) return;
+    if (maxEntryBytes === 0 || size > maxEntryBytes) return;
     const prev = cache.get(key);
     if (prev) {
       cache.delete(key);
@@ -325,7 +330,7 @@ export function createPrecompressedStatic(options: PrecompressedStaticOptions): 
       return c.newResponse(null, 200);
     }
 
-    if (serveStat.size > maxCacheBytes) {
+    if (maxEntryBytes === 0 || serveStat.size > maxEntryBytes) {
       c.header("content-length", String(serveStat.size));
       return c.newResponse(Bun.file(servePath).stream(), 200);
     }

@@ -16,6 +16,7 @@ import {
   ensureWebhookEndpoint,
   ForbiddenError,
   ForbiddenSignatureError,
+  findWhatsAppHookAccount,
   forwardRelayEvent,
   HOOK_LIMIT_PER_IP,
   handleComposioWebhook,
@@ -48,7 +49,6 @@ import {
   WEBHOOK_PROVIDERS,
   type WebhookProvider,
   webhookSetup,
-  whatsappHookKnown,
   whatsappStickerFile,
 } from "@dougbot/engine";
 import { createRoute, type OpenAPIHono, z } from "@hono/zod-openapi";
@@ -337,14 +337,17 @@ export function registerWebhookReceiver(api: OpenAPIHono, deps: AppDeps) {
     }
   });
   api.post("/webhooks/whatsapp/:secret", async (c) => {
+    const secret = c.req.param("secret");
+    const waDeps = whatsappDeps(deps);
     // Nobody who doesn't hold a number's secret makes the server read a body this large.
-    if (!(await whatsappHookKnown(whatsappDeps(deps), c.req.param("secret")))) {
+    const account = await findWhatsAppHookAccount(waDeps, secret);
+    if (!account) {
       return c.json({ error: "not found" }, 404);
     }
     const raw = await readWebhookText(c.req.raw, WHATSAPP_EVENT_MAX);
     if (raw === null) return c.json({ error: "too large" }, 413);
     try {
-      const result = await handleWhatsAppEvent(whatsappDeps(deps), c.req.param("secret"), JSON.parse(raw));
+      const result = await handleWhatsAppEvent(waDeps, secret, JSON.parse(raw), account);
       return c.json({ ok: true, kind: result.kind }, 200);
     } catch (error) {
       if (error instanceof NotFoundError) return c.json({ error: "not found" }, 404);
@@ -370,17 +373,14 @@ export function registerWebhookReceiver(api: OpenAPIHono, deps: AppDeps) {
   });
   api.post("/webhooks/whatsapp-meta/:secret", async (c) => {
     const secret = c.req.param("secret");
+    const waDeps = whatsappDeps(deps);
     // Nobody who doesn't hold a number's secret makes the server read a body.
-    if (!(await whatsappHookKnown(whatsappDeps(deps), secret, "meta"))) return c.json({ error: "not found" }, 404);
+    const account = await findWhatsAppHookAccount(waDeps, secret, "meta");
+    if (!account) return c.json({ error: "not found" }, 404);
     const raw = await readWebhookBytes(c.req.raw, META_EVENT_MAX);
     if (raw === null) return c.json({ error: "too large" }, 413);
     try {
-      const result = await handleMetaWhatsAppWebhook(
-        whatsappDeps(deps),
-        secret,
-        raw,
-        c.req.header("x-hub-signature-256"),
-      );
+      const result = await handleMetaWhatsAppWebhook(waDeps, secret, raw, c.req.header("x-hub-signature-256"), account);
       deps.wakeWorkers?.();
       return c.json({ ok: true, events: result.events }, 200);
     } catch (error) {

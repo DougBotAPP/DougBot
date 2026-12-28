@@ -97,6 +97,7 @@ import { z } from "@hono/zod-openapi";
 import type { Context } from "hono";
 import { apiError, errorResponse } from "../../http/errors";
 import { imageFile } from "../../http/image-file";
+import { matchesIfNoneMatch } from "../../http/static-assets";
 import { contentDisposition } from "../portal-public";
 import {
   type AppDeps,
@@ -110,6 +111,8 @@ import {
   requireSession,
   sessionRoutes,
 } from "./context";
+
+const contentEtag = (bytes: Uint8Array) => `"${new Bun.CryptoHasher("sha256").update(bytes).digest("hex")}"`;
 
 const tags = ["Approval portal"];
 
@@ -1037,6 +1040,11 @@ export function portalRoutes(deps: AppDeps) {
     }
     const file = await teamNoteFile({ db, blobs: adapters.platformBlobs }, orgId, c.req.param("noteId"), fileId);
     if (!file) return apiError(c, 404, "portal.no_file", "No such file");
+    const etag = contentEtag(file.body);
+    const cacheControl = "private, max-age=3600";
+    if (matchesIfNoneMatch(c.req.header("if-none-match"), etag)) {
+      return new Response(null, { status: 304, headers: { etag, "cache-control": cacheControl } });
+    }
     return new Response(file.body as Uint8Array<ArrayBuffer>, {
       headers: {
         "content-type": file.contentType,
@@ -1044,7 +1052,8 @@ export function portalRoutes(deps: AppDeps) {
         "content-disposition": contentDisposition(file.name),
         "x-content-type-options": "nosniff",
         "content-security-policy": "sandbox",
-        "cache-control": "private, max-age=3600",
+        "cache-control": cacheControl,
+        etag,
       },
     });
   });
@@ -1067,12 +1076,19 @@ export function portalRoutes(deps: AppDeps) {
       c.req.param("itemId"),
     );
     if (!thumb) return apiError(c, 404, "portal.no_thumbnail", "This post has no picture to show");
+    const etag = contentEtag(thumb.body);
+    const cacheControl = c.req.query("v") ? "private, max-age=31536000, immutable" : "private, max-age=300";
+    if (matchesIfNoneMatch(c.req.header("if-none-match"), etag)) {
+      return new Response(null, { status: 304, headers: { etag, "cache-control": cacheControl } });
+    }
     return new Response(thumb.body, {
       headers: {
         "content-type": thumb.contentType,
+        "content-length": String(thumb.body.byteLength),
         "x-content-type-options": "nosniff",
         "content-security-policy": "sandbox",
-        "cache-control": c.req.query("v") ? "private, max-age=31536000, immutable" : "private, max-age=300",
+        "cache-control": cacheControl,
+        etag,
       },
     });
   });
