@@ -1,7 +1,7 @@
 import { useBoot, usePrefetchRecent, useSendWaiting } from "@dougbot/client";
 import { errorText } from "@dougbot/client/lib/errors";
 import { type ErrorBoundaryProps, Stack } from "expo-router";
-import type { ReactElement } from "react";
+import { memo, type ReactElement, useMemo } from "react";
 import { useTranslation } from "react-i18next";
 import { StyleSheet, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -46,6 +46,8 @@ import { Stage } from "@/ui/Stage";
  */
 /** A picture opening full screen: a short fade, so it reads as a cut softened, not a wait. */
 const FADE_MS = 200;
+/** Shared static options for screens that draw their own top bar without a native header. */
+const NO_HEADER = { headerShown: false } as const;
 
 const OWN_STAGE = new Set(["(tabs)", "chat/[channelId]", "agent/[id]"]);
 function stagedLayout({
@@ -129,6 +131,7 @@ export default function AppLayout() {
   return (
     // Voice calls (docs/adr/doug-0006-live-voice.md, the phone app): the call on now, its bar and the ring.
     <CallProvider>
+      <AppRuntime />
       <WideShell>
         <AppStack />
       </WideShell>
@@ -153,10 +156,11 @@ const isPage = ({ route, navigation }: { route: { key?: string }; navigation: { 
   route.key !== undefined &&
   (navigation.getState() as { routes: readonly { key: string }[] }).routes[1]?.key === route.key;
 
-function AppStack() {
-  const { colors } = useTheme();
-  const { beside, form, width, height } = usePane();
-  const shut = sideOf(form, width, height, useSafeAreaInsets().right) > 0;
+/**
+ * Reactive workspace side-effects isolated from `AppStack` so badge updates, socket reconnects, vault events, and
+ * outbox retries never re-render the 240+ screen stack or re-run Expo Router's route-sorting work.
+ */
+const AppRuntime = memo(function AppRuntime() {
   useUserEvents();
   // The Vault's screens follow changes made anywhere (ADR 0144).
   useVaultEvents();
@@ -174,9 +178,39 @@ function AppStack() {
   const { t, i18n } = useTranslation();
   const toast = useToast();
   useSendWaiting(orgId, useConnection(), (error) => toast({ title: errorText(t, error, i18n.language), icon: "x" }));
+  return null;
+});
+
+const AppStack = memo(function AppStack() {
+  const { colors } = useTheme();
+  const { beside, form, width, height } = usePane();
+  const shut = sideOf(form, width, height, useSafeAreaInsets().right) > 0;
   const pushed = usePushedOptions();
   const scrollUnder = useScrollUnderPushedOptions();
   const glassPushed = useGlassPushedOptions();
+  // Hoist shared screen option objects once per theme/layout change instead of spreading fresh objects on every screen.
+  const stackScreenOptions = useMemo(
+    () => ({
+      headerShown: false,
+      contentStyle: { backgroundColor: colors.bg },
+      gestureEnabled: true,
+      freezeOnBlur: true,
+    }),
+    [colors.bg],
+  );
+  const stackOptions = useMemo(
+    () => ({
+      pushed: { ...pushed, ...scrollUnder },
+      noHeaderPushed: { ...pushed, headerShown: false },
+      passing: { animation: "none" as const, contentStyle: { backgroundColor: colors.bg } },
+    }),
+    [pushed, scrollUnder, colors.bg],
+  );
+  const coverOptions = useMemo(() => ({ pushed: { ...pushed, ...coverBarOptions } }), [pushed]);
+  const groupedOptions = useMemo(
+    () => ({ pushed: { ...pushed, ...scrollUnder, contentStyle: { backgroundColor: colors.grouped } } }),
+    [pushed, scrollUnder, colors.grouped],
+  );
   // A request reads as grouped facts (its white groups on the sheet's gray), as the system's own sheets do.
   const approvalSheet = useFormSheetOptions([0.64, 1]);
   const formSheet = useFormSheetOptions([1]);
@@ -201,10 +235,7 @@ function AppStack() {
   const shareSheet = useFormSheetOptions([0.72, 1]);
   const callSheet = useFormSheetOptions([0.8, 1]);
   return (
-    <Stack
-      screenLayout={stagedLayout}
-      screenOptions={{ headerShown: false, contentStyle: { backgroundColor: colors.bg }, gestureEnabled: true }}
-    >
+    <Stack screenLayout={stagedLayout} screenOptions={stackScreenOptions}>
       <Stack.Screen name="(tabs)" />
       <Stack.Screen
         name="chat/[channelId]"
@@ -215,93 +246,93 @@ function AppStack() {
           ...(beside && isPage(at) ? ON_PAGE : null),
         })}
       />
-      <Stack.Screen name="unread-topics/[channelId]" options={{ ...pushed, ...scrollUnder }} />
+      <Stack.Screen name="unread-topics/[channelId]" options={stackOptions.pushed} />
       {/* Two agents' conversation, read only, over the one it was asked from (the web's dialog). */}
       <Stack.Screen name="consultation/[id]" options={formSheet} />
       <Stack.Screen name="block/[id]" options={pushed} />
-      <Stack.Screen name="conversations/[kind]" options={{ ...pushed, ...scrollUnder }} />
-      <Stack.Screen name="channel-category" options={{ ...pushed, ...scrollUnder }} />
-      <Stack.Screen name="channel-category-new" options={{ ...pushed, ...scrollUnder }} />
-      <Stack.Screen name="conversation-category" options={{ ...pushed, ...scrollUnder }} />
-      <Stack.Screen name="sector-new" options={{ ...pushed, ...scrollUnder }} />
-      <Stack.Screen name="sector/[id]" options={{ ...pushed, ...scrollUnder }} />
-      <Stack.Screen name="channel-categories" options={{ ...pushed, ...scrollUnder }} />
-      <Stack.Screen name="channel-category-edit" options={{ ...pushed, ...scrollUnder }} />
-      <Stack.Screen name="mission/[id]" options={{ ...pushed, ...scrollUnder }} />
-      <Stack.Screen name="agent/[id]" options={{ ...pushed, ...coverBarOptions }} />
-      <Stack.Screen name="account-delete" options={{ ...pushed, ...scrollUnder }} />
-      <Stack.Screen name="ai-accounts" options={{ ...pushed, ...scrollUnder }} />
-      <Stack.Screen name="backup-accounts" options={{ ...pushed, ...scrollUnder }} />
-      <Stack.Screen name="key-for-all/[id]" options={{ ...pushed, ...scrollUnder }} />
-      <Stack.Screen name="usage" options={{ ...pushed, ...scrollUnder }} />
-      <Stack.Screen name="wallet" options={{ ...pushed, ...scrollUnder }} />
-      <Stack.Screen name="agent-usage/[id]" options={{ ...pushed, ...scrollUnder }} />
-      <Stack.Screen name="agent-ai/[id]" options={{ ...pushed, ...scrollUnder }} />
-      <Stack.Screen name="agent-model/[id]" options={{ ...pushed, ...scrollUnder }} />
-      <Stack.Screen name="agent-advanced/[id]" options={{ ...pushed, ...scrollUnder }} />
-      <Stack.Screen name="agent-fallback/[id]" options={{ ...pushed, ...scrollUnder }} />
-      <Stack.Screen name="agent-settings/[id]" options={{ ...pushed, ...scrollUnder }} />
-      <Stack.Screen name="agent-look/[id]" options={{ ...pushed, ...scrollUnder }} />
-      <Stack.Screen name="agent-new" options={{ ...pushed, ...scrollUnder }} />
+      <Stack.Screen name="conversations/[kind]" options={stackOptions.pushed} />
+      <Stack.Screen name="channel-category" options={stackOptions.pushed} />
+      <Stack.Screen name="channel-category-new" options={stackOptions.pushed} />
+      <Stack.Screen name="conversation-category" options={stackOptions.pushed} />
+      <Stack.Screen name="sector-new" options={stackOptions.pushed} />
+      <Stack.Screen name="sector/[id]" options={stackOptions.pushed} />
+      <Stack.Screen name="channel-categories" options={stackOptions.pushed} />
+      <Stack.Screen name="channel-category-edit" options={stackOptions.pushed} />
+      <Stack.Screen name="mission/[id]" options={stackOptions.pushed} />
+      <Stack.Screen name="agent/[id]" options={coverOptions.pushed} />
+      <Stack.Screen name="account-delete" options={stackOptions.pushed} />
+      <Stack.Screen name="ai-accounts" options={stackOptions.pushed} />
+      <Stack.Screen name="backup-accounts" options={stackOptions.pushed} />
+      <Stack.Screen name="key-for-all/[id]" options={stackOptions.pushed} />
+      <Stack.Screen name="usage" options={stackOptions.pushed} />
+      <Stack.Screen name="wallet" options={stackOptions.pushed} />
+      <Stack.Screen name="agent-usage/[id]" options={stackOptions.pushed} />
+      <Stack.Screen name="agent-ai/[id]" options={stackOptions.pushed} />
+      <Stack.Screen name="agent-model/[id]" options={stackOptions.pushed} />
+      <Stack.Screen name="agent-advanced/[id]" options={stackOptions.pushed} />
+      <Stack.Screen name="agent-fallback/[id]" options={stackOptions.pushed} />
+      <Stack.Screen name="agent-settings/[id]" options={stackOptions.pushed} />
+      <Stack.Screen name="agent-look/[id]" options={stackOptions.pushed} />
+      <Stack.Screen name="agent-new" options={stackOptions.pushed} />
       <Stack.Screen name="agent-permissions/[id]" options={{ ...pushed, ...scrollUnder }} />
       <Stack.Screen name="agent-skills/[id]" options={{ ...pushed, ...scrollUnder }} />
       <Stack.Screen name="agent-instructions/[id]" options={{ ...pushed, ...scrollUnder }} />
-      <Stack.Screen name="agent-proposal/[id]" options={{ ...pushed, ...scrollUnder }} />
-      <Stack.Screen name="agent-editors/[id]" options={{ ...pushed, ...scrollUnder }} />
-      <Stack.Screen name="agent-mail/[id]" options={{ ...pushed, ...scrollUnder }} />
-      <Stack.Screen name="agent-mail-message/[id]" options={{ ...pushed, ...scrollUnder }} />
+      <Stack.Screen name="agent-proposal/[id]" options={stackOptions.pushed} />
+      <Stack.Screen name="agent-editors/[id]" options={stackOptions.pushed} />
+      <Stack.Screen name="agent-mail/[id]" options={stackOptions.pushed} />
+      <Stack.Screen name="agent-mail-message/[id]" options={stackOptions.pushed} />
       <Stack.Screen name="agent-step/[id]" options={{ ...pushed, ...scrollUnder }} />
       <Stack.Screen name="new" options={newSheet} />
       <Stack.Screen name="share-to" options={shareSheet} />
-      <Stack.Screen name="issues/index" options={{ ...pushed, ...scrollUnder }} />
-      <Stack.Screen name="issues/[id]" options={{ ...pushed, ...scrollUnder }} />
-      <Stack.Screen name="issues/new" options={{ ...pushed, ...scrollUnder }} />
-      <Stack.Screen name="drive/index" options={{ ...pushed, headerShown: false }} />
+      <Stack.Screen name="issues/index" options={stackOptions.pushed} />
+      <Stack.Screen name="issues/[id]" options={stackOptions.pushed} />
+      <Stack.Screen name="issues/new" options={stackOptions.pushed} />
+      <Stack.Screen name="drive/index" options={stackOptions.noHeaderPushed} />
       {/* Doug Central draws its own bar: its logo, "Doug Central ▾" and the round (docs/adr/doug-0212-doug-central.md). */}
-      <Stack.Screen name="central" options={{ ...pushed, headerShown: false }} />
-      <Stack.Screen name="memory/index" options={{ ...pushed, ...scrollUnder }} />
-      <Stack.Screen name="memory/[id]" options={{ ...pushed, ...scrollUnder }} />
-      <Stack.Screen name="notes" options={{ ...pushed, ...scrollUnder }} />
-      <Stack.Screen name="wiki/index" options={{ ...pushed, ...scrollUnder }} />
-      <Stack.Screen name="wiki/[slug]" options={{ ...pushed, ...scrollUnder }} />
-      <Stack.Screen name="wiki-history" options={{ ...pushed, ...scrollUnder }} />
+      <Stack.Screen name="central" options={stackOptions.noHeaderPushed} />
+      <Stack.Screen name="memory/index" options={stackOptions.pushed} />
+      <Stack.Screen name="memory/[id]" options={stackOptions.pushed} />
+      <Stack.Screen name="notes" options={stackOptions.pushed} />
+      <Stack.Screen name="wiki/index" options={stackOptions.pushed} />
+      <Stack.Screen name="wiki/[slug]" options={stackOptions.pushed} />
+      <Stack.Screen name="wiki-history" options={stackOptions.pushed} />
       <Stack.Screen name="wiki-map" options={pushed} />
-      <Stack.Screen name="wiki-move" options={{ ...pushed, ...scrollUnder }} />
-      <Stack.Screen name="wiki-audience" options={{ ...pushed, ...scrollUnder }} />
-      <Stack.Screen name="who-sees" options={{ ...pushed, ...scrollUnder }} />
-      <Stack.Screen name="wiki-trash" options={{ ...pushed, ...scrollUnder }} />
-      <Stack.Screen name="archived-channels" options={{ ...pushed, ...scrollUnder }} />
-      <Stack.Screen name="wiki-agents" options={{ ...pushed, ...scrollUnder }} />
-      <Stack.Screen name="wiki-write" options={{ ...pushed, ...scrollUnder }} />
-      <Stack.Screen name="routines/index" options={{ ...pushed, ...scrollUnder }} />
-      <Stack.Screen name="routines/[id]" options={{ ...pushed, ...scrollUnder }} />
-      <Stack.Screen name="routines/new" options={{ ...pushed, ...scrollUnder }} />
-      <Stack.Screen name="routines/zone" options={{ ...pushed, ...scrollUnder }} />
+      <Stack.Screen name="wiki-move" options={stackOptions.pushed} />
+      <Stack.Screen name="wiki-audience" options={stackOptions.pushed} />
+      <Stack.Screen name="who-sees" options={stackOptions.pushed} />
+      <Stack.Screen name="wiki-trash" options={stackOptions.pushed} />
+      <Stack.Screen name="archived-channels" options={stackOptions.pushed} />
+      <Stack.Screen name="wiki-agents" options={stackOptions.pushed} />
+      <Stack.Screen name="wiki-write" options={stackOptions.pushed} />
+      <Stack.Screen name="routines/index" options={stackOptions.pushed} />
+      <Stack.Screen name="routines/[id]" options={stackOptions.pushed} />
+      <Stack.Screen name="routines/new" options={stackOptions.pushed} />
+      <Stack.Screen name="routines/zone" options={stackOptions.pushed} />
       {/* Dashboards (ADR 0135): every screen pushed with back, never a sheet; the list opens from the home. */}
-      <Stack.Screen name="dashboards" options={{ ...pushed, ...scrollUnder }} />
-      <Stack.Screen name="board/[id]" options={{ ...pushed, ...scrollUnder }} />
-      <Stack.Screen name="board-new" options={{ ...pushed, ...scrollUnder }} />
-      <Stack.Screen name="board-share/[id]" options={{ ...pushed, ...scrollUnder }} />
-      <Stack.Screen name="board-organize/[id]" options={{ ...pushed, ...scrollUnder }} />
-      <Stack.Screen name="board-edit/[id]" options={{ ...pushed, ...scrollUnder }} />
-      <Stack.Screen name="board-edit-roles" options={{ ...pushed, ...scrollUnder }} />
-      <Stack.Screen name="widget/[id]" options={{ ...pushed, ...scrollUnder }} />
+      <Stack.Screen name="dashboards" options={stackOptions.pushed} />
+      <Stack.Screen name="board/[id]" options={stackOptions.pushed} />
+      <Stack.Screen name="board-new" options={stackOptions.pushed} />
+      <Stack.Screen name="board-share/[id]" options={stackOptions.pushed} />
+      <Stack.Screen name="board-organize/[id]" options={stackOptions.pushed} />
+      <Stack.Screen name="board-edit/[id]" options={stackOptions.pushed} />
+      <Stack.Screen name="board-edit-roles" options={stackOptions.pushed} />
+      <Stack.Screen name="widget/[id]" options={stackOptions.pushed} />
       {/* Video review (docs/adr/doug-0007-video-review.md): the list from the home, a video from it or a chat's card. */}
-      <Stack.Screen name="video-studio" options={{ ...pushed, ...scrollUnder }} />
-      <Stack.Screen name="review/index" options={{ ...pushed, ...scrollUnder }} />
+      <Stack.Screen name="video-studio" options={stackOptions.pushed} />
+      <Stack.Screen name="review/index" options={stackOptions.pushed} />
       {/* Out of the tab bar since it became the web sidebar's five (Início's tools open them). */}
-      <Stack.Screen name="agents" options={{ ...pushed, ...scrollUnder }} />
-      <Stack.Screen name="threads" options={{ ...pushed, ...scrollUnder }} />
-      <Stack.Screen name="missions" options={{ ...pushed, ...scrollUnder }} />
-      <Stack.Screen name="calendar" options={{ ...pushed, ...scrollUnder }} />
-      <Stack.Screen name="search" options={{ ...pushed, ...scrollUnder }} />
+      <Stack.Screen name="agents" options={stackOptions.pushed} />
+      <Stack.Screen name="threads" options={stackOptions.pushed} />
+      <Stack.Screen name="missions" options={stackOptions.pushed} />
+      <Stack.Screen name="calendar" options={stackOptions.pushed} />
+      <Stack.Screen name="search" options={stackOptions.pushed} />
       {/* What waits on the person, from the top bar's bell (out of the tab bar since 4 December 2026). */}
       <Stack.Screen name="activity" options={{ ...pushed, ...scrollUnder }} />
       {/* WhatsApp (docs/adr/doug-0001-whatsapp-numbers.md): the numbers from Início, a number's conversations, one. */}
-      <Stack.Screen name="whatsapp/index" options={{ ...pushed, ...scrollUnder }} />
+      <Stack.Screen name="whatsapp/index" options={stackOptions.pushed} />
       {/* A number's list and a conversation draw WhatsApp's own bars, the app's round back in them. */}
-      <Stack.Screen name="whatsapp/[account]" options={{ ...pushed, headerShown: false }} />
-      <Stack.Screen name="whatsapp/chat" options={{ ...pushed, headerShown: false }} />
+      <Stack.Screen name="whatsapp/[account]" options={stackOptions.noHeaderPushed} />
+      <Stack.Screen name="whatsapp/chat" options={stackOptions.noHeaderPushed} />
       <Stack.Screen name="whatsapp/new" options={formSheet} />
       {/* A WhatsApp photo full screen, as the app's own pictures open. */}
       <Stack.Screen
@@ -311,6 +342,7 @@ function AppStack() {
           animation: "fade",
           animationDuration: FADE_MS,
           contentStyle: { backgroundColor: "transparent" },
+          freezeOnBlur: false,
         }}
       />
       {/* A conversation's photos and videos full screen, swiped through (docs/adr/doug-0034-whatsapp-files.md). */}
@@ -321,47 +353,45 @@ function AppStack() {
           animation: "fade",
           animationDuration: FADE_MS,
           contentStyle: { backgroundColor: "transparent" },
+          freezeOnBlur: false,
         }}
       />
       {/* A number's settings and its AI (docs/adr/doug-0004-whatsapp-bridge.md, addendum 2026-11-17). */}
-      <Stack.Screen name="whatsapp/settings" options={{ ...pushed, ...scrollUnder }} />
-      <Stack.Screen name="whatsapp/ai" options={{ ...pushed, ...scrollUnder }} />
+      <Stack.Screen name="whatsapp/settings" options={stackOptions.pushed} />
+      <Stack.Screen name="whatsapp/ai" options={stackOptions.pushed} />
       {/* Mídia (docs/adr/doug-0011): the gallery from Início, a new generation, one generation. */}
-      <Stack.Screen name="media/index" options={{ ...pushed, ...scrollUnder }} />
-      <Stack.Screen name="media/new" options={{ ...pushed, ...scrollUnder }} />
-      <Stack.Screen name="media/[id]" options={{ ...pushed, ...scrollUnder }} />
+      <Stack.Screen name="media/index" options={stackOptions.pushed} />
+      <Stack.Screen name="media/new" options={stackOptions.pushed} />
+      <Stack.Screen name="media/[id]" options={stackOptions.pushed} />
       {/* Quadros (docs/adr/doug-0050-boards.md): the list, a new board, one board and one card, all pushed. */}
-      <Stack.Screen name="kanban/index" options={{ ...pushed, ...scrollUnder }} />
-      <Stack.Screen name="kanban/new" options={{ ...pushed, ...scrollUnder }} />
-      <Stack.Screen name="kanban/[id]" options={{ ...pushed, ...scrollUnder }} />
-      <Stack.Screen name="kanban/card/[id]" options={{ ...pushed, ...scrollUnder }} />
+      <Stack.Screen name="kanban/index" options={stackOptions.pushed} />
+      <Stack.Screen name="kanban/new" options={stackOptions.pushed} />
+      <Stack.Screen name="kanban/[id]" options={stackOptions.pushed} />
+      <Stack.Screen name="kanban/card/[id]" options={stackOptions.pushed} />
       {/* The approval portal (ADR 9001): a client from the Portal tab, a card, a post. */}
-      <Stack.Screen name="portal/client/[id]" options={{ ...pushed, ...scrollUnder }} />
-      <Stack.Screen name="portal/card/[id]" options={{ ...pushed, ...scrollUnder }} />
-      <Stack.Screen name="portal/post/[id]" options={{ ...pushed, ...scrollUnder }} />
+      <Stack.Screen name="portal/client/[id]" options={stackOptions.pushed} />
+      <Stack.Screen name="portal/card/[id]" options={stackOptions.pushed} />
+      <Stack.Screen name="portal/post/[id]" options={stackOptions.pushed} />
       {/* Mandar para revisão (docs/adr/doug-0015-team-work-review.md): pushed like every new-thing form. */}
       <Stack.Screen name="review/send" options={{ ...pushed, ...scrollUnder }} />
-      <Stack.Screen name="review/[id]" options={{ ...pushed, ...scrollUnder }} />
+      <Stack.Screen name="review/[id]" options={stackOptions.pushed} />
       {/* The piece in the editor: its own gestures, so no swipe back over it (docs/adr/doug-0010-design-review.md). */}
       <Stack.Screen name="review/edit/[id]" options={{ ...pushed, gestureEnabled: false }} />
-      <Stack.Screen name="widget-new" options={{ ...pushed, ...scrollUnder }} />
-      <Stack.Screen name="agent-pick" options={{ ...pushed, ...scrollUnder }} />
-      <Stack.Screen name="widget-pin" options={{ ...pushed, ...scrollUnder }} />
-      <Stack.Screen name="team" options={{ ...pushed, ...scrollUnder }} />
+      <Stack.Screen name="widget-new" options={stackOptions.pushed} />
+      <Stack.Screen name="agent-pick" options={stackOptions.pushed} />
+      <Stack.Screen name="widget-pin" options={stackOptions.pushed} />
+      <Stack.Screen name="team" options={stackOptions.pushed} />
       <Stack.Screen name="office" options={pushed} />
-      <Stack.Screen name="proposals" options={{ ...pushed, ...scrollUnder }} />
+      <Stack.Screen name="proposals" options={stackOptions.pushed} />
       {/* The Marketplace (docs/adr/doug-0114-marketplace-bots-skills.md): pushed from Ferramentas, sheets inside it. */}
       <Stack.Screen name="marketplace" options={{ ...pushed, ...scrollUnder }} />
       <Stack.Screen name="task-manager/index" options={{ ...pushed, ...scrollUnder }} />
       <Stack.Screen name="task-manager/[runId]" options={{ ...pushed, ...scrollUnder }} />
       <Stack.Screen name="agent-tasks/[agentId]" options={{ ...pushed, ...scrollUnder }} />
-      <Stack.Screen name="connectors/index" options={{ ...pushed, ...scrollUnder }} />
-      <Stack.Screen name="connectors/tools" options={{ ...pushed, ...scrollUnder }} />
-      <Stack.Screen name="connectors/[id]" options={{ ...pushed, ...coverBarOptions }} />
-      <Stack.Screen
-        name="connectors/oauth"
-        options={{ animation: "none", contentStyle: { backgroundColor: colors.bg } }}
-      />
+      <Stack.Screen name="connectors/index" options={stackOptions.pushed} />
+      <Stack.Screen name="connectors/tools" options={stackOptions.pushed} />
+      <Stack.Screen name="connectors/[id]" options={coverOptions.pushed} />
+      <Stack.Screen name="connectors/oauth" options={stackOptions.passing} />
       <Stack.Screen name="approval/[id]" options={approvalSheet} />
       {/* A routine's alert with no message to open (docs/adr/doug-0165-routine-alerts.md): as tall as its words. */}
       <Stack.Screen name="alert/[id]" options={pushSheet} />
@@ -374,18 +404,15 @@ function AppStack() {
       <Stack.Screen name="agent-info/[id]" options={switchSheet} />
       <Stack.Screen name="computer-setup" options={setupSheet} />
       {/* Connect an AI: pushed screens, one question each, on the grouped gray (its bar counts the steps). */}
-      <Stack.Screen
-        name="connect-ai"
-        options={{ ...pushed, ...scrollUnder, contentStyle: { backgroundColor: colors.grouped } }}
-      />
+      <Stack.Screen name="connect-ai" options={groupedOptions.pushed} />
       {/* Você: a pushed page with a clear bar over its sky; its screens pushed over it on the grouped gray. */}
-      <Stack.Screen name="me/index" options={{ ...pushed, ...coverBarOptions }} />
-      <Stack.Screen name="me/account" options={{ ...pushed, ...scrollUnder }} />
-      <Stack.Screen name="me/status" options={{ ...pushed, ...scrollUnder }} />
-      <Stack.Screen name="me/zone" options={{ ...pushed, ...scrollUnder }} />
-      <Stack.Screen name="me/email" options={{ ...pushed, ...scrollUnder }} />
-      <Stack.Screen name="me/password" options={{ ...pushed, ...scrollUnder }} />
-      <Stack.Screen name="me/workspaces" options={{ ...pushed, ...scrollUnder }} />
+      <Stack.Screen name="me/index" options={coverOptions.pushed} />
+      <Stack.Screen name="me/account" options={stackOptions.pushed} />
+      <Stack.Screen name="me/status" options={stackOptions.pushed} />
+      <Stack.Screen name="me/zone" options={stackOptions.pushed} />
+      <Stack.Screen name="me/email" options={stackOptions.pushed} />
+      <Stack.Screen name="me/password" options={stackOptions.pushed} />
+      <Stack.Screen name="me/workspaces" options={stackOptions.pushed} />
       {/* The same list as a sheet, from a long press on the workspace's mark in the bar (ADR 0154). */}
       <Stack.Screen name="workspaces-sheet" options={workspacesSheet} />
       <Stack.Screen name="settings-sheet" options={settingsSheet} />
@@ -395,30 +422,30 @@ function AppStack() {
           own server; a short sheet fitted to its rows. */}
       <Stack.Screen name="me/add-workspace" options={pushSheet} />
       {/* On the sign-in's ruler: its own sky and back circle, no bar. */}
-      <Stack.Screen name="me/team-server" options={{ headerShown: false }} />
-      <Stack.Screen name="me/scan" options={{ headerShown: false }} />
-      <Stack.Screen name="me/members" options={{ ...pushed, ...scrollUnder }} />
-      <Stack.Screen name="invite-people" options={{ ...pushed, ...scrollUnder }} />
+      <Stack.Screen name="me/team-server" options={NO_HEADER} />
+      <Stack.Screen name="me/scan" options={NO_HEADER} />
+      <Stack.Screen name="me/members" options={stackOptions.pushed} />
+      <Stack.Screen name="invite-people" options={stackOptions.pushed} />
       <Stack.Screen name="invite-pick" options={{ ...pushed, ...scrollUnder }} />
       <Stack.Screen name="invite-link" options={{ ...pushed, ...scrollUnder }} />
       <Stack.Screen name="invite-edit" options={{ ...pushed, ...scrollUnder }} />
-      <Stack.Screen name="suggest-person" options={{ ...pushed, ...scrollUnder }} />
-      <Stack.Screen name="me/proactivity" options={{ ...pushed, ...scrollUnder }} />
-      <Stack.Screen name="me/notifications" options={{ ...pushed, ...scrollUnder }} />
-      <Stack.Screen name="me/app-lock" options={{ ...pushed, ...scrollUnder }} />
-      <Stack.Screen name="me/approvals" options={{ ...pushed, ...scrollUnder }} />
-      <Stack.Screen name="me/start" options={{ ...pushed, ...scrollUnder }} />
-      <Stack.Screen name="me/activity" options={{ ...pushed, ...scrollUnder }} />
-      <Stack.Screen name="me/agent-style" options={{ ...pushed, ...scrollUnder }} />
-      <Stack.Screen name="me/chat-look" options={{ ...pushed, ...scrollUnder }} />
-      <Stack.Screen name="me/sounds" options={{ ...pushed, ...scrollUnder }} />
-      <Stack.Screen name="me/shortcuts" options={{ ...pushed, ...scrollUnder }} />
+      <Stack.Screen name="suggest-person" options={stackOptions.pushed} />
+      <Stack.Screen name="me/proactivity" options={stackOptions.pushed} />
+      <Stack.Screen name="me/notifications" options={stackOptions.pushed} />
+      <Stack.Screen name="me/app-lock" options={stackOptions.pushed} />
+      <Stack.Screen name="me/approvals" options={stackOptions.pushed} />
+      <Stack.Screen name="me/start" options={stackOptions.pushed} />
+      <Stack.Screen name="me/activity" options={stackOptions.pushed} />
+      <Stack.Screen name="me/agent-style" options={stackOptions.pushed} />
+      <Stack.Screen name="me/chat-look" options={stackOptions.pushed} />
+      <Stack.Screen name="me/sounds" options={stackOptions.pushed} />
+      <Stack.Screen name="me/shortcuts" options={stackOptions.pushed} />
       <Stack.Screen name="me/watch" options={{ ...pushed, ...scrollUnder }} />
-      <Stack.Screen name="me/appearance" options={{ ...pushed, ...scrollUnder }} />
-      <Stack.Screen name="me/app-icon" options={{ ...pushed, ...scrollUnder }} />
-      <Stack.Screen name="me/language" options={{ ...pushed, ...scrollUnder }} />
-      <Stack.Screen name="me/support" options={{ ...pushed, ...scrollUnder }} />
-      <Stack.Screen name="me/about" options={{ ...pushed, ...scrollUnder }} />
+      <Stack.Screen name="me/appearance" options={stackOptions.pushed} />
+      <Stack.Screen name="me/app-icon" options={stackOptions.pushed} />
+      <Stack.Screen name="me/language" options={stackOptions.pushed} />
+      <Stack.Screen name="me/support" options={stackOptions.pushed} />
+      <Stack.Screen name="me/about" options={stackOptions.pushed} />
       {/* The workspace's settings: its page under the sky (from Você), then each section on the grouped gray. */}
       <Stack.Screen name="settings/index" options={{ ...pushed, ...scrollUnder }} />
       <Stack.Screen name="settings/general" options={{ ...pushed, ...scrollUnder }} />
@@ -497,12 +524,13 @@ function AppStack() {
           animation: "fade",
           animationDuration: FADE_MS,
           contentStyle: { backgroundColor: "transparent" },
+          freezeOnBlur: false,
         }}
       />
       {/* A bare link to a browser request: finds its conversation and replaces itself with it. */}
-      <Stack.Screen name="handoff/[id]" options={{ animation: "none", contentStyle: { backgroundColor: colors.bg } }} />
-      <Stack.Screen name="talk" options={{ animation: "none", contentStyle: { backgroundColor: colors.bg } }} />
-      <Stack.Screen name="link" options={{ animation: "none", contentStyle: { backgroundColor: colors.bg } }} />
+      <Stack.Screen name="handoff/[id]" options={stackOptions.passing} />
+      <Stack.Screen name="talk" options={stackOptions.passing} />
+      <Stack.Screen name="link" options={stackOptions.passing} />
       <Stack.Screen
         name="file/[id]"
         options={{ presentation: "fullScreenModal", contentStyle: { backgroundColor: colors.bg } }}
@@ -538,6 +566,7 @@ function AppStack() {
           presentation: "fullScreenModal",
           gestureEnabled: false,
           contentStyle: { backgroundColor: colors.bg },
+          freezeOnBlur: false,
         }}
       />
       <Stack.Screen name="call-start" options={callSheet} />
@@ -549,7 +578,7 @@ function AppStack() {
       />
     </Stack>
   );
-}
+});
 
 const styles = StyleSheet.create({
   staged: { flex: 1 },

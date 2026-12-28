@@ -1,9 +1,11 @@
 import {
   type Agent,
+  type AiLimit,
   type ArtifactDetail,
   type ArtifactRef,
   type BrainEffortSetting,
   type BrowserHandoff,
+  type Channel,
   type ConnectionStatus,
   heldTakeoversHere,
   inMainTimeline,
@@ -141,9 +143,12 @@ import {
   Keyboard,
   type LayoutChangeEvent,
   Linking,
+  type NativeScrollEvent,
+  type NativeSyntheticEvent,
   Platform,
   ScrollView,
   StyleSheet,
+  type TextStyle,
   View,
 } from "react-native";
 import { GestureDetector } from "react-native-gesture-handler";
@@ -222,6 +227,7 @@ import { GuidedCamera } from "../camera/GuidedCamera";
 import { type CaptureMode, type CaptureReference, lastPendingReference, mediaRefOf, modeFor } from "../camera/guide";
 import { AllSheet } from "../chats/AllSheet";
 import { threadTitle } from "../chats/logic";
+import { type ChatsRowEnv, ChatsRowEnvContext } from "../chats/row-env";
 import { MediaMaking } from "../files/MediaMaking";
 import { pictureCopy } from "../files/source";
 import { chatHref, consultationHref, notificationHref } from "../links/logic";
@@ -409,6 +415,8 @@ const isQuietLine = (r: Row | undefined) =>
 const rowType = (r: Row) => {
   if (r.kind !== "message") return r.kind;
   if (r.standIn) return "consult-line";
+  if (isEventLine(r.message.meta)) return "event-line";
+  if (issueTakenOf(r.message.meta)) return "issue-taken-line";
   // A GIF or a sticker alone (ADR 0091) is about its picture's size, not a text's.
   if (voiceOf(r.message.meta)) return "message-voice";
   const media = r.message.body.trim() ? null : messageMediaOf(r.message.meta);
@@ -507,6 +515,9 @@ const SEEK_MAX_PAGES = 10;
 const FLASH_MS = 1600;
 /** No questions to other agents here (yet): the same list each time, so the memos over it keep. */
 const NO_CONSULTATIONS: RunConsultation[] = [];
+/** Static fallbacks for `ChatsRowEnvContext` in chat timelines where `Face`/`MessageRow` only read `dir`/`presenceOf`/`when`. */
+const NO_AI_LIMITS: readonly AiLimit[] = [];
+const EMPTY_PREVIEW: TextStyle = {};
 
 /**
  * A conversation: a channel, a DM, a thread or a mission's thread (`threadId`). `handoffId`: a request
@@ -581,6 +592,7 @@ function Chat({
   const api = useApi();
   const dir = useDirectory();
   const c = useColors();
+  const { scheme, reducedMotion } = useTheme();
   const toast = useToast();
   const sheet = useSheet();
   const insets = useSafeAreaInsets();
@@ -1124,6 +1136,33 @@ function Chat({
   // state: its step, what it waits on, or what waits on me (its work for me, when that work is the hand-off's run, says
   // so before the list does).
   const presence = usePresenceOf();
+  // Hoist `ChatsRowEnv` once for the entire chat timeline so every `MessageRow`, `Face`, `AgentFace`, `StoppedLine`,
+  // and `HelpingTag` reuses one shared `Directory`/`PresenceOf`/`when` instead of mounting 3+ QueryObservers per row.
+  const channelById = useMemo(
+    () => new Map<string, Channel>((channels.data ?? []).map((ch) => [ch.id, ch])),
+    [channels.data],
+  );
+  const chatRowEnv = useMemo<ChatsRowEnv>(
+    () => ({
+      org: org ?? null,
+      dir,
+      presenceOf: presence,
+      when,
+      channelById,
+      now: 0,
+      aiLimits: NO_AI_LIMITS,
+      prefetch: prefetchMessages,
+      t,
+      language: i18n.language,
+      colors: c,
+      scheme,
+      preview: EMPTY_PREVIEW,
+      fontScale: 1,
+      appScale: 1,
+      reduced: reducedMotion,
+    }),
+    [org, dir, presence, when, channelById, prefetchMessages, t, i18n.language, c, scheme, reducedMotion],
+  );
   const lineConsults = useMemo(() => {
     // On mobile the working line sits inline right under the asking reply's pill, so an asking hand-off already drawn
     // near the end stays out of this line; only answered hand-offs (while the asker writes) or scrolled-away asks remain.
@@ -1338,8 +1377,10 @@ function Chat({
   }, [waitingFirst]);
 
   // Rows that arrive at the bottom while the screen is open rise in; older pages and the first load don't.
+  // Track already-entered keys so recycled row slots never replay entrance animations when scrolling back.
   const prevKeysRef = useRef<string[]>([]);
   const freshRef = useRef(new Map<string, number>());
+  const enteredRef = useRef(new Set<string>());
   const rowKeys = useMemo(() => rows.map(rowKey), [rows]);
   useMemo(() => {
     const now = Date.now();
@@ -1348,13 +1389,15 @@ function Chat({
   }, [rowKeys]);
   useEffect(() => {
     prevKeysRef.current = rowKeys;
+    for (const key of freshRef.current.keys()) enteredRef.current.add(key);
   }, [rowKeys]);
   // Less motion asked for: nothing rises in.
   const stillRows = !useLightMotion();
   const isFresh = useCallback(
     (key: string) => {
+      if (stillRows || enteredRef.current.has(key)) return false;
       const t0 = freshRef.current.get(key);
-      return !stillRows && t0 !== undefined && Date.now() - t0 <= FRESH_MS;
+      return t0 !== undefined && Date.now() - t0 <= FRESH_MS;
     },
     [stillRows],
   );
@@ -2314,20 +2357,32 @@ function Chat({
     channel?.can?.post !== false &&
     (!dmAgent || canTalk(dmAgent));
   // What a message's menu works with: the system's menu (iOS) and the app's sheet (Android) list the same actions.
-  // biome-ignore lint/correctness/useExhaustiveDependencies: openNewMission and openRemind read the latest state when called
+  const openMissionLatest = useLatest(openNewMission);
+  const openRemindLatest = useLatest((message: Message) => openRemind({ message }));
+  // biome-ignore lint/correctness/useExhaustiveDependencies: retakeOf reads current message/retry helpers
   const menuOf = useCallback(
     (m: Message): MessageActionsContext => ({
       message: m,
       canMission,
       inThread: isThread,
       thread: linkThreads.get(m.threadId ?? m.id),
-      onMission: (goal, rootId) => openNewMission(goal, rootId),
-      onRemind: controls.agentActions ? (message) => openRemind({ message }) : undefined,
+      onMission: openMissionLatest,
+      onRemind: controls.agentActions ? openRemindLatest : undefined,
       onReply: canReply ? onReply : undefined,
       onPassage: canReply ? onPassage : undefined,
       onRetake: canReply ? retakeOf(m) : undefined,
     }),
-    [canMission, controls.agentActions, isThread, linkThreads, canReply, onReply, onPassage],
+    [
+      canMission,
+      controls.agentActions,
+      isThread,
+      linkThreads,
+      canReply,
+      onReply,
+      onPassage,
+      openMissionLatest,
+      openRemindLatest,
+    ],
   );
   // The app's own sheet only where the platform has no menu of its own: on iOS a hold is the system's.
   const sheetMenu = useCallback((m: Message) => sheet.open(<MessageActions {...menuOf(m)} />), [sheet, menuOf]);
@@ -3207,19 +3262,16 @@ function Chat({
                 {/* Swipe right to answer it (a quote above the field); hold it for the system's menu (iOS) or the
                   app's sheet. A message still on its way can't be swiped, and its menu offers only copying its words;
                   the same views stand around it either way, so it isn't drawn again when it turns sent. */}
-                <SwipeReply enabled={canReply && !item.message.local} onReply={() => onReply(item.message)}>
+                <MessageSwipeReply enabled={canReply && !item.message.local} message={item.message} onReply={onReply}>
                   {NATIVE_MENU && !holdsDecision(item.message) ? (
-                    <MessageMenuFor
-                      context={menuOf(item.message)}
-                      href={chatHref(item.message.channelId, item.message.threadId, item.message.id)}
-                    >
+                    <MessageRowMenu message={item.message} menuOf={menuOf}>
                       {/* One plain view for the menu to lift (the row can be a fragment: a pair row, a quote). */}
                       <View collapsable={false}>{rowOf(item)}</View>
-                    </MessageMenuFor>
+                    </MessageRowMenu>
                   ) : (
                     rowOf(item)
                   )}
-                </SwipeReply>
+                </MessageSwipeReply>
                 {item.message.author.type === "agent" && item.message.mentionedAgentIds.length > 1 ? (
                   <FanStrip message={item.message} receipt={receipts[item.message.id]} />
                 ) : null}
@@ -3602,12 +3654,40 @@ function Chat({
     return state !== undefined && index !== undefined && index >= state.startBuffered && index <= state.endBuffered;
   }, []);
   const watchList = useAskWatch(asks, { frame: () => listFrame.current, insets: askInsets, drawn: askDrawn });
-  const onListScroll = useCallback(() => {
-    watchList();
-    endLanding.scrolled();
-    const state = listRef.current?.getState();
-    if (state) setFar(screenAboveEnd(state.distanceFromEnd, state.scrollLength));
-  }, [watchList, endLanding]);
+  const farRef = useRef(far);
+  farRef.current = far;
+  const onListScroll = useCallback(
+    (e: NativeSyntheticEvent<NativeScrollEvent>) => {
+      // Skip JS ask-visibility measurement and end-landing checks when neither is active.
+      if (asks.hasWaiting()) watchList();
+      if (endLanding.landing()) endLanding.scrolled();
+      // Compute `far` directly from the native scroll event when available so we avoid LegendList `getState()` calls on
+      // every scroll frame, and only call `setFar` when the threshold boolean actually flips.
+      const native = e?.nativeEvent;
+      let nextFar: boolean;
+      if (
+        native &&
+        typeof native.contentSize?.height === "number" &&
+        typeof native.contentOffset?.y === "number" &&
+        typeof native.layoutMeasurement?.height === "number"
+      ) {
+        const distanceFromEnd = Math.max(
+          0,
+          native.contentSize.height - native.contentOffset.y - native.layoutMeasurement.height,
+        );
+        nextFar = screenAboveEnd(distanceFromEnd, native.layoutMeasurement.height);
+      } else {
+        const state = listRef.current?.getState();
+        if (!state) return;
+        nextFar = screenAboveEnd(state.distanceFromEnd, state.scrollLength);
+      }
+      if (nextFar !== farRef.current) {
+        farRef.current = nextFar;
+        setFar(nextFar);
+      }
+    },
+    [asks, watchList, endLanding],
+  );
 
   // The list shows once it sits at the end (no frame of it placing itself), as Bluesky's and Expensify's do; from
   // a little opacity, not none, so the glass inside rows keeps drawing.
@@ -3661,27 +3741,28 @@ function Chat({
 
   // ── Pulling past the end ──
   // Past the latest message a pull opens who or where this is (`EndPull.tsx`): the agent's information, or the group's.
-  // What it reads lives on the UI thread: the list's offset (from its own scroll view), whether it sits at its end
-  // (Legend List's `isAtEnd`, changing only at the edge) and whether a finger is on it.
-  const listScroll = useAnimatedRef<Animated.ScrollView>();
-  const listOffset = useScrollViewOffset(listScroll);
-  const listAtEnd = useSharedValue(false);
-  const listDragged = useSharedValue(false);
-  useEffect(() => {
-    if (!showList) return;
-    const state = listRef.current?.getState();
-    if (!state) return;
-    listAtEnd.value = state.isAtEnd;
-    return state.listen("isAtEnd", (end) => {
-      listAtEnd.value = end;
-    });
-  }, [showList, listAtEnd]);
+  // What it reads lives on the UI thread: the list's offset (from its own scroll view, attached only on iOS when pull is
+  // enabled), whether it sits at its end (Legend List's `isAtEnd`, changing only at the edge) and whether a finger is on it.
   const pullOn = usePullInfo();
   const pullOpens = isThread ? null : dmAgent ? () => openAgentInfo(dmAgent.id) : channel && !dm ? openMembers : null;
   const pullOpensRef = useRef(pullOpens);
   pullOpensRef.current = pullOpens;
   const openFromPull = useCallback(() => pullOpensRef.current?.(), []);
   const pullHere = pullOn && pullOpens !== null;
+  const trackScrollOffset = Platform.OS === "ios" && pullHere && showList;
+  const listScroll = useAnimatedRef<Animated.ScrollView>();
+  const listOffset = useScrollViewOffset(trackScrollOffset ? listScroll : null);
+  const listAtEnd = useSharedValue(false);
+  const listDragged = useSharedValue(false);
+  useEffect(() => {
+    if (!showList || !pullHere) return;
+    const state = listRef.current?.getState();
+    if (!state) return;
+    listAtEnd.value = state.isAtEnd;
+    return state.listen("isAtEnd", (end) => {
+      listAtEnd.value = end;
+    });
+  }, [showList, pullHere, listAtEnd]);
   // The face in the ring: the agent's, in its color, or the group's photo.
   const pullFace = useMemo(
     () =>
@@ -4253,68 +4334,71 @@ function Chat({
                                           <StopsMovedOnContext.Provider value={stopsMoved}>
                                             <PickContext.Provider value={pickOffer}>
                                               <OpenedMessagesContext.Provider value={openedMessages}>
-                                                <ConversationList
-                                                  ref={listRef}
-                                                  refScrollView={listScroll}
-                                                  style={styles.grow}
-                                                  onLayout={onListLayout}
-                                                  onContentSizeChange={onContentSize}
-                                                  data={shownRows}
-                                                  keyExtractor={rowKey}
-                                                  getItemType={rowType}
-                                                  renderItem={renderItem}
-                                                  // The list redraws mounted rows only when this changes: what a row shows beyond its
-                                                  // message (the thread link that loads after it, a held state), never a function.
-                                                  extraData={rowData}
-                                                  // Until a row of a kind (`rowType`) is measured, it is taken for this tall: about
-                                                  // a message's average, so opening a long conversation corrects few places.
-                                                  estimatedItemSize={ESTIMATED_ROW}
-                                                  estimatedListSize={listSize}
-                                                  drawDistance={standing ? Math.round(windowHeight) : OPENING_DRAW}
-                                                  // The latest row stays drawn: going back to the end finds it, and
-                                                  // pinning it is what makes the list draw its wider range at once,
-                                                  // never on the first flick.
-                                                  {...(standing ? KEEP_LATEST : null)}
-                                                  // Opens at the latest message; a short conversation starts under the header and
-                                                  // grows down to the composer (the redesign's conversation, as the mockups draw it).
-                                                  initialScrollAtEnd
-                                                  // New messages, a reply growing word by word and the working line keep the end in view,
-                                                  // but only while the person is near it.
-                                                  maintainScrollAtEnd={!readHold}
-                                                  maintainScrollAtEndThreshold={STICK_TO_END_THRESHOLD}
-                                                  // Older pages above and rows changing size keep what is on screen still.
-                                                  maintainVisibleContentPosition
-                                                  // Our own insets, never the system's (the keyboard library's advice for chat lists): the
-                                                  // bar's room is the content's top padding, the indicator kept below the bar.
-                                                  contentInsetAdjustmentBehavior="never"
-                                                  automaticallyAdjustContentInsets={false}
-                                                  scrollIndicatorInsets={listIndicator}
-                                                  // Still while a sheet or the agent's computer covers the conversation.
-                                                  freeze={freeze}
-                                                  onReady={revealList}
-                                                  onStartReached={loadOlder}
-                                                  // A look at the waiting requests' cards and the live rows, once a frame and only while
-                                                  // there is one.
-                                                  onScroll={onListScroll}
-                                                  onViewableItemsChanged={onViewable}
-                                                  viewabilityConfig={STICKER_VIEW}
-                                                  onScrollBeginDrag={onDragStart}
-                                                  onScrollEndDrag={onDragEnd}
-                                                  onMomentumScrollBegin={showDay}
-                                                  onMomentumScrollEnd={onScrollSettled}
-                                                  onStartReachedThreshold={0.5}
-                                                  keyboardDismissMode="interactive"
-                                                  keyboardShouldPersistTaps="handled"
-                                                  keyboardOffset={lift}
-                                                  // The dock's height (who is working, someone typing, the connection, a request out of
-                                                  // view) and the keyboard move the conversation only at its end. Above it nothing moves:
-                                                  // with the library's default the words being read shifted each time an agent started
-                                                  // or finished, under the person's finger.
-                                                  keyboardLiftBehavior="whenAtEnd"
-                                                  contentInsetEndAdjustment={endInset}
-                                                  contentContainerStyle={listPad}
-                                                  ListHeaderComponent={listHeader}
-                                                />
+                                                <ChatsRowEnvContext.Provider value={chatRowEnv}>
+                                                  <ConversationList
+                                                    ref={listRef}
+                                                    refScrollView={listScroll}
+                                                    style={styles.grow}
+                                                    onLayout={onListLayout}
+                                                    onContentSizeChange={onContentSize}
+                                                    data={shownRows}
+                                                    keyExtractor={rowKey}
+                                                    getItemType={rowType}
+                                                    renderItem={renderItem}
+                                                    recycleItems={true}
+                                                    // The list redraws mounted rows only when this changes: what a row shows beyond its
+                                                    // message (the thread link that loads after it, a held state), never a function.
+                                                    extraData={rowData}
+                                                    // Until a row of a kind (`rowType`) is measured, it is taken for this tall: about
+                                                    // a message's average, so opening a long conversation corrects few places.
+                                                    estimatedItemSize={ESTIMATED_ROW}
+                                                    estimatedListSize={listSize}
+                                                    drawDistance={standing ? Math.round(windowHeight) : OPENING_DRAW}
+                                                    // The latest row stays drawn: going back to the end finds it, and
+                                                    // pinning it is what makes the list draw its wider range at once,
+                                                    // never on the first flick.
+                                                    {...(standing ? KEEP_LATEST : null)}
+                                                    // Opens at the latest message; a short conversation starts under the header and
+                                                    // grows down to the composer (the redesign's conversation, as the mockups draw it).
+                                                    initialScrollAtEnd
+                                                    // New messages, a reply growing word by word and the working line keep the end in view,
+                                                    // but only while the person is near it.
+                                                    maintainScrollAtEnd={!readHold}
+                                                    maintainScrollAtEndThreshold={STICK_TO_END_THRESHOLD}
+                                                    // Older pages above and rows changing size keep what is on screen still.
+                                                    maintainVisibleContentPosition
+                                                    // Our own insets, never the system's (the keyboard library's advice for chat lists): the
+                                                    // bar's room is the content's top padding, the indicator kept below the bar.
+                                                    contentInsetAdjustmentBehavior="never"
+                                                    automaticallyAdjustContentInsets={false}
+                                                    scrollIndicatorInsets={listIndicator}
+                                                    // Still while a sheet or the agent's computer covers the conversation.
+                                                    freeze={freeze}
+                                                    onReady={revealList}
+                                                    onStartReached={loadOlder}
+                                                    // A look at the waiting requests' cards and the live rows, gated when idle.
+                                                    onScroll={onListScroll}
+                                                    scrollEventThrottle={32}
+                                                    onViewableItemsChanged={onViewable}
+                                                    viewabilityConfig={STICKER_VIEW}
+                                                    onScrollBeginDrag={onDragStart}
+                                                    onScrollEndDrag={onDragEnd}
+                                                    onMomentumScrollBegin={showDay}
+                                                    onMomentumScrollEnd={onScrollSettled}
+                                                    onStartReachedThreshold={0.5}
+                                                    keyboardDismissMode="interactive"
+                                                    keyboardShouldPersistTaps="handled"
+                                                    keyboardOffset={lift}
+                                                    // The dock's height (who is working, someone typing, the connection, a request out of
+                                                    // view) and the keyboard move the conversation only at its end. Above it nothing moves:
+                                                    // with the library's default the words being read shifted each time an agent started
+                                                    // or finished, under the person's finger.
+                                                    keyboardLiftBehavior="whenAtEnd"
+                                                    contentInsetEndAdjustment={endInset}
+                                                    contentContainerStyle={listPad}
+                                                    ListHeaderComponent={listHeader}
+                                                  />
+                                                </ChatsRowEnvContext.Provider>
                                               </OpenedMessagesContext.Provider>
                                             </PickContext.Provider>
                                           </StopsMovedOnContext.Provider>
@@ -4601,6 +4685,50 @@ function Chat({
     </AskStoreProvider>
   );
 }
+
+/** Stable wrapper around `SwipeReply` so rows don't allocate a fresh `() => onReply(item.message)` closure per render. */
+const MessageSwipeReply = memo(function MessageSwipeReply({
+  enabled,
+  message,
+  onReply,
+  children,
+}: {
+  enabled: boolean;
+  message: Message;
+  onReply: (m: Message) => void;
+  children: ReactNode;
+}) {
+  const latest = useRef({ message, onReply });
+  latest.current = { message, onReply };
+  const handleReply = useCallback(() => latest.current.onReply(latest.current.message), []);
+  return (
+    <SwipeReply enabled={enabled} onReply={handleReply}>
+      {children}
+    </SwipeReply>
+  );
+});
+
+/** Memoizes `MessageMenuFor`'s context and href per message so recycled rows don't rebuild menu objects on every render. */
+const MessageRowMenu = memo(function MessageRowMenu({
+  message,
+  menuOf,
+  children,
+}: {
+  message: Message;
+  menuOf: (m: Message) => MessageActionsContext;
+  children: ReactNode;
+}) {
+  const context = useMemo(() => menuOf(message), [menuOf, message]);
+  const href = useMemo(
+    () => chatHref(message.channelId, message.threadId, message.id),
+    [message.channelId, message.threadId, message.id],
+  );
+  return (
+    <MessageMenuFor context={context} href={href}>
+      {children}
+    </MessageMenuFor>
+  );
+});
 
 /** The latest of a function behind one that never changes: what it is handed to isn't redrawn when the function is. */
 function useLatest<A extends unknown[], R>(fn: (...args: A) => R) {
