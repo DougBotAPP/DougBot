@@ -189,7 +189,7 @@ jobs:
         run: bun test scripts/check-boundaries.test.ts
       - name: Geometry check's own test
         if: (success() || failure()) && matrix.task == 'lint'
-        run: bun test scripts/geometry/check.test.ts
+        run: bun test scripts/geometry/check.test.ts scripts/geometry/w24-geometry-perf.test.ts
       # A test file no job runs breaks unseen: check-ci-tests fails on one, and on a test of two connections that the
       # PostgreSQL job leaves out.
       - name: Every test file has a job, and the other scripts' own tests
@@ -464,6 +464,22 @@ jobs:
           compression-level: 0
           overwrite: true
           retention-days: 7
+      # Prebuild both CSS orders once so all 8 geometry shards skip Bun.build and bun install.
+      - name: Build geometry CSS
+        if: matrix.suite == '1/6'
+        run: |
+          bun scripts/geometry/check.ts --build-css "$RUNNER_TEMP/geometry-css"
+          tar --zstd -cf "$RUNNER_TEMP/geometry-css.tar.zst" -C "$RUNNER_TEMP/geometry-css" .
+      - name: Share geometry CSS
+        if: matrix.suite == '1/6'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: geometry-css
+          path: ${{ runner.temp }}/geometry-css.tar.zst
+          if-no-files-found: error
+          compression-level: 0
+          overwrite: true
+          retention-days: 7
       # The "Novo evento" dialog tests once aborted the whole DOM process (exit 134), so the main run
       # skips them (RUN_NEW_EVENT) and they run alone here. Alone they pass, so a failure is real.
       - name: Test (new event dialog, alone)
@@ -508,24 +524,31 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - *setup-bun
-      - *cache-bun
-      - *install
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           pattern: geometry-screens-*
           merge-multiple: true
           path: ${{ runner.temp }}/screens
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: geometry-css
+          path: ${{ runner.temp }}/css-archive
       - name: Measure layouts in Chrome
         timeout-minutes: 35
         env:
           SHARD: ${{ matrix.shard }}/${{ strategy.job-total }}
+          SHARD_NUM: ${{ matrix.shard }}
         run: |
-          mkdir -p "$RUNNER_TEMP/geometry"
+          mkdir -p "$RUNNER_TEMP/geometry" "$RUNNER_TEMP/geometry-css"
           # One archive per web shard: a missing one would measure fewer screens and still pass.
           archives=("$RUNNER_TEMP"/screens/screens-*.tar.zst)
           test "${#archives[@]}" -eq 6
           for archive in "${archives[@]}"; do tar --zstd -xf "$archive" -C "$RUNNER_TEMP/geometry"; done
-          GEOMETRY_BROWSERS=$(nproc) bun run check:geometry "$RUNNER_TEMP/geometry" --shard "$SHARD" --report geometry-report.md --text-size xs,xl
+          tar --zstd -xf "$RUNNER_TEMP/css-archive/geometry-css.tar.zst" -C "$RUNNER_TEMP/geometry-css"
+          extra=()
+          if [ "$SHARD_NUM" -ne 1 ]; then extra+=(--skip-self-test); fi
+          GEOMETRY_BROWSERS=$(nproc) bun scripts/geometry/check.ts "$RUNNER_TEMP/geometry" \
+            --shard "$SHARD" --css-dir "$RUNNER_TEMP/geometry-css" --report geometry-report.md --text-size xs,xl "${extra[@]}"
       - name: Upload layout report
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

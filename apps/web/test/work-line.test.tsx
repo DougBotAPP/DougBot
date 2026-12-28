@@ -5,10 +5,12 @@ setupDom();
 
 import { ApiError, keys, type Message, type OlderPages, type WorkView } from "@dougbot/client";
 import { act, cleanup, fireEvent, within } from "@testing-library/react";
+import { pinFileClock } from "./clock";
 import { ADA_ID, createFakeApi, ENG_ID, ORG_ID, seedState } from "./fake-api";
 import { fakeSockets } from "./fake-socket";
 import { renderApp, settle } from "./render";
 
+pinFileClock();
 afterEach(() => cleanup());
 
 const QUESTION = "Envio o lembrete agora ou espero a confirmação de amanhã?";

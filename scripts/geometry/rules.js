@@ -1629,7 +1629,11 @@
               !n.parentElement.closest("[aria-hidden='true'],.portal-mark,.ac-avatar,.ac-rolemark")
             )
               lines.push(...textRects(n));
-          if (lineCount(lines) === 1 && lines.some((t) => sameLine(t, box))) caps = capsAt(before);
+          if (lineCount(lines) === 1 && lines.some((t) => sameLine(t, box))) {
+            caps = capsAt(before, () => glyph.getBoundingClientRect());
+            // The probe moved the trailing glyph (a line that fit exactly and wrapped): this layout can't be measured this way.
+            if (caps && Math.abs(caps.beside.top - box.top) > 0.5) continue;
+          }
         }
         if (!caps) continue;
         const px = (box.top + box.bottom) / 2 - caps.mid;
@@ -2971,8 +2975,10 @@
         if (parseFloat(w.style.getPropertyValue("--radix-popper-available-height")) <= 0)
           w.style.setProperty("--radix-popper-available-height", "calc(100vh - 24px)");
       }
-      // Settle non-HTTP images eagerly so cascadeorder comparison sees identical image load state across both tabs.
-      const localImgs = [...document.body.querySelectorAll("img")].filter((img) => !/^https?:/i.test(img.src));
+      // Settle non-HTTP and same-origin loopback images eagerly so cascadeorder comparison sees identical image load state across both tabs.
+      const localImgs = [...document.body.querySelectorAll("img")].filter(
+        (img) => !/^https?:/i.test(img.src) || img.src.startsWith(`${location.origin}/`),
+      );
       for (const img of localImgs) if (img.loading === "lazy") img.loading = "eager";
       await Promise.all(
         localImgs
@@ -2995,6 +3001,16 @@
       srHiddenOf = new Map();
       const out = [];
       for (const rule of Object.values(rules)) rule(out);
+      return out.map(({ node, ...f }) => (kitOnly(f.el) && kitOnly(f.box) && node ? { ...f, at: placeOf(node) } : f));
+    },
+    /** Runs only the named rule(s) (e.g. `"sliver"` on a taller-window re-check), skipping the rest. */
+    detectOnly(names) {
+      stackToolbars();
+      seenOf = new Map();
+      srHiddenOf = new Map();
+      const list = Array.isArray(names) ? names : [names];
+      const out = [];
+      for (const name of list) rules[name]?.(out);
       return out.map(({ node, ...f }) => (kitOnly(f.el) && kitOnly(f.box) && node ? { ...f, at: placeOf(node) } : f));
     },
     /**

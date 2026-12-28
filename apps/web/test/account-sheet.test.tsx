@@ -5,8 +5,11 @@ setupDom();
 
 import { act, cleanup, fireEvent, within } from "@testing-library/react";
 import { COMPACT_QUERY, PHONE_QUERY } from "@/components/NavDrawer";
+import { pinFileClock } from "./clock";
 import { createFakeApi, fakeMachinesOf, ORG_ID, seedState, withChatPrefs } from "./fake-api";
 import { renderApp, screen, settle } from "./render";
+
+pinFileClock();
 
 let media: ReturnType<typeof spyOn> | null = null;
 /** A phone: the narrow queries match. */
