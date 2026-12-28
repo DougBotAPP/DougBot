@@ -18,30 +18,57 @@ export function createDiskBlobStore(root: string): BlobStore {
     return path;
   };
   const missing = (error: unknown) => ["ENOENT", "ENOTDIR"].includes((error as { code?: string }).code ?? "");
+  const MAX_KNOWN_DIRS = 4096;
+  const knownDirs = new Set<string>();
+  const rememberDir = (dir: string) => {
+    if (knownDirs.has(dir)) return;
+    if (knownDirs.size >= MAX_KNOWN_DIRS) {
+      const oldest = knownDirs.values().next().value;
+      if (oldest !== undefined) knownDirs.delete(oldest);
+    }
+    knownDirs.add(dir);
+  };
+  const withDir = async (dir: string, write: () => Promise<void>) => {
+    if (knownDirs.has(dir)) {
+      try {
+        await write();
+        return;
+      } catch (error) {
+        if ((error as { code?: string }).code !== "ENOENT") throw error;
+        knownDirs.delete(dir);
+      }
+    }
+    // Readable by the server's user alone: other accounts on the host never see uploads.
+    await mkdir(dir, { recursive: true, mode: 0o700 });
+    rememberDir(dir);
+    await write();
+  };
   return {
     kind: "disk",
     async put(key, body, { contentType }) {
       const path = pathOf(key);
-      // Readable by the server's user alone: other accounts on the host never see uploads.
-      await mkdir(dirname(path), { recursive: true, mode: 0o700 });
-      await Promise.all([
-        writeFile(path, body, { mode: 0o600 }),
-        writeFile(`${path}.type`, contentType, { mode: 0o600 }),
-      ]);
+      await withDir(dirname(path), async () => {
+        await Promise.all([
+          writeFile(path, body, { mode: 0o600 }),
+          writeFile(`${path}.type`, contentType, { mode: 0o600 }),
+        ]);
+      });
     },
     async putFile(key, source, { contentType }) {
       const path = pathOf(key);
-      await mkdir(dirname(path), { recursive: true, mode: 0o700 });
-      // File to file, copied by the kernel where it can: the bytes never pass through memory whole.
-      await Bun.write(path, Bun.file(source));
-      await chmod(path, 0o600);
-      await writeFile(`${path}.type`, contentType, { mode: 0o600 });
+      await withDir(dirname(path), async () => {
+        // File to file, copied by the kernel where it can: the bytes never pass through memory whole.
+        // `createPath: false` prevents Bun from auto-creating missing folders with default umask instead of 0o700.
+        await Bun.write(path, Bun.file(source), { createPath: false });
+        await Promise.all([chmod(path, 0o600), writeFile(`${path}.type`, contentType, { mode: 0o600 })]);
+      });
     },
     async get(key) {
       const path = pathOf(key);
       try {
         const [body, contentType] = await Promise.all([readFile(path), readFile(`${path}.type`, "utf8")]);
-        return { body: new Uint8Array(body), contentType };
+        // Zero-copy Uint8Array view over Node's Buffer avoids doubling peak RAM on large reads.
+        return { body: new Uint8Array(body.buffer, body.byteOffset, body.byteLength), contentType };
       } catch (error) {
         if (missing(error)) return null;
         throw error;
@@ -82,14 +109,15 @@ export function createDiskBlobStore(root: string): BlobStore {
     },
     async delete(key) {
       const path = pathOf(key);
-      await rm(`${path}.type`, { force: true });
-      await rm(path, { force: true });
+      await Promise.all([rm(`${path}.type`, { force: true }), rm(path, { force: true })]);
     },
     async deletePrefix(prefix) {
       const path = pathOf(prefix);
       // Recursive, so the prefix must name its folder as written: `orgs//` resolves to every workspace's folder.
       if (`${relative(base, path).split(sep).join("/")}/` !== prefix) throw new Error(`not a folder prefix: ${prefix}`);
+      knownDirs.clear();
       await rm(path, { recursive: true, force: true });
+      knownDirs.clear();
     },
     async list(prefix, limit = 1000) {
       // Walk the deepest folder the prefix names, then keep the keys that start with the whole prefix.
@@ -102,12 +130,16 @@ export function createDiskBlobStore(root: string): BlobStore {
         throw error;
       }
       const files = new Set(names);
-      return names
-        .filter((name) => files.has(`${name}.type`))
-        .map((name) => `${folder}${name.split(sep).join("/")}`)
-        .filter((key) => key.startsWith(prefix))
-        .sort()
-        .slice(0, limit);
+      const relPrefix = prefix.slice(folder.length);
+      const keys: string[] = [];
+      for (const raw of names) {
+        if (raw.endsWith(".type")) continue;
+        const name = sep === "/" ? raw : raw.split(sep).join("/");
+        if ((relPrefix && !name.startsWith(relPrefix)) || !files.has(`${raw}.type`)) continue;
+        keys.push(`${folder}${name}`);
+      }
+      keys.sort();
+      return keys.length > limit ? keys.slice(0, limit) : keys;
     },
     async signedUrl() {
       return null;

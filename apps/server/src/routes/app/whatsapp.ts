@@ -1,3 +1,4 @@
+import { readFile } from "node:fs/promises";
 import {
   DEFAULT_VOICE_OUT,
   DEFAULT_VOICE_OUT_FEMALE,
@@ -96,8 +97,9 @@ import {
 } from "@dougbot/engine";
 import { z } from "@hono/zod-openapi";
 import type { Context } from "hono";
+import { HTTPException } from "hono/http-exception";
 import { servedFile } from "../../http/byte-range";
-import { apiError, errorResponse } from "../../http/errors";
+import { apiError, errorResponse, issueParams } from "../../http/errors";
 import { BadUpload, readStreamedUpload, type StreamedUpload, UploadTooLarge } from "../../http/multipart-stream";
 import { SLOW_REQUEST_MS } from "../../http/route-timings";
 import {
@@ -208,6 +210,24 @@ const SendFileFields = z.object({
   replyToId: z.uuid().optional(),
   mentions: z.string().max(8000).optional(),
 });
+
+const DraftInstructionsFields = z.object({
+  text: z.string().max(WHATSAPP_DIRECTION_MAX).optional(),
+  seconds: z.string().max(10).optional(),
+  current: z.string().max(WHATSAPP_INSTRUCTIONS_MAX).optional(),
+});
+
+/** Allows max UTF-8 `current` + `text` fields without tripping `UploadTooLarge` before Zod validation. */
+const DRAFT_INSTRUCTIONS_FIELD_BYTES = Math.max(
+  MULTIPART_SLACK_BYTES,
+  (WHATSAPP_INSTRUCTIONS_MAX + WHATSAPP_DIRECTION_MAX) * 4 + 4096,
+);
+
+async function readSpooledBytes(file: { bytes?: Uint8Array; path?: string }): Promise<Uint8Array> {
+  if (file.bytes) return file.bytes;
+  const buf = await readFile(file.path as string);
+  return new Uint8Array(buf.buffer, buf.byteOffset, buf.byteLength);
+}
 
 function parseMentionsField(raw: string | undefined): string[] | undefined {
   if (!raw?.trim()) return undefined;
@@ -1556,12 +1576,19 @@ export function whatsappRoutes(deps: AppDeps) {
           required: true,
           content: {
             "multipart/form-data": {
-              schema: z.object({
-                text: z.string().max(WHATSAPP_DIRECTION_MAX).optional(),
-                audio: z.any().optional().openapi({ type: "string", format: "binary" }),
-                seconds: z.string().max(10).optional().openapi({ description: "The recording's length, in seconds." }),
-                current: z.string().max(WHATSAPP_INSTRUCTIONS_MAX).optional(),
-              }),
+              schema: {
+                type: "object" as const,
+                properties: {
+                  text: { type: "string" as const, maxLength: WHATSAPP_DIRECTION_MAX },
+                  audio: { type: "string" as const, format: "binary" },
+                  seconds: {
+                    type: "string" as const,
+                    maxLength: 10,
+                    description: "The recording's length, in seconds.",
+                  },
+                  current: { type: "string" as const, maxLength: WHATSAPP_INSTRUCTIONS_MAX },
+                },
+              },
             },
           },
         },
@@ -1580,6 +1607,9 @@ export function whatsappRoutes(deps: AppDeps) {
       },
     },
     async (c) => {
+      if (!/^multipart\/form-data\b/i.test(c.req.header("content-type") ?? "")) {
+        throw new HTTPException(415, { message: "Unsupported Media Type" });
+      }
       const { orgId, accountId } = c.req.valid("param");
       const user = c.get("user");
       const agentDeps = deps.extras?.whatsappAgent;
@@ -1587,29 +1617,53 @@ export function whatsappRoutes(deps: AppDeps) {
       if (await limited(`whatsapp-draft:${user.id}`, WHATSAPP_DRAFTS_PER_PERSON)) {
         return apiError(c, 429, "rate_limited", "Slow down");
       }
-      const form = c.req.valid("form");
-      const file: unknown = form.audio;
-      let audio: { bytes: Uint8Array; contentType: string; durationMs?: number } | undefined;
-      if (file instanceof File && file.size > 0) {
-        if (file.size > WHATSAPP_DIRECTION_AUDIO_MAX_BYTES)
-          return apiError(c, 413, "too_large", "The recording is too large");
-        const seconds = Number(form.seconds);
-        audio = {
-          bytes: new Uint8Array(await file.arrayBuffer()),
-          contentType: file.type || "audio/mp4",
-          ...(Number.isFinite(seconds) && seconds > 0 ? { durationMs: Math.round(seconds * 1000) } : {}),
-        };
+      let upload: Awaited<ReturnType<typeof readStreamedUpload>>;
+      try {
+        upload = await readStreamedUpload(c.req.raw, {
+          fileField: "audio",
+          maxFileBytes: WHATSAPP_DIRECTION_AUDIO_MAX_BYTES,
+          fieldBytes: DRAFT_INSTRUCTIONS_FIELD_BYTES,
+          inMemoryMaxBytes: WHATSAPP_DIRECTION_AUDIO_MAX_BYTES,
+        });
+      } catch (error) {
+        if (error instanceof UploadTooLarge) return apiError(c, 413, "too_large", "The recording is too large");
+        if (error instanceof BadUpload) return apiError(c, 400, "invalid_request", error.message);
+        throw error;
       }
       try {
-        const draft = await draftWhatsAppInstructions(agentDeps, user.id, orgId, accountId, {
-          text: form.text,
-          current: form.current,
-          audio,
-        });
-        return c.json(draft, 200);
-      } catch (error) {
-        if (!(error instanceof WhatsAppAgentBusy)) throw error;
-        return apiError(c, 409, "whatsapp.ai_busy", "The number's AI account is busy: try again in a moment");
+        const parsed = DraftInstructionsFields.safeParse(upload.fields);
+        if (!parsed.success) {
+          const message = parsed.error.issues
+            .map((i) => `${i.path.length > 0 ? i.path.join(".") : "body"}: ${i.message}`)
+            .join(". ");
+          return apiError(c, 400, "invalid_request", message, issueParams(parsed.error.issues[0]));
+        }
+        const form = parsed.data;
+        const file = upload.file;
+        let audio: { bytes: Uint8Array; contentType: string; durationMs?: number } | undefined;
+        if (file && file.size > 0) {
+          const seconds = Number(form.seconds);
+          const bytes = await readSpooledBytes(file);
+          await upload.discard();
+          audio = {
+            bytes,
+            contentType: file.contentType || "audio/mp4",
+            ...(Number.isFinite(seconds) && seconds > 0 ? { durationMs: Math.round(seconds * 1000) } : {}),
+          };
+        }
+        try {
+          const draft = await draftWhatsAppInstructions(agentDeps, user.id, orgId, accountId, {
+            text: form.text,
+            current: form.current,
+            audio,
+          });
+          return c.json(draft, 200);
+        } catch (error) {
+          if (!(error instanceof WhatsAppAgentBusy)) throw error;
+          return apiError(c, 409, "whatsapp.ai_busy", "The number's AI account is busy: try again in a moment");
+        }
+      } finally {
+        await upload.discard();
       }
     },
   );

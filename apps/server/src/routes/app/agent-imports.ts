@@ -1,3 +1,4 @@
+import { readFile } from "node:fs/promises";
 import { connectorOAuthApps } from "@dougbot/config";
 import {
   ARTIFACT_LIMITS,
@@ -11,11 +12,14 @@ import {
   NEW_AGENT_DEFAULTS,
   NOTE_KINDS,
   readGithubImport,
+  type SpooledFile,
   ValidationError,
 } from "@dougbot/engine";
 import { z } from "@hono/zod-openapi";
 import { bodyLimit } from "hono/body-limit";
-import { apiError, errorResponse } from "../../http/errors";
+import { HTTPException } from "hono/http-exception";
+import { apiError, errorResponse, issueParams } from "../../http/errors";
+import { BadUpload, readStreamedUpload, type StreamedUpload, UploadTooLarge } from "../../http/multipart-stream";
 import { githubAppOf } from "../github-app";
 import {
   type AppDeps,
@@ -217,6 +221,18 @@ const ImportedSources = z
   })
   .openapi("ImportedSources");
 
+const ImportFileFields = z.object({
+  agentId: z.uuid(),
+  path: z.string().min(1).max(1000),
+  note: z.string().max(500).optional(),
+});
+
+async function readSpooledBytes(file: SpooledFile): Promise<Uint8Array> {
+  if (file.bytes) return file.bytes;
+  const buf = await readFile(file.path);
+  return new Uint8Array(buf.buffer, buf.byteOffset, buf.byteLength);
+}
+
 /**
  * Bring agents and what's around them from another app (or another
  * DougBot): the backend reads the files behind a GitHub link (only
@@ -233,16 +249,6 @@ export function agentImportRoutes(deps: AppDeps) {
     bodyLimit({
       maxSize: IMPORT_LIMITS.bodyBytes,
       onError: (c) => apiError(c, 413, "import.too_large", "The import is too large (max 32 MB)"),
-    }),
-  );
-  app.use(
-    "/organizations/:orgId/imports/files",
-    bodyLimit({
-      maxSize: ARTIFACT_LIMITS.heldFileBytes + MULTIPART_SLACK_BYTES,
-      onError: (c) => {
-        const maxMb = ARTIFACT_LIMITS.heldFileBytes / 1024 / 1024;
-        return apiError(c, 413, "artifact.file_too_large", `The file is too large (max ${maxMb} MB)`, { maxMb });
-      },
     }),
   );
 
@@ -345,12 +351,21 @@ export function agentImportRoutes(deps: AppDeps) {
           required: true,
           content: {
             "multipart/form-data": {
-              schema: z.object({
-                file: z.any().openapi({ type: "string", format: "binary", description: "The file (≤ 50 MB)." }),
-                agentId: z.uuid(),
-                path: z.string().min(1).max(1000).openapi({ description: "Where it goes in the agent's folder." }),
-                note: z.string().max(500).optional().openapi({ description: "For its first version." }),
-              }),
+              schema: {
+                type: "object" as const,
+                required: ["file", "agentId", "path"],
+                properties: {
+                  file: { type: "string" as const, format: "binary", description: "The file (≤ 50 MB)." },
+                  agentId: { type: "string" as const, format: "uuid" },
+                  path: {
+                    type: "string" as const,
+                    minLength: 1,
+                    maxLength: 1000,
+                    description: "Where it goes in the agent's folder.",
+                  },
+                  note: { type: "string" as const, maxLength: 500, description: "For its first version." },
+                },
+              },
             },
           },
         },
@@ -365,24 +380,51 @@ export function agentImportRoutes(deps: AppDeps) {
     async (c) => {
       const artifacts = deps.extras?.artifacts;
       if (!artifacts) throw new Error("storage is not configured on this server");
-      const form = c.req.valid("form");
-      if (!(form.file instanceof File)) {
-        throw new ValidationError("send the file in the field file", "artifact.file_required");
+      if (!/^multipart\/form-data\b/i.test(c.req.header("content-type") ?? "")) {
+        throw new HTTPException(415, { message: "Unsupported Media Type" });
       }
-      // Read whole in memory: an import's file keeps 50 MB, under a conversation's 2 GB.
-      if (form.file.size > ARTIFACT_LIMITS.heldFileBytes) {
-        const maxMb = ARTIFACT_LIMITS.heldFileBytes / 1024 / 1024;
-        throw new ValidationError(`the file is too large (max ${maxMb} MB)`, "artifact.file_too_large", { maxMb });
+      const { orgId } = c.req.valid("param");
+      const maxMb = ARTIFACT_LIMITS.heldFileBytes / 1024 / 1024;
+      let upload: StreamedUpload<SpooledFile>;
+      try {
+        upload = await readStreamedUpload(c.req.raw, {
+          maxFileBytes: ARTIFACT_LIMITS.heldFileBytes,
+          fieldBytes: MULTIPART_SLACK_BYTES,
+          inMemoryMaxBytes: ARTIFACT_LIMITS.heldFileBytes,
+        });
+      } catch (error) {
+        if (error instanceof UploadTooLarge) {
+          return apiError(c, 413, "artifact.file_too_large", `The file is too large (max ${maxMb} MB)`, { maxMb });
+        }
+        if (error instanceof BadUpload) throw new ValidationError(error.message, "artifact.file_required");
+        throw error;
       }
-      const copied = await copyImportedFile(artifacts, c.get("user").id, c.req.valid("param").orgId, {
-        agentId: form.agentId,
-        path: form.path,
-        name: form.file.name,
-        bytes: new Uint8Array(await form.file.arrayBuffer()),
-        contentType: form.file.type || null,
-        note: form.note ?? null,
-      });
-      return c.json(copied, copied.status === "created" ? 201 : 200);
+      try {
+        const fields = ImportFileFields.safeParse(upload.fields);
+        if (!fields.success) {
+          const message = fields.error.issues
+            .map((i) => `${i.path.length > 0 ? i.path.join(".") : "body"}: ${i.message}`)
+            .join(". ");
+          return apiError(c, 400, "invalid_request", message, issueParams(fields.error.issues[0]));
+        }
+        const file = upload.file;
+        if (!file) {
+          throw new ValidationError("send the file in the field file", "artifact.file_required");
+        }
+        const bytes = await readSpooledBytes(file);
+        await upload.discard();
+        const copied = await copyImportedFile(artifacts, c.get("user").id, orgId, {
+          agentId: fields.data.agentId,
+          path: fields.data.path,
+          name: file.name,
+          bytes,
+          contentType: file.contentType || null,
+          note: fields.data.note ?? null,
+        });
+        return c.json(copied, copied.status === "created" ? 201 : 200);
+      } finally {
+        await upload.discard();
+      }
     },
   );
 

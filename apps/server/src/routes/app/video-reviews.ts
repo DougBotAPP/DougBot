@@ -1,3 +1,4 @@
+import { readFile } from "node:fs/promises";
 import {
   addReviewNote,
   addVoiceReviewNote,
@@ -19,11 +20,13 @@ import {
   REVIEW_NOTE_ATTACHMENTS,
   REVIEW_NOTE_CHARS,
   REVIEW_NOTE_KINDS,
+  REVIEW_VOICE_BYTES,
   retryEditorFinal,
   reviewSceneListSchema,
   reviewScenesSchema,
   reviewVideo,
   reviewWhatsAppTargets,
+  type SpooledFile,
   saveDesignEdit,
   sendPersonWork,
   sendPostToClient,
@@ -37,14 +40,17 @@ import {
   type VideoReviewDeps,
 } from "@dougbot/engine";
 import { z } from "@hono/zod-openapi";
+import { HTTPException } from "hono/http-exception";
 import { rangedResponse } from "../../http/byte-range";
-import { apiError, errorResponse } from "../../http/errors";
+import { apiError, errorResponse, issueParams } from "../../http/errors";
+import { BadUpload, readStreamedUpload, type StreamedUpload, UploadTooLarge } from "../../http/multipart-stream";
 import {
   type AppDeps,
   body,
   createAppRouter,
   errors,
   json,
+  MULTIPART_SLACK_BYTES,
   noContent,
   OrgParams,
   requireSession,
@@ -56,6 +62,26 @@ const tags = ["Video review"];
 const NOTES = { limit: 120, windowMs: 60_000 };
 const VOICE = { limit: 30, windowMs: 60_000 };
 const EDITS = { limit: 20, windowMs: 60_000 };
+
+const VoiceNoteFields = z.object({
+  version: z.coerce.number().int().min(1),
+  atMs: z.string().max(12).optional(),
+  endMs: z.string().max(12).optional(),
+  page: z.string().max(4).optional(),
+  kind: z.enum(REVIEW_NOTE_KINDS).optional(),
+  x: z.coerce.number().min(0).max(1).optional(),
+  y: z.coerce.number().min(0).max(1).optional(),
+  areaWidth: z.coerce.number().positive().max(1).optional(),
+  areaHeight: z.coerce.number().positive().max(1).optional(),
+  attachments: z.string().max(20_000).optional(),
+  language: z.string().max(8).optional(),
+});
+
+async function readSpooledBytes(file: SpooledFile): Promise<Uint8Array> {
+  if (file.bytes) return file.bytes;
+  const buf = await readFile(file.path);
+  return new Uint8Array(buf.buffer, buf.byteOffset, buf.byteLength);
+}
 
 const ReviewParams = OrgParams.extend({ reviewId: z.uuid() });
 const VersionParams = ReviewParams.extend({ version: z.coerce.number().int().min(1) });
@@ -668,28 +694,40 @@ export function videoReviewRoutes(deps: AppDeps) {
           required: true,
           content: {
             "multipart/form-data": {
-              schema: z.object({
-                file: z.any().openapi({ type: "string", format: "binary", description: "The recording." }),
-                version: z.coerce.number().int().min(1),
-                atMs: z.string().max(12).optional().openapi({ description: "Milliseconds; empty: the whole video." }),
-                endMs: z
-                  .string()
-                  .max(12)
-                  .optional()
-                  .openapi({ description: "Where a stretch ends; empty: one point." }),
-                page: z.string().max(4).optional().openapi({ description: "A design piece's slide; empty: whole." }),
-                kind: z.enum(REVIEW_NOTE_KINDS).optional(),
-                x: z.coerce.number().min(0).max(1).optional(),
-                y: z.coerce.number().min(0).max(1).optional(),
-                areaWidth: z.coerce.number().positive().max(1).optional(),
-                areaHeight: z.coerce.number().positive().max(1).optional(),
-                attachments: z
-                  .string()
-                  .max(20_000)
-                  .optional()
-                  .openapi({ description: "The same list as a typed note's `attachments`, as JSON." }),
-                language: z.string().max(8).optional(),
-              }),
+              schema: {
+                type: "object" as const,
+                required: ["file", "version"],
+                properties: {
+                  file: { type: "string" as const, format: "binary", description: "The recording." },
+                  version: { type: "integer" as const, minimum: 1 },
+                  atMs: {
+                    type: "string" as const,
+                    maxLength: 12,
+                    description: "Milliseconds; empty: the whole video.",
+                  },
+                  endMs: {
+                    type: "string" as const,
+                    maxLength: 12,
+                    description: "Where a stretch ends; empty: one point.",
+                  },
+                  page: {
+                    type: "string" as const,
+                    maxLength: 4,
+                    description: "A design piece's slide; empty: whole.",
+                  },
+                  kind: { type: "string" as const, enum: [...REVIEW_NOTE_KINDS] },
+                  x: { type: "number" as const, minimum: 0, maximum: 1 },
+                  y: { type: "number" as const, minimum: 0, maximum: 1 },
+                  areaWidth: { type: "number" as const, exclusiveMinimum: 0, maximum: 1 },
+                  areaHeight: { type: "number" as const, exclusiveMinimum: 0, maximum: 1 },
+                  attachments: {
+                    type: "string" as const,
+                    maxLength: 20_000,
+                    description: "The same list as a typed note's `attachments`, as JSON.",
+                  },
+                  language: { type: "string" as const, maxLength: 8 },
+                },
+              },
             },
           },
         },
@@ -702,45 +740,74 @@ export function videoReviewRoutes(deps: AppDeps) {
       },
     },
     async (c) => {
+      if (!/^multipart\/form-data\b/i.test(c.req.header("content-type") ?? "")) {
+        throw new HTTPException(415, { message: "Unsupported Media Type" });
+      }
       const user = c.get("user");
       if (!(await allowed(`video-review-voice:${user.id}`, VOICE))) {
         return apiError(c, 429, "rate_limited", "Slow down");
       }
       const { orgId, reviewId } = c.req.valid("param");
-      const form = c.req.valid("form");
-      const file: unknown = form.file;
-      if (!(file instanceof File))
-        throw new ValidationError("send the recording in the field file", "video_review.bad_type");
-      const at = form.atMs?.trim() ? Number(form.atMs) : null;
-      const end = form.endMs?.trim() ? Number(form.endMs) : null;
-      let attachments: unknown;
+      let upload: StreamedUpload<SpooledFile>;
       try {
-        attachments = form.attachments?.trim() ? JSON.parse(form.attachments) : undefined;
-      } catch {
-        throw new ValidationError("attachments is not JSON", "video_review.bad_attachment");
+        upload = await readStreamedUpload(c.req.raw, {
+          maxFileBytes: REVIEW_VOICE_BYTES,
+          fieldBytes: MULTIPART_SLACK_BYTES,
+          inMemoryMaxBytes: REVIEW_VOICE_BYTES,
+        });
+      } catch (error) {
+        if (error instanceof UploadTooLarge) {
+          return apiError(c, 413, "video_review.too_large", "The recording is too long for one note");
+        }
+        if (error instanceof BadUpload) throw new ValidationError(error.message, "video_review.bad_type");
+        throw error;
       }
       try {
-        const note = await addVoiceReviewNote(reviews(), user.id, orgId, reviewId, {
-          version: form.version,
-          atMs: at !== null && Number.isFinite(at) ? at : null,
-          endMs: end !== null && Number.isFinite(end) ? end : null,
-          page: form.page?.trim() && Number.isInteger(Number(form.page)) ? Number(form.page) : null,
-          kind: form.kind ?? null,
-          x: form.x,
-          y: form.y,
-          areaWidth: form.areaWidth,
-          areaHeight: form.areaHeight,
-          attachments,
-          audio: new Uint8Array(await file.arrayBuffer()),
-          contentType: file.type,
-          language: form.language ?? null,
-        });
-        return c.json(note, 200);
-      } catch (error) {
-        if (error instanceof ValidationError && error.code === "video_review.too_large") {
-          return apiError(c, 413, error.code, error.message);
+        const parsed = VoiceNoteFields.safeParse(upload.fields);
+        if (!parsed.success) {
+          const message = parsed.error.issues
+            .map((i) => `${i.path.length > 0 ? i.path.join(".") : "body"}: ${i.message}`)
+            .join(". ");
+          return apiError(c, 400, "invalid_request", message, issueParams(parsed.error.issues[0]));
         }
-        throw error;
+        const form = parsed.data;
+        const file = upload.file;
+        if (!file) throw new ValidationError("send the recording in the field file", "video_review.bad_type");
+        const at = form.atMs?.trim() ? Number(form.atMs) : null;
+        const end = form.endMs?.trim() ? Number(form.endMs) : null;
+        let attachments: unknown;
+        try {
+          attachments = form.attachments?.trim() ? JSON.parse(form.attachments) : undefined;
+        } catch {
+          throw new ValidationError("attachments is not JSON", "video_review.bad_attachment");
+        }
+        const audio = await readSpooledBytes(file);
+        await upload.discard();
+        try {
+          const note = await addVoiceReviewNote(reviews(), user.id, orgId, reviewId, {
+            version: form.version,
+            atMs: at !== null && Number.isFinite(at) ? at : null,
+            endMs: end !== null && Number.isFinite(end) ? end : null,
+            page: form.page?.trim() && Number.isInteger(Number(form.page)) ? Number(form.page) : null,
+            kind: form.kind ?? null,
+            x: form.x,
+            y: form.y,
+            areaWidth: form.areaWidth,
+            areaHeight: form.areaHeight,
+            attachments,
+            audio,
+            contentType: file.contentType ?? "",
+            language: form.language ?? null,
+          });
+          return c.json(note, 200);
+        } catch (error) {
+          if (error instanceof ValidationError && error.code === "video_review.too_large") {
+            return apiError(c, 413, error.code, error.message);
+          }
+          throw error;
+        }
+      } finally {
+        await upload.discard();
       }
     },
   );
