@@ -451,7 +451,11 @@ export async function considerCard(deps: RightHandDeps, orgId: string, messageId
 
   // Whose request: the run that posted it must root in a person's own message, and the card must be for them.
   const [run] = await db
-    .select()
+    .select({
+      id: schema.agentRuns.id,
+      background: schema.agentRuns.background,
+      triggerMessageId: schema.agentRuns.triggerMessageId,
+    })
     .from(schema.agentRuns)
     .where(and(eq(schema.agentRuns.orgId, orgId), eq(schema.agentRuns.id, message.agentRunId)));
   if (!run || run.background) return;

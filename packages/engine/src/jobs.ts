@@ -154,6 +154,7 @@ import {
 import { createJevRouterStrategy, routeChain } from "./router-jev";
 import { createPlanRouterStrategy } from "./router-plan";
 import { executeRoutineRun } from "./routines";
+import { AGENT_RUN_META_COLUMNS, asRunWithNullTranscript } from "./run-meta";
 import { type AgentRun, NO_AI } from "./runs";
 import type { SandboxDeps } from "./sandbox";
 import { indexSource, reindexOrg } from "./search";
@@ -517,14 +518,14 @@ export function createJobHandlers(deps: JobDeps): JobHandlers {
           .from(schema.agents)
           .where(and(eq(schema.agents.orgId, message.orgId), inArray(schema.agents.id, left))),
         deps.db
-          .select()
+          .select(AGENT_RUN_META_COLUMNS)
           .from(schema.agentRuns)
           .where(and(eq(schema.agentRuns.orgId, message.orgId), eq(schema.agentRuns.id, message.agentRunId))),
       ]);
       if (run)
         await tellWakeSkipped(
           { db: deps.db, pubsub: deps.pubsub },
-          run,
+          asRunWithNullTranscript(run),
           message.id,
           handles.map((h) => ({ handle: h.handle, why: notCallableWhy(h.handle) })),
           "callable",

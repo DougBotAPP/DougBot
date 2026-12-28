@@ -32,6 +32,7 @@ import type { Notice } from "./notices";
 import { can } from "./organizations";
 import { enqueue } from "./outbox";
 import { projectManagementOn } from "./project-management";
+import { AGENT_RUN_META_COLUMNS } from "./run-meta";
 import { deliverNoticeToRun } from "./run-resume";
 import { listsEveryTool } from "./tools/directory";
 import { onceInListing } from "./tools/listing-memo";
@@ -280,7 +281,7 @@ export async function closePoll(deps: ArtifactDeps, orgId: string, artifactId: s
   const poll = await loadPollView(deps.db, orgId, artifactId, a.channelId);
   await publishChannelEvent(deps.pubsub, { type: "poll.updated", channelId: a.channelId, poll });
   const [run] = await deps.db
-    .select()
+    .select(AGENT_RUN_META_COLUMNS)
     .from(agentRuns)
     .where(and(eq(agentRuns.orgId, orgId), eq(agentRuns.id, closed.runId)));
   if (!run) return poll;

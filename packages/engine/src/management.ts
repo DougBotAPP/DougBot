@@ -978,7 +978,7 @@ export async function listRuns(
 /** One run with its steps (audit trail). */
 export async function getRun(db: Database, actorId: string, orgId: string, runId: string) {
   const [run] = await db
-    .select()
+    .select({ agentId: agentRuns.agentId })
     .from(agentRuns)
     .where(and(eq(agentRuns.id, runId), eq(agentRuns.orgId, orgId)));
   if (!run) throw new NotFoundError("Run not found");

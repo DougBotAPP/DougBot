@@ -11,6 +11,7 @@ import {
   isNull,
   lt,
   ne,
+  notInArray,
   or,
   rowsOf,
   type SQL,
@@ -22,9 +23,9 @@ import type * as AppApi from "@dougbot/ui/app-api";
 import { waitSinceIn } from "./agent-work";
 import { currentHandles } from "./agents";
 import { type AiStatusDeps, agentAiState } from "./ai-status";
-import { canReadArtifact } from "./artifacts";
+import { ARTIFACT_META_COLUMNS, canReadArtifact } from "./artifacts";
 import { canTalkTo, speakerFor } from "./audience";
-import { runAuthorityById } from "./authority";
+import { runAuthorityById, transcriptKeys } from "./authority";
 import { routineBriefOfRun } from "./background";
 import { type BrakeOutcome, brakeWakes, callableAgents, LATER_JOB, notCallableText } from "./brakes";
 import { caches, cachesEnabled, hasOrgResource, markOrgResource } from "./cache";
@@ -55,6 +56,7 @@ import { runReadOutsideById, runsReadingOutside } from "./outside";
 import { actingRoutineOfCall, personBehindCall, routineCreatorOf } from "./requester";
 import { isRoutineRoomKey } from "./routine-brief";
 import { stoppedToSend, withoutInboxMessage } from "./run-inbox";
+import { AGENT_RUN_META_COLUMNS, type AgentRunMetaRow } from "./run-meta";
 import { deliverNoticeToRun, resumeRunWithResult } from "./run-resume";
 import { inChannelRun, inSessionOf } from "./run-scope";
 import { tellAgentStopped } from "./run-stopped";
@@ -106,7 +108,7 @@ async function appendArtifacts(ctx: ToolContext, text: string, rawIds: unknown):
     .slice(0, 10);
   if (ids.length === 0) return text;
   const rows = await db
-    .select()
+    .select(ARTIFACT_META_COLUMNS)
     .from(artifacts)
     .where(and(eq(artifacts.orgId, orgId), inArray(artifacts.id, ids), isNull(artifacts.deletedAt)));
   const actor = {
@@ -244,7 +246,7 @@ async function reachableAgent(ctx: ToolContext, input: unknown, ai?: AiCheck, pu
     };
   }
   const [run] = await db
-    .select()
+    .select(AGENT_RUN_META_COLUMNS)
     .from(agentRuns)
     .where(and(eq(agentRuns.id, ctx.runId), eq(agentRuns.orgId, ctx.orgId)));
   if (!run) return { refused: refuse("Only a run can ask another agent.") };
@@ -252,7 +254,7 @@ async function reachableAgent(ctx: ToolContext, input: unknown, ai?: AiCheck, pu
 }
 
 /** Questions and notes start work under the same spending limits and workspace pauses. */
-async function handOffAccess(ctx: ToolContext, run: AgentRun, agentId: string, handle: string) {
+async function handOffAccess(ctx: ToolContext, run: AgentRunMetaRow, agentId: string, handle: string) {
   const { db, orgId, runId } = ctx;
   const atLimit = await refusedAtLimit(db, run, agentId);
   if (atLimit) return { refused: atLimit };
@@ -725,7 +727,14 @@ function createTellAgentTool(deps: { pubsub?: PubSub; ai?: AiCheck; judge?: Judg
  * Where people follow a run (a held note, ADR 0131, a saved file, ADR 0111): where its routine reports, the
  * conversation a consultation chain started in, else the run's own conversation.
  */
-export async function peopleSee(db: Executor, run: AgentRun, here: { kind: string; dmKey: string | null } | undefined) {
+export async function peopleSee(
+  db: Executor,
+  run: Pick<
+    AgentRun,
+    "id" | "orgId" | "channelId" | "threadRootId" | "triggerMessageId" | "replyInThread" | "background"
+  >,
+  here: { kind: string; dmKey: string | null } | undefined,
+) {
   const report = run.background ? (await routineBriefOfRun(db, run))?.deliverTo : undefined;
   if (report) return { channelId: report.channelId, threadId: report.threadId ?? null };
   const origin = here && isAgentOnlyDm(here) ? await consultationOrigin(db, run.orgId, run.id) : null;
@@ -1546,7 +1555,11 @@ async function recordClose(
   if (!closed) return null;
   // Locked until this commits: a run that asked from an agents' DM neither ends nor reads its inbox in between, so
   // what came back is in what it owes before anything settles that.
-  const [asker] = await tx.select().from(agentRuns).where(eq(agentRuns.id, closed.askerRunId)).for("update");
+  const [asker] = await tx
+    .select(AGENT_RUN_META_COLUMNS)
+    .from(agentRuns)
+    .where(eq(agentRuns.id, closed.askerRunId))
+    .for("update");
   const handle = await handleOf(tx, closed.orgId, closed.targetAgentId);
   const between = Boolean(asker && isAsyncConsultation(closed) && (await inAgentsDm(tx, asker)));
   const delivered = asker && between ? await handBack(tx, asker, closed, handle, Boolean(options.told)) : null;
@@ -1611,7 +1624,13 @@ async function reportClose(deps: Deps, out: NonNullable<Awaited<ReturnType<typeo
  * an agents' DM to read a result (`handOn` leaves one unread there): no person would read what it says. Returns the
  * notice to publish.
  */
-async function handBack(tx: Executor, asker: AgentRun, closed: AgentConsultationRow, handle: string, told: boolean) {
+async function handBack(
+  tx: Executor,
+  asker: AgentRunMetaRow,
+  closed: AgentConsultationRow,
+  handle: string,
+  told: boolean,
+) {
   if (told) return null;
   const [reply] = closed.expectsReply
     ? await tx
@@ -1675,7 +1694,15 @@ async function endedWhy(db: Executor, runId: string, status: string, error: stri
   if (!by) return error?.slice(0, 500) ?? status;
   const [person] = await db.select({ name: users.name }).from(users).where(eq(users.id, by));
   // Stopped to read a message the person sent it: no stop on purpose, it goes on from that message.
-  const [run] = await db.select().from(agentRuns).where(eq(agentRuns.id, runId));
+  const [run] = await db
+    .select({
+      id: agentRuns.id,
+      orgId: agentRuns.orgId,
+      channelId: agentRuns.channelId,
+      createdAt: agentRuns.createdAt,
+    })
+    .from(agentRuns)
+    .where(eq(agentRuns.id, runId));
   if (run && (await stoppedToSend(db, run)))
     return `${person?.name || "A person"} sent it a message that it stopped to read, so it did not get to this`;
   return `${person?.name || "A person"} stopped it on purpose, so don't ask it again or hand it to anyone else unless a person asks you to`;
@@ -1860,7 +1887,7 @@ async function handOffTeam(tx: Executor, orgId: string, askerRunIds: string[], c
  * them.`). For a single colleague, `stillRunning === 0` delivers immediately. Only for a run in a person's
  * conversation (an agents' DM hands back instead).
  */
-export async function reportHandOffs(deps: Pick<Deps, "db" | "pubsub">, asker: AgentRun) {
+export async function reportHandOffs(deps: Pick<Deps, "db" | "pubsub">, asker: AgentRunMetaRow) {
   const delivered = await deps.db.transaction(async (tx) => {
     await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`handoffs:${asker.id}`}))`);
     const claimed = await tx
@@ -2069,7 +2096,7 @@ export async function onConsultedRunFinished(
         ),
       );
     for (const { id } of askers) {
-      const [asker] = await deps.db.select().from(agentRuns).where(eq(agentRuns.id, id));
+      const [asker] = await deps.db.select(AGENT_RUN_META_COLUMNS).from(agentRuns).where(eq(agentRuns.id, id));
       if (asker && !(await inAgentsDm(deps.db, asker))) await reportHandOffs(deps, asker).catch(() => {});
     }
     return [];
@@ -2134,7 +2161,7 @@ async function noteReply(
   )
     return null;
   const [sender] = await deps.db
-    .select()
+    .select(AGENT_RUN_META_COLUMNS)
     .from(agentRuns)
     .where(and(eq(agentRuns.id, senderRunId), eq(agentRuns.orgId, run.orgId)));
   if (!sender) return null;
@@ -3230,9 +3257,18 @@ async function stopUnwantedRun(
 ) {
   if (await stillWaitedOn(deps.db, orgId, runId)) return null;
   const [run] = await deps.db
-    .select()
+    .select({
+      ...AGENT_RUN_META_COLUMNS,
+      transcript: transcriptKeys("outage", "roomAsk", "waitingForBrain"),
+    })
     .from(agentRuns)
-    .where(and(eq(agentRuns.id, runId), eq(agentRuns.orgId, orgId)));
+    .where(
+      and(
+        eq(agentRuns.id, runId),
+        eq(agentRuns.orgId, orgId),
+        notInArray(agentRuns.status, ["done", "failed", "canceled"]),
+      ),
+    );
   if (!run || isTerminal(run.status)) return null;
   const stopped = await stopRun(deps, orgId, run, "dm", actor).catch(() => null);
   return stopped && { run, previous: stopped.previousStatus };

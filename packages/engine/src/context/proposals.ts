@@ -52,6 +52,7 @@ import { can, type Membership, requirePermission } from "../organizations";
 import { enqueue } from "../outbox";
 import { maySql } from "../permissions";
 import { isRightHand } from "../right-hand";
+import { AGENT_RUN_META_COLUMNS } from "../run-meta";
 import { deliverNoticeToRun } from "../run-resume";
 import { userVisibleChannels } from "../search";
 import {
@@ -1340,7 +1341,7 @@ async function tellProposer(deps: { db: Database; pubsub?: PubSub }, p: Proposal
       .for("update");
     if (rows.some((r) => r.status === "pending") || rows.every((r) => r.status === "stale")) return null;
     const [run] = await tx
-      .select()
+      .select(AGENT_RUN_META_COLUMNS)
       .from(agentRuns)
       .where(and(eq(agentRuns.orgId, p.orgId), eq(agentRuns.id, runId)));
     if (!run || run.agentId !== p.proposedByAgentId) return null;
