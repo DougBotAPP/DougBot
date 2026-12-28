@@ -7,10 +7,32 @@
 # amd64 server builds the arm64 image without Bun under QEMU, which crashes (only apt runs emulated).
 FROM --platform=$BUILDPLATFORM oven/bun:1.4.4 AS build
 WORKDIR /app
+# Dependency manifests first so `bun install` stays cached across code-only edits.
+COPY package.json bun.lock bunfig.toml ./
+COPY patches/ ./patches/
+COPY apps/desktop/package.json ./apps/desktop/
+COPY apps/extension/package.json ./apps/extension/
+COPY apps/mobile/package.json ./apps/mobile/
+COPY apps/server/package.json ./apps/server/
+COPY apps/web/package.json ./apps/web/
+COPY clients/package.json ./clients/
+COPY packages/adapters/package.json ./packages/adapters/
+COPY packages/cli/package.json ./packages/cli/
+COPY packages/client/package.json ./packages/client/
+COPY packages/config/package.json ./packages/config/
+COPY packages/db/package.json ./packages/db/
+COPY packages/engine/package.json ./packages/engine/
+COPY packages/i18n/package.json ./packages/i18n/
+COPY packages/live/package.json ./packages/live/
+COPY packages/modules/package.json ./packages/modules/
+COPY packages/providers/package.json ./packages/providers/
+COPY packages/setup/package.json ./packages/setup/
+COPY packages/tokens/package.json ./packages/tokens/
+COPY packages/ui/package.json ./packages/ui/
+RUN bun install --frozen-lockfile --filter '@dougbot/web' --filter '@dougbot/server' --filter '@dougbot/setup' --filter '@dougbot/cli' --filter '@dougbot/clients'
 COPY . .
 # The commit's export for the source offer is read by its own stage below and never ships as it is.
 RUN rm -rf .source-offer \
- && bun install --frozen-lockfile \
  && bun -e 'import { probeSecondBrain } from "./packages/engine/src/context/second-brain"; if (probeSecondBrain() !== "qmd") throw Error("QMD probe failed")' \
  && bun run --filter '@dougbot/web' build \
  && bun build apps/server/runner/main.ts --target=node --banner '#!/usr/bin/env node' --outfile apps/web/dist/runner/agentes-runner.mjs \
@@ -28,9 +50,10 @@ RUN bun build packages/setup/src/index.ts --target=node --banner '#!/usr/bin/env
 RUN bun packages/engine/scripts/doug-team-image.ts .doug-texts /doug-texts
 # The packages again, for the platform the image runs on (amd64 → x64, arm64 → arm64). No install scripts: they
 # would run this machine's binaries against the other platform's, and nothing the server runs needs one.
+# Scoped to the server and client-module production tree so Mobile/Desktop/Vite dev packages do not ship in the image.
 ARG TARGETARCH
 RUN find . -name node_modules -type d -prune -exec rm -rf {} + \
- && bun install --frozen-lockfile --ignore-scripts --os=linux --cpu="$([ "$TARGETARCH" = amd64 ] && echo x64 || echo "${TARGETARCH:-x64}")"
+ && bun install --frozen-lockfile --ignore-scripts --os=linux --cpu="$([ "$TARGETARCH" = amd64 ] && echo x64 || echo "${TARGETARCH:-x64}")" --production --filter '@dougbot/server' --filter '@dougbot/clients'
 
 # Firecrawl Local (docs/adr/doug-0113-firecrawl-local.md): the pinned release, compiled from its source. Like Bun above,
 # the compiler runs on the machine that builds: for the other platform it cross-compiles, so an amd64 server doesn't
@@ -81,13 +104,12 @@ FROM oven/bun:1.4.4
 LABEL org.opencontainers.image.source="https://github.com/DougBotAPP/dougbot"
 WORKDIR /app
 # ffmpeg makes the light copy of a video in review for phones (docs/adr/doug-0007-video-review.md); without it the
-# apps play the original.
-RUN apt-get update  && apt-get install -y --no-install-recommends ffmpeg  && rm -rf /var/lib/apt/lists/*
-# The Doug's browser on the server (docs/adr/doug-0062-doug-server-browser.md): Debian's Chromium and the pinned
-# agent-browser release, checked against its SHA-256 (AGENT_BROWSER_VERSION and AGENT_BROWSER_SHA256 in
-# packages/adapters/src/machine-protocol.ts; a test holds them equal). SERVER_BROWSER=off leaves them unused.
+# apps play the original. Combined with Debian's Chromium and the pinned agent-browser release for the Doug's browser
+# on the server (docs/adr/doug-0062-doug-server-browser.md), checked against its SHA-256 (AGENT_BROWSER_VERSION and
+# AGENT_BROWSER_SHA256 in packages/adapters/src/machine-protocol.ts; a test holds them equal). SERVER_BROWSER=off
+# leaves the browser unused.
 RUN apt-get update \
- && apt-get install -y --no-install-recommends chromium fontconfig fonts-liberation fonts-noto-color-emoji ca-certificates curl \
+ && apt-get install -y --no-install-recommends ffmpeg chromium fontconfig fonts-liberation fonts-noto-color-emoji ca-certificates curl \
  && rm -rf /var/lib/apt/lists/* \
  && case "$(dpkg --print-architecture)" in \
       amd64) target=linux-x64; sha=b69e0f5ea76dcb51f8f75da6bcb87c7f4d81f79b5738f1f08bd121b51cb3dc57 ;; \

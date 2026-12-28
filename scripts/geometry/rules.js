@@ -49,15 +49,75 @@
     "overflow-x",
   ];
 
+  let detectActive = false;
+  let allEls = [];
+  let seenEls = [];
+  let rowEls = [];
+  let ownTextSeenEls = [];
+  let styleOfEl = new Map();
+  let rectOfEl = new Map();
+  let surfaceOfStyle = new Map();
+  let sigOfEl = new Map();
+  let wordsOfEl = new Map();
+  let placeOfEl = new Map();
+  let flowOfEl = new Map();
+  let flowNodesOfEl = new Map();
+  let ownTextOfEl = new Map();
+  let visibleTextOfEl = new Map();
+  let glyphOfEl = new Map();
+  let markOfEl = new Map();
+  let contentRectOfEl = new Map();
+  let inFloatOfEl = new Map();
+  let containedOfEl = new Map();
+  let rotatedOfEl = new Map();
+  let queryDocCache = new Map();
+  let queryBodyCache = new Map();
+  let lengthCache = new Map();
+  let cardsCache = null;
+
+  const qDoc = (selector) => {
+    if (!detectActive) return [...document.querySelectorAll(selector)];
+    let list = queryDocCache.get(selector);
+    if (list === undefined) {
+      list = [...document.querySelectorAll(selector)];
+      queryDocCache.set(selector, list);
+    }
+    return list;
+  };
+  const qBody = (selector) => {
+    if (!detectActive) return [...document.body.querySelectorAll(selector)];
+    let list = queryBodyCache.get(selector);
+    if (list === undefined) {
+      list = [...document.body.querySelectorAll(selector)];
+      queryBodyCache.set(selector, list);
+    }
+    return list;
+  };
+  const rect = (el) => {
+    if (!detectActive) return el.getBoundingClientRect();
+    let r = rectOfEl.get(el);
+    if (r === undefined) {
+      r = el.getBoundingClientRect();
+      rectOfEl.set(el, r);
+    }
+    return r;
+  };
+
   /** A kit button's words sit in its label: whatever a rule finds in them, it names and places as the button. */
   const worded = (el) => (el.matches(".ac-btn > .ac-btn__label") ? el.parentElement : el);
   const sig = (labelOrEl) => {
+    if (detectActive) {
+      const cached = sigOfEl.get(labelOrEl);
+      if (cached !== undefined) return cached;
+    }
     const el = worded(labelOrEl);
     const classes = (typeof el.className === "string" ? el.className : (el.className?.baseVal ?? ""))
       .split(/\s+/)
       .filter((c) => c && !/^(ac-captop|ac-iconline|ac-actrow|ac-tail|is-|has-)/.test(c))
       .slice(0, 3);
-    return el.tagName.toLowerCase() + classes.map((c) => `.${c}`).join("");
+    const value = el.tagName.toLowerCase() + classes.map((c) => `.${c}`).join("");
+    if (detectActive) sigOfEl.set(labelOrEl, value);
+    return value;
   };
   /**
    * A finding named only by the kit's classes (`button.ac-btn.ac-btn--sm in section.ac-card`) would, in the baseline,
@@ -66,21 +126,51 @@
   const UTILITY = /^(ac-|row$|stack|small$|muted$|grow$|is-|has-)/;
   const kitOnly = (signature) => !(signature?.match(/\.[\w-]+/g) ?? []).some((c) => !UTILITY.test(c.slice(1)));
   const placeOf = (el) => {
+    if (detectActive && placeOfEl.has(el)) return placeOfEl.get(el);
+    let found;
     for (let p = worded(el).parentElement; p && p !== document.body; p = p.parentElement) {
       const classes = typeof p.className === "string" ? p.className.split(/\s+/) : [];
-      if (classes.some((c) => c && !UTILITY.test(c))) return sig(p);
+      if (classes.some((c) => c && !UTILITY.test(c))) {
+        found = sig(p);
+        break;
+      }
     }
-    return undefined;
+    if (detectActive) placeOfEl.set(el, found);
+    return found;
   };
-  const words = (el) => (el.textContent ?? "").trim().replace(/\s+/g, " ").slice(0, 60);
-  const style = (el) => getComputedStyle(el);
+  const words = (el) => {
+    if (detectActive) {
+      const cached = wordsOfEl.get(el);
+      if (cached !== undefined) return cached;
+    }
+    const value = (el.textContent ?? "").trim().replace(/\s+/g, " ").slice(0, 60);
+    if (detectActive) wordsOfEl.set(el, value);
+    return value;
+  };
+  const style = (el) => {
+    if (!detectActive) return getComputedStyle(el);
+    let s = styleOfEl.get(el);
+    if (s === undefined) {
+      s = getComputedStyle(el);
+      styleOfEl.set(el, s);
+    }
+    return s;
+  };
   const painted = (color) => color !== "transparent" && !/rgba\(.*,\s*0\)$/.test(color);
-  const hasSurface = (s) =>
-    painted(s.backgroundColor) ||
-    s.boxShadow !== "none" ||
-    ["Top", "Right", "Bottom", "Left"].some(
-      (d) => parseFloat(s[`border${d}Width`]) > 0 && s[`border${d}Style`] !== "none",
-    );
+  const hasSurface = (s) => {
+    if (detectActive) {
+      const cached = surfaceOfStyle.get(s);
+      if (cached !== undefined) return cached;
+    }
+    const value =
+      painted(s.backgroundColor) ||
+      s.boxShadow !== "none" ||
+      ["Top", "Right", "Bottom", "Left"].some(
+        (d) => parseFloat(s[`border${d}Width`]) > 0 && s[`border${d}Style`] !== "none",
+      );
+    if (detectActive) surfaceOfStyle.set(s, value);
+    return value;
+  };
   let seenOf = new Map();
   let srHiddenOf = new Map();
   /** Ancestor hidden visually for screen readers only (`1px` + `overflow: hidden` or `clip-path: inset(50%)`). */
@@ -91,7 +181,7 @@
       for (let p = el.parentElement; p && p !== document.body; p = p.parentElement) {
         const ps = style(p);
         if (ps.position !== "absolute") continue;
-        const pr = p.getBoundingClientRect();
+        const pr = rect(p);
         if (
           ps.clipPath === "inset(50%)" ||
           (pr.width <= 1 && pr.height <= 1 && (ps.overflowX === "hidden" || ps.overflowX === "clip"))
@@ -108,7 +198,7 @@
     let on = seenOf.get(el);
     if (on === undefined) {
       const s = style(el);
-      const r = el.getBoundingClientRect();
+      const r = rect(el);
       on =
         s.display !== "none" &&
         s.visibility !== "hidden" &&
@@ -122,23 +212,52 @@
     return on;
   };
   /** Children as laid out: a `display: contents` box hands its own to its parent. */
-  const flow = (el) =>
-    [...el.children]
+  const flow = (el) => {
+    if (detectActive) {
+      const cached = flowOfEl.get(el);
+      if (cached !== undefined) return cached;
+    }
+    const list = [...el.children]
       .flatMap((c) => (style(c).display === "contents" ? flow(c) : [c]))
       .filter((c) => {
         const s = style(c);
         return seen(c) && !["absolute", "fixed", "sticky"].includes(s.position);
       });
-  const ownText = (el) => [...el.childNodes].some((n) => n.nodeType === 3 && n.textContent.trim());
+    if (detectActive) flowOfEl.set(el, list);
+    return list;
+  };
+  const ownText = (el) => {
+    if (detectActive) {
+      const cached = ownTextOfEl.get(el);
+      if (cached !== undefined) return cached;
+    }
+    let has = false;
+    for (let n = el.firstChild; n; n = n.nextSibling) {
+      if (n.nodeType === 3 && n.textContent.trim()) {
+        has = true;
+        break;
+      }
+    }
+    if (detectActive) ownTextOfEl.set(el, has);
+    return has;
+  };
   const PAGE_BOX =
     "main,.shell__main,.shell__pages,.shell__work,.ac-dialog,.ac-dialog__body,.ac-details,.ac-details__body";
   /** Inside a box of its own that scrolls or clips within the viewport: it can't run past the screen, only past that box. */
   const contained = (el) => {
-    for (let p = el.parentElement; p && p !== document.body; p = p.parentElement) {
-      if (style(p).overflowX !== "visible" && !p.matches(PAGE_BOX) && p.getBoundingClientRect().right <= innerWidth + 1)
-        return true;
+    if (detectActive) {
+      const cached = containedOfEl.get(el);
+      if (cached !== undefined) return cached;
     }
-    return false;
+    let inside = false;
+    for (let p = el.parentElement; p && p !== document.body; p = p.parentElement) {
+      if (style(p).overflowX !== "visible" && !p.matches(PAGE_BOX) && rect(p).right <= innerWidth + 1) {
+        inside = true;
+        break;
+      }
+    }
+    if (detectActive) containedOfEl.set(el, inside);
+    return inside;
   };
   /** The nearest box that clips the words of `el` sideways, unless its "…" reaches them (inline all the way down). */
   const cutBy = (el) => {
@@ -154,7 +273,12 @@
     }
     return null;
   };
-  const inFloat = (el) => el.closest("[data-radix-popper-content-wrapper],[data-radix-portal]");
+  const inFloat = (el) => {
+    if (detectActive && inFloatOfEl.has(el)) return inFloatOfEl.get(el);
+    const hit = el.closest("[data-radix-popper-content-wrapper],[data-radix-portal]");
+    if (detectActive) inFloatOfEl.set(el, hit);
+    return hit;
+  };
   const textRange = (node) => {
     const range = document.createRange();
     range.selectNodeContents(node);
@@ -166,13 +290,14 @@
    * one counts as what it draws.
    */
   const contentRect = (box) => {
+    const cacheable = detectActive && box instanceof Element;
+    if (cacheable && contentRectOfEl.has(box)) return contentRectOfEl.get(box);
     const rects = [];
     const walk = (node) => {
       if (node.nodeType === 3) {
         if (!node.textContent.trim()) return;
         // Words cut by an ellipsis end where their box does, not where the hidden rest would.
-        const clip =
-          style(node.parentElement).overflowX === "visible" ? null : node.parentElement.getBoundingClientRect();
+        const clip = style(node.parentElement).overflowX === "visible" ? null : rect(node.parentElement);
         for (const r of textRange(node).getClientRects()) {
           if (r.width > 0)
             rects.push(clip ? { left: Math.max(r.left, clip.left), right: Math.min(r.right, clip.right) } : r);
@@ -183,7 +308,7 @@
       const tag = node.tagName.toLowerCase();
       if (tag === "svg" && node.closest("[class*='remove']")) {
         const shapes = node.querySelectorAll("path,circle,rect,line,polyline,polygon,ellipse");
-        rects.push(...[...shapes].map((s) => s.getBoundingClientRect()).filter((r) => r.width + r.height > 0));
+        rects.push(...[...shapes].map((s) => rect(s)).filter((r) => r.width + r.height > 0));
         return;
       }
       if (
@@ -193,14 +318,17 @@
         !node.childNodes.length ||
         (hasSurface(style(node)) && !node.matches("[class*='remove']"))
       ) {
-        rects.push(node.getBoundingClientRect());
+        rects.push(rect(node));
         return;
       }
       for (const c of node.childNodes) walk(c);
     };
     for (const c of box.childNodes) walk(c);
-    if (!rects.length) return null;
-    return { left: Math.min(...rects.map((r) => r.left)), right: Math.max(...rects.map((r) => r.right)) };
+    const value = rects.length
+      ? { left: Math.min(...rects.map((r) => r.left)), right: Math.max(...rects.map((r) => r.right)) }
+      : null;
+    if (cacheable) contentRectOfEl.set(box, value);
+    return value;
   };
 
   /** A text node in `box` laid out on more than one line. */
@@ -221,12 +349,21 @@
       .filter((v) => v > 0);
   /** Words the eye reads: a text node laid out wider than a pixel (a visually hidden label is one pixel wide). */
   const visibleText = (el) => {
+    if (detectActive) {
+      const cached = visibleTextOfEl.get(el);
+      if (cached !== undefined) return cached;
+    }
+    let found = false;
     const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
     for (let n = walker.nextNode(); n; n = walker.nextNode()) {
       if (!n.textContent.trim() || !seen(n.parentElement)) continue;
-      if ([...textRange(n).getClientRects()].some((r) => r.width > 1 && r.height > 1)) return true;
+      if ([...textRange(n).getClientRects()].some((r) => r.width > 1 && r.height > 1)) {
+        found = true;
+        break;
+      }
     }
-    return false;
+    if (detectActive) visibleTextOfEl.set(el, found);
+    return found;
   };
   /** Words a button has, shown or hidden at this width, but not a label only a screen reader reads (one pixel, clipped). */
   const hasWords = (el) => {
@@ -234,7 +371,7 @@
     for (let n = walker.nextNode(); n; n = walker.nextNode()) {
       if (!n.textContent.trim()) continue;
       const box = n.parentElement;
-      const r = box.getBoundingClientRect();
+      const r = rect(box);
       const clipped = r.width <= 1 && r.height <= 1 && style(box).position === "absolute";
       if (!clipped && !box.closest(".sr-only,.ac-sr-only,.visually-hidden")) return true;
     }
@@ -246,27 +383,44 @@
    * that tile.
    */
   const glyphOf = (el) => {
-    if (el.tagName.toLowerCase() === "svg") return el;
-    if (el.matches("button,a,[role=button]") || visibleText(el) || hasSurface(style(el))) return null;
-    const svgs = [...el.querySelectorAll("svg")].filter(seen);
-    if (svgs.length !== 1) return null;
-    for (let p = svgs[0].parentElement; p && p !== el; p = p.parentElement) if (hasSurface(style(p))) return null;
-    return svgs[0];
+    if (detectActive && glyphOfEl.has(el)) return glyphOfEl.get(el);
+    let result = null;
+    if (el.tagName.toLowerCase() === "svg") result = el;
+    else if (!el.matches("button,a,[role=button]") && !visibleText(el) && !hasSurface(style(el))) {
+      const svgs = [...el.querySelectorAll("svg")].filter(seen);
+      if (svgs.length === 1) {
+        let blocked = false;
+        for (let p = svgs[0].parentElement; p && p !== el; p = p.parentElement) {
+          if (hasSurface(style(p))) {
+            blocked = true;
+            break;
+          }
+        }
+        if (!blocked) result = svgs[0];
+      }
+    }
+    if (detectActive) glyphOfEl.set(el, result);
+    return result;
   };
   /** The kit's marks drawn without an svg: the working orbit (a canvas), the done, failed and stop squares, the wait. */
   const MARKS = "canvas.ac-pixspin,.ac-pixdone,.ac-pixfail,.ac-pixstop,.rq-wait";
   /** The mark a flow child is: one of `MARKS`, or a wordless box around one and nothing else that shows. */
   const markOf = (el) => {
-    if (el.matches(MARKS)) return el;
-    if (el.matches("button,a,[role=button]") || visibleText(el) || hasSurface(style(el))) return null;
-    const marks = [...el.querySelectorAll(`svg,${MARKS}`)].filter(seen);
-    return marks.length === 1 && marks[0].matches(MARKS) ? marks[0] : null;
+    if (detectActive && markOfEl.has(el)) return markOfEl.get(el);
+    let result = null;
+    if (el.matches(MARKS)) result = el;
+    else if (!el.matches("button,a,[role=button]") && !visibleText(el) && !hasSurface(style(el))) {
+      const marks = [...el.querySelectorAll(`svg,${MARKS}`)].filter(seen);
+      if (marks.length === 1 && marks[0].matches(MARKS)) result = marks[0];
+    }
+    if (detectActive) markOfEl.set(el, result);
+    return result;
   };
   /** Where what shows of a flow child starts and ends: its glyph, its plate, or its words. */
   const inkOf = (el) => {
     const glyph = glyphOf(el);
-    if (glyph) return glyph.getBoundingClientRect();
-    if (hasSurface(style(el))) return el.getBoundingClientRect();
+    if (glyph) return rect(glyph);
+    if (hasSurface(style(el))) return rect(el);
     return contentRect(el);
   };
   /** An East Asian wide character (Chinese, Japanese kana, Korean, full-width forms): about two Latin ones wide. */
@@ -281,8 +435,9 @@
    * A card: a row with a surface of its own that starts with an icon and ends with what can be done about it (a button,
    * a link) or another icon. Pills are the `pad` rule's.
    */
-  const cards = () =>
-    [...document.querySelectorAll("div,li,section,article,aside")].filter((el) => {
+  const cards = () => {
+    if (detectActive && cardsCache !== null) return cardsCache;
+    const found = qDoc("div,li,section,article,aside").filter((el) => {
       // A list's row or an option has no corners of its own, a field is a field.
       if (!seen(el) || el.matches(`${PILLS},[role=option]`) || el.querySelector("input,textarea,[contenteditable]"))
         return false;
@@ -294,6 +449,9 @@
       const last = kids[kids.length - 1];
       return Boolean(glyphOf(kids[0])) && (last.matches("button,a,[role=button]") || Boolean(glyphOf(last)));
     });
+    if (detectActive) cardsCache = found;
+    return found;
+  };
 
   const SIDES = ["Top", "Bottom", "Left", "Right"];
   const ROW_NAME = /(^|\s|[_-])(row|card|item)(\s|$|--)/;
@@ -374,8 +532,18 @@
     return p;
   };
   /** Its bottom is the line's baseline: where the capitals sit, their middle and their top. */
+  const probeRect = (probe) => {
+    let r = probe.getBoundingClientRect();
+    if (r.height === 0 && r.top === 0 && r.bottom === 0) {
+      // Chromium can skip attaching a newly inserted probe inside a display-locked (`content-visibility: auto`)
+      // subtree on the first rect read; resolving computed height forces style/layout attachment.
+      getComputedStyle(probe).height;
+      r = probe.getBoundingClientRect();
+    }
+    return r;
+  };
   const capsOf = (probe) => {
-    const r = probe.getBoundingClientRect();
+    const r = probeRect(probe);
     probe.remove();
     return { base: r.bottom, mid: r.bottom - r.height / 2, top: r.top };
   };
@@ -410,6 +578,78 @@
     }
     return caps;
   };
+  /**
+   * Measures multiple `<geo-probe>` cap-height/baseline probes in one layout pass instead of one synchronous reflow per
+   * icon/face. Jobs targeting the same Text node are split into a follow-up batch so `splitText` never collides.
+   */
+  const measureCapsBatch = (jobs) => {
+    const results = new Array(jobs.length).fill(null);
+    let pending = jobs.map((job, idx) => ({ job, idx }));
+    while (pending.length) {
+      const batch = [];
+      const deferred = [];
+      const usedTexts = new Set();
+      for (const item of pending) {
+        const { job } = item;
+        if (job.kind === "at") {
+          const at = job.text.data.search(job.end ? /\S\s*$/ : /\S/);
+          if (at < 0) continue;
+          if (usedTexts.has(job.text)) {
+            deferred.push(item);
+            continue;
+          }
+          usedTexts.add(job.text);
+          const host = layoutParent(job.text);
+          const wrap = host && /flex|grid/.test(style(host).display) ? document.createElement("geo-probe") : null;
+          batch.push({ ...item, at, wrap });
+        } else {
+          batch.push(item);
+        }
+      }
+      if (!batch.length) break;
+      const inserted = [];
+      for (const entry of batch) {
+        const { job } = entry;
+        const probe = capProbe();
+        if (job.kind === "at") {
+          const { text, end } = job;
+          const { at, wrap } = entry;
+          if (wrap) {
+            wrap.style.cssText = "all:unset";
+            text.before(wrap);
+            wrap.append(text);
+          }
+          const rest = text.splitText(end ? at : at + 1);
+          rest.before(probe);
+          inserted.push({ entry, probe, rest, wrap });
+        } else {
+          job.el.after(probe);
+          inserted.push({ entry, probe, rest: null, wrap: null });
+        }
+      }
+      // Single layout read pass across all probes in the batch.
+      for (const { entry, probe } of inserted) {
+        const r = probeRect(probe);
+        const beside = entry.job.also?.();
+        results[entry.idx] = { base: r.bottom, mid: r.bottom - r.height / 2, top: r.top, beside };
+      }
+      // Restore DOM in reverse insertion order so adjacent mutations unwind cleanly.
+      for (let i = inserted.length - 1; i >= 0; i--) {
+        const { entry, probe, rest, wrap } = inserted[i];
+        probe.remove();
+        if (rest) {
+          entry.job.text.appendData(rest.data);
+          rest.remove();
+        }
+        if (wrap) {
+          wrap.before(entry.job.text);
+          wrap.remove();
+        }
+      }
+      pending = deferred;
+    }
+    return results;
+  };
   /** The capitals' middle of the line an inline box sits on, by a probe right after it, in its parent's type. */
   const capsAfter = (el) => {
     const probe = capProbe();
@@ -422,13 +662,20 @@
     return Number.isFinite(lh) ? lh : parseFloat(s.fontSize) * 1.2;
   };
   /** The children of `el` as laid out, words in text nodes too: a `display: contents` box hands its own to its parent. */
-  const flowNodes = (el) =>
-    [...el.childNodes].flatMap((n) => {
+  const flowNodes = (el) => {
+    if (detectActive) {
+      const cached = flowNodesOfEl.get(el);
+      if (cached !== undefined) return cached;
+    }
+    const list = [...el.childNodes].flatMap((n) => {
       if (n.nodeType === 3) return n.textContent.trim() ? [n] : [];
       if (n.nodeType !== 1) return [];
       if (style(n).display === "contents") return flowNodes(n);
       return seen(n) && !["absolute", "fixed", "sticky"].includes(style(n).position) ? [n] : [];
     });
+    if (detectActive) flowNodesOfEl.set(el, list);
+    return list;
+  };
   const wordsOf = (node) => (node.nodeType === 3 ? node : firstWords(node));
   /** Two boxes on one line: they share more than half the shorter one's height. */
   const sameLine = (a, b) =>
@@ -476,11 +723,31 @@
           .filter((l) => painted(l.color));
   /** A length a token holds on `host` (inheriting scoped overrides like `.shell__pages`), as laid out. */
   const lengthOf = (token, host = document.body) => {
-    const p = document.createElement("geo-probe");
-    p.style.cssText = `all:unset;display:block;position:absolute;width:0;height:var(${token},0px)`;
-    (host ?? document.body).append(p);
-    const h = p.getBoundingClientRect().height;
-    p.remove();
+    const target = host ?? document.body;
+    if (detectActive) {
+      const byHost = lengthCache.get(target);
+      if (byHost?.has(token)) return byHost.get(token);
+    }
+    let h;
+    const raw = style(target).getPropertyValue(token).trim();
+    if (!raw) h = 0;
+    else if (/^-?[\d.]+px$/.test(raw)) h = parseFloat(raw);
+    else if (/^-?[\d.]+rem$/.test(raw)) h = parseFloat(raw) * parseFloat(style(document.documentElement).fontSize);
+    else {
+      const p = document.createElement("geo-probe");
+      p.style.cssText = `all:unset;display:block;position:absolute;width:0;height:var(${token},0px)`;
+      target.append(p);
+      h = p.getBoundingClientRect().height;
+      p.remove();
+    }
+    if (detectActive) {
+      let byHost = lengthCache.get(target);
+      if (!byHost) {
+        byHost = new Map();
+        lengthCache.set(target, byHost);
+      }
+      byHost.set(token, h);
+    }
     return h;
   };
   /**
@@ -506,7 +773,12 @@
     const floor = parseFloat(style(search).minWidth) || 0;
     return floor + gap + actions.getBoundingClientRect().width <= bar.clientWidth - 0.5;
   };
+  let loadSeq = 0;
+  let lastStackKey = "";
   const stackToolbars = () => {
+    const key = `${loadSeq}:${innerWidth}x${innerHeight}:${document.documentElement.dataset.textSize ?? ""}`;
+    if (key === lastStackKey) return;
+    lastStackKey = key;
     for (const bar of document.querySelectorAll(".ac-toolbar:has(> .ac-toolbar__search)")) {
       bar.removeAttribute("data-stack");
       if (!fitsOneRow(bar)) bar.setAttribute("data-stack", topRowFits(bar) ? "" : "split");
@@ -545,28 +817,37 @@
     ".ac-chip,.agp-tag,[class*='pill']:not([class*='pill__']),[class*='badge']:not([class*='badge__'])";
   /** True when an element or an ancestor has a 2D rotation/skew or 3D transform (axis-aligned rects overlap on screen). */
   const rotated = (el) => {
+    if (detectActive) {
+      const cached = rotatedOfEl.get(el);
+      if (cached !== undefined) return cached;
+    }
+    let result = false;
     for (let p = el; p && p !== document.body; p = p.parentElement) {
       const t = style(p).transform;
       if (!t || t === "none") continue;
       const m = new DOMMatrixReadOnly(t);
-      if (!m.is2D || Math.abs(m.b) > 1e-3 || Math.abs(m.c) > 1e-3) return true;
+      if (!m.is2D || Math.abs(m.b) > 1e-3 || Math.abs(m.c) > 1e-3) {
+        result = true;
+        break;
+      }
     }
-    return false;
+    if (detectActive) rotatedOfEl.set(el, result);
+    return result;
   };
 
   const rules = {
     edge(out) {
       // A ghost has no plate at rest: the eye reads its words, which stand inside the button's own padding.
-      for (const el of document.querySelectorAll(".ac-btn:not(.ac-btn--ghost,.ac-btn--icon,.ac-btn--glyph)")) {
+      for (const el of qDoc(".ac-btn:not(.ac-btn--ghost,.ac-btn--icon,.ac-btn--glyph)")) {
         if (!seen(el)) continue;
         const row = rowOf(el);
         if (!row || !seen(row.box) || words(row.box) === words(el)) continue;
-        const a = el.getBoundingClientRect();
+        const a = rect(el);
         // A capped card's body cuts what runs past its height under a fade and "See more" (`useCardCut`, which a captured
         // screen can't measure): an action there is cut, not on the card's edge.
         const cut = el.closest("[data-capped] > *");
-        if (cut && row.box.contains(cut) && a.bottom > cut.getBoundingClientRect().bottom) continue;
-        const b = row.box.getBoundingClientRect();
+        if (cut && row.box.contains(cut) && a.bottom > rect(cut).bottom) continue;
+        const b = rect(row.box);
         const s = style(row.box);
         const inset = {
           Top: a.top - b.top - parseFloat(s.borderTopWidth),
@@ -590,11 +871,11 @@
       }
     },
     pad(out) {
-      for (const el of document.querySelectorAll(PILLS)) {
+      for (const el of qDoc(PILLS)) {
         if (!seen(el)) continue;
         const s = style(el);
         if (!hasSurface(s) || s.display === "inline") continue;
-        const b = el.getBoundingClientRect();
+        const b = rect(el);
         if (b.width > 320 || el.scrollWidth > el.clientWidth + 1) continue;
         // A face at the start of a pill sits tighter than the words at the other end (`nest` checks its corner).
         if (el.firstElementChild?.matches(".ac-avatar,.ac-rolemark,canvas,[class*='face']")) continue;
@@ -625,7 +906,7 @@
         const first = inkOf(kids[0]);
         const last = inkOf(kids[kids.length - 1]);
         if (!first || !last) continue;
-        const b = el.getBoundingClientRect();
+        const b = rect(el);
         const s = style(el);
         const left = first.left - b.left - parseFloat(s.borderLeftWidth);
         const right = b.right - parseFloat(s.borderRightWidth) - last.right;
@@ -645,7 +926,7 @@
     icongap(out) {
       const gaps = iconGaps();
       const want = gaps.join(" or ");
-      const boxes = new Set([...document.querySelectorAll(PILLS)].filter(seen));
+      const boxes = new Set(qDoc(PILLS).filter(seen));
       for (const card of cards()) boxes.add(card);
       for (const box of boxes) {
         // An inline pill flows with its line's words and spaces, as the `pad` rule leaves it.
@@ -654,8 +935,9 @@
         const rows = [box, ...box.querySelectorAll(":scope > [class*='__main']")];
         for (const row of rows) {
           // Words can be the row's own text, not a box of their own: its child nodes, not only its laid-out boxes.
+          const rowFlow = flow(row);
           const nodes = [...row.childNodes].filter((n) =>
-            n.nodeType === 3 ? n.textContent.trim() : n.nodeType === 1 && flow(row).includes(n),
+            n.nodeType === 3 ? n.textContent.trim() : n.nodeType === 1 && rowFlow.includes(n),
           );
           const at = nodes.findIndex((n) => n.nodeType === 1 && glyphOf(n));
           const next = at >= 0 ? nodes[at + 1] : undefined;
@@ -664,7 +946,7 @@
             continue;
           const ink = next.nodeType === 3 ? textRange(next).getClientRects()[0] : contentRect(next);
           if (!ink) continue;
-          const gap = ink.left - glyphOf(nodes[at]).getBoundingClientRect().right;
+          const gap = ink.left - rect(glyphOf(nodes[at])).right;
           if (!gaps.some((g) => Math.abs(gap - g) <= 1))
             out.push({ rule: "icongap", node: row, el: sig(row), px: +gap.toFixed(1), want, text: words(row) });
         }
@@ -680,11 +962,11 @@
       // slide" | ▾ for its layout), one control split in two (ADR 0196).
       const parts =
         "[role=combobox],[aria-haspopup=listbox],.ac-select__trigger,.ac-seg__item,[role=tab],[role=radio],.cnv-bar__pick,.sl-tools__pair > .sl-tools__open";
-      for (const el of document.querySelectorAll("button,a.ac-btn,[role=button]")) {
+      for (const el of qDoc("button,a.ac-btn,[role=button]")) {
         if (!seen(el) || el.matches(parts) || hasWords(el)) continue;
         // One glyph: two side by side (a face and a +) are a pill of their own.
         if ([...el.querySelectorAll("svg")].filter(seen).length !== 1) continue;
-        const b = el.getBoundingClientRect();
+        const b = rect(el);
         const before = getComputedStyle(el, "::before");
         const plate =
           before.content !== "none" && before.position === "absolute"
@@ -706,8 +988,8 @@
       }
     },
     text(out) {
-      for (const el of document.body.querySelectorAll("*")) {
-        if (!seen(el) || el.closest("svg,canvas,pre,code,table,textarea,input")) continue;
+      for (const el of seenEls) {
+        if (el.closest("svg,canvas,pre,code,table,textarea,input")) continue;
         const s = style(el);
         if (ownText(el)) {
           const wide = el.scrollWidth - el.clientWidth;
@@ -723,7 +1005,7 @@
           // (a picker's two lines, a flex column), so they stop mid-word at its edge.
           const by = clips(s.overflowX) ? null : cutBy(el);
           if (by) {
-            const edge = by.getBoundingClientRect().left + by.clientLeft + by.clientWidth;
+            const edge = rect(by).left + by.clientLeft + by.clientWidth;
             let start = Infinity;
             let end = -Infinity;
             for (const n of el.childNodes) {
@@ -752,23 +1034,25 @@
             return (k.textContent ?? "").trim() && ks.display !== "inline" && ks.float === "none";
           });
           for (let i = 0; i < kids.length; i++) {
+            const a = rect(kids[i]);
             for (let j = i + 1; j < kids.length; j++) {
-              const a = kids[i].getBoundingClientRect();
-              const b = kids[j].getBoundingClientRect();
+              const b = rect(kids[j]);
               const ox = Math.min(a.right, b.right) - Math.max(a.left, b.left);
               const oy = Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top);
-              const pulled = [kids[i], kids[j]].some(
-                (k) => parseFloat(style(k).marginTop) < 0 || parseFloat(style(k).marginLeft) < 0,
-              );
-              if (ox > 2 && oy > 2 && !pulled)
-                out.push({
-                  rule: "overlap",
-                  node: kids[i],
-                  el: sig(kids[i]),
-                  box: sig(kids[j]),
-                  px: Math.round(Math.min(ox, oy)),
-                  text: words(kids[i]),
-                });
+              if (ox > 2 && oy > 2) {
+                const pulled = [kids[i], kids[j]].some(
+                  (k) => parseFloat(style(k).marginTop) < 0 || parseFloat(style(k).marginLeft) < 0,
+                );
+                if (!pulled)
+                  out.push({
+                    rule: "overlap",
+                    node: kids[i],
+                    el: sig(kids[i]),
+                    box: sig(kids[j]),
+                    px: Math.round(Math.min(ox, oy)),
+                    text: words(kids[i]),
+                  });
+              }
             }
           }
         }
@@ -816,13 +1100,13 @@
         const words = text.trim().replace(/\s+/g, " ");
         const parent = el.parentElement;
         const ps = style(parent);
-        const er = el.getBoundingClientRect();
+        const er = rect(el);
         const row =
           ((ps.display.includes("flex") && !ps.flexDirection.startsWith("column")) ||
             (ps.display.includes("grid") && ps.gridTemplateColumns.split(" ").length > 1)) &&
           flow(parent).some((k) => {
             if (k === el) return false;
-            const kr = k.getBoundingClientRect();
+            const kr = rect(k);
             return Math.min(kr.bottom, er.bottom) - Math.max(kr.top, er.top) > 4;
           });
         const room = [...words].reduce((n, ch) => n + (WIDE.test(ch) ? 2 : 1), 0);
@@ -837,11 +1121,11 @@
      * title) breaks a long word at its syllables on purpose.
      */
     midword(out) {
-      for (const el of document.body.querySelectorAll("*")) {
-        if (!ownText(el) || !seen(el) || el.closest("svg,pre,code,table") || style(el).hyphens === "auto") continue;
+      for (const el of ownTextSeenEls) {
+        if (el.closest("svg,pre,code,table") || style(el).hyphens === "auto") continue;
         let rawWords = 0;
         let count = 0;
-        const wideBox = el.getBoundingClientRect().width >= 180;
+        const wideBox = rect(el).width >= 180;
         const tops = new Set();
         for (const n of el.childNodes) {
           if (n.nodeType !== 3) continue;
@@ -857,8 +1141,8 @@
     },
     /** A line its "…" leaves a letter or two of ("O…" for an agent's name): it says nothing, the row gave it no room. */
     stub(out) {
-      for (const el of document.body.querySelectorAll("*")) {
-        if (!ownText(el) || !seen(el) || el.closest("svg,pre,code,table,textarea,input")) continue;
+      for (const el of ownTextSeenEls) {
+        if (el.closest("svg,pre,code,table,textarea,input")) continue;
         const s = style(el);
         // An inline box has no width of its own (`clientWidth` 0) and draws no "…": its block does.
         if (s.display === "inline" || s.textOverflow !== "ellipsis" || !["hidden", "clip"].includes(s.overflowX))
@@ -879,9 +1163,9 @@
         // Named by what reaches furthest, or one baseline entry for "html" would let every page overflow.
         let far = innerWidth + 1;
         let culprit = null;
-        for (const el of document.body.querySelectorAll("*")) {
-          if (!seen(el) || inFloat(el) || contained(el)) continue;
-          const right = el.getBoundingClientRect().right;
+        for (const el of seenEls) {
+          if (inFloat(el) || contained(el)) continue;
+          const right = rect(el).right;
           if (right >= far) {
             far = right;
             culprit = el;
@@ -889,15 +1173,10 @@
         }
         out.push({ rule: "viewport", node: culprit, el: "html", box: culprit ? sig(culprit) : undefined, px: over });
       }
-      for (const el of document.body.querySelectorAll("*")) {
-        if (
-          !(ownText(el) || el.matches("button,a,input,select,textarea")) ||
-          !seen(el) ||
-          inFloat(el) ||
-          el.closest("svg")
-        )
+      for (const el of seenEls) {
+        if (!(ownText(el) || el.matches("button,a,input,select,textarea")) || inFloat(el) || el.closest("svg"))
           continue;
-        const r = el.getBoundingClientRect();
+        const r = rect(el);
         // Entirely outside is a closed drawer.
         if (r.right <= innerWidth + 1 || r.left >= innerWidth || r.right <= 0 || contained(el)) continue;
         out.push({ rule: "viewport", node: el, el: sig(el), px: Math.round(r.right - innerWidth), text: words(el) });
@@ -905,12 +1184,12 @@
     },
     plate(out) {
       const q = ".ac-btn--icon,[class*='__remove'],[class*='tile'],[class*='plate'],[class*='__close']";
-      for (const el of document.querySelectorAll(q)) {
+      for (const el of qDoc(q)) {
         if (!seen(el) || el.children.length !== 1 || ownText(el)) continue;
         const icon = el.firstElementChild;
         if (icon.tagName.toLowerCase() !== "svg" || !seen(icon)) continue;
-        const a = el.getBoundingClientRect();
-        const b = icon.getBoundingClientRect();
+        const a = rect(el);
+        const b = rect(icon);
         const dx = (a.left + a.right - b.left - b.right) / 2;
         const dy = (a.top + a.bottom - b.top - b.bottom) / 2;
         if (Math.abs(dx) > PLATE_DIFF || Math.abs(dy) > PLATE_DIFF)
@@ -919,7 +1198,7 @@
     },
     stack(out) {
       const q = ".ac-dialog__body,.ac-form,.ac-tabpanel,form";
-      for (const el of document.querySelectorAll(q)) {
+      for (const el of qDoc(q)) {
         if (!seen(el)) continue;
         const s = style(el);
         if (!s.display.includes("flex") || !s.flexDirection.startsWith("column")) continue;
@@ -927,7 +1206,7 @@
         if (!(want > 0)) continue;
         const kids = flow(el);
         for (let i = 1; i < kids.length; i++) {
-          const gap = kids[i].getBoundingClientRect().top - kids[i - 1].getBoundingClientRect().bottom;
+          const gap = rect(kids[i]).top - rect(kids[i - 1]).bottom;
           if (Math.abs(gap - want) > GAP_DIFF)
             out.push({
               rule: "stack",
@@ -951,16 +1230,16 @@
       const GAP = 10;
       // An inline position is a test's own stand-in for a narrow window, not the app's layout. A live file's docked
       // conversation is a column of the work area beside the file's page, with no scrim, never over it (ADR 0199).
-      for (const pane of document.querySelectorAll(".thread-panel:not([style], .lf-talk)")) {
+      for (const pane of qDoc(".thread-panel:not([style], .lf-talk)")) {
         if (!seen(pane)) continue;
         // A panel docked beside the conversation (`SidePanel` with `dock`) sits in flow rather than floating over it.
         if (pane.matches(".thread-panel--docked") && style(pane).position !== "fixed") continue;
-        const a = pane.getBoundingClientRect();
+        const a = rect(pane);
         const gaps = { Top: a.top - GAP, Right: innerWidth - a.right - GAP, Bottom: innerHeight - a.bottom - GAP };
         if (a.left < GAP) gaps.Left = a.left - GAP;
         const before = pane.previousElementSibling;
         const scrim = before?.matches(".thread-panel__scrim") ? before : null;
-        const s = scrim?.getBoundingClientRect();
+        const s = scrim ? rect(scrim) : undefined;
         const off = s
           ? Math.abs(s.left) + Math.abs(s.top) + Math.abs(innerWidth - s.right) + Math.abs(innerHeight - s.bottom)
           : Number.POSITIVE_INFINITY;
@@ -1010,7 +1289,7 @@
       };
       const grounded = (el) =>
         [null, "::before", "::after"].some((pseudo) => {
-          const s = getComputedStyle(el, pseudo);
+          const s = pseudo ? getComputedStyle(el, pseudo) : style(el);
           if (pseudo && (s.content === "none" || s.position !== "absolute")) return false;
           if (+(s.backdropFilter.match(/blur\(([\d.]+)px\)/)?.[1] ?? 0) >= FROST) return true;
           if (alphaOf(s.backgroundColor) >= SOLID) return true;
@@ -1020,7 +1299,7 @@
           });
         });
       // What a sheet leaves inert behind it still shows, and is what its words would sit on.
-      const inert = [...document.querySelectorAll("[inert]")];
+      const inert = qDoc("[inert]");
       for (const el of inert) el.removeAttribute("inert");
       const textsIn = (root) => {
         const found = [];
@@ -1046,16 +1325,16 @@
       /** What the words of a floating box could land on: other words, the kit's icons and the fields. */
       const underneath = () => [
         ...textsIn(document.body),
-        ...[...document.body.querySelectorAll("svg.ac-icon,input,textarea")]
+        ...qBody("svg.ac-icon,input,textarea")
           .filter((el) => style(el).visibility !== "hidden")
-          .map((el) => ({ parent: el, r: el.getBoundingClientRect() })),
+          .map((el) => ({ parent: el, r: rect(el) })),
       ];
       let all;
       const flagged = [];
-      for (const box of document.body.querySelectorAll("*")) {
+      for (const box of allEls) {
         const position = style(box).position;
         if (position !== "fixed" && position !== "absolute") continue;
-        const b = box.getBoundingClientRect();
+        const b = rect(box);
         if (b.width < 160 || b.height < 40 || flagged.some((f) => f.contains(box))) continue;
         const own = textsIn(box);
         if (own.length === 0) continue;
@@ -1085,8 +1364,8 @@
     },
     /** A bubble's head that shows nothing yet keeps its line: the words start under an empty row. */
     hollowhead(out) {
-      for (const head of document.querySelectorAll(".ac-msg__bubble-head")) {
-        if (!seen(head) || head.getBoundingClientRect().height <= 4 || contentRect(head)) continue;
+      for (const head of qDoc(".ac-msg__bubble-head")) {
+        if (!seen(head) || rect(head).height <= 4 || contentRect(head)) continue;
         out.push({ rule: "hollowhead", node: head, el: sig(head), box: placeOf(head), text: words(head) });
       }
     },
@@ -1095,7 +1374,7 @@
      * name and time. A message with nothing to say draws no bubble (the owner's report of 9 December 2026).
      */
     hollowbubble(out) {
-      for (const bubble of document.querySelectorAll(".ac-msg__text")) {
+      for (const bubble of qDoc(".ac-msg__text")) {
         if (!seen(bubble) || !hasSurface(style(bubble))) continue;
         const said = [...bubble.childNodes].filter(
           (n) => !(n.nodeType === 1 && n.matches(".ac-msg__bubble-head, .ac-msg__stamp")),
@@ -1110,7 +1389,7 @@
      * report of 19 December 2026: a document's page over the run's steps in Agora).
      */
     straycover(out) {
-      for (const cover of document.querySelectorAll(".lf-cover")) {
+      for (const cover of qDoc(".lf-cover")) {
         if (!seen(cover) || style(cover).position !== "absolute" || cover.offsetParent === cover.parentElement)
           continue;
         out.push({ rule: "straycover", node: cover, el: sig(cover), box: sig(cover.parentElement) });
@@ -1122,7 +1401,7 @@
      * A row with a line over its bubble (a name, a card's head) leads with that line instead.
      */
     bubbletop(out) {
-      for (const row of document.querySelectorAll(".ac-msg")) {
+      for (const row of qDoc(".ac-msg")) {
         const face = row.querySelector(":scope > .ac-msg__avatar");
         const body = row.querySelector(":scope > .ac-msg__body");
         const bubble = body?.querySelector(":scope > .ac-msg__text");
@@ -1130,17 +1409,17 @@
         const kids = [...body.children];
         const over = kids
           .slice(0, kids.indexOf(bubble))
-          .some((c) => seen(c) && style(c).position !== "absolute" && c.getBoundingClientRect().height > 1);
+          .some((c) => seen(c) && style(c).position !== "absolute" && rect(c).height > 1);
         if (over) continue;
         const pic = face.querySelector(".ac-avatar") ?? face;
-        const px = pic.getBoundingClientRect().top - bubble.getBoundingClientRect().top;
+        const px = rect(pic).top - rect(bubble).top;
         if (Math.abs(px) > 1)
           out.push({ rule: "bubbletop", node: face, el: sig(face), box: sig(row), px: +px.toFixed(1) });
       }
     },
     /** A message's head that shows its time with no name beside it: a face over a bare time reads as a broken line. */
     nameless(out) {
-      for (const head of document.querySelectorAll(".ac-msg__head")) {
+      for (const head of qDoc(".ac-msg__head")) {
         if (!seen(head)) continue;
         const time = head.querySelector(".ac-msg__time");
         const name = head.querySelector(".ac-msg__author");
@@ -1163,8 +1442,8 @@
         const parent = el.parentElement;
         return ["pointer", "text"].includes(s.cursor) && (!parent || style(parent).cursor !== s.cursor);
       };
-      for (const row of document.body.querySelectorAll("*")) {
-        if (!seen(row) || row.closest("svg,.ac-input-affix,.ac-seg,.cflow__plug,.cl-why__lens")) continue;
+      for (const row of rowEls) {
+        if (row.closest("svg,.ac-input-affix,.ac-seg,.cflow__plug,.cl-why__lens")) continue;
         const s = style(row);
         if (!s.display.includes("flex") || s.flexDirection.startsWith("column")) continue;
         const kids = flow(row);
@@ -1174,8 +1453,8 @@
           // actions, faces in a stack) are drawn as one group.
           const ca = control(a);
           if (ca === control(b) || !((ca ? b : a).textContent ?? "").trim()) continue;
-          const ra = a.getBoundingClientRect();
-          const rb = b.getBoundingClientRect();
+          const ra = rect(a);
+          const rb = rect(b);
           // Columns of a layout (a list beside a pane) are no inline items.
           if (Math.max(ra.height, rb.height) > INLINE_MAX) continue;
           // On different lines of a wrapping row: not side by side.
@@ -1200,7 +1479,7 @@
      */
     loosehit(out) {
       const controls = "button,a[href],input,select,textarea,summary,label,[role=button],[role=tab],[role=switch]";
-      for (const el of document.body.querySelectorAll(controls)) {
+      for (const el of qBody(controls)) {
         if (!seen(el)) continue;
         const s = style(el);
         const holds =
@@ -1228,11 +1507,11 @@
     undertabs(out) {
       const capsule = document.querySelector(".vd-tabbar .ac-tabbar__capsule");
       if (!capsule || !seen(capsule)) return;
-      const bar = capsule.getBoundingClientRect();
+      const bar = rect(capsule);
       const page = document.scrollingElement;
-      for (const el of document.body.querySelectorAll("button,a[href],input,textarea,select,[role=button]")) {
+      for (const el of qBody("button,a[href],input,textarea,select,[role=button]")) {
         if (!seen(el) || el.closest(".vd-tabbar,[role=dialog],[data-radix-popper-content-wrapper]")) continue;
-        const r = el.getBoundingClientRect();
+        const r = rect(el);
         const across = Math.min(r.right, bar.right) - Math.max(r.left, bar.left);
         // Its middle is behind the bar: a tap there lands on a tab.
         const middle = r.top + r.height / 2;
@@ -1255,16 +1534,18 @@
      */
     quiet(out) {
       const layer = (el) => el.closest("[role=dialog],[role=alertdialog]");
-      const bubbles = [...document.querySelectorAll(".ac-msg__text")].filter(
+      const lines = qDoc(".consult-pair,.ac-divider,.channel__unread").filter(seen);
+      if (!lines.length) return;
+      const bubbles = qDoc(".ac-msg__text").filter(
         (b) => seen(b) && painted(style(b).backgroundColor) && b.checkVisibility({ contentVisibilityAuto: true }),
       );
-      for (const line of document.querySelectorAll(".consult-pair,.ac-divider,.channel__unread")) {
-        if (!seen(line)) continue;
-        const l = line.getBoundingClientRect();
+      if (!bubbles.length) return;
+      for (const line of lines) {
+        const l = rect(line);
         const own = layer(line);
         for (const b of bubbles) {
           if (layer(b) !== own) continue;
-          const r = b.getBoundingClientRect();
+          const r = rect(b);
           if (Math.min(l.right, r.right) - Math.max(l.left, r.left) <= 0) continue;
           const gap = Math.max(r.top - l.bottom, l.top - r.bottom);
           if (gap < QUIET_MIN)
@@ -1277,11 +1558,11 @@
      * than the words widens the bubble, it never hangs past the bubble's edge.
      */
     stampout(out) {
-      for (const stamp of document.querySelectorAll(".ac-msg__text > .ac-msg__stamp")) {
+      for (const stamp of qDoc(".ac-msg__text > .ac-msg__stamp")) {
         const bubble = stamp.parentElement;
         if (!seen(stamp) || !painted(style(bubble).backgroundColor)) continue;
-        const s = stamp.getBoundingClientRect();
-        const b = bubble.getBoundingClientRect();
+        const s = rect(stamp);
+        const b = rect(bubble);
         const px = Math.max(b.left - s.left, s.right - b.right);
         if (px > 0.5)
           out.push({
@@ -1299,9 +1580,9 @@
      * is written (a 12-hour "11:43 PM" is half again as wide as "23:43") and of the mark after it.
      */
     stampover(out) {
-      for (const stamp of document.querySelectorAll(".ac-msg__text > .ac-msg__stamp")) {
+      for (const stamp of qDoc(".ac-msg__text > .ac-msg__stamp")) {
         if (!seen(stamp) || style(stamp).position !== "absolute") continue;
-        const s = stamp.getBoundingClientRect();
+        const s = rect(stamp);
         let px = 0;
         const walker = document.createTreeWalker(stamp.parentElement, NodeFilter.SHOW_TEXT);
         for (let n = walker.nextNode(); n; n = walker.nextNode()) {
@@ -1327,13 +1608,13 @@
      * left, at any text size.
      */
     msgaside(out) {
-      for (const aside of document.querySelectorAll(".ac-msg--grouped .ac-msg__aside")) {
+      for (const aside of qDoc(".ac-msg--grouped .ac-msg__aside")) {
         if (!seen(aside)) continue;
         const row = aside.closest(".ac-msg");
-        const a = aside.getBoundingClientRect();
-        const r = row.getBoundingClientRect();
+        const a = rect(aside);
+        const r = rect(row);
         const bar = row.querySelector(":scope > .ac-msg__body > .ac-msg__actions");
-        const b = bar && style(bar).display !== "none" ? bar.getBoundingClientRect() : null;
+        const b = bar && style(bar).display !== "none" ? rect(bar) : null;
         const ox = b ? Math.min(a.right, b.right) - Math.max(a.left, b.left) : 0;
         const oy = b ? Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) : 0;
         const px = Math.max(ox > 0.5 && oy > 0.5 ? Math.min(ox, oy) : 0, r.left - a.left);
@@ -1348,9 +1629,9 @@
      */
     sliver(out) {
       const SLIVER_MAX = 4;
-      for (const el of document.body.querySelectorAll("*")) {
+      for (const el of seenEls) {
         const y = style(el).overflowY;
-        if ((y !== "auto" && y !== "scroll") || el.matches("textarea,input,select") || !seen(el)) continue;
+        if ((y !== "auto" && y !== "scroll") || el.matches("textarea,input,select")) continue;
         const px = el.scrollHeight - el.clientHeight;
         if (!(px > 0 && px < SLIVER_MAX)) continue;
         let box;
@@ -1367,9 +1648,9 @@
      */
     crushed(out) {
       const scrolls = (el) => /^(auto|scroll)$/.test(style(el).overflowY);
-      for (const column of document.body.querySelectorAll("*")) {
+      for (const column of seenEls) {
         const s = style(column);
-        if (!scrolls(column) || !s.display.includes("flex") || s.flexDirection !== "column" || !seen(column)) continue;
+        if (!scrolls(column) || !s.display.includes("flex") || s.flexDirection !== "column") continue;
         for (const el of flow(column)) {
           if (scrolls(el) || style(el).flexShrink === "0") continue;
           const px = el.scrollHeight - el.clientHeight;
@@ -1390,15 +1671,15 @@
      * column. A conversation with no faces (`data-faces="false"`, a DM whose sides say who spoke) shows none at all.
      */
     squarecol(out) {
-      for (const face of document.querySelectorAll("[data-faces='false'] .ac-msg__avatar")) {
+      for (const face of qDoc("[data-faces='false'] .ac-msg__avatar")) {
         if (seen(face)) out.push({ rule: "squarecol", node: face, el: sig(face), box: placeOf(face), lines: 0 });
       }
-      for (const row of document.body.querySelectorAll("*")) {
-        if (!seen(row) || row.matches(".ac-msg") || row.closest("svg") || !isRow(style(row))) continue;
+      for (const row of rowEls) {
+        if (row.matches(".ac-msg") || row.closest("svg")) continue;
         const kids = flow(row);
         if (kids.length < 2) continue;
         const square = kids[0];
-        const r = square.getBoundingClientRect();
+        const r = rect(square);
         if (r.width < 23.5 || r.width > 64.5 || Math.abs(r.width - r.height) > 1) continue;
         if (
           !square.matches(FACE) &&
@@ -1409,10 +1690,10 @@
         // What ends the row after the words (a count, "Novo") sits on the row's middle in a column of its own: between
         // two lines, it is none of theirs.
         const words = kids.slice(1).find((k) => visibleText(k));
-        const end = words ? words.getBoundingClientRect().right : Number.POSITIVE_INFINITY;
+        const end = words ? rect(words).right : Number.POSITIVE_INFINITY;
         const beside = [];
         for (const kid of kids.slice(1)) {
-          if (kid !== words && kid.getBoundingClientRect().left >= end - 1) continue;
+          if (kid !== words && rect(kid).left >= end - 1) continue;
           const walker = document.createTreeWalker(kid, NodeFilter.SHOW_TEXT);
           for (let n = walker.nextNode(); n; n = walker.nextNode()) {
             if (!n.textContent.trim() || !seen(n.parentElement)) continue;
@@ -1422,7 +1703,7 @@
         const lines = lineCount(beside);
         if (lines < 3) continue;
         const under = kids.slice(1).some((k) => {
-          const b = k.getBoundingClientRect();
+          const b = rect(k);
           return b.top >= r.bottom - 0.5 && b.left < r.right && b.right > r.left;
         });
         if (!under) out.push({ rule: "squarecol", node: square, el: sig(square), box: sig(row), lines });
@@ -1442,10 +1723,10 @@
         const inner = first.matches(".ac-menu__leading") ? flow(first)[0] : first;
         return inner && (inner.matches(FACE) || inner.tagName.toLowerCase() === "svg") && seen(inner) ? inner : null;
       };
-      const room = (lead, row) => {
-        const a = lead.getBoundingClientRect();
-        const b = row.getBoundingClientRect();
-        const s = style(row);
+      const room = (lead, row, live = false) => {
+        const a = live ? lead.getBoundingClientRect() : rect(lead);
+        const b = live ? row.getBoundingClientRect() : rect(row);
+        const s = live ? getComputedStyle(row) : style(row);
         return {
           top: a.top - b.top - parseFloat(s.borderTopWidth),
           bottom: b.bottom - parseFloat(s.borderBottomWidth) - a.bottom,
@@ -1453,15 +1734,13 @@
           end: b.right - parseFloat(s.borderRightWidth) - a.right,
         };
       };
-      const options = new Set(
-        [...document.querySelectorAll("[role=option],[role^=menuitem],.ac-menu__item")].filter(seen),
-      );
+      const options = new Set(qDoc("[role=option],[role^=menuitem],.ac-menu__item").filter(seen));
       for (const opt of options) {
         const lead = opt.matches(FACE_ITEM) ? null : leadOf(opt);
         if (!lead) continue;
         const had = opt.hasAttribute("data-highlighted");
         if (!had) opt.setAttribute("data-highlighted", "");
-        const px = room(lead, opt);
+        const px = room(lead, opt, !had);
         if (!had) opt.removeAttribute("data-highlighted");
         const block = touch ? 10 : 6;
         const short = [
@@ -1472,7 +1751,7 @@
         if (short)
           out.push({ rule: "rim", node: opt, el: sig(lead), box: sig(opt), side: short[0], px: +short[1].toFixed(1) });
       }
-      for (const row of document.querySelectorAll("li,[role=row],[role=listitem],[class*='row'],[class*='item']")) {
+      for (const row of qDoc("li,[role=row],[role=listitem],[class*='row'],[class*='item']")) {
         if (!seen(row) || options.has(row) || row.closest("[role=option],[role^=menuitem],.ac-menu__item,svg"))
           continue;
         if (!row.matches("li,[role=row],[role=listitem]") && !ROW_ITEM.test(row.className)) continue;
@@ -1497,8 +1776,8 @@
      * baseline of that box's own words, within 0.5px. An inline-flex box's baseline is its first item's: a face's initial.
      */
     inlinebase(out) {
-      for (const box of document.body.querySelectorAll("*")) {
-        if (!seen(box) || !/^inline-(flex|grid)$/.test(style(box).display)) continue;
+      for (const box of seenEls) {
+        if (!/^inline-(flex|grid)$/.test(style(box).display)) continue;
         const nodes = flowNodes(box);
         const lead = nodes[0];
         if (lead?.nodeType !== 1 || !(lead.matches(FACE) || glyphOf(lead))) continue;
@@ -1549,8 +1828,9 @@
           px: +px.toFixed(1),
         });
       const leads = new Set();
-      for (const row of document.body.querySelectorAll("*")) {
-        if (!seen(row) || row.closest("svg") || !isRow(style(row))) continue;
+      const leadJobs = [];
+      for (const row of rowEls) {
+        if (row.closest("svg")) continue;
         const nodes = flowNodes(row);
         const lead = nodes[0];
         if (lead?.nodeType !== 1) continue;
@@ -1558,7 +1838,7 @@
         if (!mark) continue;
         const text = nodes.slice(1).map(wordsOf).find(Boolean);
         if (!text) continue;
-        const box = mark.getBoundingClientRect();
+        const box = rect(mark);
         if (box.height > 1.25 * lineHeightOf(text.parentElement) + 0.5) continue;
         leads.add(mark);
         leads.add(lead);
@@ -1573,14 +1853,26 @@
         // A row that wrapped puts its words under the lead, not beside it: no line to share.
         const first = textRects(text)[0];
         if (!first || Math.min(first.bottom, box.bottom) <= Math.max(first.top, box.top)) continue;
-        const caps = capsAt(text, () => mark.getBoundingClientRect());
-        // The probe moved the lead (a line that fit exactly and wrapped): this layout can't be measured this way.
-        if (!caps || Math.abs(caps.beside.top - box.top) > 0.5) continue;
-        const px = (box.top + box.bottom) / 2 - caps.mid;
-        if (Math.abs(px) > 1) push(lead, "lead", px, row);
+        leadJobs.push({ kind: "at", text, also: () => mark.getBoundingClientRect(), lead, mark, box, row });
+      }
+      if (leadJobs.length) {
+        const leadCaps = measureCapsBatch(leadJobs);
+        for (let i = 0; i < leadJobs.length; i++) {
+          let caps = leadCaps[i];
+          const { lead, mark, text, box, row } = leadJobs[i];
+          if (!caps || Math.abs(caps.beside.top - box.top) > 0.5) {
+            // Re-check in isolation in case another probe in the batch shifted this row vertically.
+            caps = capsAt(text, () => mark.getBoundingClientRect());
+          }
+          // The probe moved the lead (a line that fit exactly and wrapped): this layout can't be measured this way.
+          if (!caps || Math.abs(caps.beside.top - box.top) > 0.5) continue;
+          const px = (box.top + box.bottom) / 2 - caps.mid;
+          if (Math.abs(px) > 1) push(lead, "lead", px, row);
+        }
       }
       const glyphs = `svg,${MARKS}`;
-      for (const svg of document.body.querySelectorAll(glyphs)) {
+      const inlineJobs = [];
+      for (const svg of qBody(glyphs)) {
         if (!seen(svg) || leads.has(svg) || svg.parentElement?.closest("svg,.ac-avatar,.ac-rolemark")) continue;
         let glyph = svg;
         for (let p = svg.parentElement; p && p !== document.body; p = p.parentElement) {
@@ -1592,9 +1884,8 @@
           glyph = p;
         }
         if (leads.has(glyph)) continue;
-        const box = glyph.getBoundingClientRect();
+        const box = rect(glyph);
         if (box.height < 8) continue;
-        let caps = null;
         if (style(glyph).display.startsWith("inline")) {
           let line = glyph.parentElement;
           while (line && style(line).display === "inline") line = line.parentElement;
@@ -1608,7 +1899,8 @@
               if (style(p).display !== "inline") inline = false;
             shares = inline && textRects(n).some((t) => sameLine(t, box));
           }
-          if (shares) caps = capsAfter(glyph);
+          if (shares)
+            inlineJobs.push({ kind: "after", el: glyph, also: () => glyph.getBoundingClientRect(), glyph, box });
         } else {
           const row = layoutParent(glyph);
           if (!row || !isRow(style(row))) continue;
@@ -1629,26 +1921,55 @@
               !n.parentElement.closest("[aria-hidden='true'],.portal-mark,.ac-avatar,.ac-rolemark")
             )
               lines.push(...textRects(n));
-          if (lineCount(lines) === 1 && lines.some((t) => sameLine(t, box))) caps = capsAt(before);
+          if (lineCount(lines) === 1 && lines.some((t) => sameLine(t, box)))
+            inlineJobs.push({ kind: "at", text: before, also: () => glyph.getBoundingClientRect(), glyph, box });
         }
-        if (!caps) continue;
-        const px = (box.top + box.bottom) / 2 - caps.mid;
-        if (Math.abs(px) > 1) push(glyph, "inline", px);
       }
-      for (const face of document.querySelectorAll(".ac-who > .ac-avatar")) {
-        if (!seen(face) || leads.has(face)) continue;
-        const r = face.getBoundingClientRect();
-        const px = (r.top + r.bottom) / 2 - capsAfter(face).mid;
-        if (Math.abs(px) > 1) push(face, "word", px);
+      if (inlineJobs.length) {
+        const inlineCaps = measureCapsBatch(inlineJobs);
+        for (let i = 0; i < inlineJobs.length; i++) {
+          const job = inlineJobs[i];
+          let caps = inlineCaps[i];
+          const { glyph, box } = job;
+          if (caps && Math.abs(caps.beside.top - box.top) > 0.5) {
+            caps = job.kind === "after" ? capsAfter(job.el) : capsAt(job.text);
+          }
+          if (!caps) continue;
+          const px = (box.top + box.bottom) / 2 - caps.mid;
+          if (Math.abs(px) > 1) push(glyph, "inline", px);
+        }
       }
-      for (const face of document.querySelectorAll(".ac-avatar")) {
+      const whoFaces = qDoc(".ac-who > .ac-avatar").filter((face) => seen(face) && !leads.has(face));
+      if (whoFaces.length) {
+        const whoCaps = measureCapsBatch(
+          whoFaces.map((el) => ({ kind: "after", el, also: () => el.getBoundingClientRect() })),
+        );
+        for (let i = 0; i < whoFaces.length; i++) {
+          const face = whoFaces[i];
+          const r = rect(face);
+          let caps = whoCaps[i];
+          if (caps && Math.abs(caps.beside.top - r.top) > 0.5) caps = capsAfter(face);
+          const px = (r.top + r.bottom) / 2 - caps.mid;
+          if (Math.abs(px) > 1) push(face, "word", px);
+        }
+      }
+      const initJobs = [];
+      for (const face of qDoc(".ac-avatar")) {
         if (!seen(face) || face.querySelector("img,canvas")) continue;
         const text = firstWords(face);
-        const caps = text && capsAt(text);
-        if (!caps) continue;
-        const r = face.getBoundingClientRect();
-        const px = caps.mid - (r.top + r.bottom) / 2;
-        if (Math.abs(px) > 0.5) push(face, "initials", px);
+        if (!text) continue;
+        initJobs.push({ kind: "at", text, also: () => face.getBoundingClientRect(), face, r: rect(face) });
+      }
+      if (initJobs.length) {
+        const initCaps = measureCapsBatch(initJobs);
+        for (let i = 0; i < initJobs.length; i++) {
+          let caps = initCaps[i];
+          const { face, text, r } = initJobs[i];
+          if (caps && Math.abs(caps.beside.top - r.top) > 0.5) caps = capsAt(text);
+          if (!caps) continue;
+          const px = caps.mid - (r.top + r.bottom) / 2;
+          if (Math.abs(px) > 0.5) push(face, "initials", px);
+        }
       }
     },
     /**
@@ -1662,13 +1983,13 @@
       const TOGGLE =
         "[role=checkbox],[role=radio],[role=switch],[role=radiogroup],input[type=checkbox],input[type=radio]";
       const heightOf = (c) => {
-        const h = c.getBoundingClientRect().height;
+        const h = rect(c).height;
         if (c.matches("textarea") || c.querySelector("textarea")) return h;
         const min = parseFloat(style(c).minHeight) || 0;
         return min > 0 && h - min >= 16 ? min : h;
       };
       const stacks = new Set();
-      for (const field of document.querySelectorAll(".ac-field")) {
+      for (const field of qDoc(".ac-field")) {
         const p = layoutParent(field);
         if (p && seen(field)) stacks.add(p);
       }
@@ -1693,12 +2014,12 @@
         for (const [field, control] of controls) {
           const fs = style(field);
           const inner =
-            field.getBoundingClientRect().width -
+            rect(field).width -
             parseFloat(fs.paddingLeft) -
             parseFloat(fs.paddingRight) -
             parseFloat(fs.borderLeftWidth) -
             parseFloat(fs.borderRightWidth);
-          const c = control.getBoundingClientRect();
+          const c = rect(control);
           const h = heightOf(control);
           const base = { rule: "fieldwidth", node: control, el: sig(control), box: sig(field) };
           if (control.matches(".ac-btn")) out.push({ ...base, drawn: "button", text: words(control) });
@@ -1717,6 +2038,7 @@
      */
     nest(out) {
       const NESTED = ".ni,.ac-toast,.noai-banner,.cmp-banner";
+      if (!qDoc(NESTED).length) return;
       const CORNERS = [
         ["TopLeft", "Top", "Left"],
         ["TopRight", "Top", "Right"],
@@ -1729,8 +2051,8 @@
         const px = v.endsWith("%") ? (parseFloat(v) / 100) * r.width : parseFloat(v);
         return Math.min(px || 0, r.width / 2, r.height / 2);
       };
-      for (const el of document.body.querySelectorAll("*")) {
-        if (!seen(el) || el.closest("svg")) continue;
+      for (const el of seenEls) {
+        if (el.closest("svg")) continue;
         const s = style(el);
         if (!hasSurface(s) && !el.matches(FACE)) continue;
         // What a rounded box between them clips (a face's canvas, a tile's picture) takes that box's corner, not its own.
@@ -1742,8 +2064,8 @@
         }
         if (clipped || !box || box === document.body || !box.matches(NESTED)) continue;
         const bs = style(box);
-        const a = el.getBoundingClientRect();
-        const b = box.getBoundingClientRect();
+        const a = rect(el);
+        const b = rect(box);
         const gap = {
           Top: a.top - b.top - parseFloat(bs.borderTopWidth),
           Bottom: b.bottom - parseFloat(bs.borderBottomWidth) - a.bottom,
@@ -1784,8 +2106,8 @@
         ["BottomLeft", "Bottom", "Left"],
         ["BottomRight", "Bottom", "Right"],
       ];
-      for (const el of document.body.querySelectorAll("*")) {
-        if (!seen(el) || el.closest("svg")) continue;
+      for (const el of seenEls) {
+        if (el.closest("svg")) continue;
         const s = style(el);
         const ringed = s.boxShadow.includes("inset") || (s.outlineStyle !== "none" && parseFloat(s.outlineWidth) > 0);
         const lined = (side) => parseFloat(s[`border${side}Width`]) > 0 && s[`border${side}Style`] !== "none";
@@ -1793,8 +2115,8 @@
         const clip = rung.length ? clipperOf(el) : null;
         if (clip) {
           const cs = style(clip);
-          const a = el.getBoundingClientRect();
-          const b = clip.getBoundingClientRect();
+          const a = rect(el);
+          const b = rect(clip);
           const edge = {
             Top: b.top + parseFloat(cs.borderTopWidth),
             Bottom: b.bottom - parseFloat(cs.borderBottomWidth),
@@ -1816,8 +2138,8 @@
           const ps = style(p);
           if (!CORNERS.some(([name]) => parseFloat(ps[`border${name}Radius`]) > 0)) continue;
           if (!hasSurface(ps) && ps.overflowX === "visible") continue;
-          const a = el.getBoundingClientRect();
-          const b = p.getBoundingClientRect();
+          const a = rect(el);
+          const b = rect(p);
           if (a.left > b.left + 1 && a.right < b.right - 1 && a.top > b.top + 1 && a.bottom < b.bottom - 1)
             out.push({ rule: "corner", node: el, el: sig(el), box: sig(p), side: "square" });
           break;
@@ -1829,21 +2151,26 @@
      * clips or scrolls it, on a side where the box itself is inside it: a border that shows only at the corners.
      */
     clip(out) {
-      for (const el of document.body.querySelectorAll("*")) {
+      for (const el of seenEls) {
         // Inside a row `content-visibility` skips (a conversation's rows before their first frame), the row keeps its
         // placeholder height while its content is measured whole, spilling over the rows below: nothing a person sees.
-        if (!seen(el) || el.closest("svg") || !el.checkVisibility({ contentVisibilityAuto: true })) continue;
         const s = style(el);
+        const hasShadow = s.boxShadow !== "none";
+        const hasOutline = s.outlineStyle !== "none" && parseFloat(s.outlineWidth) > 0;
+        if (!hasShadow && !hasOutline) continue;
+        if (el.closest("svg") || !el.checkVisibility({ contentVisibilityAuto: true })) continue;
         const reach = { top: 0, bottom: 0, left: 0, right: 0 };
-        for (const l of outerShadows(s.boxShadow)) {
-          if (!(l.spread > 0 || l.blur <= 2)) continue;
-          const grow = l.spread + l.blur;
-          reach.top = Math.max(reach.top, grow - l.y);
-          reach.bottom = Math.max(reach.bottom, grow + l.y);
-          reach.left = Math.max(reach.left, grow - l.x);
-          reach.right = Math.max(reach.right, grow + l.x);
+        if (hasShadow) {
+          for (const l of outerShadows(s.boxShadow)) {
+            if (!(l.spread > 0 || l.blur <= 2)) continue;
+            const grow = l.spread + l.blur;
+            reach.top = Math.max(reach.top, grow - l.y);
+            reach.bottom = Math.max(reach.bottom, grow + l.y);
+            reach.left = Math.max(reach.left, grow - l.x);
+            reach.right = Math.max(reach.right, grow + l.x);
+          }
         }
-        if (s.outlineStyle !== "none" && parseFloat(s.outlineWidth) > 0) {
+        if (hasOutline) {
           const o = parseFloat(s.outlineWidth) + parseFloat(s.outlineOffset);
           for (const side of Object.keys(reach)) reach[side] = Math.max(reach[side], o);
         }
@@ -1851,8 +2178,8 @@
         const clip = clipperOf(el);
         if (!clip) continue;
         const cs = style(clip);
-        const a = el.getBoundingClientRect();
-        const b = clip.getBoundingClientRect();
+        const a = rect(el);
+        const b = rect(clip);
         const pad = {
           top: b.top + parseFloat(cs.borderTopWidth),
           bottom: b.bottom - parseFloat(cs.borderBottomWidth),
@@ -1892,14 +2219,14 @@
      * of sight instead of pinned to its foot. The box, not the window: where a captured screen puts it isn't Radix's.
      */
     actions(out) {
-      for (const pop of document.querySelectorAll(".ac-popover")) {
+      for (const pop of qDoc(".ac-popover")) {
         if (!seen(pop)) continue;
-        const p = pop.getBoundingClientRect();
+        const p = rect(pop);
         for (const el of pop.querySelectorAll(
           ".ac-btn--primary,[class*='actions'] > .ac-btn,[class*='__foot'] input",
         )) {
           if (!seen(el)) continue;
-          const r = el.getBoundingClientRect();
+          const r = rect(el);
           const px = Math.max(r.bottom - p.bottom, p.top - r.top);
           if (px > 0.5)
             out.push({ rule: "actions", node: el, el: sig(el), box: sig(pop), px: +px.toFixed(1), text: words(el) });
@@ -1912,13 +2239,13 @@
      * Settings' section starts where its nav does. The agent page's sky is that page's own top.
      */
     pagetop(out) {
-      const roots = [
-        ...document.querySelectorAll(".shell__main > .page:not(.agp),.settings,.wiki__center,.cal-page__header"),
-      ].map((root) => [root, ["Top", "Left"]]);
-      for (const body of document.querySelectorAll(".settings__body")) {
+      const roots = qDoc(".shell__main > .page:not(.agp),.settings,.wiki__center,.cal-page__header").map((root) => [
+        root,
+        ["Top", "Left"],
+      ]);
+      for (const body of qDoc(".settings__body")) {
         const nav = body.parentElement?.querySelector(":scope > .settings__nav");
-        if (nav && seen(nav) && body.getBoundingClientRect().top < nav.getBoundingClientRect().bottom)
-          roots.push([body, ["Top"]]);
+        if (nav && seen(nav) && rect(body).top < rect(nav).bottom) roots.push([body, ["Top"]]);
       }
       for (const [root, sides] of roots) {
         if (!seen(root)) continue;
@@ -1926,8 +2253,8 @@
         // An empty page's state sits in its middle, by design.
         if (!line || line.closest(".ac-empty")) continue;
         const want = { Top: lengthOf("--page-top", root), Left: lengthOf("--page-x", root) };
-        const a = line.getBoundingClientRect();
-        const b = root.getBoundingClientRect();
+        const a = rect(line);
+        const b = rect(root);
         const s = style(root);
         const at = {
           Top: a.top - b.top - parseFloat(s.borderTopWidth),
@@ -1966,9 +2293,7 @@
           for (let n = at.previousElementSibling; n; n = n.previousElementSibling) if (inFlow(n)) return n;
         return null;
       };
-      for (const head of document.querySelectorAll(
-        ".ac-grouphead,h2,h3,h4,[role=heading],[class*='head'],[class*='title']",
-      )) {
+      for (const head of qDoc(".ac-grouphead,h2,h3,h4,[role=heading],[class*='head'],[class*='title']")) {
         // Not a list's heading: a page's or a dialog's head, a disclosure (its own button, or a head led by one with
         // what it hides summed up beside it: the lab sidebar's parts, issue #486), a menu's heading (on its items'
         // words by design), or words in a card or in rendered text.
@@ -1987,20 +2312,20 @@
           if (n.textContent.trim() && seen(n.parentElement)) lines.push(...textRects(n));
         const ink = lines.length && lineCount(lines) === 1 ? contentRect(head) : null;
         if (!ink) continue;
-        const l = list.getBoundingClientRect();
+        const l = rect(list);
         const row = hasSurface(style(list)) ? null : flow(list)[0];
-        const edge = row ? row.getBoundingClientRect().left : l.left;
+        const edge = row ? rect(row).left : l.left;
         // A card's own title over the rows inside it, which run to the card's sides where no words start (a table's
         // groups, an import's): the card's, whatever its class.
         let host = head.parentElement;
         while (host && host !== document.body && !hasSurface(style(host))) host = host.parentElement;
         if (host && host !== document.body && host.contains(list)) {
-          const inner = host.getBoundingClientRect().left + parseFloat(style(host).borderLeftWidth);
+          const inner = rect(host).left + parseFloat(style(host).borderLeftWidth);
           if (Math.abs(edge - inner) <= 1) continue;
           // A card's own head, its first line (a service's mark and name over its steps): the card's 12, not a list's.
           if (flow(host)[0]?.contains(head)) continue;
         }
-        const h = head.getBoundingClientRect();
+        const h = rect(head);
         // A list beside its heading (e.g. a horizontal legend row) is not stacked beneath the heading.
         if (l.top < h.bottom - 1) continue;
         const base = { rule: "groupedge", node: head, el: sig(head), box: sig(list) };
@@ -2009,7 +2334,7 @@
           out.push({ ...base, side: "Bottom", px: +(l.top - h.bottom).toFixed(1) });
         const prev = prevOf(head);
         if (prev?.matches(".ac-toolbar,.ac-pagehead")) {
-          const gap = h.top - prev.getBoundingClientRect().bottom;
+          const gap = h.top - rect(prev).bottom;
           if (Math.abs(gap - 16) > 1) out.push({ ...base, side: "Top", px: +gap.toFixed(1) });
         }
       }
@@ -2026,7 +2351,7 @@
       const ITEM = "[role^=menuitem],[role=option],.ac-menu__item";
       const OWN = `.ac-menu__reactions,.ac-menu__heading,.ac-menu__separator,[role=separator],.mp__effort,.mpl__effort,${FACE_ITEM}`;
       const follows = (a, b) => Boolean(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING);
-      for (const menu of document.querySelectorAll(MENU)) {
+      for (const menu of qDoc(MENU)) {
         if (!seen(menu) || menu.parentElement?.closest(MENU)) continue;
         const items = [...menu.querySelectorAll(ITEM)].filter(
           (el) => seen(el) && !el.closest(OWN) && !el.parentElement.closest(ITEM),
@@ -2044,7 +2369,7 @@
         const grown = (box) => {
           if (!box || !seen(box)) return 0;
           const lh = parseFloat(style(box).lineHeight);
-          return lh > 0 ? Math.max(0, Math.round(box.getBoundingClientRect().height / lh) - 1) * lh : 0;
+          return lh > 0 ? Math.max(0, Math.round(rect(box).height / lh) - 1) * lh : 0;
         };
         for (const [i, el] of items.entries()) {
           const desc = [...el.querySelectorAll(".ac-menu__desc")].some(seen);
@@ -2053,12 +2378,12 @@
               grown(el.querySelector(".ac-menu__desc"))
             : grown(el.querySelector(".ac-menu__label, .ac-filter__label"));
           const want = (faces ? (roomy ? 44 : 36) : desc ? (roomy ? 58 : 50) : roomy ? 40 : 32) + extra;
-          const r = el.getBoundingClientRect();
+          const r = rect(el);
           const base = { rule: "menuitem", node: el, el: sig(el), box: sig(menu) };
           if (Math.abs(r.height - want) > 0.5) out.push({ ...base, side: "height", px: +r.height.toFixed(1), want });
           const prev = items[i - 1];
           if (prev && !own.some((x) => follows(prev, x) && follows(x, el))) {
-            const p = prev.getBoundingClientRect();
+            const p = rect(prev);
             // Side by side (a grid of them) is no column.
             if (r.top >= p.bottom - 1 && Math.abs(r.top - p.bottom - 2) > 0.5)
               out.push({ ...base, side: "gap", px: +(r.top - p.bottom).toFixed(1), want: 2 });
@@ -2071,10 +2396,7 @@
           (x) => seen(x) && !x.contains(first) && follows(x, first) && (visibleText(x) || x.matches(CONTROL)),
         );
         if (Number.isFinite(pad) && !before) {
-          const top =
-            first.getBoundingClientRect().top -
-            menu.getBoundingClientRect().top -
-            parseFloat(style(menu).borderTopWidth);
+          const top = rect(first).top - rect(menu).top - parseFloat(style(menu).borderTopWidth);
           if (Math.abs(top - pad) > 0.5)
             out.push({
               rule: "menuitem",
@@ -2099,7 +2421,7 @@
       const ROW = /(^|\s)[\w-]*[^\s-](-|__)row(\s|$|--)/;
       const HOLDS =
         "button,input,select,textarea,[role=button],[role=combobox],[role=switch],.ac-select__trigger,.ac-seg";
-      for (const row of document.querySelectorAll(`${NAMED},[class*='-row'],[class*='__row']`)) {
+      for (const row of qDoc(`${NAMED},[class*='-row'],[class*='__row']`)) {
         if (!seen(row) || row.closest("svg")) continue;
         const s = style(row);
         if (!row.matches(NAMED)) {
@@ -2107,7 +2429,7 @@
           if (!ROW.test(row.className) || !(lined || hasSurface(s))) continue;
           if (![...row.querySelectorAll(HOLDS)].some(seen)) continue;
         }
-        const b = row.getBoundingClientRect();
+        const b = rect(row);
         if (s.contentVisibility === "auto" && (b.bottom <= 0 || b.top >= innerHeight)) continue;
         const card =
           hasSurface(s) && parseFloat(s.borderTopLeftRadius) > 0 && parseFloat(s.borderBottomRightRadius) > 0;
@@ -2133,7 +2455,7 @@
               while (host !== row && ["inline", "contents"].includes(style(host).display)) host = host.parentElement;
               if (host !== row) {
                 const hs = style(host);
-                const r = host.getBoundingClientRect();
+                const r = rect(host);
                 const inner = {
                   top: r.top + parseFloat(hs.borderTopWidth) + parseFloat(hs.paddingTop),
                   bottom: r.bottom - parseFloat(hs.borderBottomWidth) - parseFloat(hs.paddingBottom),
@@ -2161,10 +2483,10 @@
             // A plate or a control as tall as the row (its whole row a button) holds the row's content: look inside.
             // So does the line of a row that opens under it (`.ac-foldrow__head`): the row's room is above what the
             // line holds and below what it unfolds.
-            const full = n.getBoundingClientRect().height >= b.height - 1 || n.matches(".ac-foldrow__head");
+            const nr = rect(n);
+            const full = nr.height >= b.height - 1 || n.matches(".ac-foldrow__head");
             if ((n.matches(`${HOLDS},${FACE},svg`) || hasSurface(style(n))) && !full) {
-              const r = n.getBoundingClientRect();
-              add(r.top, r.bottom);
+              add(nr.top, nr.bottom);
               continue;
             }
             walk(n);
@@ -2187,7 +2509,7 @@
     },
     /** A select shows what it holds: words, a face or a mark, never an empty box (a value its options don't have). */
     emptyselect(out) {
-      for (const el of document.querySelectorAll(".ac-select__trigger,[role=combobox][aria-haspopup=listbox]")) {
+      for (const el of qDoc(".ac-select__trigger,[role=combobox][aria-haspopup=listbox]")) {
         if (!seen(el) || el.matches("input,textarea")) continue;
         const value = el.querySelector(".ac-select__value") ?? el;
         const picture = [...value.querySelectorAll(`img,canvas,svg,${FACE}`)].some(
@@ -2202,10 +2524,10 @@
      */
     toolorder(out) {
       if (innerWidth < 761) return;
-      for (const bar of document.querySelectorAll(".ac-toolbar:not([data-stack])")) {
+      for (const bar of qDoc(".ac-toolbar:not([data-stack])")) {
         const search = bar.querySelector(":scope > .ac-toolbar__search");
         if (!seen(bar) || !search || !seen(search)) continue;
-        const tools = toolsOf(bar).sort((a, b) => a.getBoundingClientRect().left - b.getBoundingClientRect().left);
+        const tools = toolsOf(bar).sort((a, b) => rect(a).left - rect(b).left);
         const base = { rule: "toolorder", box: sig(bar) };
         if (tools[0] && !search.contains(tools[0])) {
           out.push({ ...base, node: tools[0], el: sig(tools[0]), side: "first" });
@@ -2214,15 +2536,15 @@
         const rest = tools.filter((t) => !search.contains(t));
         const gap = parseFloat(style(bar).columnGap) || 0;
         for (let i = 1; i < rest.length; i++) {
-          const px = rest[i].getBoundingClientRect().left - rest[i - 1].getBoundingClientRect().right;
+          const px = rect(rest[i]).left - rect(rest[i - 1]).right;
           if (Math.abs(px - gap) > 0.5)
             out.push({ ...base, node: rest[i], el: sig(rest[i]), side: "gap", px: +px.toFixed(1) });
         }
         const last = rest[rest.length - 1];
         if (last) {
           const s = style(bar);
-          const edge = bar.getBoundingClientRect().right - parseFloat(s.borderRightWidth) - parseFloat(s.paddingRight);
-          const px = edge - last.getBoundingClientRect().right;
+          const edge = rect(bar).right - parseFloat(s.borderRightWidth) - parseFloat(s.paddingRight);
+          const px = edge - rect(last).right;
           if (Math.abs(px) > 0.5) out.push({ ...base, node: last, el: sig(last), side: "end", px: +px.toFixed(1) });
         }
       }
@@ -2233,11 +2555,11 @@
      * a stacked toolbar's control). From 761px a toolbar without a search wraps its chips, as a list of tags does.
      */
     toolrow(out) {
-      for (const bar of document.querySelectorAll(".ac-toolbar")) {
+      for (const bar of qDoc(".ac-toolbar")) {
         if (!seen(bar)) continue;
         const rows = [];
         for (const t of toolsOf(bar)) {
-          const r = t.getBoundingClientRect();
+          const r = rect(t);
           const row = rows.find((x) => Math.abs(x.top - r.top) <= 2);
           if (row) row.items.push(t);
           else rows.push({ top: r.top, items: [t] });
@@ -2252,7 +2574,7 @@
         for (const { items } of rows) {
           const only = items.length === 1 ? items[0] : null;
           if (!only) continue;
-          if (only.getBoundingClientRect().width >= 0.9 * bar.clientWidth || (!page && !stacked)) continue;
+          if (rect(only).width >= 0.9 * bar.clientWidth || (!page && !stacked)) continue;
           out.push({ ...base, node: only, el: sig(only), side: "alone" });
         }
       }
@@ -2263,37 +2585,30 @@
      * rise: it never starts above the picture's top, and the name centres on it instead.
      */
     captop(out) {
-      for (const row of document.body.querySelectorAll("*")) {
-        if (!seen(row) || row.closest("svg") || !isRow(style(row))) continue;
+      const capJobs = [];
+      for (const row of rowEls) {
+        if (row.closest("svg")) continue;
         const nodes = flowNodes(row);
         const pic = nodes[0];
         // A check's or a radio's look, in a row that is itself the button, leads as that control does: no picture.
         if (pic?.nodeType !== 1 || pic.matches(`${CONTROL},a,.ac-check,.ac-radio`)) continue;
+        const p = rect(pic);
         const tile =
-          !pic.matches(PILL_LABEL) &&
-          hasSurface(style(pic)) &&
-          !visibleText(pic) &&
-          Math.abs(pic.getBoundingClientRect().width - pic.getBoundingClientRect().height) <= 1;
+          !pic.matches(PILL_LABEL) && hasSurface(style(pic)) && !visibleText(pic) && Math.abs(p.width - p.height) <= 1;
         if (!pic.matches(FACE) && !pic.querySelector(":scope > img, :scope > canvas") && !tile) continue;
         const text = nodes.slice(1).map(wordsOf).find(Boolean);
         if (!text) continue;
-        const p = pic.getBoundingClientRect();
         if (!row.matches(".ac-faceline") && p.height <= 1.25 * lineHeightOf(text.parentElement) + 0.5) continue;
         const hasUnder = nodes
           .slice(1)
-          .some(
-            (n) =>
-              n.nodeType === 1 &&
-              n.getBoundingClientRect().top >= p.bottom - 0.5 &&
-              n.getBoundingClientRect().left < p.right - 1,
-          );
+          .some((n) => n.nodeType === 1 && rect(n).top >= p.bottom - 0.5 && rect(n).left < p.right - 1);
         const beside = [];
         for (const node of nodes.slice(1)) {
           if (node.nodeType === 3) {
             beside.push(...textRects(node));
             continue;
           }
-          if (hasUnder && node.getBoundingClientRect().top >= p.bottom - 0.5) continue;
+          if (hasUnder && rect(node).top >= p.bottom - 0.5) continue;
           const walker = document.createTreeWalker(node, NodeFilter.SHOW_TEXT);
           for (let n = walker.nextNode(); n; n = walker.nextNode())
             if (n.textContent.trim() && seen(n.parentElement)) beside.push(...textRects(n));
@@ -2306,36 +2621,42 @@
           .slice(1)
           .filter((n) => n.nodeType === 1)
           .flatMap((n) => [...(n.matches(PILL_LABEL) ? [n] : []), ...n.querySelectorAll(PILL_LABEL)])
-          .filter(
-            (x) => seen(x) && (tail.some((c) => c.contains(x)) || (line && sameLine(x.getBoundingClientRect(), line))),
-          );
+          .filter((x) => seen(x) && (tail.some((c) => c.contains(x)) || (line && sameLine(rect(x), line))));
         const base = { rule: "captop", node: pic, el: sig(pic), box: sig(row) };
         if (pills.length) {
           for (const x of pills) {
-            const px = x.getBoundingClientRect().top - p.top;
+            const px = rect(x).top - p.top;
             if (px < -0.5) out.push({ ...base, node: x, el: sig(x), part: "pill", px: +px.toFixed(1) });
           }
           continue;
         }
-        const caps = capsAt(text);
-        if (caps && Math.abs(caps.top - p.top) > 1)
-          out.push({ ...base, part: "caps", px: +(caps.top - p.top).toFixed(1) });
+        capJobs.push({ kind: "at", text, also: () => pic.getBoundingClientRect(), base, p });
+      }
+      if (capJobs.length) {
+        const capResults = measureCapsBatch(capJobs);
+        for (let i = 0; i < capJobs.length; i++) {
+          let caps = capResults[i];
+          const { text, base, p } = capJobs[i];
+          if (caps && Math.abs(caps.beside.top - p.top) > 0.5) caps = capsAt(text);
+          if (caps && Math.abs(caps.top - p.top) > 1)
+            out.push({ ...base, part: "caps", px: +(caps.top - p.top).toFixed(1) });
+        }
       }
     },
     /** A list's times (each row's `time`, `__time` or `.nt-tm` at its end) end on one right edge, within 0.5px. */
     timeedge(out) {
       const LIST = "ul,ol,.list-card,[role=list],[role=feed]";
       const isTime = (el) => el.matches("time,.nt-tm") || /(^|\s)[\w-]+__time(\s|$)/.test(el.className);
-      for (const list of document.querySelectorAll(LIST)) {
+      for (const list of qDoc(LIST)) {
         if (!seen(list)) continue;
         const ends = [];
         for (const row of flow(list)) {
-          const r = row.getBoundingClientRect();
+          const r = rect(row);
           const times = [...row.querySelectorAll("*")].filter(
             (t) => typeof t.className === "string" && isTime(t) && seen(t) && t.closest(LIST) === list,
           );
           const end = times
-            .map((t) => [t, t.getBoundingClientRect().right])
+            .map((t) => [t, rect(t).right])
             .filter(([, right]) => right > r.left + 0.6 * r.width)
             .sort((a, b) => b[1] - a[1])[0];
           if (end) ends.push(end);
@@ -2355,7 +2676,7 @@
      * touch screen shows it always) is `timeedge`'s alone, and the collapsed rail is one centred column.
      */
     sideedge(out) {
-      for (const side of document.querySelectorAll(".lab-side:not(.lab-side--rail)")) {
+      for (const side of qDoc(".lab-side:not(.lab-side--rail)")) {
         if (!seen(side)) continue;
         const all = (selector) => [...side.querySelectorAll(selector)].filter(seen);
         const tabs = side.querySelector(".lab-side__tablist");
@@ -2378,7 +2699,7 @@
           ["end", "right", ends],
         ]) {
           if (els.length < 2) continue;
-          const at = els.map((el) => el.getBoundingClientRect()[edge]);
+          const at = els.map((el) => rect(el)[edge]);
           const line = [...at].sort((a, b) => a - b)[Math.floor(at.length / 2)];
           els.forEach((el, i) => {
             const px = at[i] - line;
@@ -2397,7 +2718,7 @@
     panefill(out) {
       const PANE = "aside,.page-split > *";
       const HOLDS = ":scope > :is(section,article,form,ul,ol,table,.ac-card)";
-      for (const pane of document.querySelectorAll(PANE)) {
+      for (const pane of qDoc(PANE)) {
         if (!seen(pane)) continue;
         for (const box of pane.querySelectorAll("*")) {
           if (box.matches(PANE) || box.closest(".shell__main--chat") || box.parentElement.closest(PANE) !== pane)
@@ -2444,10 +2765,9 @@
         !el.matches("[class*='chip'],[class*='pill'],[class*='badge'],.ac-chip,.ac-token") &&
         (el.matches(ACT) || Boolean(el.querySelector(ACT))) &&
         loose(el).length === 0;
-      for (const row of document.body.querySelectorAll("*")) {
-        if (row.closest("svg,pre,code,table,[data-radix-popper-content-wrapper]") || !seen(row)) continue;
+      for (const row of rowEls) {
+        if (row.closest("svg,pre,code,table,[data-radix-popper-content-wrapper]")) continue;
         const s = style(row);
-        if (!isRow(s)) continue;
         const kids = flow(row);
         if (kids.length < 2) continue;
         const acts = kids.filter((k) => isActions(k) && controlsOf(k).length);
@@ -2465,19 +2785,19 @@
             if (n > lines || (n === lines && l > length)) [lines, length, node] = [n, l, x.node];
           }
           if (!node || node.textContent.trim().length < 12 || lines < 3) continue;
-          const tr = t.getBoundingClientRect();
+          const tr = rect(t);
           // A wide block that tall is a layout's column (a page beside its sidebar), not words beside their actions.
           if (tr.height > 800 && tr.width > 320) continue;
           // Actions after the words, on their lines: a face or a check before the words is the row's lead.
           const beside = acts.filter((a) => {
-            const ar = a.getBoundingClientRect();
+            const ar = rect(a);
             return Math.min(ar.bottom, tr.bottom) - Math.max(ar.top, tr.top) > 4 && ar.left >= tr.right - 2;
           });
           const ctrls = beside.flatMap(controlsOf);
           if (!ctrls.length) continue;
-          const rs = ctrls.map((c) => c.getBoundingClientRect());
+          const rs = ctrls.map((c) => rect(c));
           const actsW = Math.max(...rs.map((r) => r.right)) - Math.min(...rs.map((r) => r.left));
-          const share = actsW / row.getBoundingClientRect().width;
+          const share = actsW / rect(row).width;
           const room = tr.width + actsW + (parseFloat(s.columnGap) || 0);
           const wouldBe = Math.max(1, Math.ceil((length * 1.08) / room));
           if (share >= 0.2 && wouldBe < lines)
@@ -2502,7 +2822,7 @@
     loneprimary(out) {
       if (innerWidth >= 640) return;
       const HOLDS = ".ac-card,.rq__foot,.outage,.ac-dialog__foot,.ac-empty__actions,.ac-mediarow__end--wrap";
-      for (const box of document.querySelectorAll(HOLDS)) {
+      for (const box of qDoc(HOLDS)) {
         if (!seen(box)) continue;
         const buttons = [...box.querySelectorAll(".ac-btn")].filter(
           (b) => seen(b) && b.parentElement.closest(HOLDS) === box,
@@ -2511,12 +2831,12 @@
         if (buttons.length !== 1 || !only.matches(".ac-btn--primary")) continue;
         const s = style(box);
         const inside =
-          box.getBoundingClientRect().width -
+          rect(box).width -
           parseFloat(s.paddingLeft) -
           parseFloat(s.paddingRight) -
           parseFloat(s.borderLeftWidth) -
           parseFloat(s.borderRightWidth);
-        const width = only.getBoundingClientRect().width;
+        const width = rect(only).width;
         if (width < 0.9 * inside - 0.5)
           out.push({
             rule: "loneprimary",
@@ -2541,7 +2861,7 @@
         return el.matches(".ac-btn--icon,.ac-btn--glyph") ? "icon" : null;
       };
       const plateOf = (el) => {
-        const r = el.getBoundingClientRect();
+        const r = rect(el);
         if (!el.matches(".ac-btn--glyph")) return r;
         const air = parseFloat(getComputedStyle(el, "::before").left) || 0;
         return { left: r.left + air, right: r.right - air, top: r.top + air, bottom: r.bottom - air };
@@ -2550,8 +2870,8 @@
       // as one too, like the format bars.
       const ONE =
         ".ac-split,.ac-seg,.ac-token,.ac-eventpill,.ac-msg__actions,.ac-formatbar,.wiki-bar,.cnv-bar,.cnv-dock,.cnv-zoom,.sheet-tools,.sl-tools,.titlebar__nav,[role=menu],[role=menubar],svg";
-      for (const row of document.body.querySelectorAll("*")) {
-        if (!seen(row) || row.closest(ONE) || !isRow(style(row))) continue;
+      for (const row of rowEls) {
+        if (row.closest(ONE)) continue;
         const kids = flow(row);
         for (let i = 1; i < kids.length; i++) {
           const [a, b] = [kids[i - 1], kids[i]];
@@ -2578,13 +2898,13 @@
      * row of their own under them (rule 17).
      */
     btnsplit(out) {
-      for (const row of document.body.querySelectorAll(".ac-dialog__foot,.ac-dialog__foot-acts,.ac-details__foot")) {
+      for (const row of qBody(".ac-dialog__foot,.ac-dialog__foot-acts,.ac-details__foot")) {
         if (!seen(row)) continue;
         const s = style(row);
         if (!isRow(s) || !s.flexWrap.startsWith("wrap")) continue;
         const buttons = flow(row).filter((k) => k.matches(".ac-btn"));
         if (buttons.length < 2) continue;
-        const rects = buttons.map((b) => b.getBoundingClientRect());
+        const rects = buttons.map((b) => rect(b));
         if (rects.every((r) => sameLine(rects[0], r))) continue;
         const outer = (b, r) =>
           r.width + (parseFloat(style(b).marginLeft) || 0) + (parseFloat(style(b).marginRight) || 0);
@@ -2614,7 +2934,7 @@
       const check = (list, box) => {
         for (let i = 1; i < list.length; i++) {
           const [a, b] = [list[i - 1], list[i]];
-          const [ra, rb] = [a.getBoundingClientRect(), b.getBoundingClientRect()];
+          const [ra, rb] = [rect(a), rect(b)];
           if (!sameLine(ra, rb) || Math.abs(ra.height - rb.height) <= 0.5) continue;
           pairs.set(`${sig(a)} + ${sig(b)} ${sig(box)}`, {
             rule: "toolheight",
@@ -2628,10 +2948,10 @@
       // By line, then from the start: a line's controls come together, whatever their heights.
       const order = (els) =>
         els
-          .map((el) => [el, el.getBoundingClientRect()])
+          .map((el) => [el, rect(el)])
           .sort(([, x], [, y]) => Math.round(x.top) - Math.round(y.top) || x.left - y.left)
           .map(([el]) => el);
-      for (const bar of document.querySelectorAll(".ac-toolbar,.ac-pagehead__bar,.ac-pagehead__actions")) {
+      for (const bar of qDoc(".ac-toolbar,.ac-pagehead__bar,.ac-pagehead__actions")) {
         if (!seen(bar)) continue;
         const all = [...bar.querySelectorAll(KIT)].filter((el) => seen(el));
         check(
@@ -2641,8 +2961,8 @@
           bar,
         );
       }
-      for (const row of document.body.querySelectorAll("*")) {
-        if (!seen(row) || row.closest(".ac-toolbar,.ac-pagehead__bar,.ac-pagehead__actions,svg")) continue;
+      for (const row of rowEls) {
+        if (row.closest(".ac-toolbar,.ac-pagehead__bar,.ac-pagehead__actions,svg")) continue;
         const s = style(row);
         if (!s.display.includes("flex") || s.flexDirection.startsWith("column")) continue;
         const controls = flow(row).filter((k) => k.matches(KIT));
@@ -2656,7 +2976,7 @@
      * a task card's) is held the same: it wraps between facts, never inside one.
      */
     factwrap(out) {
-      for (const value of document.querySelectorAll(".ac-facts__value, .ac-factline__fact")) {
+      for (const value of qDoc(".ac-facts__value, .ac-factline__fact")) {
         if (!seen(value)) continue;
         const rects = [];
         const walker = document.createTreeWalker(value, NodeFilter.SHOW_TEXT);
@@ -2664,9 +2984,9 @@
         if (lineCount(rects) < 2) continue;
         const item = value.closest(".ac-facts__item, .ac-factline__fact") ?? value;
         const strip = value.closest(".ac-facts, .ac-factline") ?? item;
-        const r = item.getBoundingClientRect();
+        const r = rect(item);
         const alone = [...strip.querySelectorAll(".ac-facts__item, .ac-factline__fact")].every(
-          (o) => o === item || !seen(o) || !sameLine(o.getBoundingClientRect(), r),
+          (o) => o === item || !seen(o) || !sameLine(rect(o), r),
         );
         if (alone && r.width >= strip.clientWidth - 1) continue;
         out.push({ rule: "factwrap", node: value, el: sig(value), box: sig(strip), text: words(value) });
@@ -2680,10 +3000,8 @@
       // One undo of its sentence: a group's own Desfazer tudo stays in its head.
       const UNDO = /^(desfazer|refazer|undo|redo)\b(?!\s+(tudo|all)\b)/i;
       const found = new Set([
-        ...document.querySelectorAll("[data-undo]"),
-        ...[...document.querySelectorAll("[class*='ag-rc'] :is(button,a,[role=button])")].filter((el) =>
-          UNDO.test(words(el)),
-        ),
+        ...qDoc("[data-undo]"),
+        ...qDoc("[class*='ag-rc'] :is(button,a,[role=button])").filter((el) => UNDO.test(words(el))),
       ]);
       for (const el of found) {
         if (!seen(el)) continue;
@@ -2697,13 +3015,13 @@
      * of it (rule 54).
      */
     paneclose(out) {
-      for (const close of document.querySelectorAll(".thread-panel__close")) {
+      for (const close of qDoc(".thread-panel__close")) {
         const page = close.parentElement?.querySelector(":scope > .thread-panel__page");
         if (!page || !seen(close)) continue;
-        const x = close.getBoundingClientRect();
+        const x = rect(close);
         for (const el of page.querySelectorAll('button, a[href], input, [role="switch"]')) {
           if (!seen(el)) continue;
-          const r = el.getBoundingClientRect();
+          const r = rect(el);
           const ox = Math.min(x.right, r.right) - Math.max(x.left, r.left);
           const oy = Math.min(x.bottom, r.bottom) - Math.max(x.top, r.top);
           if (ox > 1 && oy > 1)
@@ -2716,13 +3034,13 @@
      * words that grow nothing would jump to the end once the time comes in before it.
      */
     barend(out) {
-      for (const bar of document.querySelectorAll('.ac-typing[data-active="true"]')) {
+      for (const bar of qDoc('.ac-typing[data-active="true"]')) {
         const last = bar.lastElementChild;
         if (!seen(bar) || !last?.matches(".stop-run-wrap, .ac-typing__browser, .ac-typing__see") || !seen(last))
           continue;
         const s = style(bar);
-        const end = bar.getBoundingClientRect().right - parseFloat(s.borderRightWidth) - parseFloat(s.paddingRight);
-        const free = end - last.getBoundingClientRect().right - parseFloat(style(last).marginRight);
+        const end = rect(bar).right - parseFloat(s.borderRightWidth) - parseFloat(s.paddingRight);
+        const free = end - rect(last).right - parseFloat(style(last).marginRight);
         if (free > 1) out.push({ rule: "barend", node: last, el: sig(last), box: sig(bar), px: +free.toFixed(1) });
       }
     },
@@ -2731,6 +3049,8 @@
      * behind it, its fill at least 3:1 (rule 19). A neutral count (`--quiet`) is a fact, not a call.
      */
     countfill(out) {
+      const counts = qDoc(".sidebar__unread:not(.sidebar__unread--quiet)");
+      if (!counts.length) return;
       const paint = document.createElement("canvas").getContext("2d", { willReadFrequently: true });
       const rgba = (color) => {
         paint.clearRect(0, 0, 1, 1);
@@ -2761,7 +3081,7 @@
         }
         return layers.reduceRight((under, top) => over(top, under), { r: 255, g: 255, b: 255, a: 1 });
       };
-      for (const count of document.querySelectorAll(".sidebar__unread:not(.sidebar__unread--quiet)")) {
+      for (const count of counts) {
         if (!seen(count) || !visibleText(count)) continue;
         const back = behind(count);
         const fill = over(rgba(style(count).backgroundColor), back);
@@ -2783,16 +3103,16 @@
      * track alone (a bare `height`, a padding of 0) leaves the options their default size and the pill on the rim.
      */
     segpill(out) {
-      for (const seg of document.body.querySelectorAll(".ac-seg")) {
+      for (const seg of qBody(".ac-seg")) {
         if (!seen(seg)) continue;
         const pill = seg.querySelector(":scope > .ac-seg__pill");
-        const t = seg.getBoundingClientRect();
+        const t = rect(seg);
         const s = style(seg);
         const top = t.top + parseFloat(s.borderTopWidth);
         const bottom = t.bottom - parseFloat(s.borderBottomWidth);
         const mid = (top + bottom) / 2;
-        if (pill && style(pill).opacity !== "0" && pill.getBoundingClientRect().width > 0) {
-          const q = pill.getBoundingClientRect();
+        if (pill && style(pill).opacity !== "0" && rect(pill).width > 0) {
+          const q = rect(pill);
           const gaps = [q.top - top, bottom - q.bottom];
           const off = Math.abs(gaps[0] - gaps[1]) > PLATE_DIFF || Math.min(...gaps) < 1 || q.left - t.left < 1;
           if (off)
@@ -2806,7 +3126,7 @@
             });
         }
         for (const item of seg.querySelectorAll(":scope > .ac-seg__item")) {
-          const r = item.getBoundingClientRect();
+          const r = rect(item);
           if (!r.height) continue;
           const d = (r.top + r.bottom) / 2 - mid;
           if (Math.abs(d) > PLATE_DIFF) {
@@ -2818,11 +3138,11 @@
     },
     calstack(out) {
       const slot = (el) => {
-        const r = el.getBoundingClientRect();
+        const r = rect(el);
         const planned = parseFloat(el.style.minHeight);
         return { left: r.left, right: r.right, top: r.top, bottom: planned > 0 ? r.top + planned : r.bottom };
       };
-      for (const col of document.body.querySelectorAll(".cal-week__col")) {
+      for (const col of qBody(".cal-week__col")) {
         const items = [...col.querySelectorAll(":scope > .cal-chip--block, :scope > .cal-week__runs")].filter(seen);
         for (const [i, a] of items.entries()) {
           const ra = slot(a);
@@ -2845,7 +3165,7 @@
      * stops at that box's edge, which shows.
      */
     bleed(out) {
-      for (const strip of document.querySelectorAll(".shell__main *")) {
+      for (const strip of qDoc(".shell__main *")) {
         const s = style(strip);
         if (!/^(auto|scroll)$/.test(s.overflowX) || strip.scrollWidth <= strip.clientWidth + 1) continue;
         if (strip.matches("textarea,input,select") || !seen(strip) || hasSurface(s)) continue;
@@ -2855,12 +3175,12 @@
         while (frame !== main && !hasSurface(style(frame)) && style(frame).overflowX === "visible")
           frame = frame.parentElement;
         const edges = (el) => {
-          const left = el.getBoundingClientRect().left + el.clientLeft;
+          const left = rect(el).left + el.clientLeft;
           return { left, right: left + el.clientWidth };
         };
         const area = edges(main);
         const box = edges(frame);
-        const r = strip.getBoundingClientRect();
+        const r = rect(strip);
         const short = { left: r.left - box.left, right: box.right - r.right };
         const sides = ["left", "right"].filter(
           (side) => Math.abs(box[side] - area[side]) <= 0.5 && short[side] > 0.5 && short[side] <= room + 0.5,
@@ -2896,9 +3216,9 @@
         }
       };
       const control = (el) => el.matches(CONTROL) || !!el.querySelector(CONTROL);
-      for (const row of document.body.querySelectorAll("*")) {
+      for (const row of rowEls) {
         // A settings row's end (its value, its control) is `endline`'s: at the row's end, under the name or not.
-        if (!seen(row) || row.matches(".settings-row")) continue;
+        if (row.matches(".settings-row")) continue;
         const s = style(row);
         if (!s.display.includes("flex") || s.flexDirection !== "row" || s.flexWrap !== "wrap" || s.direction === "rtl")
           continue;
@@ -2907,12 +3227,12 @@
         if (!toEnd && !["normal", "flex-start", "flow-start", "start", "left"].includes(s.justifyContent)) continue;
         const kids = flow(row);
         if (kids.length < 2) continue;
-        const r = row.getBoundingClientRect();
+        const r = rect(row);
         const start = r.left + parseFloat(s.borderLeftWidth) + parseFloat(s.paddingLeft);
         const end = r.right - parseFloat(s.borderRightWidth) - parseFloat(s.paddingRight);
         const lines = [];
         for (const kid of kids) {
-          const k = kid.getBoundingClientRect();
+          const k = rect(kid);
           const line = lines.find((l) => sameLine(l.box, k));
           if (line) line.kids.push([kid, k]);
           else lines.push({ box: k, kids: [[kid, k]] });
@@ -2947,23 +3267,54 @@
    * A picture's own size (an image, a video, a canvas) waits on its file decoding, so the two tabs can catch it at
    * different moments: it is never a tie between two sheets, and `cascadeorder` leaves it out.
    */
-  const LOADED = "img,image,video,canvas,iframe,object,embed";
-  const orderValue = (el, s, p) =>
-    (p === "width" || p === "height") && el.matches(LOADED) ? "" : s.getPropertyValue(p);
-  const rendered = (measure) => {
-    const pin = document.createElement("style");
-    pin.textContent = "*{content-visibility:visible!important}";
-    document.head.append(pin);
+  const LOADED_TAGS = new Set(["IMG", "IMAGE", "image", "VIDEO", "CANVAS", "IFRAME", "OBJECT", "EMBED"]);
+  const ORDER_CAMEL = ORDER_PROPS.map((p) => p.replace(/-([a-z])/g, (_, c) => c.toUpperCase()));
+  const WIDTH_IDX = ORDER_PROPS.indexOf("width");
+  const HEIGHT_IDX = ORDER_PROPS.indexOf("height");
+  const orderValueAt = (isLoaded, s, pi) =>
+    isLoaded && (pi === WIDTH_IDX || pi === HEIGHT_IDX) ? "" : s[ORDER_CAMEL[pi]];
+  const reverseTab = () => document.documentElement.hasAttribute("data-geo-rev");
+  let cvPin = null;
+  let lastStylesHadCv = false;
+  const withVisibleContent = (measure) => {
+    if (reverseTab()) return measure();
+    if (!cvPin) {
+      cvPin = document.createElement("style");
+      cvPin.textContent = "*{content-visibility:visible!important}";
+      document.head.append(cvPin);
+    }
+    cvPin.disabled = false;
     try {
       return measure();
     } finally {
-      pin.remove();
+      cvPin.disabled = true;
     }
+  };
+  const hashAllStyles = (all) => {
+    const n = all.length;
+    const out = new Array(n);
+    const pn = ORDER_CAMEL.length;
+    for (let ei = 0; ei < n; ei++) {
+      const el = all[ei];
+      const s = getComputedStyle(el);
+      const isLoaded = LOADED_TAGS.has(el.tagName);
+      let h = 0x811c9dc5;
+      for (let pi = 0; pi < pn; pi++) {
+        const v = orderValueAt(isLoaded, s, pi);
+        for (let i = 0; i < v.length; i++) h = Math.imul(h ^ v.charCodeAt(i), 16777619);
+        h = Math.imul(h ^ 0x7c, 16777619);
+      }
+      out[ei] = h >>> 0;
+    }
+    return out;
   };
 
   window.geometry = {
     /** Puts a captured screen in the page and waits for the type its words use. */
     async load(html) {
+      loadSeq += 1;
+      lastStackKey = "";
+      lastStylesHadCv = false;
       document.body.innerHTML = html;
       // The tests' DOM measures nothing, so a captured popover says it has no room (-24px) and its cap folds it to
       // nothing: it gets the window's, as Radix gives a card on a side with the room.
@@ -2993,9 +3344,45 @@
       stackToolbars();
       seenOf = new Map();
       srHiddenOf = new Map();
-      const out = [];
-      for (const rule of Object.values(rules)) rule(out);
-      return out.map(({ node, ...f }) => (kitOnly(f.el) && kitOnly(f.box) && node ? { ...f, at: placeOf(node) } : f));
+      styleOfEl = new Map();
+      rectOfEl = new Map();
+      surfaceOfStyle = new Map();
+      sigOfEl = new Map();
+      wordsOfEl = new Map();
+      placeOfEl = new Map();
+      flowOfEl = new Map();
+      flowNodesOfEl = new Map();
+      ownTextOfEl = new Map();
+      visibleTextOfEl = new Map();
+      glyphOfEl = new Map();
+      markOfEl = new Map();
+      contentRectOfEl = new Map();
+      inFloatOfEl = new Map();
+      containedOfEl = new Map();
+      rotatedOfEl = new Map();
+      queryDocCache = new Map();
+      queryBodyCache = new Map();
+      lengthCache = new Map();
+      cardsCache = null;
+      allEls = [...document.body.querySelectorAll("*")];
+      detectActive = true;
+      try {
+        seenEls = [];
+        rowEls = [];
+        ownTextSeenEls = [];
+        for (let i = 0; i < allEls.length; i++) {
+          const el = allEls[i];
+          if (!seen(el)) continue;
+          seenEls.push(el);
+          if (isRow(style(el))) rowEls.push(el);
+          if (ownText(el)) ownTextSeenEls.push(el);
+        }
+        const out = [];
+        for (const rule of Object.values(rules)) rule(out);
+        return out.map(({ node, ...f }) => (kitOnly(f.el) && kitOnly(f.box) && node ? { ...f, at: placeOf(node) } : f));
+      } finally {
+        detectActive = false;
+      }
     },
     /**
      * `cascadeorder`: one hash per element over what a tie between two sheets can change, for `check.ts` to compare
@@ -3003,36 +3390,60 @@
      */
     styles() {
       stackToolbars();
-      return rendered(() =>
-        [...document.body.querySelectorAll("*")].map((el) => {
+      const all = [...document.body.querySelectorAll("*")];
+      if (reverseTab()) {
+        lastStylesHadCv = false;
+        return hashAllStyles(all);
+      }
+      // Avoid injecting/toggling `*{content-visibility:visible!important}` unless an element actually uses
+      // `content-visibility != visible`; prevents two full-DOM style/layout invalidations on every layout.
+      let hasCv = getComputedStyle(document.body).contentVisibility !== "visible";
+      if (!hasCv) {
+        const hashes = new Array(all.length);
+        const pn = ORDER_CAMEL.length;
+        for (let i = 0; i < all.length; i++) {
+          const el = all[i];
           const s = getComputedStyle(el);
+          if (s.contentVisibility !== "visible") {
+            hasCv = true;
+            break;
+          }
+          const isLoaded = LOADED_TAGS.has(el.tagName);
           let h = 0x811c9dc5;
-          for (const p of ORDER_PROPS) {
-            const v = orderValue(el, s, p);
-            for (let i = 0; i < v.length; i++) h = Math.imul(h ^ v.charCodeAt(i), 16777619);
+          for (let pi = 0; pi < pn; pi++) {
+            const v = orderValueAt(isLoaded, s, pi);
+            for (let j = 0; j < v.length; j++) h = Math.imul(h ^ v.charCodeAt(j), 16777619);
             h = Math.imul(h ^ 0x7c, 16777619);
           }
-          return h >>> 0;
-        }),
-      );
+          hashes[i] = h >>> 0;
+        }
+        if (!hasCv) {
+          lastStylesHadCv = false;
+          return hashes;
+        }
+      }
+      lastStylesHadCv = true;
+      return withVisibleContent(() => hashAllStyles(all));
     },
     styleOf(indices) {
-      return rendered(() => {
+      const read = () => {
         const all = [...document.body.querySelectorAll("*")];
         const index = new Map(all.map((el, i) => [el, i]));
         return indices.map((i) => {
           const el = all[i];
           const s = getComputedStyle(el);
+          const isLoaded = LOADED_TAGS.has(el.tagName);
           const signature = sig(el);
           return {
             el: signature,
             at: kitOnly(signature) ? placeOf(el) : undefined,
             parent: index.get(el.parentElement) ?? -1,
             props: ORDER_PROPS,
-            values: ORDER_PROPS.map((p) => orderValue(el, s, p)),
+            values: ORDER_PROPS.map((_, pi) => orderValueAt(isLoaded, s, pi)),
           };
         });
-      });
+      };
+      return lastStylesHadCv ? withVisibleContent(read) : read();
     },
     /**
      * What opens from another layer stacks above it: a profile card (a popover), a popover from it, a confirm dialog from
