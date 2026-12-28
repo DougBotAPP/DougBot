@@ -26,9 +26,10 @@ import {
   Locked,
   Menu,
   MenuItem,
+  Spinner,
 } from "@dougbot/ui";
 import { useNavigate, useRouterState } from "@tanstack/react-router";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { lazy, Suspense, useCallback, useEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { useTranslation } from "react-i18next";
 import { useApi } from "@/api/context";
@@ -36,18 +37,22 @@ import { openLivePage } from "@/components/live/open";
 import { SaveAsApp } from "@/components/local-apps/SaveAsApp";
 import { useOrg } from "@/components/org-context";
 import { useLocalAppsOn } from "@/components/SidebarSetup";
-import { ScrollTestDialog } from "@/components/scroll-test/ScrollTestDialog";
 import { useMatchMedia } from "@/hooks/useMatchMedia";
 import { copyText } from "@/lib/context-menu";
 import { useToast } from "@/lib/toast";
 import { ArtifactMoreMenu, type DownloadFormat, useArtifactDownload, useDeleteArtifact } from "./ArtifactActions";
 import { useAuthorName, type ViewerItem } from "./ArtifactViewer";
-import { ApprovedChip, ApproveVersion, useApprovedVersions } from "./DeliveryKit";
-import { ImageLightbox } from "./ImageLightbox";
-import { QrPeekButton } from "./QrPeek";
+import { ApprovedChip, ApproveVersion, useApprovedVersions } from "./DeliveryApproval";
 import { useFileShare } from "./ShareDialog";
 import { UploadButton, useDriveUpload } from "./Upload";
-import { ArtifactContentView, TableEditor } from "./views";
+
+const ArtifactContentView = lazy(() => import("./views").then((m) => ({ default: m.ArtifactContentView })));
+const TableEditor = lazy(() => import("./views").then((m) => ({ default: m.TableEditor })));
+const ImageLightbox = lazy(() => import("./ImageLightbox").then((m) => ({ default: m.ImageLightbox })));
+const ScrollTestDialog = lazy(() =>
+  import("@/components/scroll-test/ScrollTestDialog").then((m) => ({ default: m.ScrollTestDialog })),
+);
+const QrPeekButton = lazy(() => import("./QrPeek").then((m) => ({ default: m.QrPeekButton })));
 
 const SHEET_QUERY = "(max-width: 640px)";
 
@@ -170,7 +175,9 @@ export function ArtifactViewer({
     });
   };
   const moveRef = useRef(move);
-  moveRef.current = move;
+  useEffect(() => {
+    moveRef.current = move;
+  });
   const many = at >= 0;
   // "2 de 4": beside Baixar, or leading the line under the title on a phone's sheet.
   const place = many && set ? t("files.nav.place", { index: at + 1, count: set.length }) : null;
@@ -270,7 +277,11 @@ export function ArtifactViewer({
         />
       )}
       {a && <ApproveVersion artifact={a} compact={sheet} />}
-      {picture && <QrPeekButton load={loadPicture} compact={sheet} />}
+      {picture && (
+        <Suspense fallback={null}>
+          <QrPeekButton load={loadPicture} compact={sheet} />
+        </Suspense>
+      )}
       {canSaveApp && a && (
         <SaveAsApp
           orgId={org.id}
@@ -325,76 +336,86 @@ export function ArtifactViewer({
   if (image && a && a.content.kind === "file") {
     const video = previewKind(a.content.contentType) === "video";
     return (
-      <ImageLightbox
-        artifact={a}
-        pictures={pictures}
-        picture={video ? null : api.artifacts.pictureUrl(org.id, a.id, { version: a.shownVersion, size: "view" })}
-        video={video}
-        details={details}
-        set={many ? set : undefined}
-        at={at}
-        viewerRef={viewerRef}
-        moved={moved}
-        prevRef={prevRef}
-        nextRef={nextRef}
-        onMove={move}
-        onJump={jump}
-        onDownload={download}
-        onShare={a.inDrive !== false ? () => share.open(a) : null}
-        onClose={onClose}
-        notes={
-          old && (
-            <div className="row lightbox__old" role="status">
-              <span className="small">{t("artifacts.viewing", { version: a.shownVersion, latest: a.version })}</span>
-              <Button size="sm" onClick={() => onVersion(undefined)}>
-                {t("artifacts.backToLatest")}
-              </Button>
-            </div>
-          )
-        }
-        content={
-          // A picture of the set starts afresh: fitted, its zoom gone.
-          <ArtifactContentView
-            key={a.id}
-            content={a.content}
-            title={a.title}
-            source={{ id: a.id, version: a.shownVersion, agentId: a.createdBy.id }}
-            onSwipe={many ? move : undefined}
-            onPull={onClose}
-          />
-        }
-        preload={set?.map((item, i) =>
-          Math.abs(i - at) <= PRELOAD_AHEAD ? (
-            <Preload key={item.id} item={item} bytes={item === prev || item === next} />
-          ) : null,
-        )}
-        versions={versioned && a.version > 1 ? <Versions artifact={a} onVersion={onVersion} /> : null}
-        more={
-          <>
-            {!video && <QrPeekButton load={loadPicture} compact />}
-            <ApproveVersion artifact={a} compact />
-            <ArtifactMoreMenu
-              artifact={a}
-              onDelete={() => remover.ask(a)}
-              onScrollTest={scrollTestable ? () => setScrollTestOpen(true) : undefined}
-            />
-          </>
-        }
-        dialogs={
-          <>
-            {remover.dialog}
-            {share.dialog}
-            {scrollTestable && (
-              <ScrollTestDialog
-                orgId={org.id}
-                artifactId={a.id}
-                open={scrollTestOpen}
-                onClose={() => setScrollTestOpen(false)}
+      <Suspense fallback={null}>
+        <ImageLightbox
+          artifact={a}
+          pictures={pictures}
+          picture={video ? null : api.artifacts.pictureUrl(org.id, a.id, { version: a.shownVersion, size: "view" })}
+          video={video}
+          details={details}
+          set={many ? set : undefined}
+          at={at}
+          viewerRef={viewerRef}
+          moved={moved}
+          prevRef={prevRef}
+          nextRef={nextRef}
+          onMove={move}
+          onJump={jump}
+          onDownload={download}
+          onShare={a.inDrive !== false ? () => share.open(a) : null}
+          onClose={onClose}
+          notes={
+            old && (
+              <div className="row lightbox__old" role="status">
+                <span className="small">{t("artifacts.viewing", { version: a.shownVersion, latest: a.version })}</span>
+                <Button size="sm" onClick={() => onVersion(undefined)}>
+                  {t("artifacts.backToLatest")}
+                </Button>
+              </div>
+            )
+          }
+          content={
+            // A picture of the set starts afresh: fitted, its zoom gone.
+            <Suspense fallback={<Spinner />}>
+              <ArtifactContentView
+                key={a.id}
+                content={a.content}
+                title={a.title}
+                source={{ id: a.id, version: a.shownVersion, agentId: a.createdBy.id }}
+                onSwipe={many ? move : undefined}
+                onPull={onClose}
               />
-            )}
-          </>
-        }
-      />
+            </Suspense>
+          }
+          preload={set?.map((item, i) =>
+            Math.abs(i - at) <= PRELOAD_AHEAD ? (
+              <Preload key={item.id} item={item} bytes={item === prev || item === next} />
+            ) : null,
+          )}
+          versions={versioned && a.version > 1 ? <Versions artifact={a} onVersion={onVersion} /> : null}
+          more={
+            <>
+              {!video && (
+                <Suspense fallback={null}>
+                  <QrPeekButton load={loadPicture} compact />
+                </Suspense>
+              )}
+              <ApproveVersion artifact={a} compact />
+              <ArtifactMoreMenu
+                artifact={a}
+                onDelete={() => remover.ask(a)}
+                onScrollTest={scrollTestable ? () => setScrollTestOpen(true) : undefined}
+              />
+            </>
+          }
+          dialogs={
+            <>
+              {remover.dialog}
+              {share.dialog}
+              {scrollTestable && scrollTestOpen && (
+                <Suspense fallback={null}>
+                  <ScrollTestDialog
+                    orgId={org.id}
+                    artifactId={a.id}
+                    open={scrollTestOpen}
+                    onClose={() => setScrollTestOpen(false)}
+                  />
+                </Suspense>
+              )}
+            </>
+          }
+        />
+      </Suspense>
     );
   }
   return (
@@ -481,14 +502,16 @@ export function ArtifactViewer({
               />
             ) : (
               // A picture of the set starts afresh: fitted, its zoom gone.
-              <ArtifactContentView
-                key={a.id}
-                content={a.content}
-                title={a.title}
-                source={{ id: a.id, version: a.shownVersion, agentId: a.createdBy.id }}
-                onSwipe={many ? move : undefined}
-                onPull={onClose}
-              />
+              <Suspense fallback={<Spinner />}>
+                <ArtifactContentView
+                  key={a.id}
+                  content={a.content}
+                  title={a.title}
+                  source={{ id: a.id, version: a.shownVersion, agentId: a.createdBy.id }}
+                  onSwipe={many ? move : undefined}
+                  onPull={onClose}
+                />
+              </Suspense>
             )}
             {next && (
               <Button
@@ -604,11 +627,13 @@ function Editor({ artifact, onDone }: { artifact: ArtifactDetail; onDone: (saved
       <p className="small muted">{t("artifacts.editing", { version: artifact.version + 1 })}</p>
       <Locked when={save.isPending}>
         {content.kind === "table" && (
-          <TableEditor
-            columns={content.columns}
-            rows={content.rows}
-            onChange={(rows) => setContent({ ...content, rows })}
-          />
+          <Suspense fallback={<Spinner />}>
+            <TableEditor
+              columns={content.columns}
+              rows={content.rows}
+              onChange={(rows) => setContent({ ...content, rows })}
+            />
+          </Suspense>
         )}
         <Field label={t("artifacts.note")} id="artifact-note">
           <Input value={note} placeholder={t("artifacts.notePlaceholder")} onChange={(e) => setNote(e.target.value)} />

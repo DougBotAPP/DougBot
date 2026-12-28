@@ -1,4 +1,4 @@
-import { AUTO_MODEL, isAutoModel, modelProvider } from "@dougbot/providers";
+import { AUTO_MODEL, isAutoModel, isCustomModel, modelInfo } from "@dougbot/providers/catalog";
 import type { TFunction } from "i18next";
 import type {
   AgentBrain,
@@ -16,6 +16,15 @@ import type {
 import { accountTitle } from "./ai-accounts";
 import { planLabel, planMark, planOfAccount } from "./no-ai";
 import { AUTO, keyNamedAfterProvider, providerLabel, shownKeys } from "./providers";
+
+const isOpenRouterModel = (model: string) =>
+  model.includes("/") && !isCustomModel(model) && !model.startsWith("commandcode:");
+
+/** Matches `@dougbot/providers`'s `modelProvider` without pulling server SDKs into browser bundles. */
+export const modelProvider = (model: string) =>
+  isCustomModel(model)
+    ? "custom"
+    : (modelInfo(model)?.provider ?? (isOpenRouterModel(model) ? "openrouter" : undefined));
 
 export const AGENT_FALLBACK_MODES: readonly AgentFallbackMode[] = ["inherit", "custom", "pinned"];
 

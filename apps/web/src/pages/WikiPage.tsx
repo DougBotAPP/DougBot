@@ -18,7 +18,7 @@ import {
 import { useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
 import type { TFunction } from "i18next";
-import { Fragment, type ReactNode, useEffect, useId, useMemo, useState } from "react";
+import { type DragEvent, Fragment, lazy, type ReactNode, Suspense, useEffect, useId, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useApi } from "@/api/context";
 import { AgentAvatar } from "@/components/AgentAvatar";
@@ -26,11 +26,7 @@ import { GitHubMark } from "@/components/GitHubMark";
 import { HelpLink } from "@/components/HelpLink";
 import { ErrorState, LoadingCards, LoadingList } from "@/components/Loading";
 import { useOrg } from "@/components/org-context";
-import { WikiGraphView } from "@/components/WikiGraph";
 import { ObsidianMark } from "@/components/wiki/ObsidianMark";
-import { WikiAudienceDialog } from "@/components/wiki/WikiAudience";
-import { WikiBulkAgentsDialog, WikiBulkDeleteDialog, WikiTrash } from "@/components/wiki/WikiBulk";
-import { useVaultDrop, VaultDropOverlay, WikiImportDialog } from "@/components/wiki/WikiImport";
 import { AuthorAvatar, PageOutline, WikiReader } from "@/components/wiki/WikiReader";
 import { useDirectory } from "@/hooks/useDirectory";
 import { useRightHandLook } from "@/hooks/useRightHandLook";
@@ -40,6 +36,66 @@ import type { VaultFile } from "@/lib/obsidian";
 import { useToast } from "@/lib/toast";
 import "./wiki.css";
 import { typingInField } from "@/lib/keys";
+
+const WikiGraphView = lazy(() => import("@/components/WikiGraph").then((m) => ({ default: m.WikiGraphView })));
+const WikiAudienceDialog = lazy(() =>
+  import("@/components/wiki/WikiAudience").then((m) => ({ default: m.WikiAudienceDialog })),
+);
+const WikiBulkAgentsDialog = lazy(() =>
+  import("@/components/wiki/WikiBulk").then((m) => ({ default: m.WikiBulkAgentsDialog })),
+);
+const WikiBulkDeleteDialog = lazy(() =>
+  import("@/components/wiki/WikiBulk").then((m) => ({ default: m.WikiBulkDeleteDialog })),
+);
+const WikiTrash = lazy(() => import("@/components/wiki/WikiBulk").then((m) => ({ default: m.WikiTrash })));
+const WikiImportDialog = lazy(() =>
+  import("@/components/wiki/WikiImport").then((m) => ({ default: m.WikiImportDialog })),
+);
+const VaultDropOverlay = lazy(() =>
+  import("@/components/wiki/WikiImport").then((m) => ({ default: m.VaultDropOverlay })),
+);
+
+const hasDropFiles = (dt: DataTransfer | null) => Array.from(dt?.types ?? []).includes("Files");
+
+function snapshotDrop(dt: DataTransfer): DataTransfer {
+  const files = Array.from(dt.files ?? []);
+  const entries = Array.from(dt.items ?? []).map((item) => item.webkitGetAsEntry?.() ?? null);
+  return {
+    files: files as unknown as FileList,
+    items: entries.map((entry) => ({ webkitGetAsEntry: () => entry })) as unknown as DataTransferItemList,
+  } as DataTransfer;
+}
+
+/** Drag a vault anywhere on the wiki without eagerly pulling the import parser into the page bundle. */
+function useWikiVaultDrop(onFiles: (files: Promise<VaultFile[]>) => void, enabled: boolean) {
+  const [depth, setDepth] = useState(0);
+  const props = enabled
+    ? {
+        onDragEnter: (e: DragEvent) => {
+          if (!hasDropFiles(e.dataTransfer)) return;
+          e.preventDefault();
+          setDepth((d) => d + 1);
+        },
+        onDragOver: (e: DragEvent) => {
+          if (!hasDropFiles(e.dataTransfer)) return;
+          e.preventDefault();
+          if (e.dataTransfer) e.dataTransfer.dropEffect = "copy";
+        },
+        onDragLeave: (e: DragEvent) => {
+          if (!hasDropFiles(e.dataTransfer)) return;
+          setDepth((d) => Math.max(0, d - 1));
+        },
+        onDrop: (e: DragEvent) => {
+          if (!hasDropFiles(e.dataTransfer)) return;
+          e.preventDefault();
+          setDepth(0);
+          const snap = snapshotDrop(e.dataTransfer);
+          onFiles(import("@/lib/obsidian").then((m) => m.filesFromDrop(snap)));
+        },
+      }
+    : {};
+  return { over: enabled && depth > 0, props };
+}
 
 /** The suggested start (Visão geral, Processos/Como trabalhamos, Glossário), in the UI language. */
 export function starterPages(t: TFunction) {
@@ -124,7 +180,7 @@ export function WikiPage({ slug, newTitle }: { slug?: string; newTitle?: string 
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   });
-  const drop = useVaultDrop((files) => setImporting({ files }), writes && importing === null && writing === null);
+  const drop = useWikiVaultDrop((files) => setImporting({ files }), writes && importing === null && writing === null);
 
   let center: ReactNode;
   if (tree.isError && !tree.data) center = <ErrorState error={tree.error} onRetry={() => void tree.refetch()} />;
@@ -139,8 +195,18 @@ export function WikiPage({ slug, newTitle }: { slug?: string; newTitle?: string 
         onTag={setTag}
       />
     );
-  else if (view === "graph") center = <WikiGraphView onOpen={() => setView("home")} />;
-  else if (view === "trash") center = <WikiTrash />;
+  else if (view === "graph")
+    center = (
+      <Suspense fallback={<LoadingCards count={2} />}>
+        <WikiGraphView onOpen={() => setView("home")} />
+      </Suspense>
+    );
+  else if (view === "trash")
+    center = (
+      <Suspense fallback={<LoadingCards count={2} />}>
+        <WikiTrash />
+      </Suspense>
+    );
   else if (slug) center = <WikiReader key={slug} slug={slug} pages={pages} onCreate={startNew} onTag={setTag} />;
   else if (tree.isLoading) center = <LoadingCards count={4} />;
   else if (pages.length === 0)
@@ -203,8 +269,16 @@ export function WikiPage({ slug, newTitle }: { slug?: string; newTitle?: string 
         )}
         {center}
       </div>
-      {drop.over && <VaultDropOverlay />}
-      {importing && <WikiImportDialog files={importing.files} onClose={() => setImporting(null)} />}
+      {drop.over && (
+        <Suspense fallback={null}>
+          <VaultDropOverlay />
+        </Suspense>
+      )}
+      {importing && (
+        <Suspense fallback={null}>
+          <WikiImportDialog files={importing.files} onClose={() => setImporting(null)} />
+        </Suspense>
+      )}
     </div>
   );
 }
@@ -394,27 +468,35 @@ function WikiNav({
   return (
     <aside className="wiki-nav" data-open={open || undefined} aria-label={t("wiki.nav")}>
       {audienceFolder !== null && (
-        <WikiAudienceDialog folder={audienceFolder} onClose={() => setAudienceFolder(null)} />
+        <Suspense fallback={null}>
+          <WikiAudienceDialog folder={audienceFolder} onClose={() => setAudienceFolder(null)} />
+        </Suspense>
       )}
       {deleting && (
-        <WikiBulkDeleteDialog
-          target={{ folder: deleting.folder }}
-          count={deleting.count}
-          what={{ kind: "folder", name: deleting.folder }}
-          onClose={() => setDeleting(null)}
-        />
+        <Suspense fallback={null}>
+          <WikiBulkDeleteDialog
+            target={{ folder: deleting.folder }}
+            count={deleting.count}
+            what={{ kind: "folder", name: deleting.folder }}
+            onClose={() => setDeleting(null)}
+          />
+        </Suspense>
       )}
       {bulk === "delete" && (
-        <WikiBulkDeleteDialog
-          target={{ ids: [...selected] }}
-          count={selected.size}
-          what={{ kind: "pages" }}
-          onClose={() => setBulk(null)}
-          onDone={stopSelecting}
-        />
+        <Suspense fallback={null}>
+          <WikiBulkDeleteDialog
+            target={{ ids: [...selected] }}
+            count={selected.size}
+            what={{ kind: "pages" }}
+            onClose={() => setBulk(null)}
+            onDone={stopSelecting}
+          />
+        </Suspense>
       )}
       {bulk === "agents" && (
-        <WikiBulkAgentsDialog ids={[...selected]} onClose={() => setBulk(null)} onDone={stopSelecting} />
+        <Suspense fallback={null}>
+          <WikiBulkAgentsDialog ids={[...selected]} onClose={() => setBulk(null)} onDone={stopSelecting} />
+        </Suspense>
       )}
       <div className="wiki-nav__head">
         <b>{t("wiki.title")}</b>
@@ -771,7 +853,9 @@ function WikiHome({
                 </div>
               )}
               <button type="button" className="wiki-minigraph" onClick={onGraph} aria-label={t("wiki.openGraph")}>
-                <WikiGraphView mini />
+                <Suspense fallback={null}>
+                  <WikiGraphView mini />
+                </Suspense>
                 <span className="wiki-minigraph__label">
                   <Icon name="diagram" size={14} />
                   {t("wiki.openGraph")}

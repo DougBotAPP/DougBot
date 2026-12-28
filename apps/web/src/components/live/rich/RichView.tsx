@@ -1,7 +1,7 @@
 import { isRichColor, isRichHref, type RichDoc, type RichRun } from "@dougbot/live/rich";
 import { cx } from "@dougbot/ui";
 import type { CSSProperties, ReactNode } from "react";
-import { listNumbers, paragraphDomAttrs } from "./schema";
+import { listNumbers, paragraphDomAttrs } from "../text-dom";
 import "./rich.css";
 
 /**

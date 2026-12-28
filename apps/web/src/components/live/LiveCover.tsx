@@ -1,9 +1,8 @@
 import type { ArtifactContent, ArtifactLiveContent, LivePresent, PresenceSummary } from "@dougbot/client";
 import { useApi, useLivePresence } from "@dougbot/client";
 import { joinNames } from "@dougbot/client/lib/format";
-import { colName } from "@dougbot/live";
 import { type SlidesPreview, THEMES } from "@dougbot/live/slides";
-import { type SheetPreview, sheetList, sheetLocale } from "@dougbot/live/spreadsheet";
+import { colName, type SheetPreview, sheetList, sheetLocale } from "@dougbot/live/spreadsheet";
 import { AvatarStack, cx } from "@dougbot/ui";
 import { type CSSProperties, createContext, type ReactNode, useContext, useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -11,7 +10,7 @@ import { useOrg } from "@/components/org-context";
 import { CanvasMini } from "./canvas/CanvasMini";
 import { DocCover } from "./document/DocCover";
 import { relocalize } from "./live-cover-helpers";
-import { PeerFace, usePeerLooks } from "./peers";
+import { PeerFace, usePeerName } from "./peer-face";
 import { SlideThumb } from "./slides/SlideThumb";
 import "./covers.css";
 
@@ -57,28 +56,25 @@ export function useHere(fileId: string): LivePresent[] {
 export function HereFaces({ fileId, className }: { fileId: string; className?: string }) {
   const { t } = useTranslation();
   const here = useHere(fileId);
-  const looks = usePeerLooks();
+  const nameOf = usePeerName();
   if (here.length === 0) return null;
   const label = t("live.shell.presence.inNow", {
     names: joinNames(
-      here.map((p) => looks(p).name),
+      here.map((p) => nameOf(p)),
       t,
     ),
   });
   return (
     <AvatarStack className={cx("lf-here", className)} role="img" aria-label={label}>
-      {here.slice(0, HERE_FACES).map((p) => {
-        const look = looks(p);
-        return (
-          <PeerFace
-            key={`${p.kind}:${p.id}`}
-            user={{ kind: p.kind, id: p.id }}
-            name={look.name}
-            size="xs"
-            working={p.kind === "agent" && p.mode === "editing"}
-          />
-        );
-      })}
+      {here.slice(0, HERE_FACES).map((p) => (
+        <PeerFace
+          key={`${p.kind}:${p.id}`}
+          user={{ kind: p.kind, id: p.id }}
+          name={nameOf(p)}
+          size="xs"
+          working={p.kind === "agent" && p.mode === "editing"}
+        />
+      ))}
     </AvatarStack>
   );
 }
