@@ -191,6 +191,7 @@ export async function buildFolders(out: string, version: string, dougTexts = DOU
     banner: "#!/usr/bin/env node",
     outdir: join(base, "web/runner"),
     naming: "agentes-runner.mjs",
+    minify: true,
     metafile: true,
   });
   if (!runner.success) throw new AggregateError(runner.logs, "the runner didn't bundle");
@@ -204,6 +205,7 @@ export async function buildFolders(out: string, version: string, dougTexts = DOU
     banner: "#!/usr/bin/env node",
     outdir: join(base, "web/install"),
     naming: "doug.js",
+    minify: true,
     metafile: true,
   });
   if (!doug.success) throw new AggregateError(doug.logs, "the doug command didn't bundle");
@@ -215,6 +217,8 @@ export async function buildFolders(out: string, version: string, dougTexts = DOU
     target: "bun",
     outdir: join(server, "lib"),
     external: EXTERNAL,
+    splitting: true,
+    minify: true,
     metafile: true,
   });
   if (!built.success) throw new AggregateError(built.logs, "the server didn't bundle");

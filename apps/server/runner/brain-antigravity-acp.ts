@@ -205,7 +205,7 @@ export interface AgyAcpSetup {
   /** Streamed text holds back this many characters (the longest secret − 1). */
   hold: number;
   /** Tests: the timings. */
-  timing?: { wakeWaitMs?: number; wakeSettleMs?: number; silenceMs?: number; exitGraceMs?: number };
+  timing?: { wakeWaitMs?: number; wakeSettleMs?: number; silenceMs?: number; exitGraceMs?: number; deltaMs?: number };
 }
 
 /**
@@ -219,9 +219,30 @@ export async function runAntigravityAcpTurn(t: AgyAcpSetup): Promise<"fallback" 
   const wakeWaitMs = t.timing?.wakeWaitMs ?? AGY_WAKE_WAIT_MS;
   const wakeSettleMs = t.timing?.wakeSettleMs ?? AGY_WAKE_SETTLE_MS;
   const silenceMs = t.timing?.silenceMs ?? AGY_ACP_SILENCE_MS;
+  const deltaMs = t.timing?.deltaMs ?? 50;
   let ended = false;
+  let reasoningBuf = "";
+  let reasoningTimer: ReturnType<typeof setTimeout> | null = null;
+  const flushReasoning = () => {
+    if (reasoningTimer) clearTimeout(reasoningTimer);
+    reasoningTimer = null;
+    if (!reasoningBuf) return;
+    const chunk = reasoningBuf;
+    reasoningBuf = "";
+    if (!ended) opts.emit({ type: "reasoning_delta", text: chunk });
+  };
   const emit = (event: CodexBrainEvent) => {
     if (ended) return;
+    if (event.type === "reasoning_delta") {
+      if (!event.text) return;
+      reasoningBuf += event.text;
+      if (!reasoningTimer) {
+        reasoningTimer = setTimeout(flushReasoning, deltaMs);
+        reasoningTimer.unref?.();
+      }
+      return;
+    }
+    flushReasoning();
     if (event.type === "done" || event.type === "error") ended = true;
     opts.emit(event);
   };
@@ -516,6 +537,10 @@ export async function runAntigravityAcpTurn(t: AgyAcpSetup): Promise<"fallback" 
     liveTurns.delete(input.runId);
     clearInterval(ticker);
     clearTimeout(s.killTimer);
+    if (reasoningTimer) {
+      clearTimeout(reasoningTimer);
+      reasoningTimer = null;
+    }
     opts.signal.removeEventListener("abort", onAbort);
     conn.close();
     child.stdin?.end();

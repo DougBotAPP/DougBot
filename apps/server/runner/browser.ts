@@ -15,6 +15,7 @@ import { chmod, mkdir, readFile, readlink, rename, rm, writeFile } from "node:fs
 import os from "node:os";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
+import { promisify } from "node:util";
 import { isStartPage, NEW_TAB_URL, START_FILE } from "@dougbot/adapters/browser-start";
 import { AGENT_BROWSER_PROFILE, AGENT_STATE_DIR } from "@dougbot/adapters/command-policy";
 import { cgroupCounters } from "@dougbot/adapters/host-stats";
@@ -83,7 +84,7 @@ import { bootId } from "./lock";
 import { CRASH_WORDS, pageLocale } from "./page-words";
 import { agentFolderName, isInside, ownedSafely } from "./paths";
 import type { Spawn } from "./scope-gate";
-import { spawn, spawnSync } from "./spawn";
+import { execFile, spawn, spawnSync } from "./spawn";
 import { prepareStartPage, type StartPageData } from "./start-page";
 import { adoptStateDir } from "./state-dir";
 import {
@@ -931,16 +932,72 @@ export class ChromeStartError extends Error {
   }
 }
 
+const execFileAsync = promisify(execFile);
+const LOOPBACK_HEX = os.endianness() === "BE" ? "7F000001" : "0100007F";
+const ANY_HEX = "00000000";
+
+/** Parses Linux `/proc/net/tcp` listening IPv4 sockets on 127.0.0.1/0.0.0.0 for `port`; true iff at least one listens and all belong to `uid`. */
+export function procNetTcpOwnsPort(content: string, port: number, uid: number): boolean {
+  const portHex = port.toString(16).toUpperCase().padStart(4, "0");
+  let matched = 0;
+  for (const line of content.split("\n")) {
+    const cols = line.trim().split(/\s+/);
+    if (cols.length < 8 || cols[3] !== "0A") continue;
+    const local = cols[1] ?? "";
+    const sep = local.indexOf(":");
+    if (sep < 0) continue;
+    const ip = local.slice(0, sep).toUpperCase();
+    const p = local.slice(sep + 1).toUpperCase();
+    if (p !== portHex || (ip !== LOOPBACK_HEX && ip !== ANY_HEX)) continue;
+    if (Number(cols[7]) !== uid) return false;
+    matched++;
+  }
+  return matched > 0;
+}
+
+/** Async port-ownership check: reads `/proc/net/tcp` on Linux (zero fork, zero event-loop block), falling back to async `ss`. */
+async function defaultOwnsPort(port: number): Promise<boolean> {
+  const uid = process.getuid?.();
+  if (uid === undefined) return false;
+  if (process.platform === "linux") {
+    try {
+      return procNetTcpOwnsPort(await readFile("/proc/net/tcp", "utf8"), port, uid);
+    } catch {
+      // Restricted procfs or unavailable: fall back to async `ss`.
+    }
+  }
+  try {
+    const { stdout } = await execFileAsync("ss", ["-Htln", "-e"], { encoding: "utf8", timeout: 1000 });
+    const rows = (stdout ?? "").split("\n").filter((line) => {
+      const cols = line.trim().split(/\s+/);
+      const local = cols[3] ?? "";
+      return (
+        cols[0] === "LISTEN" &&
+        (local.startsWith("127.0.0.1:") || local.startsWith("0.0.0.0:")) &&
+        Number(local.slice(local.lastIndexOf(":") + 1)) === port
+      );
+    });
+    return rows.length > 0 && rows.every((line) => Number(/\buid:(\d+)\b/.exec(line)?.[1]) === uid);
+  } catch {
+    return false;
+  }
+}
+
 /**
  * When Chrome's output says it exited for a library the dynamic loader
  * couldn't find: every library `ldd` finds missing (the loader stops at the
  * first), else the ones the loader named. Empty for any other exit.
  */
-function missingLibraries(exe: string, output: string): string[] {
+async function missingLibraries(exe: string, output: string): Promise<string[]> {
   const named = [...output.matchAll(/error while loading shared libraries: ([^:\s]+)/g)].map((m) => m[1] as string);
   if (named.length === 0) return [];
-  const ldd = spawnSync("ldd", [exe], { encoding: "utf8", timeout: 5000 });
-  const all = [...(ldd.stdout ?? "").matchAll(/^\s*(\S+) => not found$/gm)].map((m) => m[1] as string);
+  let stdout = "";
+  try {
+    stdout = (await execFileAsync("ldd", [exe], { encoding: "utf8", timeout: 5000 })).stdout ?? "";
+  } catch (err) {
+    stdout = typeof (err as { stdout?: unknown }).stdout === "string" ? ((err as { stdout: string }).stdout ?? "") : "";
+  }
+  const all = [...stdout.matchAll(/^\s*(\S+) => not found$/gm)].map((m) => m[1] as string);
   return all.length > 0 ? all : named;
 }
 
@@ -962,22 +1019,7 @@ export async function launchChrome(
   profile: string,
   env?: Record<string, string>,
   start: Spawn = spawn,
-  ownsPort: (port: number) => boolean = (port) => {
-    const uid = process.getuid?.();
-    if (uid === undefined) return false;
-    const result = spawnSync("ss", ["-Htln", "-e"], { encoding: "utf8", timeout: 1000 });
-    if (result.status !== 0) return false;
-    const rows = (result.stdout ?? "").split("\n").filter((line) => {
-      const cols = line.trim().split(/\s+/);
-      const local = cols[3] ?? "";
-      return (
-        cols[0] === "LISTEN" &&
-        (local.startsWith("127.0.0.1:") || local.startsWith("0.0.0.0:")) &&
-        Number(local.slice(local.lastIndexOf(":") + 1)) === port
-      );
-    });
-    return rows.length > 0 && rows.every((line) => Number(/\buid:(\d+)\b/.exec(line)?.[1]) === uid);
-  },
+  ownsPort: (port: number) => boolean | Promise<boolean> = defaultOwnsPort,
 ): Promise<OwnChrome> {
   const portFile = path.join(profile, "DevToolsActivePort");
   const fixedPort = Number(args.find((arg) => arg.startsWith("--remote-debugging-port="))?.split("=")[1] ?? 0);
@@ -1031,7 +1073,7 @@ export async function launchChrome(
       // Its last words can arrive after its exit; a process it started may hold the pipe open, so not for long.
       await Promise.race([outputClosed, new Promise((r) => setTimeout(r, 500))]);
       const detail = output.trim();
-      const missing = missingLibraries(exe, output);
+      const missing = await missingLibraries(exe, output);
       if (missing.length > 0) {
         throw new ChromeStartError(missingLibrariesText(missing), `missing ${missing.join(", ")}: ${detail}`, missing);
       }
@@ -1050,7 +1092,7 @@ export async function launchChrome(
     // port, wait for its HTTP endpoint and retain the browser websocket path.
     let port = fixedPort;
     let wsPath = "";
-    if (fixedPort && ownsPort(fixedPort)) {
+    if (fixedPort && (await ownsPort(fixedPort))) {
       try {
         const reply = await fetch(`http://127.0.0.1:${fixedPort}/json/version`, {
           signal: AbortSignal.timeout(300),
@@ -1076,7 +1118,7 @@ export async function launchChrome(
       Number.isInteger(port) &&
       port > 0 &&
       port < 65536 &&
-      (!fixedPort || (port === fixedPort && validPath && ownsPort(fixedPort)))
+      (!fixedPort || (port === fixedPort && validPath && (await ownsPort(fixedPort))))
     ) {
       if (!child.pid) break;
       started = true;
@@ -1156,12 +1198,16 @@ export async function launchChromeBehind(
   });
   if (!opened) return launchChrome(exe, args, profile, env);
   const said = async () => (await readFile(log, "utf8").catch(() => "")).trim().slice(-4000);
-  const find = () => {
-    const out = spawnSync("ps", ["-A", "-o", "pid=", "-o", "command="], {
-      encoding: "utf8",
-      timeout: QUICK_TIMEOUT_MS,
-    });
-    return chromeMainPid(out.stdout ?? "", profile);
+  const find = async () => {
+    try {
+      const { stdout } = await execFileAsync("ps", ["-A", "-o", "pid=", "-o", "command="], {
+        encoding: "utf8",
+        timeout: QUICK_TIMEOUT_MS,
+      });
+      return chromeMainPid(stdout ?? "", profile);
+    } catch {
+      return null;
+    }
   };
   const alive = (pid: number) => {
     try {
@@ -1188,7 +1234,7 @@ export async function launchChromeBehind(
         );
       }
       looked = Date.now();
-      pid = find();
+      pid = await find();
       if (pid === null && Date.now() - begun >= BEHIND_SEEN_MS) {
         throw new ChromeStartError("Chrome closed while starting", await said());
       }

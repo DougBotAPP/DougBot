@@ -100,11 +100,27 @@ export function usbmuxFrame(message: Record<string, string | number>, tag: numbe
   return Buffer.concat([head, body]);
 }
 
+function readPrefix(chunks: Buffer[], len: number): Buffer {
+  const first = chunks[0];
+  if (first && first.length >= len) return first.subarray(0, len);
+  const out = Buffer.allocUnsafe(len);
+  let at = 0;
+  for (const c of chunks) {
+    const take = Math.min(c.length, len - at);
+    c.copy(out, at, 0, take);
+    at += take;
+    if (at >= len) break;
+  }
+  return out;
+}
+
 /** Sends one message on a fresh socket and reads one answer; the socket stays open (a `Connect` keeps it). */
 function ask(socketPath: string, message: Record<string, string | number>, timeoutMs = 5000) {
   return new Promise<{ reply: Record<string, Plist>; socket: net.Socket }>((resolve, reject) => {
     const socket = net.connect(socketPath);
-    let got = Buffer.alloc(0);
+    const chunks: Buffer[] = [];
+    let total = 0;
+    let length: number | null = null;
     const timer = setTimeout(() => done(new Error("usbmuxd didn't answer")), timeoutMs);
     const done = (err: Error | null, reply?: Record<string, Plist>) => {
       clearTimeout(timer);
@@ -118,10 +134,14 @@ function ask(socketPath: string, message: Record<string, string | number>, timeo
     socket.on("error", (err) => done(err));
     socket.on("connect", () => socket.write(usbmuxFrame(message, 1)));
     socket.on("data", (chunk: Buffer) => {
-      got = Buffer.concat([got, chunk]);
-      if (got.length < 16) return;
-      const length = got.readUInt32LE(0);
-      if (got.length < length) return;
+      chunks.push(chunk);
+      total += chunk.length;
+      if (length === null) {
+        if (total < 16) return;
+        length = readPrefix(chunks, 4).readUInt32LE(0);
+      }
+      if (total < length) return;
+      const got = chunks.length === 1 ? (chunks[0] as Buffer) : Buffer.concat(chunks, total);
       const rest = got.subarray(length);
       try {
         const reply = parsePlist(got.subarray(16, length).toString("utf8"));

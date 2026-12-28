@@ -1543,6 +1543,9 @@ export class CodexAppServers implements CodexAppRunner {
       let tail = "";
       const hold = opts.redact ? Math.max(0, opts.redactHold ?? 0) : 0;
       let timer: ReturnType<typeof setTimeout> | null = null;
+      let reasoningBuf = "";
+      let reasoningTail = "";
+      let reasoningTimer: ReturnType<typeof setTimeout> | null = null;
       /** Commands and changes Codex started (an approval names its item; a change's files are only here). */
       const items = new Map<string, Record<string, unknown>>();
       /** Approvals end with the turn: one still waiting for a person is refused then. */
@@ -1560,7 +1563,7 @@ export class CodexAppServers implements CodexAppRunner {
       };
 
       /** Sends the text so far; a batch (`whole` false) keeps back its last `hold` characters for the next one. */
-      const flush = (whole = true) => {
+      const flushText = (whole = true) => {
         if (timer) clearTimeout(timer);
         timer = null;
         if (!buf && !(whole && tail)) return;
@@ -1570,10 +1573,31 @@ export class CodexAppServers implements CodexAppRunner {
         tail = out.slice(cut);
         if (cut > 0) opts.emit({ type: "text_delta", text: out.slice(0, cut) });
       };
+      const flushReasoning = (whole = true) => {
+        if (reasoningTimer) clearTimeout(reasoningTimer);
+        reasoningTimer = null;
+        if (!reasoningBuf && !(whole && reasoningTail)) return;
+        const out = redact(reasoningTail + reasoningBuf);
+        reasoningBuf = "";
+        const cut = whole ? out.length : Math.max(0, out.length - hold);
+        reasoningTail = out.slice(cut);
+        if (cut > 0) opts.emit({ type: "reasoning_delta", text: out.slice(0, cut) });
+      };
+      const flush = (whole = true) => {
+        flushReasoning(whole);
+        flushText(whole);
+      };
       const addText = (t: string) => {
         if (!t) return;
+        if (reasoningBuf || reasoningTail) flushReasoning(true);
         buf += t;
-        if (!timer) timer = setTimeout(() => flush(false), deltaMs);
+        if (!timer) timer = setTimeout(() => flushText(false), deltaMs);
+      };
+      const addReasoning = (t: string) => {
+        if (!t) return;
+        if (buf || tail) flushText(true);
+        reasoningBuf += t;
+        if (!reasoningTimer) reasoningTimer = setTimeout(() => flushReasoning(false), deltaMs);
       };
       const emit = (e: CodexBrainEvent) => {
         flush();
@@ -1777,7 +1801,7 @@ export class CodexAppServers implements CodexAppRunner {
           case "item/reasoning/summaryTextDelta": {
             if (compacting) return;
             const delta = str(params.delta);
-            if (delta) emit({ type: "reasoning_delta", text: delta });
+            if (delta) addReasoning(delta);
             return;
           }
           case "item/started":

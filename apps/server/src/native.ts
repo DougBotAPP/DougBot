@@ -18,49 +18,103 @@
 import { randomBytes } from "node:crypto";
 import { chmodSync, existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import os from "node:os";
-import { join, resolve, win32 } from "node:path";
+import { join, posix, resolve, win32 } from "node:path";
 import { format, parseArgs } from "node:util";
-import { exeName, sidecarDirs } from "@dougbot/adapters";
 import { dougbotEnv } from "@dougbot/adapters/env-names";
-import { loadConfig } from "@dougbot/config";
-import {
-  createDatabase,
-  DatabaseInUseError,
-  dumpPglite,
-  folderLockFile,
-  folderVersion,
-  isEmptyFolder,
-  openPglite,
-  PG_MAJOR,
-  PGLITE_VERSION,
-  PgMajorMismatchError,
-  pgliteUrl,
-  restorePglite,
-} from "@dougbot/db";
-import { passwordLinkByEmail, passwordLinkNobody, passwordLinkNote } from "@dougbot/engine";
-import { INSTALL_DOCS_URL } from "@dougbot/i18n/help";
-import { envEntries, upsertEnv } from "@dougbot/setup/src/lib";
+import { docsUrl } from "@dougbot/i18n/docs";
 import { nativeDataFolder } from "../../../scripts/native-package-data";
-import { expandHome } from "../runner/config";
-import { acquireLock, type LockResult } from "../runner/lock";
-import { RotatingFile } from "../runner/logfile";
-import {
-  launchdPlistPath,
-  launchdPlistText,
-  removeUserService,
-  type ServiceDefinition,
-  startLaunchAgent,
-  startUserUnit,
-  systemdUnitPath,
-  systemdUnitText,
-  systemdUserAvailable,
-  userServiceStatus,
-} from "../runner/service";
-import { createLogger } from "./logger";
-import { commandOrigin } from "./public-tunnel";
-import { EXIT_OTHER_BUILD, prepareDatabase, startServer } from "./start";
-import { printTelemetry } from "./telemetry";
+import type { LockResult } from "../runner/lock";
+import type { ServiceDefinition } from "../runner/service";
 import { version } from "./version";
+
+/** Matches `EXIT_OTHER_BUILD` in `./start`, kept inline so lightweight commands (`version`, `help`, `service`) skip loading the full server graph. */
+const EXIT_OTHER_BUILD = 6;
+/** Matches `PG_MAJOR` and `PGLITE_VERSION` in `@dougbot/db` (verified by `native.test.ts`). */
+const PG_MAJOR = 18;
+const PGLITE_VERSION = "0.5.8";
+const INSTALL_DOCS_URL = docsUrl("en", "install-on-a-server");
+
+const pgliteUrl = (folder: string) => `pglite://${folder.startsWith("/") ? "" : "/"}${folder}`;
+
+const expandHome = (p: string): string => {
+  if (p === "~") return os.homedir();
+  if (p.startsWith("~/") || p.startsWith("~\\")) return join(os.homedir(), p.slice(2));
+  return resolve(p);
+};
+
+const exeName = (name: string, platform: NodeJS.Platform = process.platform) =>
+  platform === "win32" && !name.toLowerCase().endsWith(".exe") ? `${name}.exe` : name;
+
+function sidecarDirs(sources: { platform?: NodeJS.Platform; execPath?: string; argv1?: string | undefined } = {}) {
+  const platform = sources.platform ?? process.platform;
+  const p = platform === "win32" ? win32 : posix;
+  const execPath = sources.execPath ?? process.execPath;
+  const argv1 = "argv1" in sources ? sources.argv1 : process.argv[1];
+  const dirs: string[] = [];
+  for (const from of [execPath, argv1]) {
+    if (!from) continue;
+    const here = p.dirname(from);
+    dirs.push(here, p.join(here, "bin"), p.join(here, "..", "bin"));
+  }
+  return [...new Set(dirs)];
+}
+
+const ENV_LINE = /^\s*(?:export\s+)?([A-Za-z_][A-Za-z0-9_]*)\s*=\s*(.*)$/;
+
+function unquoteEnvValue(raw: string): string {
+  const quote = raw[0];
+  if ((quote === "'" || quote === '"') && raw.length >= 2 && raw.endsWith(quote)) {
+    const inner = raw.slice(1, -1);
+    return quote === '"' ? inner.replace(/\\([\\"])/g, "$1") : inner;
+  }
+  return raw.replace(/\s+#.*$/, "");
+}
+
+function quoteEnvValue(value: string): string {
+  const flat = value.replace(/[\r\n]/g, "");
+  if (/^[\w@%+=:,./-]*$/.test(flat)) return flat;
+  if (!flat.includes("'")) return `'${flat}'`;
+  return `"${flat.replace(/[\\"]/g, "\\$&")}"`;
+}
+
+function envEntries(content: string): Map<string, string> {
+  const entries = new Map<string, string>();
+  for (const line of content.split("\n")) {
+    const match = ENV_LINE.exec(line);
+    if (match?.[1]) entries.set(match[1], unquoteEnvValue((match[2] ?? "").trim()));
+  }
+  return entries;
+}
+
+function upsertEnv(content: string, entries: Record<string, string>): string {
+  const wanted = new Map(Object.entries(entries));
+  const written = new Set<string>();
+  const lines: string[] = [];
+  for (const line of content.split("\n")) {
+    const key = ENV_LINE.exec(line)?.[1];
+    const value = key === undefined ? undefined : wanted.get(key);
+    if (key === undefined || value === undefined) lines.push(line);
+    else if (!written.has(key)) {
+      written.add(key);
+      lines.push(`${key}=${quoteEnvValue(value)}`);
+    }
+  }
+  const missing = [...wanted].filter(([key]) => !written.has(key));
+  if (missing.length > 0) {
+    while (lines.length > 0 && lines[lines.length - 1] === "") lines.pop();
+    for (const [key, value] of missing) lines.push(`${key}=${quoteEnvValue(value)}`);
+    lines.push("");
+  }
+  return lines.join("\n");
+}
+
+const errorName = (error: unknown) => (error instanceof Error ? error.name : "");
+const escapeXml = (s: string) =>
+  s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+const quoteSystemdArg = (s: string) =>
+  /^[\w./:-]+$/.test(s)
+    ? s
+    : `"${s.replace(/\\/g, "\\\\").replace(/"/g, '\\"').replace(/\$/g, "$$$$").replace(/%/g, "%%")}"`;
 
 export const EXIT = { ok: 0, error: 1, locked: 3, upgrade: 4, port: 5, otherBuild: EXIT_OTHER_BUILD } as const;
 /** The ports a new folder may take, first free one first; not 3000, which the Docker install and dev tools use. */
@@ -227,7 +281,8 @@ export function nativeSidecars(
 }
 
 /** Everything the console prints also goes to `logs/server.log`. */
-function teeLogs(file: string) {
+async function teeLogs(file: string) {
+  const { RotatingFile } = await import("../runner/logfile");
   const log = new RotatingFile(file);
   for (const name of ["log", "info", "warn", "error", "debug"] as const) {
     const print = console[name].bind(console);
@@ -256,8 +311,9 @@ const fail = (code: number, message: string) => {
  * One process per folder; released when this one exits. Then the folder as the last command left it: a
  * restore stopped between moving the old database aside and putting the new one in its place is finished.
  */
-function lockFolder(dir: string): LockResult {
+async function lockFolder(dir: string): Promise<LockResult> {
   mkdirSync(dir, { recursive: true, mode: 0o700 });
+  const { acquireLock } = await import("../runner/lock");
   const lock = acquireLock(dir, "server", { file: LOCK_FILE });
   if (!lock.ok) return lock;
   process.once("exit", lock.release);
@@ -319,19 +375,20 @@ async function run(dir: string, untilStdinEnds = false): Promise<number> {
   const files = nativeFiles(dir);
   mkdirSync(dir, { recursive: true, mode: 0o700 });
   // From the start: a service's own output may go nowhere (launchd), and this says why it stopped.
-  teeLogs(files.log);
-  const lock = lockFolder(dir);
+  await teeLogs(files.log);
+  const lock = await lockFolder(dir);
   if (!lock.ok) return fail(EXIT.locked, lockedMessage(dir, lock.holder.pid));
   const { port } = await nativeEnv(dir);
   let publicUrl: string;
   if (Number.isInteger(port) && (await portTaken(port))) {
     return fail(EXIT.port, `Port ${port} is taken on this computer. Set another PORT in ${files.env}.`);
   }
+  const { startServer } = await import("./start");
   try {
     publicUrl = (await startServer({ edition: "selfhost", ownHostsOnly: true })).config.PUBLIC_URL;
   } catch (error) {
-    if (error instanceof PgMajorMismatchError) return fail(EXIT.upgrade, error.message);
-    if (error instanceof DatabaseInUseError) return fail(EXIT.locked, error.message);
+    if (errorName(error) === "PgMajorMismatchError") return fail(EXIT.upgrade, (error as Error).message);
+    if (errorName(error) === "DatabaseInUseError") return fail(EXIT.locked, (error as Error).message);
     if ((error as { code?: string }).code === "EADDRINUSE") return fail(EXIT.port, `Port ${port} is taken.`);
     return fail(EXIT.error, `DougBot didn't start: ${error instanceof Error ? error.message : String(error)}`);
   }
@@ -354,9 +411,14 @@ async function run(dir: string, untilStdinEnds = false): Promise<number> {
 }
 
 async function migrate(dir: string): Promise<number> {
-  const lock = lockFolder(dir);
+  const lock = await lockFolder(dir);
   if (!lock.ok) return fail(EXIT.locked, lockedMessage(dir, lock.holder.pid));
   await nativeEnv(dir);
+  const [{ createDatabase }, { createLogger }, { prepareDatabase }] = await Promise.all([
+    import("@dougbot/db"),
+    import("./logger"),
+    import("./start"),
+  ]);
   const database = createDatabase({ url: process.env.DATABASE_URL ?? "", poolMax: 1 });
   try {
     await prepareDatabase(database, createLogger("warn"));
@@ -367,9 +429,10 @@ async function migrate(dir: string): Promise<number> {
 }
 
 async function dump(dir: string, out: string | undefined): Promise<number> {
-  const lock = lockFolder(dir);
+  const lock = await lockFolder(dir);
   if (!lock.ok) return fail(EXIT.locked, lockedMessage(dir, lock.holder.pid));
   const { db } = nativeFiles(dir);
+  const { dumpPglite, isEmptyFolder } = await import("@dougbot/db");
   if (isEmptyFolder(db)) return fail(EXIT.error, `There is no database in ${dir} yet.`);
   const text = await dumpPglite(db);
   if (out) writeFileSync(resolve(out), text, { mode: 0o600 });
@@ -384,10 +447,17 @@ async function dump(dir: string, out: string | undefined): Promise<number> {
  * stops halfway leaves the folder as it was.
  */
 async function restore(dir: string, input: string): Promise<number> {
-  const lock = lockFolder(dir);
+  const lock = await lockFolder(dir);
   if (!lock.ok) return fail(EXIT.locked, lockedMessage(dir, lock.holder.pid));
   const files = nativeFiles(dir);
-  if (folderVersion(files.db)?.pgMajor === PG_MAJOR) {
+  const {
+    folderLockFile,
+    folderVersion,
+    isEmptyFolder,
+    PG_MAJOR: dbPgMajor,
+    restorePglite,
+  } = await import("@dougbot/db");
+  if (folderVersion(files.db)?.pgMajor === dbPgMajor) {
     return fail(EXIT.error, `${files.db} already holds a database. Restore into a new folder (--data) instead.`);
   }
   const text = readFileSync(resolve(input), "utf8");
@@ -417,15 +487,22 @@ async function restore(dir: string, input: string): Promise<number> {
 }
 
 async function check(dir: string): Promise<number> {
-  const lock = lockFolder(dir);
+  const lock = await lockFolder(dir);
   if (!lock.ok) return fail(EXIT.locked, lockedMessage(dir, lock.holder.pid));
   const { db } = nativeFiles(dir);
+  const {
+    folderVersion,
+    isEmptyFolder,
+    openPglite,
+    PG_MAJOR: dbPgMajor,
+    PGLITE_VERSION: dbPgliteVersion,
+  } = await import("@dougbot/db");
   const found = folderVersion(db);
   if (isEmptyFolder(db) || !found) {
     console.log(JSON.stringify({ ok: false, error: `There is no database in ${dir} yet.` }));
     return EXIT.error;
   }
-  if (found.pgMajor !== PG_MAJOR) {
+  if (found.pgMajor !== dbPgMajor) {
     console.log(JSON.stringify({ ok: false, pgMajor: found.pgMajor, pglite: found.pglite }));
     return EXIT.upgrade;
   }
@@ -436,14 +513,19 @@ async function check(dir: string): Promise<number> {
   } finally {
     await pg.close();
   }
-  console.log(JSON.stringify({ ok: true, pgMajor: PG_MAJOR, pglite: PGLITE_VERSION }));
+  console.log(JSON.stringify({ ok: true, pgMajor: dbPgMajor, pglite: dbPgliteVersion }));
   return EXIT.ok;
 }
 
 /** `dougbot-server telemetry`: the next usage report on stdout, as `main.ts telemetry` prints it; sends nothing. */
 async function telemetry(dir: string): Promise<number> {
-  const lock = lockFolder(dir);
+  const lock = await lockFolder(dir);
   if (!lock.ok) return fail(EXIT.locked, lockedMessage(dir, lock.holder.pid));
+  const [{ loadConfig }, { createDatabase, folderVersion }, { printTelemetry }] = await Promise.all([
+    import("@dougbot/config"),
+    import("@dougbot/db"),
+    import("./telemetry"),
+  ]);
   if (!folderVersion(nativeFiles(dir).db)) return fail(EXIT.error, `There is no database in ${dir} yet.`);
   await nativeEnv(dir);
   const config = loadConfig();
@@ -463,8 +545,19 @@ async function telemetry(dir: string): Promise<number> {
  * stopped: its database is the folder's, and only one process opens it.
  */
 async function passwordLink(dir: string, email: string): Promise<number> {
-  const lock = lockFolder(dir);
+  const lock = await lockFolder(dir);
   if (!lock.ok) return fail(EXIT.locked, lockedMessage(dir, lock.holder.pid));
+  const [
+    { loadConfig },
+    { createDatabase, folderVersion },
+    { passwordLinkByEmail, passwordLinkNobody, passwordLinkNote },
+    { commandOrigin },
+  ] = await Promise.all([
+    import("@dougbot/config"),
+    import("@dougbot/db"),
+    import("@dougbot/engine"),
+    import("./public-tunnel"),
+  ]);
   if (!folderVersion(nativeFiles(dir).db)) return fail(EXIT.error, `There is no database in ${dir} yet.`);
   await nativeEnv(dir);
   const config = loadConfig();
@@ -504,36 +597,15 @@ export function serviceDefinition(dir: string, manager: "systemd" | "launchd"): 
 }
 
 /**
- * This folder's service under the older names, when there is one: its file runs `--data <dir>` (`ownsFolder`).
- * agentes.chat's own service, which has those names too, runs its own folder and is never touched.
- */
-function legacyServiceOf(dir: string): typeof LEGACY_SERVICE_NAMES | null {
-  const file =
-    process.platform === "darwin"
-      ? launchdPlistPath(os.homedir(), LEGACY_SERVICE_NAMES.label)
-      : systemdUnitPath(os.homedir(), LEGACY_SERVICE_NAMES.unit);
-  try {
-    return ownsFolder(readFileSync(file, "utf8"), dir) ? LEGACY_SERVICE_NAMES : null;
-  } catch {
-    return null;
-  }
-}
-
-/**
  * Whether a service file (a launchd plist or a systemd unit) runs the server of `dir`: its `--data` is written as this
  * program writes it for `dir` (quoted or escaped alike), and nothing follows it.
  */
 export function ownsFolder(text: string, dir: string): boolean {
   if (text.includes("<plist")) {
-    const mine = launchdPlistText(serviceDefinition(dir, "launchd"));
-    const at = mine.indexOf("<string>--data</string>");
-    const data = mine.slice(at, mine.indexOf("</string>", mine.indexOf("<string>", at + 1)) + "</string>".length);
-    return at >= 0 && text.includes(`${data}\n  </array>`);
+    return text.includes(`<string>--data</string>\n    <string>${escapeXml(dir)}</string>\n  </array>`);
   }
-  const execOf = (unit: string) => unit.split("\n").find((line) => line.startsWith("ExecStart=")) ?? "";
-  const mine = execOf(systemdUnitText(serviceDefinition(dir, "systemd"), "default.target"));
-  const data = mine.slice(mine.lastIndexOf(" --data "));
-  return mine.includes(" --data ") && execOf(text).endsWith(data);
+  const exec = text.split("\n").find((line) => line.startsWith("ExecStart=")) ?? "";
+  return exec.endsWith(` --data ${quoteSystemdArg(dir)}`);
 }
 
 /** Exit codes after which a service isn't started again. */
@@ -545,13 +617,32 @@ const SERVICE_ENV = "DOUGBOT_SERVER_SERVICE" as const;
 const serviceExit = (code: number) =>
   dougbotEnv(process.env, SERVICE_ENV) === "launchd" && FINAL_EXITS.includes(code) ? EXIT.ok : code;
 
-function service(action: string | undefined, dir: string): number {
+async function service(action: string | undefined, dir: string): Promise<number> {
   const d = serviceDefinition(dir, process.platform === "darwin" ? "launchd" : "systemd");
   const print = (line: string) => console.log(line);
   if (process.platform !== "linux" && process.platform !== "darwin") {
     return fail(EXIT.error, "dougbot-server runs as a service on macOS and Linux.");
   }
-  const legacy = legacyServiceOf(dir);
+  const {
+    launchdPlistPath,
+    removeUserService,
+    startLaunchAgent,
+    startUserUnit,
+    systemdUnitPath,
+    systemdUnitText,
+    systemdUserAvailable,
+    userServiceStatus,
+  } = await import("../runner/service");
+  const legacyFile =
+    process.platform === "darwin"
+      ? launchdPlistPath(os.homedir(), LEGACY_SERVICE_NAMES.label)
+      : systemdUnitPath(os.homedir(), LEGACY_SERVICE_NAMES.unit);
+  let legacy: typeof LEGACY_SERVICE_NAMES | null = null;
+  try {
+    if (ownsFolder(readFileSync(legacyFile, "utf8"), dir)) legacy = LEGACY_SERVICE_NAMES;
+  } catch {
+    // no legacy service file
+  }
   if (action === "status") {
     print(userServiceStatus(d) ?? (legacy ? userServiceStatus(legacy) : null) ?? "Not installed.");
     return EXIT.ok;
@@ -622,13 +713,13 @@ async function runCommand(argv: string[]): Promise<number> {
       case "telemetry":
         return await telemetry(dir);
       default:
-        if (command[0] === "service" && command.length <= 2) return service(command[1], dir);
+        if (command[0] === "service" && command.length <= 2) return await service(command[1], dir);
         if (command[0] === "password-link" && command.length === 2) return await passwordLink(dir, command[1] ?? "");
         return fail(EXIT.error, USAGE);
     }
   } catch (error) {
-    if (error instanceof PgMajorMismatchError) return fail(EXIT.upgrade, error.message);
-    if (error instanceof DatabaseInUseError) return fail(EXIT.locked, error.message);
+    if (errorName(error) === "PgMajorMismatchError") return fail(EXIT.upgrade, (error as Error).message);
+    if (errorName(error) === "DatabaseInUseError") return fail(EXIT.locked, (error as Error).message);
     return fail(EXIT.error, error instanceof Error ? error.message : String(error));
   }
 }

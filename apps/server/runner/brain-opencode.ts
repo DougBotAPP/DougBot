@@ -611,6 +611,8 @@ export interface OpencodeTurnOptions {
   platform?: NodeJS.Platform;
   silenceMs?: number;
   exitGraceMs?: number;
+  /** Tests: reasoning delta coalescing window (default 50 ms). */
+  deltaMs?: number;
   /** Tests: the key's own usage endpoint, read to know whether an OpenCode key has the Go plan. */
   fetch?: typeof fetch;
 }
@@ -700,9 +702,30 @@ export function opencodeTurnEnv(input: {
 export async function runOpencodeTurn(input: OpencodeTurnInput, opts: OpencodeTurnOptions): Promise<void> {
   const platform = opts.platform ?? process.platform;
   const windows = platform === "win32";
+  const deltaMs = opts.deltaMs ?? 50;
   let ended = false;
+  let reasoningBuf = "";
+  let reasoningTimer: ReturnType<typeof setTimeout> | null = null;
+  const flushReasoning = () => {
+    if (reasoningTimer) clearTimeout(reasoningTimer);
+    reasoningTimer = null;
+    if (!reasoningBuf) return;
+    const text = reasoningBuf;
+    reasoningBuf = "";
+    if (!ended) opts.emit({ type: "reasoning_delta", text });
+  };
   const emit = (event: CodexBrainEvent) => {
     if (ended) return;
+    if (event.type === "reasoning_delta") {
+      if (!event.text) return;
+      reasoningBuf += event.text;
+      if (!reasoningTimer) {
+        reasoningTimer = setTimeout(flushReasoning, deltaMs);
+        reasoningTimer.unref?.();
+      }
+      return;
+    }
+    flushReasoning();
     if (event.type === "done" || event.type === "error") ended = true;
     opts.emit(event);
   };
@@ -1158,6 +1181,10 @@ export async function runOpencodeTurn(input: OpencodeTurnInput, opts: OpencodeTu
     liveTurns.delete(input.runId);
     clearInterval(silence);
     clearTimeout(s.killTimer);
+    if (reasoningTimer) {
+      clearTimeout(reasoningTimer);
+      reasoningTimer = null;
+    }
     opts.signal.removeEventListener("abort", onAbort);
     conn.close();
     if (!ended) fail("opencode_failed", "OpenCode ended without an answer.", true);

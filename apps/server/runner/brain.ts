@@ -1922,6 +1922,9 @@ export function runTurnOnProcess(
     /** Redacted text kept back from the last batch (`hold`). */
     let tail = "";
     let timer: ReturnType<typeof setTimeout> | null = null;
+    let reasoningBuf = "";
+    let reasoningTail = "";
+    let reasoningTimer: ReturnType<typeof setTimeout> | null = null;
     let settled = false;
     /** A cancel asked the CLI to interrupt the turn (`opts.interrupt`): its result ends the turn as canceled. */
     let interrupting = false;
@@ -2027,7 +2030,7 @@ export function runTurnOnProcess(
       },
     };
     /** Sends the text so far; a batch (`whole` false) keeps back its last `hold` characters for the next one. */
-    const flush = (whole = true) => {
+    const flushText = (whole = true) => {
       if (timer) clearTimeout(timer);
       timer = null;
       if (!buf && !(whole && tail)) return;
@@ -2045,6 +2048,27 @@ export function runTurnOnProcess(
       const cut = whole ? out.length : Math.max(0, out.length - hold);
       tail = out.slice(cut);
       if (cut > 0) opts.emit({ type: "text_delta", text: out.slice(0, cut) });
+    };
+    const flushReasoning = (whole = true) => {
+      if (reasoningTimer) clearTimeout(reasoningTimer);
+      reasoningTimer = null;
+      if (!reasoningBuf && !(whole && reasoningTail)) return;
+      const text = reasoningTail + reasoningBuf;
+      reasoningBuf = "";
+      if (opts.redactTail) {
+        const cut = whole ? text.length : opts.redactTail(text);
+        reasoningTail = text.slice(cut);
+        if (cut > 0) opts.emit({ type: "reasoning_delta", text: redact(text.slice(0, cut)) });
+        return;
+      }
+      const out = redact(text);
+      const cut = whole ? out.length : Math.max(0, out.length - hold);
+      reasoningTail = out.slice(cut);
+      if (cut > 0) opts.emit({ type: "reasoning_delta", text: out.slice(0, cut) });
+    };
+    const flush = (whole = true) => {
+      flushReasoning(whole);
+      flushText(whole);
     };
     const clean = (e: WireBrainEvent): WireBrainEvent => {
       if (e.type === "reasoning_delta") return { type: "reasoning_delta", text: redact(e.text) };
@@ -2125,8 +2149,15 @@ export function runTurnOnProcess(
           continue;
         }
         if (e.type === "text_delta") {
+          if (reasoningBuf || reasoningTail) flushReasoning(true);
           buf += e.text;
-          if (!timer) timer = setTimeout(() => flush(false), deltaMs);
+          if (!timer) timer = setTimeout(() => flushText(false), deltaMs);
+          continue;
+        }
+        if (e.type === "reasoning_delta") {
+          if (buf || tail) flushText(true);
+          reasoningBuf += e.text;
+          if (!reasoningTimer) reasoningTimer = setTimeout(() => flushReasoning(false), deltaMs);
           continue;
         }
         flush();

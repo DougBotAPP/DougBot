@@ -317,8 +317,14 @@ async function refuseUnsafeConfig(ctx: GitContext, cwd: string, deadline: number
 
 const trimOut = (r: GitRun) => r.stdout.trim();
 
+interface CheckoutState {
+  head: string;
+  branch: string;
+  defaultBranch: string;
+}
+
 /** HEAD, the current branch and the remote's default branch of a checkout. */
-async function describeCheckout(ctx: GitContext, cwd: string, deadline: number) {
+async function describeCheckout(ctx: GitContext, cwd: string, deadline: number): Promise<CheckoutState> {
   const [head, branch, remoteHead] = await Promise.all([
     runGit(ctx, ["rev-parse", "--short", "HEAD"], { cwd, deadline }),
     runGit(ctx, ["branch", "--show-current"], { cwd, deadline }),
@@ -332,8 +338,16 @@ async function describeCheckout(ctx: GitContext, cwd: string, deadline: number) 
   };
 }
 
-/** Fetches and fast-forwards the default branch (checked out and clean, or just its ref). Returns a warning, if any. */
-async function update(ctx: GitContext, cwd: string, origin: Remote, deadline: number): Promise<string | undefined> {
+/**
+ * Fetches and fast-forwards the default branch (checked out and clean, or just its ref).
+ * Returns the updated checkout state alongside any warning so callers avoid a second `describeCheckout()`.
+ */
+async function update(
+  ctx: GitContext,
+  cwd: string,
+  origin: Remote,
+  deadline: number,
+): Promise<{ warning?: string; checkout: CheckoutState }> {
   const fetched = await runGit(ctx, [...authArgs(origin), "fetch", "--prune", "--quiet", "origin"], {
     cwd,
     deadline,
@@ -344,23 +358,30 @@ async function update(ctx: GitContext, cwd: string, origin: Remote, deadline: nu
   let defaultBranch = now.defaultBranch;
   if (!defaultBranch) {
     await runGit(ctx, [...authArgs(origin), "remote", "set-head", "origin", "--auto"], { cwd, deadline });
-    defaultBranch = (await describeCheckout(ctx, cwd, deadline)).defaultBranch;
+    const remoteHead = await runGit(ctx, ["symbolic-ref", "--short", "refs/remotes/origin/HEAD"], { cwd, deadline });
+    defaultBranch = remoteHead.code === 0 ? trimOut(remoteHead).replace(/^origin\//, "") : "";
+    now.defaultBranch = defaultBranch;
   }
-  if (!defaultBranch) return "the remote's default branch is unknown";
+  if (!defaultBranch) return { warning: "the remote's default branch is unknown", checkout: now };
   const remote = `refs/remotes/origin/${defaultBranch}`;
   if (branch === defaultBranch) {
     const ff = await runGit(ctx, ["merge", "--ff-only", "--quiet", remote], { cwd, deadline });
-    if (ff.code !== 0) return `${defaultBranch} wasn't moved: it has local changes or commits of its own`;
-    return undefined;
+    if (ff.code !== 0) {
+      return { warning: `${defaultBranch} wasn't moved: it has local changes or commits of its own`, checkout: now };
+    }
+    const movedHead = await runGit(ctx, ["rev-parse", "--short", "HEAD"], { cwd, deadline });
+    if (movedHead.code === 0) now.head = trimOut(movedHead);
+    return { checkout: now };
   }
   const local = `refs/heads/${defaultBranch}`;
   const exists = await runGit(ctx, ["rev-parse", "--verify", "--quiet", local], { cwd, deadline });
-  if (exists.code !== 0) return undefined;
+  if (exists.code !== 0) return { checkout: now };
   const ancestor = await runGit(ctx, ["merge-base", "--is-ancestor", local, remote], { cwd, deadline });
-  if (ancestor.code !== 0) return `${defaultBranch} wasn't moved: it has commits of its own`;
+  if (ancestor.code !== 0)
+    return { warning: `${defaultBranch} wasn't moved: it has commits of its own`, checkout: now };
   const moved = await runGit(ctx, ["update-ref", local, remote], { cwd, deadline });
-  if (moved.code !== 0) return `${defaultBranch} wasn't moved`;
-  return undefined;
+  if (moved.code !== 0) return { warning: `${defaultBranch} wasn't moved`, checkout: now };
+  return { checkout: now };
 }
 
 /** The checkouts already in `repos/` (one `owner/name` level, with a `.git`). */
@@ -721,8 +742,41 @@ export async function gitSync(ctx: GitContext, req: GitSyncRequest): Promise<Mac
   }
   const seconds = Math.max(1, Math.min(GIT_SYNC_LIMITS.maxSeconds, Math.floor(Number(req.timeoutSeconds) || 60)));
   const deadline = Date.now() + seconds * 1000;
-  const out: GitSyncRepo[] = [];
-  for (const w of wanted) {
+  const out: GitSyncRepo[] = new Array(wanted.length);
+  const perPath = new Map<string, Promise<void>>();
+  const withPathLock = async <T>(absPath: string, fn: () => Promise<T>): Promise<T> => {
+    const prev = perPath.get(absPath) ?? Promise.resolve();
+    let release!: () => void;
+    const next = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const tail = prev.then(() => next);
+    perPath.set(absPath, tail);
+    await prev;
+    try {
+      return await fn();
+    } finally {
+      release();
+      if (perPath.get(absPath) === tail) perPath.delete(absPath);
+    }
+  };
+  // Serialize fresh clones within one `gitSync` request so cloning > MAX_CLONES repos in a single call
+  // never self-starves the shared clone slots and returns premature `cloning` replies.
+  let cloneQueue = Promise.resolve();
+  const withCloneOrder = async <T>(fn: () => Promise<T>): Promise<T> => {
+    const prev = cloneQueue;
+    let release!: () => void;
+    cloneQueue = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    await prev;
+    try {
+      return await fn();
+    } finally {
+      release();
+    }
+  };
+  const syncOne = async (w: (typeof wanted)[number]): Promise<GitSyncRepo> => {
     const base: GitSyncRepo = { repo: w.repo, dir: w.dir, status: "failed" };
     try {
       if (ctx.signal.aborted) throw new Error("canceled");
@@ -731,68 +785,89 @@ export async function gitSync(ctx: GitContext, req: GitSyncRequest): Promise<Mac
       if (target.rel === "") throw new RunnerError("bad_request", "dir can't be your folder itself");
       base.dir = target.rel;
       base.path = target.abs;
-      // A fresh token also reaches a clone still going (git reads the file when it authenticates).
-      const githubPath = path.join(ctx.gitDir, "github", agentId, `${w.repo}.token`);
-      const githubFile = w.github ? writeSecret(githubPath, w.github) : undefined;
-      const remote = remoteFor(proxy, w.repo, tokenFile, githubFile);
-      const key = `${agentId}\0${target.abs}`;
-      const running = clones.get(key);
-      if (running) {
-        // A clone of this folder is still going (started by an earlier request): `git_clone` waits for it, the
-        // sync before a turn doesn't; neither touches it.
-        out.push(w.clone ? await awaitClone(ctx, running, base, deadline) : cloningReply(running, base));
-        continue;
-      }
-      // No token this time (the App, the repository or the agent's access is gone): none left on disk either.
-      if (!githubFile) rmSync(githubPath, { force: true });
-      if (!target.exists) {
-        if (!w.clone) {
-          out.push({ ...base, status: "missing" });
-          continue;
+      return await withPathLock(target.abs, async () => {
+        // A fresh token also reaches a clone still going (git reads the file when it authenticates).
+        const githubPath = path.join(ctx.gitDir, "github", agentId, `${w.repo}.token`);
+        const githubFile = w.github ? writeSecret(githubPath, w.github) : undefined;
+        const remote = remoteFor(proxy, w.repo, tokenFile, githubFile);
+        const key = `${agentId}\0${target.abs}`;
+        const running = clones.get(key);
+        if (running) {
+          // A clone of this folder is still going (started by an earlier request): `git_clone` waits for it, the
+          // sync before a turn doesn't; neither touches it.
+          return w.clone ? await awaitClone(ctx, running, base, deadline) : cloningReply(running, base);
         }
-        const job = startClone(ctx, key, {
-          repo: w.repo,
-          base,
-          abs: target.abs,
-          remote,
-          proxyRemote: remoteFor(proxy, w.repo, tokenFile),
-          ...(w.github ? { github: w.github } : {}),
-          connection: connectionOf(proxy.base),
-          author,
-        });
-        out.push(await awaitClone(ctx, job, base, deadline, true));
-        continue;
-      }
-      if (!statSync(target.abs).isDirectory() || !existsSync(path.join(target.abs, ".git"))) {
-        throw new Error(`${target.rel} exists and isn't a git checkout`);
-      }
-      // An existing checkout's config may have been changed since it was cloned: only safe keys (`git-guard.ts`).
-      await refuseUnsafeConfig(ctx, target.abs, deadline);
-      await configure(ctx, target.abs, { remote, author }, deadline);
-      let warning: string | undefined;
-      let failure: string | undefined;
-      try {
-        warning = await update(ctx, target.abs, remote, deadline);
-      } catch (err) {
-        failure = err instanceof Error ? err.message : String(err);
-      }
-      const d = await describeCheckout(ctx, target.abs, deadline);
-      out.push({
-        ...base,
-        status: failure ? "failed" : "updated",
-        ...(d.branch ? { branch: d.branch } : {}),
-        ...(d.defaultBranch ? { defaultBranch: d.defaultBranch } : {}),
-        ...(d.head ? { head: d.head } : {}),
-        ...((failure ?? warning) ? { message: (failure ?? warning ?? "").slice(0, GIT_SYNC_LIMITS.message) } : {}),
+        // No token this time (the App, the repository or the agent's access is gone): none left on disk either.
+        if (!githubFile) rmSync(githubPath, { force: true });
+        if (!target.exists) {
+          if (!w.clone) return { ...base, status: "missing" };
+          return await withCloneOrder(async () => {
+            const job = startClone(ctx, key, {
+              repo: w.repo,
+              base,
+              abs: target.abs,
+              remote,
+              proxyRemote: remoteFor(proxy, w.repo, tokenFile),
+              ...(w.github ? { github: w.github } : {}),
+              connection: connectionOf(proxy.base),
+              author,
+            });
+            return await awaitClone(ctx, job, base, deadline, true);
+          });
+        }
+        if (!statSync(target.abs).isDirectory() || !existsSync(path.join(target.abs, ".git"))) {
+          throw new Error(`${target.rel} exists and isn't a git checkout`);
+        }
+        // An existing checkout's config may have been changed since it was cloned: only safe keys (`git-guard.ts`).
+        await refuseUnsafeConfig(ctx, target.abs, deadline);
+        await configure(ctx, target.abs, { remote, author }, deadline);
+        let warning: string | undefined;
+        let failure: string | undefined;
+        let d: CheckoutState | undefined;
+        try {
+          const updated = await update(ctx, target.abs, remote, deadline);
+          warning = updated.warning;
+          d = updated.checkout;
+        } catch (err) {
+          failure = err instanceof Error ? err.message : String(err);
+        }
+        d ??= await describeCheckout(ctx, target.abs, deadline);
+        return {
+          ...base,
+          status: failure ? "failed" : "updated",
+          ...(d.branch ? { branch: d.branch } : {}),
+          ...(d.defaultBranch ? { defaultBranch: d.defaultBranch } : {}),
+          ...(d.head ? { head: d.head } : {}),
+          ...((failure ?? warning) ? { message: (failure ?? warning ?? "").slice(0, GIT_SYNC_LIMITS.message) } : {}),
+        };
       });
     } catch (err) {
       if (err instanceof RunnerError && err.code === "bad_request") throw err;
-      out.push({
+      return {
         ...base,
         message: (err instanceof Error ? err.message : String(err)).slice(0, GIT_SYNC_LIMITS.message),
-      });
+      };
     }
-  }
+  };
+  const SYNC_CONCURRENCY = 4;
+  let nextIndex = 0;
+  let fatal: unknown = null;
+  const workerCount = Math.min(SYNC_CONCURRENCY, wanted.length);
+  await Promise.all(
+    Array.from({ length: workerCount }, async () => {
+      while (!fatal) {
+        const index = nextIndex++;
+        if (index >= wanted.length) return;
+        try {
+          out[index] = await syncOne(wanted[index] as (typeof wanted)[number]);
+        } catch (err) {
+          fatal ??= err;
+          return;
+        }
+      }
+    }),
+  );
+  if (fatal) throw fatal;
   return { repos: out };
 }
 

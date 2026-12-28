@@ -9,8 +9,8 @@
  * when the output isn't a terminal (logs, pipes, --json's stderr in a file).
  */
 import { emitKeypressEvents } from "node:readline";
+import { brandText } from "./brand-text";
 import { dougbotEnv } from "./env";
-import { brandText } from "./lib";
 
 export type Depth = 1 | 4 | 8 | 24;
 

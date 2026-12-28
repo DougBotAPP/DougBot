@@ -9,121 +9,24 @@
 import { mkdirSync, realpathSync, renameSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { setTimeout as sleep } from "node:timers/promises";
 import { dougbotEnv } from "@dougbot/adapters/env-names";
-import {
-  type AgentScope,
-  browserNeeded,
-  MACHINE_PROTOCOL_VERSION,
-  type RunnerTools,
-} from "@dougbot/adapters/machine-protocol";
-import { createTerm, type Spinner, type Term } from "@dougbot/setup/src/term";
-import {
-  addFolder,
-  ControlError,
-  checkFolder,
-  readAgents,
-  removeFolder,
-  resolveAgentHandle,
-  setTool,
-  TOOL_LABELS,
-  TOOL_NAMES,
-} from "./access";
-import { type AgentUser, AgentUsers, agentGid, denySchedulers, systemLauncher } from "./agent-users";
-import { autoUpdateRefusal, looksLikeRunner, updateScript } from "./auto-update";
-import {
-  allowFolder,
-  boxApplies,
-  boxReport,
-  boxStatusJson,
-  enterBox,
-  execInBox,
-  forgetFolder,
-  forgetPins,
-  listenForBox,
-  readFolders,
-  setBoxOff,
-  takeEarlyRestart,
-  takeLock,
-} from "./box";
-import { findChrome } from "./browser";
-import {
-  POLICY_NOT_IN_FORCE_EXIT,
-  PolicyNotInForce,
-  parseBindCheck,
-  verifyBrowserBindPolicy,
-} from "./browser-bind-check";
-import { ensureBrowserBindPolicy, prepareAgents } from "./browser-bind-policy";
-import { browserPortsForUid } from "./browser-ports";
-import { computerNow } from "./computer-now";
-import {
-  accessToStore,
-  configPath,
-  DEFAULT_AGENT_UID_RANGE,
-  defaultWorkBase,
-  effectiveAccess,
-  expandHome,
-  hostOrgHomes,
-  normalizeServerUrl,
-  pairedConfig,
-  parseService,
-  parseUidRange,
-  type RunnerConfig,
-  readConfig,
-  readStoredConfig,
-  runnerHome,
-  type StoredConfig,
-  updateConfig,
-  writeConfig,
-} from "./config";
-import { TOKEN_REFUSED_EXIT } from "./connection";
-import { runnerContained } from "./contained";
-import { runControl } from "./control";
-import {
-  configFromGrant,
-  deviceInfo,
-  prepareWorkspace,
-  previousMachineFor,
-  RESTART_EXIT,
-  RunnerDaemon,
-} from "./daemon";
-import { DesktopManager } from "./desktop";
-import { runDesktopBrowser } from "./desktop-browser";
-import { DesktopSessions, type DesktopSessionsOptions, runnerUser, systemDesktopUser } from "./desktop-session";
-import { localSources, runDoctor } from "./doctor";
+import type { AgentScope, RunnerTools } from "@dougbot/adapters/machine-protocol";
+import type { Spinner, Term } from "@dougbot/setup/src/term";
+import type { AgentUser } from "./agent-users";
+import type { RunnerConfig, StoredConfig } from "./config";
+import type { DesktopSessions, DesktopSessionsOptions } from "./desktop-session";
 import { RUNNER_VERSION } from "./errors";
-import { defaultHostState, HostComputer, readTokenFile, runnerChild } from "./host";
-import { writeJson } from "./json-file";
-import { hasBunTerminal, runningCompiled, thisRunner } from "./launch";
-import { acquireLock, lockedMessage, pidAlive, readLock } from "./lock";
-import { RotatingFile } from "./logfile";
-import { adoptLoginPath } from "./login-path";
-import { LoopbackGuard, loopbackEndpoints, runnerEndpoints } from "./loopback-guard";
-import { MCP_TOKEN_FILE, mcpSocketPath, runMcpRelay, runMcpServer } from "./mcp";
 import { RUNNER_COMMAND, RUNNER_DIR } from "./names";
-import {
-  type DeviceGrant,
-  devicePair,
-  formatUserCode,
-  LINK_CODE,
-  movedFrom,
-  PairingError,
-  redeemIssuedCode,
-  takeEnrollCode,
-  whoCanUse,
-} from "./pairing";
-import { askPark, parkDone } from "./park";
-import { agentWorkspace } from "./paths";
-import { connectVnc, type VncConnection, vncInit } from "./rfb";
-import { boxEnv } from "./selinux";
-import { installService, installSystemService, removeOwnService, serviceStatus, uninstallService } from "./service";
-import { spawnSync } from "./spawn";
-import { askStandby, STANDBY_DEFAULT_MINUTES, STANDBY_MAX_MINUTES, standbyAcked } from "./standby";
+import type { DeviceGrant } from "./pairing";
+import type { VncConnection } from "./rfb";
 import type { DataListener, DataSocket } from "./streams";
-import { runTaskWrapper } from "./tasks";
-import { runnerTerminalUser, systemTerminalUser, Terminals, type TerminalsOptions } from "./terminal";
-import { probeToolchains, TOOLCHAINS_FILE } from "./toolchains";
-import { runWorker } from "./worker";
+import type { TerminalsOptions } from "./terminal";
+
+function expandHome(p: string): string {
+  if (p === "~") return os.homedir();
+  if (p.startsWith("~/") || p.startsWith("~\\")) return path.join(os.homedir(), p.slice(2));
+  return path.resolve(p);
+}
 
 const HELP = `dougbot-runner ${RUNNER_VERSION}: connects this computer to DougBot${RUNNER_COMMAND === "dougbot-runner" ? "" : ` (${RUNNER_COMMAND} is the same command)`}
 
@@ -309,11 +212,13 @@ const managedMessage = (stored: StoredConfig | null) =>
  * did this before entering it.
  */
 async function updateAtStart(home: string, server: string): Promise<number | null> {
+  const [{ runnerContained }, { thisRunner, runningCompiled }, { autoUpdateRefusal, updateScript }, { RESTART_EXIT }] =
+    await Promise.all([import("./contained"), import("./launch"), import("./auto-update"), import("./daemon")]);
   if (runnerContained()) return null;
   const script = thisRunner()[1];
   const refusal = autoUpdateRefusal({
     env: process.env,
-    stored: storedOrNull(home),
+    stored: await storedOrNull(home),
     compiled: runningCompiled(),
     script,
   });
@@ -325,9 +230,10 @@ async function updateAtStart(home: string, server: string): Promise<number | nul
   return RESTART_EXIT;
 }
 
-function storedOrNull(home = runnerHome()): StoredConfig | null {
+async function storedOrNull(home?: string): Promise<StoredConfig | null> {
+  const { readStoredConfig, runnerHome } = await import("./config");
   try {
-    return readStoredConfig(home);
+    return readStoredConfig(home ?? runnerHome());
   } catch {
     return null;
   }
@@ -346,6 +252,23 @@ const isHostComputer = (stored: StoredConfig | null) => stored?.mode === "system
  * installer's frame (DOUGBOT_FRAME=1) it draws on its line and leaves the end to the installer.
  */
 async function pair(p: Parsed): Promise<number> {
+  const [
+    { createTerm },
+    { forgetPins },
+    { configPath, defaultWorkBase, normalizeServerUrl, runnerHome, writeConfig },
+    { configFromGrant, deviceInfo, prepareWorkspace, previousMachineFor },
+    { writeJson },
+    { devicePair, formatUserCode, LINK_CODE, movedFrom, PairingError, redeemIssuedCode, takeEnrollCode, whoCanUse },
+    { probeToolchains, TOOLCHAINS_FILE },
+  ] = await Promise.all([
+    import("@dougbot/setup/src/term"),
+    import("./box"),
+    import("./config"),
+    import("./daemon"),
+    import("./json-file"),
+    import("./pairing"),
+    import("./toolchains"),
+  ]);
   const usage = `Usage: ${RUNNER_COMMAND} pair --server <url> [--enroll-file <path> | --link <code>] [--dir <workspace>] [--name <name>] [--no-exec] [--new]`;
   const term = createTerm();
   term.intro("connect this computer");
@@ -385,7 +308,7 @@ async function pair(p: Parsed): Promise<number> {
     return refuse(err instanceof Error ? err.message : String(err));
   }
   const home = runnerHome();
-  const prev = storedOrNull(home);
+  const prev = await storedOrNull(home);
   const managed = managedMessage(prev);
   if (managed) return refuse(managed);
   // Created only once the connection worked.
@@ -512,6 +435,27 @@ async function pair(p: Parsed): Promise<number> {
 }
 
 async function start(): Promise<number> {
+  const [
+    { MACHINE_PROTOCOL_VERSION },
+    { enterBox, listenForBox, takeEarlyRestart, takeLock },
+    { findChrome },
+    { configPath, readConfig, runnerHome },
+    { TOKEN_REFUSED_EXIT },
+    { RESTART_EXIT, RunnerDaemon },
+    { lockedMessage },
+    { boxEnv },
+    { removeOwnService },
+  ] = await Promise.all([
+    import("@dougbot/adapters/machine-protocol"),
+    import("./box"),
+    import("./browser"),
+    import("./config"),
+    import("./connection"),
+    import("./daemon"),
+    import("./lock"),
+    import("./selinux"),
+    import("./service"),
+  ]);
   const home = runnerHome();
   const config = readConfig(home);
   if (!config) {
@@ -600,6 +544,21 @@ function serviceSafe(code: number) {
  * control protocol only; everything that would be printed goes to the log.
  */
 async function app(): Promise<number> {
+  const [
+    { MACHINE_PROTOCOL_VERSION },
+    { runnerHome },
+    { runControl },
+    { acquireLock },
+    { RotatingFile },
+    { adoptLoginPath },
+  ] = await Promise.all([
+    import("@dougbot/adapters/machine-protocol"),
+    import("./config"),
+    import("./control"),
+    import("./lock"),
+    import("./logfile"),
+    import("./login-path"),
+  ]);
   const home = runnerHome();
   mkdirSync(home, { recursive: true, mode: 0o700 });
   const logFile = path.join(home, "logs", "runner.log");
@@ -656,6 +615,11 @@ async function worker(p: Parsed): Promise<number> {
     console.error("A worker runs as its agent's own user, never as root.");
     return 1;
   }
+  const [{ browserPortsForUid }, { runnerHome }, { runWorker }] = await Promise.all([
+    import("./browser-ports"),
+    import("./config"),
+    import("./worker"),
+  ]);
   const toStderr = (...args: unknown[]) =>
     process.stderr.write(`${args.map((a) => (a instanceof Error ? a.message : String(a))).join(" ")}\n`);
   console.log = toStderr;
@@ -676,6 +640,9 @@ async function worker(p: Parsed): Promise<number> {
 
 /** Internal kernel self-check run by root in the candidate agent slice; prints the /tmp it sees for root to check. */
 async function bindCheck(args: string[]): Promise<number> {
+  const { POLICY_NOT_IN_FORCE_EXIT, PolicyNotInForce, parseBindCheck, verifyBrowserBindPolicy } = await import(
+    "./browser-bind-check"
+  );
   const check = parseBindCheck(args);
   if (!check || process.getuid?.() === 0) {
     console.error("bind-check runs as an agent, started by the runner");
@@ -692,17 +659,30 @@ async function bindCheck(args: string[]): Promise<number> {
 
 const HOST_USAGE = `Usage: ${RUNNER_COMMAND} host [--once] --server <url> --token-file <path> | --token-env <NAME> [--state <dir>] [--name <name>] [--no-exec] [--rotate <orgId>]...`;
 
+interface HostFlags {
+  server: string;
+  tokenFile: string | undefined;
+  tokenEnv: string | undefined;
+  state: string;
+  name: string | undefined;
+  exec: boolean;
+}
+
 /** `host`'s own flags, checked, for the command and for its service. */
-function hostFlags(p: Parsed, defaultState = defaultHostState()) {
+async function hostFlags(p: Parsed, defaultState?: string): Promise<HostFlags | null> {
   const server = flagString(p, "server");
   const tokenFile = flagString(p, "token-file");
   const tokenEnv = flagString(p, "token-env");
   if (!server || (tokenFile === undefined) === (tokenEnv === undefined)) return null;
+  const [{ normalizeServerUrl }, resolvedDefault] = await Promise.all([
+    import("./config"),
+    defaultState !== undefined ? Promise.resolve(defaultState) : import("./host").then((m) => m.defaultHostState()),
+  ]);
   return {
     server: normalizeServerUrl(server),
     tokenFile: tokenFile === undefined ? undefined : path.resolve(expandHome(tokenFile)),
     tokenEnv,
-    state: path.resolve(expandHome(flagString(p, "state") ?? defaultState)),
+    state: path.resolve(expandHome(flagString(p, "state") ?? resolvedDefault)),
     name: flagString(p, "name"),
     exec: !p.flags.has("no-exec"),
   };
@@ -725,7 +705,7 @@ const hostSystemMode = () => process.platform === "linux" && process.getuid?.() 
 async function host(p: Parsed): Promise<number> {
   const once = p.flags.has("once");
   // `--once` writes the homes the agentes app runs itself, and the app keeps those in the home on a Mac too.
-  const flags = once ? hostFlags(p, runnerHome()) : hostFlags(p);
+  const flags = once ? await hostFlags(p, (await import("./config")).runnerHome()) : await hostFlags(p);
   if (!flags) {
     console.error(HOST_USAGE);
     return 1;
@@ -736,6 +716,40 @@ async function host(p: Parsed): Promise<number> {
     console.error(refusal);
     return 1;
   }
+  const [
+    { MACHINE_PROTOCOL_VERSION },
+    { denySchedulers },
+    { enterBox, listenForBox, takeEarlyRestart, takeLock },
+    { findChrome },
+    { ensureBrowserBindPolicy, prepareAgents },
+    { DEFAULT_AGENT_UID_RANGE, readStoredConfig },
+    { RESTART_EXIT },
+    { HostComputer, readTokenFile, runnerChild },
+    { thisRunner },
+    { lockedMessage },
+    { LoopbackGuard, loopbackEndpoints, runnerEndpoints },
+    { boxEnv },
+  ] = await Promise.all([
+    import("@dougbot/adapters/machine-protocol"),
+    import("./agent-users"),
+    import("./box"),
+    import("./browser"),
+    import("./browser-bind-policy"),
+    import("./config"),
+    import("./daemon"),
+    import("./host"),
+    import("./launch"),
+    import("./lock"),
+    import("./loopback-guard"),
+    import("./selinux"),
+  ]);
+  const readStoredSync = (dir: string): StoredConfig | null => {
+    try {
+      return readStoredConfig(dir);
+    } catch {
+      return null;
+    }
+  };
   // In a box where this computer can have one, with every organization's runner inside it (a token in the environment
   // can't reach it: the service's way is a token file).
   if (!flags.tokenEnv) {
@@ -783,7 +797,7 @@ async function host(p: Parsed): Promise<number> {
         agentUids: () => computer.agentUids(),
         uidRange: DEFAULT_AGENT_UID_RANGE,
         services: () => [
-          ...(storedOrNull(flags.state)?.services ?? []),
+          ...(readStoredSync(flags.state)?.services ?? []),
           ...runnerEndpoints(),
           ...loopbackEndpoints([flags.server]),
         ],
@@ -826,7 +840,8 @@ async function host(p: Parsed): Promise<number> {
  * `host --once`: the sync of the desktop app, which runs the homes' runners itself. Single-user homes
  * everywhere, so as the person on Linux too (system mode stays root's service).
  */
-async function hostOnce(flags: NonNullable<ReturnType<typeof hostFlags>>, rotate: string[]): Promise<number> {
+async function hostOnce(flags: HostFlags, rotate: string[]): Promise<number> {
+  const { HostComputer, readTokenFile } = await import("./host");
   const envToken = flags.tokenEnv ? process.env[flags.tokenEnv]?.trim() || null : null;
   const computer = new HostComputer({
     server: flags.server,
@@ -847,8 +862,15 @@ async function hostOnce(flags: NonNullable<ReturnType<typeof hostFlags>>, rotate
 }
 
 /** `service install --host`: `agentes-runner host` as this computer's service (the token from a file). */
-function installHost(p: Parsed, print: (line: string) => void): number {
-  const flags = hostFlags(p);
+function installHost(
+  flags: HostFlags | null,
+  p: Parsed,
+  print: (line: string) => void,
+  svc: {
+    installService: typeof import("./service").installService;
+    installSystemService: typeof import("./service").installSystemService;
+  },
+): number {
   if (!flags?.tokenFile) {
     print(
       `Usage: ${RUNNER_COMMAND} service install --host --server <url> --token-file <path> [--state <dir>] [--no-exec] [--no-start] [--when-idle]`,
@@ -872,8 +894,8 @@ function installHost(p: Parsed, print: (line: string) => void): number {
     ...(flags.exec ? [] : ["--no-exec"]),
   ];
   const whenIdle = p.flags.has("when-idle");
-  if (hostSystemMode()) return installSystemService({ print, args, start: !p.flags.has("no-start"), whenIdle });
-  return installService({ print, args, whenIdle });
+  if (hostSystemMode()) return svc.installSystemService({ print, args, start: !p.flags.has("no-start"), whenIdle });
+  return svc.installService({ print, args, whenIdle });
 }
 
 /**
@@ -921,6 +943,12 @@ const STANDBY_ANSWER_MS = 20_000;
  * runner took the resume.
  */
 async function standby(p: Parsed, on: boolean): Promise<number> {
+  const [
+    { setTimeout: sleep },
+    { runnerHome },
+    { pidAlive, readLock },
+    { askStandby, STANDBY_DEFAULT_MINUTES, STANDBY_MAX_MINUTES, standbyAcked },
+  ] = await Promise.all([import("node:timers/promises"), import("./config"), import("./lock"), import("./standby")]);
   const home = runnerHome();
   const given = flagString(p, "minutes");
   const minutes = on ? (given === undefined ? STANDBY_DEFAULT_MINUTES : Number(given)) : 0;
@@ -955,6 +983,12 @@ const PARK_ANSWER_MS = 85_000;
 
 /** `agentes-runner park` (`park.ts`): prints what the running runner did, `{"desktops":0,"browsers":0}` with none running. */
 async function park(): Promise<number> {
+  const [{ setTimeout: sleep }, { runnerHome }, { pidAlive, readLock }, { askPark, parkDone }] = await Promise.all([
+    import("node:timers/promises"),
+    import("./config"),
+    import("./lock"),
+    import("./park"),
+  ]);
   const home = runnerHome();
   const holder = readLock(home);
   if (!holder || !pidAlive(holder.pid)) {
@@ -980,6 +1014,23 @@ async function park(): Promise<number> {
 
 /** Replaces this script with the server's latest bundle; the pairing and the workspace stay. */
 async function update(): Promise<number> {
+  const [
+    { browserNeeded },
+    { createTerm },
+    { looksLikeRunner },
+    { findChrome },
+    { readConfig },
+    { runningCompiled, thisRunner },
+    { installService, serviceStatus },
+  ] = await Promise.all([
+    import("@dougbot/adapters/machine-protocol"),
+    import("@dougbot/setup/src/term"),
+    import("./auto-update"),
+    import("./browser"),
+    import("./config"),
+    import("./launch"),
+    import("./service"),
+  ]);
   const term = createTerm();
   const refuse = (message: string) => {
     term.intro("update", false);
@@ -987,7 +1038,7 @@ async function update(): Promise<number> {
     if (!term.inherited) term.stop();
     return 1;
   };
-  const stored = storedOrNull();
+  const stored = await storedOrNull();
   if (stored?.managedBy === "desktop")
     return refuse(`${DESKTOP_MANAGED} To update, install the new version of the app.`);
   if (stored?.managedBy === "host") return refuse(HOST_MANAGED);
@@ -1033,10 +1084,38 @@ async function update(): Promise<number> {
   return printed(term, "update", (print) => installService({ print }), `Updated ${script}.`, chrome);
 }
 
-function status(): number {
+async function status(): Promise<number> {
+  const [
+    { MACHINE_PROTOCOL_VERSION },
+    { createTerm },
+    { TOOL_NAMES },
+    { configPath, effectiveAccess, hostOrgHomes, readConfig, readStoredConfig, runnerHome },
+    { DesktopSessions, runnerUser },
+    { hasBunTerminal, runningCompiled },
+    { pidAlive, readLock },
+    { serviceStatus },
+    { runnerTerminalUser, Terminals },
+  ] = await Promise.all([
+    import("@dougbot/adapters/machine-protocol"),
+    import("@dougbot/setup/src/term"),
+    import("./access"),
+    import("./config"),
+    import("./desktop-session"),
+    import("./launch"),
+    import("./lock"),
+    import("./service"),
+    import("./terminal"),
+  ]);
+  const readStoredSync = (dir: string): StoredConfig | null => {
+    try {
+      return readStoredConfig(dir);
+    } catch {
+      return null;
+    }
+  };
   const term = createTerm();
   const home = runnerHome();
-  const stored = storedOrNull(home);
+  const stored = readStoredSync(home);
   const config = readConfig(home);
   // The server's own computer has no connection of its own: one per organization, each in its own home.
   const orgs = !config && isHostComputer(stored) ? hostOrgHomes(home) : [];
@@ -1063,7 +1142,16 @@ function status(): number {
       `${config.server} · workspace ${config.workspace}`,
     );
   } else if (orgs.length) {
-    for (const orgHome of orgs) printOrgConnection(term, orgHome);
+    for (const orgHome of orgs) {
+      const orgStored = readStoredSync(orgHome) ?? {};
+      const orgTools = effectiveAccess(orgStored).tools;
+      term.step(
+        `Connected${orgStored.orgName ? ` to ${orgStored.orgName}` : ""} as "${orgStored.name ?? os.hostname()}"`,
+        `${orgStored.server}${orgStored.workspace ? ` · workspace ${orgStored.workspace}` : ""}`,
+        `tools ${TOOL_NAMES.map((t) => `${t} ${orgTools[t] ? "on" : "off"}`).join(", ")}`,
+        `Config: ${configPath(orgHome)}`,
+      );
+    }
   } else term.fail("Not connected.", isHostComputer(stored) ? HOST_COMPUTER_NOTE : undefined);
   if (running) {
     term.step(
@@ -1074,14 +1162,33 @@ function status(): number {
   // systemd says how the unit is ("(active)", "(inactive)", "(failed)"); launchd and Windows only that it's there.
   if (service && (service.endsWith("(active)") || !service.endsWith(")"))) term.step(`Service: ${service}`);
   else term.warn(service ? `Service: ${service}` : "Service: not installed");
+  const printDesktopAndTerminal = (dir: string, dirTools: RunnerTools | undefined, agentUsers: boolean) => {
+    const quiet = () => undefined;
+    const infos = [
+      [
+        "desktop",
+        "Desktops",
+        new DesktopSessions({ home: dir, log: quiet, user: async (a) => runnerUser(dir, dir, a), agentUsers }).info(),
+      ],
+      [
+        "terminal",
+        "Terminal",
+        new Terminals({ log: quiet, user: async () => runnerTerminalUser(dir), agentUsers }).info(),
+      ],
+    ] as const;
+    for (const [tool, label, info] of infos) {
+      if (!info.available) term.warn(`${label}: unavailable: ${info.reason}`);
+      else if (dirTools?.[tool]) term.step(`${label}: on`);
+      else term.warn(`${label}: off (${RUNNER_COMMAND} tools enable ${tool})`);
+    }
+  };
   // Each organization's agents' desktops and terminal run in its home: their switches are that home's, not this one's.
   if (orgs.length) {
     for (const orgHome of orgs) {
-      const org = storedOrNull(orgHome);
-      printDesktopAndTerminal(term, orgHome, org ? effectiveAccess(org).tools : undefined, org?.mode === "system");
+      const org = readStoredSync(orgHome);
+      printDesktopAndTerminal(orgHome, org ? effectiveAccess(org).tools : undefined, org?.mode === "system");
     }
-  } else
-    printDesktopAndTerminal(term, home, stored ? effectiveAccess(stored).tools : undefined, stored?.mode === "system");
+  } else printDesktopAndTerminal(home, stored ? effectiveAccess(stored).tools : undefined, stored?.mode === "system");
   if (!hasBunTerminal() && !runningCompiled() && process.platform !== "win32") {
     term.text(
       "The install command from Settings > Computers, run again, puts the runner on Bun 1.3.5 or newer (this computer stays connected).",
@@ -1099,56 +1206,31 @@ function status(): number {
 }
 
 /**
- * `status` on the server's own computer: one organization's connection, as its own config has it (the name the server
- * sees, the address, and that home's tools).
- */
-function printOrgConnection(term: Term, home: string) {
-  const stored = storedOrNull(home) ?? {};
-  const tools = effectiveAccess(stored).tools;
-  term.step(
-    `Connected${stored.orgName ? ` to ${stored.orgName}` : ""} as "${stored.name ?? os.hostname()}"`,
-    `${stored.server}${stored.workspace ? ` · workspace ${stored.workspace}` : ""}`,
-    `tools ${TOOL_NAMES.map((t) => `${t} ${tools[t] ? "on" : "off"}`).join(", ")}`,
-    `Config: ${configPath(home)}`,
-  );
-}
-
-/**
- * `status`: whether the agents' desktops and the terminal can run here (what `hello` tells the server), and
- * their switches. In system mode root runs them as each agent's own user, so being root is no reason.
- */
-function printDesktopAndTerminal(term: Term, home: string, tools: RunnerTools | undefined, agentUsers: boolean) {
-  const log = () => undefined;
-  const infos = [
-    [
-      "desktop",
-      "Desktops",
-      new DesktopSessions({ home, log, user: async (a) => runnerUser(home, home, a), agentUsers }).info(),
-    ],
-    ["terminal", "Terminal", new Terminals({ log, user: async () => runnerTerminalUser(home), agentUsers }).info()],
-  ] as const;
-  for (const [tool, label, info] of infos) {
-    if (!info.available) term.warn(`${label}: unavailable: ${info.reason}`);
-    else if (tools?.[tool]) term.step(`${label}: on`);
-    else term.warn(`${label}: off (${RUNNER_COMMAND} tools enable ${tool})`);
-  }
-}
-
-/**
  * For `folders` and `tools`: the connection to change, its home, or a message. On the server's own computer the
  * connection is the organization's, not this home's (`isHostComputer`): the only one is used as it is, and several take
  * `--org <id or name>` (the same homes `status` lists). Nothing there: `pair` refuses, so the message says where the
  * switches are.
  */
-function pairedOrExit(p: Parsed, home: string): { stored: StoredConfig; config: RunnerConfig; home: string } | null {
-  const stored = storedOrNull(home);
+async function pairedOrExit(
+  p: Parsed,
+  home: string,
+): Promise<{ stored: StoredConfig; config: RunnerConfig; home: string } | null> {
+  const { configPath, hostOrgHomes, pairedConfig, readStoredConfig } = await import("./config");
+  const readStoredSync = (dir: string): StoredConfig | null => {
+    try {
+      return readStoredConfig(dir);
+    } catch {
+      return null;
+    }
+  };
+  const stored = readStoredSync(home);
   const config = stored ? pairedConfig(stored, configPath(home)) : null;
   if (config && stored) return { stored, config, home };
   if (!isHostComputer(stored)) {
     console.error(`This computer isn't connected yet. Run: ${RUNNER_COMMAND} pair --server <url>`);
     return null;
   }
-  const orgs = hostOrgHomes(home).map((orgHome) => ({ home: orgHome, stored: storedOrNull(orgHome) ?? {} }));
+  const orgs = hostOrgHomes(home).map((orgHome) => ({ home: orgHome, stored: readStoredSync(orgHome) ?? {} }));
   const wanted = flagString(p, "org");
   const name = (o: (typeof orgs)[number]) => o.stored.orgName ?? "";
   const org =
@@ -1178,17 +1260,22 @@ function pairedOrExit(p: Parsed, home: string): { stored: StoredConfig; config: 
   return { stored: org.stored, config: orgConfig, home: org.home };
 }
 
-function saveAccess(home: string, access: ReturnType<typeof effectiveAccess>) {
+async function saveAccess(home: string, access: ReturnType<typeof import("./config").effectiveAccess>) {
+  const { accessToStore, updateConfig } = await import("./config");
   updateConfig((c) => ({ ...c, access: accessToStore(c, access), exec: access.tools.commands }), home);
 }
 
 /** What `--agent <handle>` says when no agent by that handle uses this computer. */
-const unknownAgent = (given: string, agents: ReturnType<typeof readAgents>) =>
+const unknownAgent = (given: string, agents: { handle: string }[]) =>
   `No agent @${given.replace(/^@/, "")} uses this computer.${agents.length ? ` Known: ${agents.map((x) => `@${x.handle}`).join(", ")}` : " (The list comes from the server: start the runner once.)"}`;
 
 /** `agentes-runner folders …`: the same config the app edits (a running runner applies it at once). */
-function folders(p: Parsed): number {
-  const paired = pairedOrExit(p, runnerHome());
+async function folders(p: Parsed): Promise<number> {
+  const [
+    { addFolder, ControlError, checkFolder, readAgents, removeFolder, resolveAgentHandle },
+    { effectiveAccess, runnerHome },
+  ] = await Promise.all([import("./access"), import("./config")]);
+  const paired = await pairedOrExit(p, runnerHome());
   if (!paired) return 1;
   const [, sub = "list", target] = p.positional;
   const access = effectiveAccess(paired.stored);
@@ -1222,8 +1309,8 @@ function folders(p: Parsed): number {
           return 1;
         }
         const real = checkFolder(target, { runnerHome: paired.home, workspace: paired.config.workspace });
-        saveAccess(paired.home, addFolder(access, real, ids));
-        showToBox(paired.home, real);
+        await saveAccess(paired.home, addFolder(access, real, ids));
+        await showToBox(paired.home, real);
         console.log(
           ids.length
             ? `Allowed ${real} for ${ids.map(nameOf).join(", ")}.`
@@ -1245,8 +1332,11 @@ function folders(p: Parsed): number {
         let next = access;
         if (ids.length) for (const id of ids) next = removeFolder(next, found.path, id);
         else next = removeFolder(next, found.path);
-        saveAccess(paired.home, next);
-        if (!ids.length) forgetFolder(paired.home, found.path);
+        await saveAccess(paired.home, next);
+        if (!ids.length) {
+          const { forgetFolder } = await import("./box");
+          forgetFolder(paired.home, found.path);
+        }
         console.log(ids.length ? `Removed ${found.path} for ${ids.map(nameOf).join(", ")}.` : `Removed ${found.path}.`);
         return 0;
       }
@@ -1266,7 +1356,8 @@ function folders(p: Parsed): number {
 }
 
 /** An allowed folder is shown to the box too, where this computer has one (the next start applies it). */
-function showToBox(home: string, folder: string) {
+async function showToBox(home: string, folder: string) {
+  const { allowFolder, boxApplies } = await import("./box");
   if (!boxApplies(home)) return;
   const shown = allowFolder(home, home, folder, false);
   if (shown.ok)
@@ -1280,11 +1371,19 @@ const BOX_USAGE = `Usage: ${RUNNER_COMMAND} box [status [--json] | off | on | al
  * What a look at the box knows of this home: a runner's own server, or, on the server's own computer (whose home keeps
  * no connection of its own, only its organizations'), their server.
  */
-function boxHome(home: string): { command: "start" | "host"; server: string | null } {
-  const own = storedOrNull(home)?.server;
+async function boxHome(home: string): Promise<{ command: "start" | "host"; server: string | null }> {
+  const { hostOrgHomes, readStoredConfig } = await import("./config");
+  const readStoredSync = (dir: string): StoredConfig | null => {
+    try {
+      return readStoredConfig(dir);
+    } catch {
+      return null;
+    }
+  };
+  const own = readStoredSync(home)?.server;
   if (own) return { command: "start", server: own };
   const orgs = hostOrgHomes(home);
-  const server = orgs.map((h) => storedOrNull(h)?.server).find((v): v is string => Boolean(v));
+  const server = orgs.map((h) => readStoredSync(h)?.server).find((v): v is string => Boolean(v));
   return { command: orgs.length > 0 ? "host" : "start", server: server ?? null };
 }
 
@@ -1299,17 +1398,21 @@ async function boxExec(rest: string[]): Promise<number> {
     console.error("The box is for Linux: the CLIs keep their own sandboxes on this system.");
     return 1;
   }
+  const [{ execInBox }, { runnerHome }] = await Promise.all([import("./box"), import("./config")]);
   const home = runnerHome();
-  return execInBox({ ...boxHome(home), home, log: () => undefined }, command);
+  return execInBox({ ...(await boxHome(home)), home, log: () => undefined }, command);
 }
 
 /** `dougbot-runner box …`: the box the runner runs in on Linux (docs/adr/doug-0108-contained-runner-everywhere.md). */
 async function boxCommand(p: Parsed): Promise<number> {
+  const [{ allowFolder, boxReport, boxStatusJson, forgetFolder, readFolders, setBoxOff }, { runnerHome }] =
+    await Promise.all([import("./box"), import("./config")]);
   const home = runnerHome();
   const [, sub = "status", target] = p.positional;
   switch (sub) {
     case "status": {
-      const report = await boxReport({ ...boxHome(home), home, chrome: findChrome(), log: () => undefined });
+      const { findChrome } = await import("./browser");
+      const report = await boxReport({ ...(await boxHome(home)), home, chrome: findChrome(), log: () => undefined });
       if (p.flags.has("json")) console.log(JSON.stringify(boxStatusJson(report, home)));
       else for (const line of report.lines) console.log(line);
       return 0;
@@ -1371,8 +1474,12 @@ function safeReal(p: string) {
 }
 
 /** `agentes-runner tools …`. */
-function tools(p: Parsed): number {
-  const paired = pairedOrExit(p, runnerHome());
+async function tools(p: Parsed): Promise<number> {
+  const [{ setTool, TOOL_LABELS, TOOL_NAMES }, { effectiveAccess, runnerHome }] = await Promise.all([
+    import("./access"),
+    import("./config"),
+  ]);
+  const paired = await pairedOrExit(p, runnerHome());
   if (!paired) return 1;
   const [, sub = "list", tool] = p.positional;
   const access = effectiveAccess(paired.stored);
@@ -1382,7 +1489,7 @@ function tools(p: Parsed): number {
   }
   if ((sub === "enable" || sub === "disable") && tool && (TOOL_NAMES as readonly string[]).includes(tool)) {
     const t = tool as keyof RunnerTools;
-    saveAccess(paired.home, setTool(access, t, sub === "enable"));
+    await saveAccess(paired.home, setTool(access, t, sub === "enable"));
     console.log(`${TOOL_LABELS[t]} ${sub === "enable" ? "on" : "off"}.`);
     return 0;
   }
@@ -1398,10 +1505,11 @@ const SERVICES_USAGE = `Usage: ${RUNNER_COMMAND} services [list | allow <tcp|udp
  * `agentes-runner services …`: what of this computer's own listeners agents may reach besides DNS. The running
  * runner's guard reads it within 2 s.
  */
-function services(p: Parsed): number {
+async function services(p: Parsed): Promise<number> {
+  const { parseService, runnerHome, updateConfig } = await import("./config");
   const home = runnerHome();
   const [, sub = "list", spec] = p.positional;
-  const listed = storedOrNull(home)?.services ?? [];
+  const listed = (await storedOrNull(home))?.services ?? [];
   if (sub === "list") {
     console.log("Agents reach DNS on this computer (tcp/53, udp/53), the runner's own local proxies, and:");
     console.log(listed.length ? listed.map((s) => `  ${s}`).join("\n") : "  nothing else");
@@ -1433,6 +1541,27 @@ function services(p: Parsed): number {
  * holds the runner's lock: it starts and stops the agent's desktop itself.
  */
 async function desktopCheck(p: Parsed): Promise<number> {
+  const [
+    { createTerm },
+    { readAgents, resolveAgentHandle },
+    { AgentUsers, agentGid, systemLauncher },
+    { DEFAULT_AGENT_UID_RANGE, runnerHome },
+    { prepareWorkspace },
+    { runnerUser, systemDesktopUser },
+    { acquireLock, lockedMessage },
+    { agentWorkspace },
+    { runnerTerminalUser, systemTerminalUser },
+  ] = await Promise.all([
+    import("@dougbot/setup/src/term"),
+    import("./access"),
+    import("./agent-users"),
+    import("./config"),
+    import("./daemon"),
+    import("./desktop-session"),
+    import("./lock"),
+    import("./paths"),
+    import("./terminal"),
+  ]);
   const home = runnerHome();
   const handle = flagString(p, "agent");
   const term = createTerm();
@@ -1445,7 +1574,7 @@ async function desktopCheck(p: Parsed): Promise<number> {
   if (!handle) return stopped(`Usage: ${RUNNER_COMMAND} desktop-check --agent <handle>`);
   const agents = readAgents(home);
   const agent = resolveAgentHandle(agents, handle);
-  const stored = storedOrNull(home);
+  const stored = await storedOrNull(home);
   const workspace = stored?.workspace;
   if (!agent || !workspace) return stopped(unknownAgent(handle, agents));
   const lock = acquireLock(home, "desktop-check");
@@ -1515,6 +1644,12 @@ async function checkDesktop(
   as: Pick<DesktopSessionsOptions, "user" | "agentUsers">,
   launcher?: { prefix: string[]; uid: number },
 ): Promise<boolean> {
+  const [{ setTimeout: sleep }, { DesktopSessions }, { connectVnc, vncInit }, { spawnSync }] = await Promise.all([
+    import("node:timers/promises"),
+    import("./desktop-session"),
+    import("./rfb"),
+    import("./spawn"),
+  ]);
   const desktops = new DesktopSessions({ home, log: report.log, ...as });
   desktops.restore();
   const info = desktops.info();
@@ -1588,6 +1723,7 @@ async function checkDesktopUse(
   agent: AgentScope,
   launcher?: { prefix: string[]; uid: number },
 ): Promise<boolean> {
+  const { DesktopManager } = await import("./desktop");
   const forAgents = new DesktopManager({ desktops, workers: launcher !== undefined, log: () => undefined }).info();
   if (forAgents.available) report.ok("desktop use: agents can use their desktops here");
   else report.skip(`desktop use: agents can't use their desktops here: ${forAgents.reason}`);
@@ -1647,6 +1783,10 @@ async function checkTerminal(
   agent: AgentScope,
   as: Pick<TerminalsOptions, "user" | "agentUsers">,
 ): Promise<boolean> {
+  const [{ setTimeout: sleep }, { Terminals }] = await Promise.all([
+    import("node:timers/promises"),
+    import("./terminal"),
+  ]);
   const terminals = new Terminals({ log: () => undefined, ...as });
   const info = terminals.info();
   if (!info.available) {
@@ -1727,6 +1867,11 @@ async function main(argv: string[]): Promise<number> {
     case "box":
       return boxCommand(p);
     case "doctor": {
+      const [{ createTerm }, { runnerHome }, { localSources, runDoctor }] = await Promise.all([
+        import("@dougbot/setup/src/term"),
+        import("./config"),
+        import("./doctor"),
+      ]);
       const json = p.flags.has("json");
       const interactive = process.stdout.isTTY === true && process.stdin.isTTY === true;
       return runDoctor({
@@ -1738,9 +1883,11 @@ async function main(argv: string[]): Promise<number> {
         write: (text) => process.stdout.write(text),
       });
     }
-    case "computer":
+    case "computer": {
+      const { computerNow } = await import("./computer-now");
       console.log(await computerNow());
       return 0;
+    }
     case "folders":
       return folders(p);
     case "tools":
@@ -1763,8 +1910,13 @@ async function main(argv: string[]): Promise<number> {
         const socketPath = dougbotEnv(process.env, "DOUGBOT_MCP_SOCKET");
         const token = dougbotEnv(process.env, "DOUGBOT_MCP_TOKEN");
         if (!socketPath || !token) return 1;
+        const { runMcpRelay } = await import("./mcp");
         return runMcpRelay({ taskId, socketPath, token, ...(local ? { local } : {}) });
       }
+      const [{ runnerHome }, { MCP_TOKEN_FILE, mcpSocketPath, runMcpServer }] = await Promise.all([
+        import("./config"),
+        import("./mcp"),
+      ]);
       return runMcpServer({
         taskId,
         socketPath: dougbotEnv(process.env, "DOUGBOT_MCP_SOCKET") || mcpSocketPath(runnerHome()),
@@ -1778,17 +1930,20 @@ async function main(argv: string[]): Promise<number> {
       return bindCheck(p.positional.slice(1));
     case "services":
       return services(p);
-    case "desktop-browser":
+    case "desktop-browser": {
       if (!sub) {
         console.error(`Usage: ${RUNNER_COMMAND} desktop-browser <socket>`);
         return 1;
       }
+      const { runDesktopBrowser } = await import("./desktop-browser");
       return runDesktopBrowser(sub);
+    }
     case "host":
       return host(p);
     case "task-wrapper": {
       // A compiled runner's background task wrapper (tasks.ts); it exits on its own when the task ends.
       if (!sub) return 1;
+      const { runTaskWrapper } = await import("./tasks");
       runTaskWrapper(path.resolve(sub));
       return new Promise<number>(() => {});
     }
@@ -1800,20 +1955,26 @@ async function main(argv: string[]): Promise<number> {
     case "park":
       return park();
     case "service": {
-      const stored = storedOrNull();
+      const [{ createTerm }, { parseUidRange }, svc, stored] = await Promise.all([
+        import("@dougbot/setup/src/term"),
+        import("./config"),
+        import("./service"),
+        storedOrNull(),
+      ]);
       const hostService = p.flags.has("host");
       const system =
         p.flags.has("system") || stored?.mode === "system" || (hostService && process.platform === "linux");
       const term = createTerm();
       if (sub === "install") {
+        const resolvedHostFlags = hostService ? await hostFlags(p) : null;
         return printed(term, "service install", (print) => {
           const managed = managedMessage(stored);
           if (managed) {
             print(managed);
             return 1;
           }
-          if (hostService) return installHost(p, print);
-          if (!system) return installService({ print, whenIdle: p.flags.has("when-idle") });
+          if (hostService) return installHost(resolvedHostFlags, p, print, svc);
+          if (!system) return svc.installService({ print, whenIdle: p.flags.has("when-idle") });
           const range = flagString(p, "agent-uid-range");
           const agentUidRange = range === undefined ? undefined : parseUidRange(range);
           if (agentUidRange === null) {
@@ -1822,7 +1983,7 @@ async function main(argv: string[]): Promise<number> {
             );
             return 1;
           }
-          return installSystemService({
+          return svc.installSystemService({
             print,
             start: !p.flags.has("no-start"),
             whenIdle: p.flags.has("when-idle"),
@@ -1831,7 +1992,7 @@ async function main(argv: string[]): Promise<number> {
         });
       }
       if (sub === "uninstall")
-        return printed(term, "service uninstall", (print) => uninstallService({ print, system }));
+        return printed(term, "service uninstall", (print) => svc.uninstallService({ print, system }));
       console.error(`Usage: ${RUNNER_COMMAND} service install|uninstall`);
       return 1;
     }
@@ -1843,8 +2004,9 @@ async function main(argv: string[]): Promise<number> {
 
 main(process.argv.slice(2)).then(
   (code) => process.exit(code),
-  (err: unknown) => {
+  async (err: unknown) => {
     console.error(err instanceof Error ? err.message : String(err));
+    const { runnerHome } = await import("./config");
     console.error(`(home: ${runnerHome()})`);
     process.exit(1);
   },
