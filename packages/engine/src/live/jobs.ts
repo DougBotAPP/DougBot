@@ -5,7 +5,7 @@ import { type ArtifactAuthor, type ArtifactDeps, isLiveArtifactKind, touchLiveAr
 import { enqueue, type JobHandlers, type OutboxJob } from "../outbox";
 import { idleDecision, LIVE_CHECKPOINTS, writeCheckpoint } from "./checkpoints";
 import { liveContentOf, liveExcerpt, liveProblems } from "./preview";
-import { docOf, liveDocMeta, loadStored, writeCompacted } from "./store";
+import { docOf, type LiveDocMeta, liveDocMeta, loadStored, writeCompacted } from "./store";
 
 /**
  * The outbox jobs that keep live documents small and versioned (ADR 0196 §4, §7, ADR 0005):
@@ -69,34 +69,81 @@ export interface LiveJobDeps extends ArtifactDeps {
  * moved it since), then refreshes its preview and the file's search text and "last edited". Null for a file with no
  * live document; `compacted` false when there was nothing to fold.
  */
-export async function compactLiveDoc(deps: LiveJobDeps, orgId: string, fileId: string, now = new Date()) {
-  const stored = await loadStored(deps.db, orgId, fileId);
-  if (!stored) return null;
-  const { row } = stored;
-  const kind = row.kind;
-  if (!isLiveArtifactKind(kind)) return null;
-  if (stored.changes.length === 0 && row.preview) return { compacted: false, seq: stored.seq };
-  const doc = docOf(stored.state, stored.changes);
-  let state: Uint8Array;
-  let preview: Record<string, unknown>;
-  let excerpt: string;
-  try {
-    state = Y.encodeStateAsUpdate(doc);
-    preview = liveContentOf(doc, kind).preview as unknown as Record<string, unknown>;
-    excerpt = liveExcerpt(doc);
-    // Counts are checked on every change; the rest of the rules of shape here, where reading the whole is affordable.
-    const problems = liveProblems(doc);
-    if (problems.length > 0) {
-      deps.log?.warn("live file breaks its rules of shape", { orgId, fileId, problems: problems.slice(0, 10) });
+export async function compactLiveDoc(
+  deps: LiveJobDeps,
+  orgId: string,
+  fileId: string,
+  now = new Date(),
+  options: { hosted?: { doc: Y.Doc; seq: number; state?: Uint8Array } } = {},
+) {
+  let snap: {
+    row: LiveDocMeta;
+    seq: number;
+    hasChanges: boolean;
+    state: Uint8Array;
+    preview: Record<string, unknown>;
+    excerpt: string;
+  } | null = null;
+  if (options.hosted) {
+    let dirty = false;
+    const onUpdate = () => {
+      dirty = true;
+    };
+    options.hosted.doc.on("update", onUpdate);
+    try {
+      const meta = await liveDocMeta(deps.db, orgId, fileId);
+      if (!meta) return null;
+      if (!isLiveArtifactKind(meta.kind)) return null;
+      const pending = meta.headSeq > meta.compactedSeq;
+      if (!pending && meta.preview) return { compacted: false, seq: meta.headSeq };
+      if (!dirty && meta.headSeq === options.hosted.seq) {
+        const state = options.hosted.state ?? Y.encodeStateAsUpdate(options.hosted.doc);
+        const preview = liveContentOf(options.hosted.doc, meta.kind).preview as unknown as Record<string, unknown>;
+        const excerpt = liveExcerpt(options.hosted.doc);
+        // Counts are checked on every change; the rest of the rules of shape here, where reading the whole is affordable.
+        const problems = liveProblems(options.hosted.doc);
+        if (problems.length > 0) {
+          deps.log?.warn("live file breaks its rules of shape", { orgId, fileId, problems: problems.slice(0, 10) });
+        }
+        snap = { row: meta, seq: meta.headSeq, hasChanges: pending, state, preview, excerpt };
+      }
+    } finally {
+      options.hosted.doc.off("update", onUpdate);
     }
-  } finally {
-    doc.destroy();
   }
+  if (!snap) {
+    const stored = await loadStored(deps.db, orgId, fileId);
+    if (!stored) return null;
+    if (!isLiveArtifactKind(stored.row.kind)) return null;
+    if (stored.changes.length === 0 && stored.row.preview) return { compacted: false, seq: stored.seq };
+    const doc = docOf(stored.state, stored.changes);
+    try {
+      const state = Y.encodeStateAsUpdate(doc);
+      const preview = liveContentOf(doc, stored.row.kind).preview as unknown as Record<string, unknown>;
+      const excerpt = liveExcerpt(doc);
+      // Counts are checked on every change; the rest of the rules of shape here, where reading the whole is affordable.
+      const problems = liveProblems(doc);
+      if (problems.length > 0) {
+        deps.log?.warn("live file breaks its rules of shape", { orgId, fileId, problems: problems.slice(0, 10) });
+      }
+      snap = {
+        row: stored.row,
+        seq: stored.seq,
+        hasChanges: stored.changes.length > 0,
+        state,
+        preview,
+        excerpt,
+      };
+    } finally {
+      doc.destroy();
+    }
+  }
+  const { row, seq, hasChanges, state, preview, excerpt } = snap;
   let compacted = false;
-  if (stored.changes.length > 0) {
+  if (hasChanges) {
     compacted = await writeCompacted(deps.db, orgId, fileId, {
       from: row.compactedSeq,
-      seq: stored.seq,
+      seq,
       state,
       preview,
       at: now,
@@ -113,7 +160,7 @@ export async function compactLiveDoc(deps: LiveJobDeps, orgId: string, fileId: s
       ? { type: row.editedByType, id: row.editedById }
       : null;
   await touchLiveArtifact(deps, orgId, fileId, { excerpt, editedAt: row.editedAt, by, now });
-  return { compacted, seq: stored.seq };
+  return { compacted, seq };
 }
 
 /**

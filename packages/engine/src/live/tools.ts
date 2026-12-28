@@ -195,11 +195,16 @@ function page(lines: readonly string[], offset: number, unit: string) {
 }
 
 /** A batch tried on a copy first: refused whole, saying which op and why, before anything lands. */
-async function tryOnCopy(doc: Y.Doc, apply: (copy: Y.Doc) => Promise<unknown>) {
+async function tryOnCopy<T>(
+  doc: Y.Doc,
+  apply: (copy: Y.Doc) => Promise<T>,
+): Promise<{ result: T; update: Uint8Array }> {
   const copy = new Y.Doc();
   try {
     Y.applyUpdate(copy, Y.encodeStateAsUpdate(doc));
-    await apply(copy);
+    const before = Y.encodeStateVector(copy);
+    const result = await apply(copy);
+    return { result, update: Y.encodeStateAsUpdate(copy, before) };
   } finally {
     copy.destroy();
   }
@@ -492,6 +497,8 @@ interface SheetBatch {
   step: (() => Promise<void>) | null;
   /** Where the agent works now, after each op (and each step). */
   onWork?: (range: ss.RangeIds, activity: string) => Promise<void>;
+  /** Compute `formulaReport` before tearing down the batch's `SheetEngine`, avoiding a second engine build. */
+  reportFormulas?: boolean;
 }
 
 /** Applies a spreadsheet batch in order: what each op did, and the formula cells it wrote. */
@@ -685,16 +692,17 @@ async function applySheetOps(doc: Y.Doc, ops: Json[], batch: SheetBatch) {
         throw new OpError(index, name, error);
       }
     }
-    return { said, formulas };
+    const formulaSummary = batch.reportFormulas ? formulaReport(doc, formulas, engine) : "";
+    return { said, formulas, formulaSummary };
   } finally {
     (engine as ss.SheetEngine | null)?.destroy();
   }
 }
 
 /** The formulas a batch wrote that show an error, computed as everyone's apps compute them. */
-function formulaReport(doc: Y.Doc, cells: readonly ss.CellAt[]) {
+function formulaReport(doc: Y.Doc, cells: readonly ss.CellAt[], existing?: ss.SheetEngine | null) {
   if (cells.length === 0) return "";
-  const engine = new ss.SheetEngine(doc);
+  const engine = existing ?? new ss.SheetEngine(doc);
   try {
     const errors: string[] = [];
     for (const at of cells) {
@@ -705,7 +713,7 @@ function formulaReport(doc: Y.Doc, cells: readonly ss.CellAt[]) {
     const list = errors.slice(0, 15).join(", ");
     return ` ${plural(errors.length, "formula")} show an error: ${list}${errors.length > 15 ? ", …" : ""}. Fix them (#NAME? is a name the spreadsheet doesn't know: functions are in English).`;
   } finally {
-    engine.destroy();
+    if (!existing) engine.destroy();
   }
 }
 
@@ -2147,7 +2155,9 @@ export function createLiveFileToolSource(deps: LiveFileToolDeps): ToolSource {
           fileId,
           origin,
           async (doc, step) => {
-            await tryOnCopy(doc, (copy) => applySheetOps(copy, ops, { origin, sheet, locale, step: null }));
+            const tried = await tryOnCopy(doc, (copy) =>
+              applySheetOps(copy, ops, { origin, sheet, locale, step: null, reportFormulas: !progressive }),
+            );
             // Where it starts: the first range it works on (on a sheet the batch adds, nowhere yet).
             const first = ops.find((op) => op.range);
             const parsed = first ? ss.parseA1Range(str(first.range)) : null;
@@ -2161,14 +2171,19 @@ export function createLiveFileToolSource(deps: LiveFileToolDeps): ToolSource {
               }
             })();
             if (start) await present(deps, ctx, fileId, sheetPresence(doc, start, LIVE_ACTIVITY.writingCells));
+            if (!progressive) {
+              Y.applyUpdate(doc, tried.update, origin);
+              return { said: tried.result.said, formulas: tried.result.formulaSummary };
+            }
             const applied = await applySheetOps(doc, ops, {
               origin,
               sheet,
               locale,
-              step: progressive ? step : null,
+              step,
               onWork: (range, activity) => onWork(range, activity, doc),
+              reportFormulas: true,
             });
-            return { said: applied.said, formulas: formulaReport(doc, applied.formulas) };
+            return { said: applied.said, formulas: applied.formulaSummary };
           },
           {
             presence: { mode: "editing", activity: { key: LIVE_ACTIVITY.working } },
@@ -2373,7 +2388,7 @@ export function createLiveFileToolSource(deps: LiveFileToolDeps): ToolSource {
           fileId,
           origin,
           async (doc, step) => {
-            await tryOnCopy(doc, (copy) => applySlideOps(copy, ops, { origin, assets, step: null }));
+            const tried = await tryOnCopy(doc, (copy) => applySlideOps(copy, ops, { origin, assets, step: null }));
             const firstSlide = ops.find((op) => op.slide !== undefined);
             if (firstSlide) {
               const slide = (() => {
@@ -2385,10 +2400,14 @@ export function createLiveFileToolSource(deps: LiveFileToolDeps): ToolSource {
               })();
               if (slide) await present(deps, ctx, fileId, slidePresence(doc, slide, [], LIVE_ACTIVITY.editingSlide));
             }
+            if (!progressive) {
+              Y.applyUpdate(doc, tried.update, origin);
+              return tried.result;
+            }
             return applySlideOps(doc, ops, {
               origin,
               assets,
-              step: progressive ? step : null,
+              step,
               onWork: (slide, elements, key) => present(deps, ctx, fileId, slidePresence(doc, slide, elements, key)),
             });
           },
@@ -2534,12 +2553,24 @@ export function createLiveFileToolSource(deps: LiveFileToolDeps): ToolSource {
         const actor = actorOf(ctx);
         const origin = originOfActor(actor);
         // Pages and cards show other files: only ones the agent reads, so the canvas never surfaces what it can't see.
+        const referenced = new Map<string, boolean>();
         for (const op of ops) {
           const other = op.op === "add_page" ? str(op.page) : op.op === "add_file" ? str(op.file) : "";
           if (!other) continue;
-          const file = await getArtifact(deps.artifacts, actor, ctx.orgId, other);
-          if (op.op === "add_page" && file.kind !== "html") {
-            throw new ValidationError(`${other} is a ${file.kind}, not an HTML page: put it on with add_file`);
+          referenced.set(other, (referenced.get(other) ?? false) || op.op === "add_page");
+        }
+        if (referenced.size > 0) {
+          const checked = await Promise.all(
+            [...referenced.entries()].map(async ([other, needsHtml]) => ({
+              other,
+              needsHtml,
+              file: await getArtifact(deps.artifacts, actor, ctx.orgId, other),
+            })),
+          );
+          for (const { other, needsHtml, file } of checked) {
+            if (needsHtml && file.kind !== "html") {
+              throw new ValidationError(`${other} is a ${file.kind}, not an HTML page: put it on with add_file`);
+            }
           }
         }
         const brought: Brought = { notes: [], looks: [] };
@@ -2559,11 +2590,15 @@ export function createLiveFileToolSource(deps: LiveFileToolDeps): ToolSource {
           fileId,
           origin,
           async (doc, step) => {
-            await tryOnCopy(doc, (copy) => applyCanvasOps(copy, ops, { origin, assets, step: null }));
+            const tried = await tryOnCopy(doc, (copy) => applyCanvasOps(copy, ops, { origin, assets, step: null }));
+            if (!progressive) {
+              Y.applyUpdate(doc, tried.update, origin);
+              return tried.result;
+            }
             return applyCanvasOps(doc, ops, {
               origin,
               assets,
-              step: progressive ? step : null,
+              step,
               onWork: (shapes, key) => present(deps, ctx, fileId, canvasPresence(shapes, key)),
             });
           },

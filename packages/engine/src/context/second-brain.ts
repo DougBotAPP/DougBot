@@ -59,8 +59,9 @@ export function memoryTerms(text: string, pattern = MEMORY_REFERENCE) {
 
 // One bounded hybrid query, identical for prewarming and retrieval. Keep event evidence local.
 export function memoryQueryOf(text: string) {
-  if (text.length <= 500) return text;
-  const { refs, words } = memoryTerms(text, QUESTION_REFERENCE);
+  const trimmed = text.trim();
+  if (trimmed.length <= 500) return trimmed;
+  const { refs, words } = memoryTerms(trimmed, QUESTION_REFERENCE);
   let query = "";
   for (const term of [...refs, ...words]) {
     if (query.length + term.length + 1 <= 500) query += (query ? " " : "") + term;

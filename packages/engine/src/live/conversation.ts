@@ -228,7 +228,21 @@ export async function fileOfConversation(db: Executor, orgId: string, channelId:
 export async function ensureFileConversation(db: Database, artifactId: string): Promise<FileConversationRef> {
   return db
     .transaction(async (tx) => {
-      const [file] = await tx.select().from(artifacts).where(eq(artifacts.id, artifactId)).for("update");
+      const [file] = await tx
+        .select({
+          id: artifacts.id,
+          orgId: artifacts.orgId,
+          kind: artifacts.kind,
+          title: artifacts.title,
+          createdByType: artifacts.createdByType,
+          createdById: artifacts.createdById,
+          createdAt: artifacts.createdAt,
+          conversationChannelId: artifacts.conversationChannelId,
+          conversationRootId: artifacts.conversationRootId,
+        })
+        .from(artifacts)
+        .where(eq(artifacts.id, artifactId))
+        .for("update");
       if (!file) throw new NotFoundError("Artifact not found", "artifact.not_found");
       if (file.conversationChannelId && file.conversationRootId) {
         return { channelId: file.conversationChannelId, rootId: file.conversationRootId };

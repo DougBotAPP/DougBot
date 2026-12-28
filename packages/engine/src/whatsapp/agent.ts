@@ -1043,13 +1043,12 @@ async function answeredSince(deps: Pick<WhatsAppDeps, "db">, chatId: string, mes
 }
 
 async function load(deps: Pick<WhatsAppDeps, "db">, chatId: string) {
-  const [chat] = await deps.db.select().from(schema.whatsappChats).where(eq(schema.whatsappChats.id, chatId));
-  if (!chat) return null;
-  const [account] = await deps.db
-    .select()
-    .from(schema.whatsappAccounts)
-    .where(eq(schema.whatsappAccounts.id, chat.accountId));
-  return account ? { chat, account } : null;
+  const [row] = await deps.db
+    .select({ chat: schema.whatsappChats, account: schema.whatsappAccounts })
+    .from(schema.whatsappChats)
+    .innerJoin(schema.whatsappAccounts, eq(schema.whatsappAccounts.id, schema.whatsappChats.accountId))
+    .where(eq(schema.whatsappChats.id, chatId));
+  return row ?? null;
 }
 
 /**
@@ -1243,10 +1242,13 @@ export async function answerWhatsAppChat(
       await typing.stop({ clear: !relayed });
     }
   }
-  const cap = await checkUsageCap(deps.db, targetOrgId, { agentId: agent.id, personWaiting: false, now: now() });
+  const [cap, paused] = await Promise.all([
+    checkUsageCap(deps.db, targetOrgId, { agentId: agent.id, personWaiting: false, now: now() }),
+    checkGuardrailPause(deps.db, targetOrgId, { agentId: agent.id, personWaiting: false }),
+  ]);
   if (cap.blocked) return "usage_cap";
   // Nobody waits on the number's answer in the app: the workspace's kill switch for autonomous work holds it too.
-  if (await checkGuardrailPause(deps.db, targetOrgId, { agentId: agent.id, personWaiting: false })) {
+  if (paused) {
     return "guardrail_paused";
   }
   const suggestMode = config
@@ -1316,13 +1318,22 @@ export async function answerWhatsAppChat(
         .orderBy(desc(messages.at), desc(messages.createdAt))
         .limit(WHATSAPP_AGENT_HISTORY)
         .then((rows) => rows.reverse().map((row) => whatsappLine(row, chat.group)));
-    const [org] = await deps.db
+    // Start all independent reads concurrently: workspace name, portal client work and recent GIF check overlap with
+    // `whatsappMind`, conversation load, media inspection and knowledge retrieval.
+    const orgPromise = deps.db
       .select({ name: schema.organizations.name })
       .from(schema.organizations)
       .where(eq(schema.organizations.id, account.orgId));
+    const clientWorkPromise = chat.portalClient
+      ? clientWorkFor(deps, account.orgId, chat.portalClient, now()).catch(() => "")
+      : Promise.resolve("");
+    const gifCapable = !suggestMode && !!deps.gifs?.available() && !!deps.gifs.video;
+    const sentVideoPromise = gifCapable
+      ? agentSentVideo(deps, chat.id, new Date(now().getTime() - WHATSAPP_GIF_EVERY_MINUTES * 60_000))
+      : Promise.resolve(false);
     // The agent answers; the number's own AI thinks for it when it has one (`whatsapp/brain.ts`).
-    const thinker = await whatsappMind(deps.db, agent, account);
-    let lines = await conversation();
+    const [thinker, initialLines] = await Promise.all([whatsappMind(deps.db, agent, account), conversation()]);
+    let lines = initialLines;
     // Pictures, stickers, videos and documents they sent, looked at once for whoever answers (`whatsapp/files.ts`).
     if (
       (await seeWhatsAppFiles(deps, account, chat, thinker, { conversation: lines.join("\n"), terms: [agent.name] })) >
@@ -1331,14 +1342,14 @@ export async function answerWhatsAppChat(
       lines = await conversation();
     }
     // What the agent knows from its work, found for what this conversation is about (docs/adr/doug-0004-whatsapp-bridge.md).
-    const knowledge = await knowledgeFor(deps, agent, lines.join("\n"));
+    const [[org], knowledge, clientWork, sentVideo] = await Promise.all([
+      orgPromise,
+      knowledgeFor(deps, agent, lines.join("\n")),
+      clientWorkPromise,
+      sentVideoPromise,
+    ]);
     // A portal client reads their own work (`whatsapp/contacts.ts`), read here by code: nothing of anyone else's.
-    const client = chat.portalClient
-      ? {
-          name: chat.portalClient,
-          work: await clientWorkFor(deps, account.orgId, chat.portalClient, now()).catch(() => ""),
-        }
-      : null;
+    const client = chat.portalClient ? { name: chat.portalClient, work: clientWork } : null;
     // The group's own instructions follow the number's (written by someone who manages connectors).
     const instructed = config?.instructions
       ? { ...account, instructions: `${account.instructions}\n\n## In this group\n${config.instructions}`.trim() }
@@ -1360,11 +1371,7 @@ export async function answerWhatsAppChat(
     let answer: WhatsAppAgentAnswer;
     try {
       // A GIF only with GIF search on in auto mode, and not again soon after the agent sent one here.
-      const gifs =
-        !suggestMode &&
-        !!deps.gifs?.available() &&
-        !!deps.gifs.video &&
-        !(await agentSentVideo(deps, chat.id, new Date(now().getTime() - WHATSAPP_GIF_EVERY_MINUTES * 60_000)));
+      const gifs = gifCapable && !sentVideo;
       answer = await ask(deps, thinker, { prompt, routePrompt }, account.agentMessages, chat.group, gifs);
       if (!gifs) delete answer.gif;
       answer.messages = spokenLike(account, answer.messages);
