@@ -115,14 +115,32 @@ export function roleRoutes(deps: AppDeps) {
   const endpoints = sessionRoutes(app, tags);
   app.use("/organizations/*", requireSession(deps.auth));
 
+  let staticMeta: {
+    srcAreas: unknown;
+    srcColors: unknown;
+    srcIcons: unknown;
+    areas: { id: string; use: string[]; keys: string[] }[];
+    colors: string[];
+    icons: string[];
+  } | null = null;
   const rolesPayload = async (userId: string, orgId: string) => {
     const { roles, areas, colors, icons } = await listRoles(db, userId, orgId);
-    return {
-      roles,
-      areas: areas.map((a) => ({ id: a.id, use: [...a.use], keys: [...a.keys] })),
-      colors: [...colors],
-      icons: [...icons],
-    };
+    if (
+      !staticMeta ||
+      staticMeta.srcAreas !== areas ||
+      staticMeta.srcColors !== colors ||
+      staticMeta.srcIcons !== icons
+    ) {
+      staticMeta = {
+        srcAreas: areas,
+        srcColors: colors,
+        srcIcons: icons,
+        areas: areas.map((a) => ({ id: a.id, use: [...a.use], keys: [...a.keys] })),
+        colors: [...colors],
+        icons: [...icons],
+      };
+    }
+    return { roles, areas: staticMeta.areas, colors: staticMeta.colors, icons: staticMeta.icons };
   };
 
   endpoints.get(

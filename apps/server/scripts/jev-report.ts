@@ -25,12 +25,16 @@ if (values.org && !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12
 }
 
 const config = loadConfig();
-const database = createDatabase({ url: config.DATABASE_URL, poolMax: 1 });
+const database = createDatabase({ url: config.DATABASE_URL, poolMax: 2 });
 try {
   const until = new Date();
   const since = new Date(until.getTime() - days * 86_400_000);
-  console.log(jevTable(await jevReport(database.db, { since, until, orgId: values.org ?? null })));
-  console.log(`\n${await tuningTable(database.db)}`);
+  const [report, tuning] = await Promise.all([
+    jevReport(database.db, { since, until, orgId: values.org ?? null }),
+    tuningTable(database.db),
+  ]);
+  console.log(jevTable(report));
+  console.log(`\n${tuning}`);
 } finally {
   await database.close();
 }

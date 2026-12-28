@@ -109,6 +109,20 @@ def agentes_do_nivel(nivel, area, maq, calibracao):
     return max(1, min(base, por_memoria, ag["teto_claude_code"]))
 
 
+def _geracao_em_cache(m, contexto, bits, maq, referencias, calibracao):
+    cache = getattr(maq, "_rec_geracao", None)
+    if cache is None:
+        cache = {}
+        maq._rec_geracao = cache
+    chave = (m["id"], contexto, id(referencias), id(calibracao))
+    if chave in cache:
+        g = cache[chave]
+        return dict(g) if g is not None else None
+    g = E.geracao(m, contexto, bits, maq, referencias, calibracao)
+    cache[chave] = g
+    return dict(g) if g is not None else None
+
+
 def escolher_modelo(area, orcamento, contexto, bits, maq, referencias, calibracao):
     """O melhor modelo do catálogo que cabe no orçamento de memória e passa da
     velocidade mínima da área. Devolve (modelo, memória em bytes, velocidade, abaixo_do_mínimo)."""
@@ -117,7 +131,7 @@ def escolher_modelo(area, orcamento, contexto, bits, maq, referencias, calibraca
         precisa = E.memoria_modelo_bytes(m, contexto, bits, referencias, calibracao)
         if precisa > orcamento:
             continue
-        g = E.geracao(m, CONTEXTO_TIPICO, bits, maq, referencias, calibracao)
+        g = _geracao_em_cache(m, CONTEXTO_TIPICO, bits, maq, referencias, calibracao)
         if g:
             cabem.append((m, precisa, g))
     if not cabem:
@@ -135,14 +149,22 @@ def modelo_instalado(maq, m):
     if E.medicao_do_modelo(maq, m):
         return True
     apelidos = [a.lower() for a in m.get("apelidos", [])]
-    achado = (maq.ia.get("detectado") or {})
-    nomes = [x.get("nome", "") for x in (achado.get("ollama") or {}).get("modelos", [])]
-    nomes += [x.get("nome", "") for x in (achado.get("mlx_lm") or {}).get("modelos", [])]
-    return any(a in nome.lower() for nome in nomes for a in apelidos)
+    if not apelidos:
+        return False
+    nomes = getattr(maq, "_nomes_instalados", None)
+    if nomes is None:
+        achado = maq.ia.get("detectado") or {}
+        nomes = tuple(
+            (x.get("nome") or "").lower()
+            for grupo in ("ollama", "mlx_lm")
+            for x in (achado.get(grupo) or {}).get("modelos", [])
+        )
+        maq._nomes_instalados = nomes
+    return any(a in nome for nome in nomes for a in apelidos)
 
 
 def ficha_modelo(m, precisa, g, abaixo, contexto, bits, maq, referencias, calibracao):
-    cheio = E.geracao(m, contexto, bits, maq, referencias, calibracao)
+    cheio = _geracao_em_cache(m, contexto, bits, maq, referencias, calibracao)
     lp = E.leitura_prompt_s(m, CONTEXTO_TIPICO, maq, referencias, calibracao)
     folga = calibracao["memoria_modelo"]["folga_para_caber_gib"] * GIB
     falta = precisa + folga - maq.disponivel_bytes

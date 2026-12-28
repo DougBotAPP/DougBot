@@ -18,9 +18,13 @@ export class ComputerUseStops {
   private readonly stopped = new Map<string, number>();
   constructor(private readonly now: () => number = Date.now) {}
 
-  /** Stops `agentId` from here on. */
+  /** Stops `agentId` from here on, pruning expired entries first so the map stays bounded. */
   stop(agentId: string): void {
-    this.stopped.set(agentId, this.now() + COMPUTER_USE_STOP_MS);
+    const now = this.now();
+    for (const [id, until] of this.stopped) {
+      if (now >= until) this.stopped.delete(id);
+    }
+    this.stopped.set(agentId, now + COMPUTER_USE_STOP_MS);
   }
 
   /** Whether `agentId` is stopped now (a stop past its time is forgotten). */
@@ -53,25 +57,50 @@ export function computerUseOf(
   now: number,
   isStopped: (agentId: string) => boolean = () => false,
 ): ComputerUseAgent[] {
-  const byAgent = new Map<string, { name?: string; uses: Map<"computer" | "browser", number> }>();
+  const byAgent = new Map<string, { name?: string; computer?: number; browser?: number }>();
   for (const job of jobs) {
     const id = job.agent?.id;
-    if (!id || !job.using || !job.usingAt) continue;
+    const use = job.using;
+    if (!id || !use || !job.usingAt || isStopped(id)) continue;
     const at = Date.parse(job.usingAt);
-    if (!Number.isFinite(at) || now - at >= COMPUTER_USE_RECENT_MS || isStopped(id)) continue;
-    const row = byAgent.get(id) ?? { ...(job.agent?.name ? { name: job.agent.name } : {}), uses: new Map() };
-    row.uses.set(job.using, Math.max(at, row.uses.get(job.using) ?? 0));
-    byAgent.set(id, row);
+    if (!Number.isFinite(at) || now - at >= COMPUTER_USE_RECENT_MS) continue;
+    let row = byAgent.get(id);
+    if (!row) {
+      row = job.agent?.name ? { name: job.agent.name } : {};
+      byAgent.set(id, row);
+    }
+    const prev = row[use];
+    if (prev === undefined || at > prev) row[use] = at;
   }
-  return [...byAgent.entries()]
-    .map(([agentId, row]) => {
-      const uses = [...row.uses.entries()].sort((a, b) => b[1] - a[1]);
-      return {
+  const ranked: { agent: ComputerUseAgent; latestAt: number }[] = [];
+  for (const [agentId, row] of byAgent) {
+    let using: ("computer" | "browser")[];
+    let latestAt: number;
+    if (row.computer !== undefined && row.browser !== undefined) {
+      if (row.computer >= row.browser) {
+        using = ["computer", "browser"];
+        latestAt = row.computer;
+      } else {
+        using = ["browser", "computer"];
+        latestAt = row.browser;
+      }
+    } else if (row.computer !== undefined) {
+      using = ["computer"];
+      latestAt = row.computer;
+    } else {
+      using = ["browser"];
+      latestAt = row.browser ?? now;
+    }
+    ranked.push({
+      latestAt,
+      agent: {
         agentId,
         ...(row.name ? { agentName: row.name } : {}),
-        using: uses.map(([use]) => use),
-        usingAt: new Date(uses[0]?.[1] ?? now).toISOString(),
-      };
-    })
-    .sort((a, b) => Date.parse(b.usingAt) - Date.parse(a.usingAt));
+        using,
+        usingAt: new Date(latestAt).toISOString(),
+      },
+    });
+  }
+  ranked.sort((a, b) => b.latestAt - a.latestAt);
+  return ranked.map((r) => r.agent);
 }

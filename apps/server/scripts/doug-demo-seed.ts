@@ -5,10 +5,10 @@
 // Run again on a seeded database, it only (re)sets the photos: each group's logo and shown name, and the person's photo,
 // through the same engine calls as the photo endpoints (`PUT …/channels/{id}/icon`, `PUT …/me/avatar`).
 // Logos: DOUG_LOGOS, by default the `logos` folder beside the clone.
-import { readFileSync } from "node:fs";
+import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { createPostgresBlobStore } from "@dougbot/adapters";
-import { and, createDatabase, eq, schema } from "@dougbot/db";
+import { and, createDatabase, eq, inArray, schema } from "@dougbot/db";
 import {
   createAgent,
   createChannel,
@@ -94,14 +94,15 @@ async function seedContent() {
     { name: "estudio-farol", display: "Estúdio Farol", topic: "Produto, lançamentos e promo" },
   ];
   const channels: Record<string, string> = {};
+  const agentIds = Object.values(agents);
+  const memberRows: { orgId: string; channelId: string; agentId: string }[] = [];
   for (const c of channelDefs) {
     const ch = await createChannel(db, userId, orgId, { name: c.name, topic: c.topic });
     await db.update(schema.channels).set({ displayName: c.display }).where(eq(schema.channels.id, ch.id));
-    for (const id of Object.values(agents)) {
-      await db.insert(schema.channelMembers).values({ orgId, channelId: ch.id, agentId: id });
-    }
+    for (const id of agentIds) memberRows.push({ orgId, channelId: ch.id, agentId: id });
     channels[c.name] = ch.id;
   }
+  if (memberRows.length > 0) await db.insert(schema.channelMembers).values(memberRows);
 
   const t0 = Date.now() - 3 * 3600_000;
   let step = 0;
@@ -178,14 +179,20 @@ async function seedContent() {
 
 async function seedTeam() {
   const rows = await db
-    .select({ id: schema.agents.id, handle: schema.agents.handle })
+    .select({ id: schema.agents.id, handle: schema.agents.handle, role: schema.agents.role })
     .from(schema.agents)
     .where(eq(schema.agents.orgId, orgId));
-  const ids: Record<string, string> = Object.fromEntries(rows.map((r) => [r.handle, r.id]));
+  const ids: Record<string, string> = {};
+  const existingRoles: Record<string, string | null> = {};
+  for (const r of rows) {
+    ids[r.handle] = r.id;
+    existingRoles[r.handle] = r.role;
+  }
   const [aurora] = await db
     .select({ id: schema.channels.id })
     .from(schema.channels)
     .where(and(eq(schema.channels.orgId, orgId), eq(schema.channels.name, "cafe-aurora")));
+  const newMemberRows: { orgId: string; channelId: string; agentId: string }[] = [];
   for (const a of TEAM) {
     if (!ids[a.handle]) {
       const made = await createAgent(
@@ -196,13 +203,15 @@ async function seedTeam() {
         { model: "auto" },
       );
       ids[a.handle] = made.id;
-      if (aurora) await db.insert(schema.channelMembers).values({ orgId, channelId: aurora.id, agentId: made.id });
+      if (aurora) newMemberRows.push({ orgId, channelId: aurora.id, agentId: made.id });
+    } else if (existingRoles[a.handle] !== a.role) {
+      await db
+        .update(schema.agents)
+        .set({ role: a.role })
+        .where(eq(schema.agents.id, ids[a.handle] as string));
     }
-    await db
-      .update(schema.agents)
-      .set({ role: a.role })
-      .where(eq(schema.agents.id, ids[a.handle] as string));
   }
+  if (newMemberRows.length > 0) await db.insert(schema.channelMembers).values(newMemberRows);
   if (!aurora) return;
   // At work: a conversation run going in Café Aurora for SONY, ROSA and Editor. This pilot has no worker for them, so
   // their heartbeat is set ahead (a run reads at work while its heartbeat is fresh): they stay at work until the next
@@ -304,8 +313,8 @@ async function seedPhotos() {
   const logos = process.env.DOUG_LOGOS ?? join(import.meta.dir, "../../../../logos");
   const blobs = process.env.FILES_DIR ? null : createPostgresBlobStore(db);
   if (!blobs) throw new Error("this seed writes the photos to Postgres: unset FILES_DIR");
-  const png = (file: string) => ({
-    imageBase64: readFileSync(join(logos, file)).toString("base64"),
+  const png = async (file: string) => ({
+    imageBase64: (await readFile(join(logos, file))).toString("base64"),
     contentType: "image/png",
   });
   const photos = [
@@ -315,19 +324,36 @@ async function seedPhotos() {
     { name: "estudio-farol", display: "Estúdio Farol", logo: "estudio-farol.png" },
     { name: "general", display: "Geral", logo: "geral.png" },
   ];
-  for (const p of photos) {
-    const [ch] = await db
-      .select({ id: schema.channels.id })
-      .from(schema.channels)
-      .where(and(eq(schema.channels.orgId, orgId), eq(schema.channels.name, p.name)));
-    if (!ch) {
+  const channelRows = await db
+    .select({ id: schema.channels.id, name: schema.channels.name })
+    .from(schema.channels)
+    .where(
+      and(
+        eq(schema.channels.orgId, orgId),
+        inArray(
+          schema.channels.name,
+          photos.map((p) => p.name),
+        ),
+      ),
+    );
+  const channelByName = new Map(channelRows.map((ch) => [ch.name, ch.id]));
+  const [loadedLogos, anaPng] = await Promise.all([
+    Promise.all(photos.map((p) => (channelByName.has(p.name) ? png(p.logo) : null))),
+    png("ana.png"),
+  ]);
+  for (let i = 0; i < photos.length; i++) {
+    const p = photos[i];
+    if (!p) continue;
+    const channelId = channelByName.get(p.name);
+    const logoPng = loadedLogos[i];
+    if (!channelId || !logoPng) {
       console.log("no group", p.name);
       continue;
     }
-    await db.update(schema.channels).set({ displayName: p.display }).where(eq(schema.channels.id, ch.id));
-    const { icon } = await setChannelIcon({ db, blobs }, userId, orgId, ch.id, png(p.logo));
+    await db.update(schema.channels).set({ displayName: p.display }).where(eq(schema.channels.id, channelId));
+    const { icon } = await setChannelIcon({ db, blobs }, userId, orgId, channelId, logoPng);
     console.log(p.display, icon);
   }
-  const { avatarUrl } = await setAvatar({ db, blobs }, userId, png("ana.png"));
+  const { avatarUrl } = await setAvatar({ db, blobs }, userId, anaPng);
   console.log("photo", avatarUrl);
 }

@@ -235,8 +235,17 @@ async function terminalUser(url: string, headers: Record<string, string>) {
       if (ended !== null) throw new Error(`the terminal closed (${ended}) before ${what}`);
       if (Date.now() > deadline) throw new Error(`no ${what} within ${WAIT_MS / 1000} s`);
       await new Promise<void>((resolve) => {
-        wake = resolve;
-        setTimeout(resolve, 250);
+        let settled = false;
+        let timer: ReturnType<typeof setTimeout> | undefined;
+        const done = () => {
+          if (settled) return;
+          settled = true;
+          if (timer !== undefined) clearTimeout(timer);
+          if (wake === done) wake = () => {};
+          resolve();
+        };
+        wake = done;
+        timer = setTimeout(done, 250);
       });
     }
   };

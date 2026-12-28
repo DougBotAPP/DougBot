@@ -13,7 +13,11 @@ type Timers = {
   clear: (timer: unknown) => void;
 };
 const REAL_TIMERS: Timers = {
-  set: (run, ms) => setTimeout(run, ms),
+  set: (run, ms) => {
+    const timer = setTimeout(run, ms);
+    timer.unref?.();
+    return timer;
+  },
   clear: (timer) => clearTimeout(timer as ReturnType<typeof setTimeout>),
 };
 

@@ -22,6 +22,7 @@ export const AGY_KEYCHAIN = { service: "gemini", account: "antigravity" } as con
 /** go-keyring's prefix for a value it stored as base64. */
 const KEYRING_BASE64 = "go-keyring-base64:";
 const KEYCHAIN_TIMEOUT_MS = 10_000;
+const KEYCHAIN_CACHE_TTL_MS = 30_000;
 const MAX_KEYCHAIN_CHARS = 64_000;
 
 /** Where the copy of the computer's own Gemini sign-in lives: the CLI's whole `HOME` for those turns. */
@@ -42,6 +43,38 @@ const readMacKeychain: ReadKeychain = (service, account) =>
       (err, stdout) => resolve(err ? null : String(stdout).trim() || null),
     );
   });
+
+/**
+ * Wraps a keychain reader with a short positive-only TTL cache and in-flight singleflight coalescing for the
+ * Antigravity keychain item. Null reads are never cached so a person who signs in at the terminal is seen immediately.
+ */
+export function createCachedKeychainReader(
+  read: ReadKeychain,
+  ttlMs = KEYCHAIN_CACHE_TTL_MS,
+  now: () => number = Date.now,
+): ReadKeychain {
+  let cache: { value: string; expiresAt: number } | null = null;
+  let inflight: Promise<string | null> | null = null;
+  return (service, account) => {
+    if (service !== AGY_KEYCHAIN.service || account !== AGY_KEYCHAIN.account) {
+      return read(service, account);
+    }
+    if (cache && now() < cache.expiresAt) return Promise.resolve(cache.value);
+    if (!inflight) {
+      inflight = read(service, account)
+        .then((val) => {
+          cache = val ? { value: val, expiresAt: now() + ttlMs } : null;
+          return val;
+        })
+        .finally(() => {
+          inflight = null;
+        });
+    }
+    return inflight;
+  };
+}
+
+const readMacKeychainCached = createCachedKeychainReader(readMacKeychain);
 
 /**
  * The sign-in a keychain value holds (`go-keyring-base64:` and the CLI's sign-in JSON, or that JSON as is). Only a
@@ -75,7 +108,7 @@ export async function ownAgySignIn(
   const platform = opts.platform ?? process.platform;
   if (platform === "darwin") {
     return agySignInFromKeychain(
-      await (opts.readKeychain ?? readMacKeychain)(AGY_KEYCHAIN.service, AGY_KEYCHAIN.account),
+      await (opts.readKeychain ?? readMacKeychainCached)(AGY_KEYCHAIN.service, AGY_KEYCHAIN.account),
     );
   }
   if (platform === "linux") return agySignInOf(opts.home ?? os.homedir());

@@ -47,31 +47,55 @@ function scopesIn(value: unknown, out = new Set<string>()): Set<string> {
   return out;
 }
 
-let missing = 0;
-for (const preset of MCP_PRESETS) {
-  const way = preset.composio;
-  if (!way) continue;
-  console.log(`\n${preset.label} (${way.toolkit}@${way.version}, ${way.auth})`);
-  try {
-    const toolkit = await get(`/toolkits/${encodeURIComponent(way.toolkit)}`);
-    console.log("  sign-in:", JSON.stringify(toolkit.composio_managed_auth_schemes ?? toolkit.auth_schemes ?? null));
-    const scopes = [...scopesIn(toolkit)];
-    console.log(`  Composio's app scopes: ${scopes.length > 0 ? scopes.join(" ") : "(none listed)"}`);
-  } catch (error) {
-    console.log(`  toolkit: ${String(error)}`);
-  }
-  try {
-    const tools = new Map((await client.listTools(way.toolkit, way.version)).map((t) => [t.slug, t]));
-    for (const action of [...way.actions, ...(preset.account?.tool ? [preset.account.tool] : [])]) {
-      const tool = tools.get(action);
-      if (!tool) missing++;
-      console.log(
-        `  ${tool ? "ok     " : "MISSING"} ${action} → ${composioToolName(way, action)}${tool ? ` [${tool.tags.join(", ")}]` : ""}`,
-      );
+const composioPresets = MCP_PRESETS.filter((preset) => preset.composio !== undefined);
+const results = new Array<{ lines: string[]; missing: number }>(composioPresets.length);
+let cursor = 0;
+const CONCURRENCY = 5;
+await Promise.all(
+  Array.from({ length: Math.min(CONCURRENCY, composioPresets.length) }, async () => {
+    while (cursor < composioPresets.length) {
+      const idx = cursor++;
+      const preset = composioPresets[idx];
+      const way = preset?.composio;
+      if (!preset || !way) continue;
+      const lines: string[] = [`\n${preset.label} (${way.toolkit}@${way.version}, ${way.auth})`];
+      let presetMissing = 0;
+      const [toolkitRes, toolsRes] = await Promise.allSettled([
+        get(`/toolkits/${encodeURIComponent(way.toolkit)}`),
+        client.listTools(way.toolkit, way.version),
+      ]);
+      if (toolkitRes.status === "fulfilled") {
+        const toolkit = toolkitRes.value;
+        lines.push(
+          `  sign-in: ${JSON.stringify(toolkit.composio_managed_auth_schemes ?? toolkit.auth_schemes ?? null)}`,
+        );
+        const scopes = [...scopesIn(toolkit)];
+        lines.push(`  Composio's app scopes: ${scopes.length > 0 ? scopes.join(" ") : "(none listed)"}`);
+      } else {
+        lines.push(`  toolkit: ${String(toolkitRes.reason)}`);
+      }
+      if (toolsRes.status === "fulfilled") {
+        const tools = new Map(toolsRes.value.map((t) => [t.slug, t]));
+        for (const action of [...way.actions, ...(preset.account?.tool ? [preset.account.tool] : [])]) {
+          const tool = tools.get(action);
+          if (!tool) presetMissing++;
+          lines.push(
+            `  ${tool ? "ok     " : "MISSING"} ${action} → ${composioToolName(way, action)}${tool ? ` [${tool.tags.join(", ")}]` : ""}`,
+          );
+        }
+      } else {
+        lines.push(`  tools: ${String(toolsRes.reason)}`);
+      }
+      results[idx] = { lines, missing: presetMissing };
     }
-  } catch (error) {
-    console.log(`  tools: ${String(error)}`);
-  }
+  }),
+);
+
+let missing = 0;
+for (const entry of results) {
+  if (!entry) continue;
+  missing += entry.missing;
+  for (const line of entry.lines) console.log(line);
 }
 
 if (args.account) {
@@ -101,7 +125,7 @@ if (args.links) {
       console.log(`\nConnect Link ${n}: ${link.connectedAccountId}, opened with state: ${res.status}`);
     }
   } finally {
-    for (const id of made) await client.deleteConnectedAccount(id, { revoke: false }).catch(() => {});
+    await Promise.all(made.map((id) => client.deleteConnectedAccount(id, { revoke: false }).catch(() => {})));
   }
 }
 
