@@ -1815,8 +1815,14 @@ export async function buildRunContext(
     ...(teamBlock ? [teamBlock] : []),
     // Volatile right-hand live snapshot, speaker permissions, reminders and place: excluded from `system[2]` and
     // `standingPrompt`, read after the cached prefix in `# This turn` on API brains (`apiSplit`) while computer brains
-    // still receive them in their system/opening pipeline.
-    ...(rightHand ? rightHand.turn.map((text): ContextBlock => ({ text, apiSplit: { system: "", notes: text } })) : []),
+    // still receive them in their system/opening pipeline. Kept as a single block so its trailing `# Where you are`
+    // note never shadows the canonical `{ turn: true }` `# Where you are` block below.
+    ...(rightHand && rightHand.turn.length > 0
+      ? (() => {
+          const text = rightHand.turn.join("\n\n");
+          return [{ text, apiSplit: { system: "", notes: text } } satisfies ContextBlock];
+        })()
+      : []),
     ...(recentActions.length > 0
       ? [
           {
