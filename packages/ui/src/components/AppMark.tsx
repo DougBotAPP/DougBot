@@ -19,7 +19,9 @@ export function AppMark({
   className?: string;
 }) {
   const cells = size <= 20 ? 8 : size <= 28 ? 10 : 14;
-  const initial = [...name.trim()][0]?.toUpperCase() ?? "?";
+  const trimmed = name.trim();
+  const firstCodePoint = trimmed.codePointAt(0);
+  const initial = firstCodePoint !== undefined ? String.fromCodePoint(firstCodePoint).toUpperCase() : "?";
   const style = {
     width: size,
     height: size,

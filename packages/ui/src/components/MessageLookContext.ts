@@ -20,4 +20,4 @@ export interface MessageLook {
   faces?: boolean;
 }
 
-export const MessageLookContext = createContext<MessageLook | null>(null);
+export const MessageLookContext = /* @__PURE__ */ createContext<MessageLook | null>(null);

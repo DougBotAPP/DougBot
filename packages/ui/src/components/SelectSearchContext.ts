@@ -9,4 +9,4 @@ export interface SelectSearchWords {
 }
 
 /** Set once at the app's root: every `Select` past `SEARCH_FROM` options then opens with a search over them. */
-export const SelectSearchContext = createContext<(() => SelectSearchWords) | null>(null);
+export const SelectSearchContext = /* @__PURE__ */ createContext<(() => SelectSearchWords) | null>(null);

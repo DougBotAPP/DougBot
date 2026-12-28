@@ -1,3 +1,4 @@
+import { BoundedMap } from "./bounded-map";
 import type { DougColor } from "./brand/doug-colors";
 import type { Initiative } from "./proactivity";
 
@@ -32,9 +33,17 @@ export interface DougCentralDecisionOrder {
   createdAt: string;
 }
 
-const time = (iso: string | null) => {
-  const t = iso ? Date.parse(iso) : Number.NaN;
-  return Number.isFinite(t) ? t : null;
+const RISK_RANK: Record<DougCentralRisk, number> = { high: 0, medium: 1, low: 2 };
+const timeCache = /* @__PURE__ */ new BoundedMap<string, number | null>(512);
+
+const time = (iso: string | null): number | null => {
+  if (!iso) return null;
+  const cached = timeCache.get(iso);
+  if (cached !== undefined) return cached;
+  const t = Date.parse(iso);
+  const parsed = Number.isFinite(t) ? t : null;
+  timeCache.set(iso, parsed);
+  return parsed;
 };
 
 /**
@@ -49,8 +58,8 @@ export function compareDougCentralDecisions(a: DougCentralDecisionOrder, b: Doug
     if (db === null) return -1;
     return da - db;
   }
-  const ra = DOUG_CENTRAL_RISKS.indexOf(a.risk);
-  const rb = DOUG_CENTRAL_RISKS.indexOf(b.risk);
+  const ra = RISK_RANK[a.risk] ?? -1;
+  const rb = RISK_RANK[b.risk] ?? -1;
   if (ra !== rb) return ra - rb;
   const ca = time(a.createdAt) ?? 0;
   const cb = time(b.createdAt) ?? 0;

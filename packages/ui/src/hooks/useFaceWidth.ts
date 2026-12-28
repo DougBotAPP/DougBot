@@ -1,6 +1,6 @@
 import { type RefObject, useLayoutEffect, useState } from "react";
 
-const faceCallbacks = new WeakMap<Element, (width: number) => void>();
+const faceCallbacks = /* @__PURE__ */ new WeakMap<Element, (width: number) => void>();
 let faceObserver: ResizeObserver | null = null;
 
 function sharedFaceObserver(): ResizeObserver | null {

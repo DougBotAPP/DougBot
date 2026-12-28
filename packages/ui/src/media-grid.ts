@@ -22,13 +22,29 @@ export function masonryColumns<T extends { width: number; height: number }>(item
   return columns;
 }
 
+type StickerWords = { moods: Record<StickerMood, string>; moodWords?: Partial<Record<StickerMood, string>> };
+type FoldedMoods = readonly (readonly [StickerMood, string])[];
+
+const foldedMoodsCache = /* @__PURE__ */ new WeakMap<
+  StickerWords,
+  { moods: StickerWords["moods"]; moodWords: StickerWords["moodWords"]; entries: FoldedMoods }
+>();
+
+function foldedMoodsFor(words: StickerWords): FoldedMoods {
+  const cached = foldedMoodsCache.get(words);
+  if (cached && cached.moods === words.moods && cached.moodWords === words.moodWords) return cached.entries;
+  const entries = STICKER_MOODS.map((m) => [m, fold(`${words.moods[m]} ${words.moodWords?.[m] ?? ""}`)] as const);
+  foldedMoodsCache.set(words, { moods: words.moods, moodWords: words.moodWords, entries });
+  return entries;
+}
+
 /** The moods a search finds for an agent: all of an agent whose name matches, else those whose words do. */
-export function stickerMoodsFor(
-  query: string,
-  name: string,
-  words: { moods: Record<StickerMood, string>; moodWords?: Partial<Record<StickerMood, string>> },
-): StickerMood[] {
+export function stickerMoodsFor(query: string, name: string, words: StickerWords): StickerMood[] {
   const q = fold(query.trim());
   if (!q || fold(name).includes(q)) return [...STICKER_MOODS];
-  return STICKER_MOODS.filter((m) => fold(`${words.moods[m]} ${words.moodWords?.[m] ?? ""}`).includes(q));
+  const out: StickerMood[] = [];
+  for (const [mood, text] of foldedMoodsFor(words)) {
+    if (text.includes(q)) out.push(mood);
+  }
+  return out;
 }

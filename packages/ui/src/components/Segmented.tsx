@@ -4,6 +4,68 @@ import { useStripScroll } from "../hooks/useStripScroll";
 import { CountChip } from "./Chip";
 import { useFieldControl } from "./Field";
 
+type MeasureFn = () => void;
+
+const segCallbacks = /* @__PURE__ */ new WeakMap<Element, MeasureFn>();
+const segActive = /* @__PURE__ */ new Set<MeasureFn>();
+let segObserver: ResizeObserver | null = null;
+let segObserverCtor: typeof ResizeObserver | undefined;
+
+function sharedSegObserver(): ResizeObserver | null {
+  if (typeof ResizeObserver === "undefined") return null;
+  if (segObserver && segObserverCtor === ResizeObserver) return segObserver;
+  segObserverCtor = ResizeObserver;
+  segObserver = new ResizeObserver((entries) => {
+    if (entries.length === 0) {
+      for (const cb of segActive) cb();
+      return;
+    }
+    let first: MeasureFn | undefined;
+    let ran: Set<MeasureFn> | undefined;
+    for (const entry of entries) {
+      const cb = segCallbacks.get(entry.target);
+      if (!cb || cb === first) continue;
+      if (first === undefined) {
+        first = cb;
+        cb();
+      } else {
+        if (!ran) {
+          ran = new Set<MeasureFn>();
+          ran.add(first);
+        }
+        if (ran.has(cb)) continue;
+        ran.add(cb);
+        cb();
+      }
+    }
+  });
+  return segObserver;
+}
+
+function measureSegmented(
+  el: HTMLButtonElement | null | undefined,
+  list: HTMLDivElement | null,
+  plate: HTMLSpanElement | null,
+  last: { plate: HTMLSpanElement | null; x: number; w: number },
+) {
+  if (!el || !list || !plate) return;
+  const x = el.offsetLeft;
+  const w = el.offsetWidth;
+  if (last.plate !== plate || last.x !== x) {
+    plate.style.setProperty("--x", `${x}px`);
+    last.x = x;
+  }
+  if (last.plate !== plate || last.w !== w) {
+    plate.style.setProperty("--w", `${w}px`);
+    last.w = w;
+  }
+  last.plate = plate;
+  const left = list.scrollLeft;
+  const right = left + list.clientWidth;
+  if (x < left) list.scrollLeft = x;
+  else if (x + w > right) list.scrollLeft = left + x + w - right;
+}
+
 export interface SegmentedOption<V extends string> {
   value: V;
   label: ReactNode;
@@ -53,30 +115,52 @@ export function Segmented<V extends string>({
   const pill = useRef<HTMLSpanElement>(null);
   const chosen = options.findIndex((o) => o.value === value);
   const index = Math.max(0, chosen);
+  const chosenRef = useRef(chosen);
+  const lastPos = useRef<{ plate: HTMLSpanElement | null; x: number; w: number }>({
+    plate: null,
+    x: Number.NaN,
+    w: Number.NaN,
+  });
   // Counts, labels and fonts can move the selection even when its own size is unchanged.
-  const keys = JSON.stringify(options.map((option) => option.value));
+  let keys = "";
+  for (let i = 0; i < options.length; i++) {
+    const v = options[i]?.value ?? "";
+    keys += `${v.length}:${v}`;
+  }
+  // biome-ignore lint/correctness/useExhaustiveDependencies: reposition the pill whenever the chosen index or option list changes
+  useLayoutEffect(() => {
+    chosenRef.current = chosen;
+    measureSegmented(refs.current[chosen], track.current, pill.current, lastPos.current);
+  }, [chosen, keys]);
   // biome-ignore lint/correctness/useExhaustiveDependencies: a replaced button needs its own observation
   useLayoutEffect(() => {
-    const el = refs.current[chosen];
+    refs.current.length = options.length;
     const list = track.current;
-    const plate = pill.current;
-    if (!el || !list || !plate) return;
-    const measure = () => {
-      const x = el.offsetLeft;
-      const w = el.offsetWidth;
-      const left = list.scrollLeft;
-      const right = left + list.clientWidth;
-      plate.style.setProperty("--x", `${x}px`);
-      plate.style.setProperty("--w", `${w}px`);
-      if (x < left) list.scrollLeft = x;
-      else if (x + w > right) list.scrollLeft = left + x + w - right;
+    if (!list) return;
+    const measure = () =>
+      measureSegmented(refs.current[chosenRef.current], track.current, pill.current, lastPos.current);
+    const ro = sharedSegObserver();
+    if (!ro) return measure();
+    const observed: Element[] = [list];
+    for (const button of refs.current) if (button) observed.push(button);
+    segActive.add(measure);
+    for (const el of observed) {
+      segCallbacks.set(el, measure);
+      ro.observe(el);
+    }
+    return () => {
+      segActive.delete(measure);
+      for (const el of observed) {
+        if (segCallbacks.get(el) === measure) segCallbacks.delete(el);
+        ro.unobserve(el);
+      }
+      if (segActive.size === 0 && segObserver === ro) {
+        ro.disconnect();
+        segObserver = null;
+        segObserverCtor = undefined;
+      }
     };
-    if (typeof ResizeObserver === "undefined") return measure();
-    const ro = new ResizeObserver(measure);
-    ro.observe(list);
-    for (const button of refs.current) if (button) ro.observe(button);
-    return () => ro.disconnect();
-  }, [chosen, keys]);
+  }, [keys]);
   const move = (step: number) => {
     if (disabled) return;
     for (let k = 1; k < options.length; k++) {
