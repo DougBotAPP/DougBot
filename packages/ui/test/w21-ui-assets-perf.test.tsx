@@ -242,30 +242,26 @@ describe("Segmented shared ResizeObserver and deduped CSS writes", () => {
   });
 });
 
-describe("useScrollSides rAF coalescing and shared ResizeObserver", () => {
-  test("coalesces multiple scroll events into one animation frame and shares one ResizeObserver", () => {
+describe("useScrollSides shared ResizeObserver and deduplicated state updates", () => {
+  test("shares one ResizeObserver, handles zero-arg observer callbacks, and skips redundant renders on unchanged scroll sides", () => {
     const nativeRo = globalThis.ResizeObserver;
-    const nativeRaf = globalThis.requestAnimationFrame;
-    const nativeCaf = globalThis.cancelAnimationFrame;
     let roCount = 0;
-    const rafQueue: FrameRequestCallback[] = [];
+    let lastCb: ResizeObserverCallback | null = null;
 
     globalThis.ResizeObserver = class {
-      constructor() {
+      constructor(cb: ResizeObserverCallback) {
         roCount++;
+        lastCb = cb;
       }
       observe() {}
       unobserve() {}
       disconnect() {}
     } as unknown as typeof ResizeObserver;
-    globalThis.requestAnimationFrame = ((cb: FrameRequestCallback) => {
-      rafQueue.push(cb);
-      return rafQueue.length;
-    }) as typeof requestAnimationFrame;
-    globalThis.cancelAnimationFrame = (() => {}) as typeof cancelAnimationFrame;
 
     try {
+      let renders = 0;
       function Scroller({ id }: { id: string }) {
+        if (id === "s1") renders++;
         const ref = useRef<HTMLDivElement>(null);
         const sides = useScrollSides(ref);
         return (
@@ -281,26 +277,39 @@ describe("useScrollSides rAF coalescing and shared ResizeObserver", () => {
         </>,
       );
       expect(roCount).toBe(1);
+      expect(renders).toBe(1);
 
       const s1 = view.container.querySelector<HTMLDivElement>('[data-testid="s1"]');
       if (!s1) throw new Error("expected s1");
       Object.defineProperty(s1, "clientWidth", { configurable: true, value: 100 });
       Object.defineProperty(s1, "scrollWidth", { configurable: true, value: 300 });
-      s1.scrollLeft = 40;
+      s1.scrollLeft = 0;
 
-      // Burst of 5 scroll events schedules only 1 rAF callback.
-      for (let i = 0; i < 5; i++) fireEvent.scroll(s1);
-      expect(rafQueue).toHaveLength(1);
-
+      // Zero-arg ResizeObserver callback (used by test mocks) updates all active scrollers without throwing.
       act(() => {
-        const cb = rafQueue.shift();
-        cb?.(16);
+        (lastCb as unknown as () => void)?.();
       });
+      expect(s1.getAttribute("data-more")).toBe("end");
+      const rendersAfterEnd = renders;
+
+      // Moving to middle transitions once to "both"; subsequent scroll events within "both" cause zero extra renders.
+      s1.scrollLeft = 40;
+      fireEvent.scroll(s1);
       expect(s1.getAttribute("data-more")).toBe("both");
+      const rendersAfterBoth = renders;
+      expect(rendersAfterBoth).toBe(rendersAfterEnd + 1);
+
+      for (const x of [50, 60, 70, 80]) {
+        s1.scrollLeft = x;
+        fireEvent.scroll(s1);
+      }
+      expect(renders).toBe(rendersAfterBoth);
+
+      s1.scrollLeft = 200;
+      fireEvent.scroll(s1);
+      expect(s1.getAttribute("data-more")).toBe("start");
     } finally {
       globalThis.ResizeObserver = nativeRo;
-      globalThis.requestAnimationFrame = nativeRaf;
-      globalThis.cancelAnimationFrame = nativeCaf;
     }
   });
 });

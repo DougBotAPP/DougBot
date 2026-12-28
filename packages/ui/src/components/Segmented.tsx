@@ -16,7 +16,7 @@ function sharedSegObserver(): ResizeObserver | null {
   if (segObserver && segObserverCtor === ResizeObserver) return segObserver;
   segObserverCtor = ResizeObserver;
   segObserver = new ResizeObserver((entries) => {
-    if (entries.length === 0) {
+    if (!entries || entries.length === 0) {
       for (const cb of segActive) cb();
       return;
     }

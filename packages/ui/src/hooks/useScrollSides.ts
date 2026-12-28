@@ -15,7 +15,7 @@ function sharedScrollObserver(): ResizeObserver | null {
   if (scrollObserver && scrollObserverCtor === ResizeObserver) return scrollObserver;
   scrollObserverCtor = ResizeObserver;
   scrollObserver = new ResizeObserver((entries) => {
-    if (entries.length === 0) {
+    if (!entries || entries.length === 0) {
       for (const cb of scrollActive) cb();
       return;
     }
@@ -51,7 +51,6 @@ export function useScrollSides(ref: RefObject<HTMLElement | null>): ScrollSides 
     const el = ref.current;
     if (!el) return;
     let prev: ScrollSides;
-    let raf = 0;
     const measure = () => {
       const node = ref.current;
       if (!node) return;
@@ -62,17 +61,6 @@ export function useScrollSides(ref: RefObject<HTMLElement | null>): ScrollSides 
         prev = next;
         setSides(next);
       }
-    };
-    const onScroll = () => {
-      if (raf) return;
-      if (typeof requestAnimationFrame !== "function") {
-        measure();
-        return;
-      }
-      raf = requestAnimationFrame(() => {
-        raf = 0;
-        measure();
-      });
     };
     const ro = sharedScrollObserver();
     const child = el.firstElementChild;
@@ -87,9 +75,8 @@ export function useScrollSides(ref: RefObject<HTMLElement | null>): ScrollSides 
         ro.observe(child);
       }
     }
-    el.addEventListener("scroll", onScroll, { passive: true });
+    el.addEventListener("scroll", measure, { passive: true });
     return () => {
-      if (raf && typeof cancelAnimationFrame === "function") cancelAnimationFrame(raf);
       if (ro) {
         scrollActive.delete(measure);
         if (scrollCallbacks.get(el) === measure) scrollCallbacks.delete(el);
@@ -104,7 +91,7 @@ export function useScrollSides(ref: RefObject<HTMLElement | null>): ScrollSides 
           scrollObserverCtor = undefined;
         }
       }
-      el.removeEventListener("scroll", onScroll);
+      el.removeEventListener("scroll", measure);
     };
   }, [ref]);
   return sides;
