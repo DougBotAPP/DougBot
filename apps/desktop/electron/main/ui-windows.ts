@@ -12,6 +12,7 @@
  */
 import { join } from "node:path";
 import type { BrowserWindow, Rectangle } from "electron";
+import { CHANNELS } from "../shared/commands";
 import { api } from "./api";
 import { show as showAppIcon } from "./app-icon";
 import { register } from "./ipc";
@@ -20,7 +21,7 @@ import { labels } from "./menus";
 import { appRoot, inspectorBuild, isMac } from "./paths";
 import * as prepare from "./prepare";
 import { appPage, isAppPage } from "./protocol";
-import { emit, registerPage, unregisterPage } from "./windows";
+import { emit, type PageContents, registerPage, unregisterPage } from "./windows";
 
 export type UiWindow = "popover" | "welcome" | "prefs";
 
@@ -31,8 +32,10 @@ export const MADE_ON_OPEN: readonly UiWindow[] = ["welcome", "prefs"];
 
 /** A click on the tray icon blurs the popover first, and that same click must not open it again. */
 export const POPOVER_DEBOUNCE_MS = 300;
-/** How long after the app starts the popover is made (hidden), deferred past first hydration & paint so warm startup stays uncontended. */
+/** How long after the app starts the popover is made (hidden) if eager prewarm is explicitly requested. */
 export const PREWARM_MS = 2500;
+/** How long a hidden popover stays warm before its renderer is destroyed to reclaim memory. */
+export const POPOVER_IDLE_DESTROY_MS = 90_000;
 
 export const POPOVER_SIZE = { width: 380, height: 520 } as const;
 
@@ -40,15 +43,88 @@ const windows = new Map<UiWindow, BrowserWindow>();
 let popoverClosedAt = 0;
 let anchor: () => Rectangle | null = () => null;
 let leaving = false;
+let prewarmTimer: ReturnType<typeof setTimeout> | null = null;
+let popoverIdleTimer: ReturnType<typeof setTimeout> | null = null;
+let popoverIdleDestroyMs = POPOVER_IDLE_DESTROY_MS;
+let popoverReady = false;
+const queuedPopoverEvents: Array<{ channel: string; args: unknown[] }> = [];
+let onPopoverClosed: (() => void) | null = null;
+let popoverBusyCheck: (() => boolean) | null = null;
 
 /** Where the tray icon is (tray.ts), for the popover to open under it. */
 export function setAnchor(next: () => Rectangle | null): void {
   anchor = next;
 }
 
+/** Called when the popover window is destroyed so main-window bridge waiters know it stopped listening. */
+export function setPopoverClosedHook(cb: (() => void) | null): void {
+  onPopoverClosed = cb;
+}
+
+/** Checked before idle-destroying a hidden popover so in-flight `this_mac` requests finish cleanly. */
+export function setPopoverBusyCheck(cb: (() => boolean) | null): void {
+  popoverBusyCheck = cb;
+}
+
+/** Overrides the idle-reclaim delay (tests). */
+export function setPopoverIdleDestroyMs(ms: number): void {
+  popoverIdleDestroyMs = ms;
+}
+
+/** Whether the live popover renderer has finished mounting and attached its IPC listeners. */
+export const isPopoverReady = (): boolean => popoverReady && windowOf("popover") !== null;
+
+/** Called once the popover renderer is mounted and listening; flushes any queued menu actions. */
+export function markPopoverReady(): void {
+  const win = windowOf("popover");
+  if (!win) return;
+  popoverReady = true;
+  const queued = queuedPopoverEvents.splice(0, queuedPopoverEvents.length);
+  for (const item of queued) {
+    (win.webContents as { send?: (channel: string, ...args: unknown[]) => void }).send?.(item.channel, ...item.args);
+  }
+}
+
+function setPopoverThrottled(win: BrowserWindow, throttled: boolean): void {
+  if (win.isDestroyed()) return;
+  (win.webContents as { setBackgroundThrottling?: (allowed: boolean) => void }).setBackgroundThrottling?.(throttled);
+}
+
+function clearPopoverIdleTimer(): void {
+  if (popoverIdleTimer === null) return;
+  clearTimeout(popoverIdleTimer);
+  popoverIdleTimer = null;
+}
+
+function cancelPopoverIdleDestroy(win: BrowserWindow): void {
+  clearPopoverIdleTimer();
+  setPopoverThrottled(win, false);
+}
+
+function schedulePopoverIdleDestroy(win: BrowserWindow): void {
+  clearPopoverIdleTimer();
+  setPopoverThrottled(win, true);
+  if (leaving || popoverIdleDestroyMs <= 0) return;
+  popoverIdleTimer = setTimeout(() => {
+    popoverIdleTimer = null;
+    if (leaving || win.isDestroyed() || win.isVisible() || windowOf("popover") !== win) return;
+    if (popoverBusyCheck?.()) {
+      schedulePopoverIdleDestroy(win);
+      return;
+    }
+    (win as { destroy?: () => void }).destroy?.();
+  }, popoverIdleDestroyMs);
+  popoverIdleTimer.unref?.();
+}
+
 /** The app is leaving: nothing keeps a window from closing. */
 export function setLeaving(): void {
   leaving = true;
+  if (prewarmTimer !== null) {
+    clearTimeout(prewarmTimer);
+    prewarmTimer = null;
+  }
+  clearPopoverIdleTimer();
 }
 
 export const windowOf = (name: UiWindow): BrowserWindow | null => {
@@ -196,8 +272,27 @@ function create(name: UiWindow): BrowserWindow {
   }
   windows.set(name, win);
   const contents = win.webContents;
+  let registered: PageContents = contents;
+  if (name === "popover") {
+    popoverReady = false;
+    queuedPopoverEvents.length = 0;
+    registered = {
+      get id() {
+        return contents.id;
+      },
+      isDestroyed: () => contents.isDestroyed(),
+      send: (channel: string, ...args: unknown[]) => {
+        const first = args[0] as { event?: unknown } | undefined;
+        if (!popoverReady && channel === CHANNELS.event && first?.event === "menu://action") {
+          queuedPopoverEvents.push({ channel, args });
+          return;
+        }
+        (contents as { send?: (ch: string, ...a: unknown[]) => void }).send?.(channel, ...args);
+      },
+    };
+  }
   // Before the page loads: its preload asks who it is at once.
-  registerPage(name, contents);
+  registerPage(name, registered);
   // The app's own pages stay on the app's own pages; everything else opens through `open_external`, which checks it.
   contents.setWindowOpenHandler(() => ({ action: "deny" }));
   contents.on("will-navigate", (event, url) => {
@@ -212,25 +307,36 @@ function create(name: UiWindow): BrowserWindow {
     if (name !== "popover" || win.isDestroyed()) return;
     win.hide();
     popoverClosedAt = Date.now();
+    schedulePopoverIdleDestroy(win);
   });
   if (name === "popover") {
+    win.on("show", () => {
+      if (!win.isDestroyed()) cancelPopoverIdleDestroy(win);
+    });
+    win.on("hide", () => {
+      if (!win.isDestroyed()) schedulePopoverIdleDestroy(win);
+    });
     // Another of the app's windows came forward: the popover goes, as it does on blur. Windows may refuse the popover
     // focus when it opens (it then never blurs), and without this it would stay in the screen's corner over the app.
     const onOtherFocus = (_event: unknown, other: BrowserWindow) => {
       if (other === win || win.isDestroyed() || !win.isVisible()) return;
       win.hide();
       popoverClosedAt = Date.now();
+      schedulePopoverIdleDestroy(win);
     };
     const { app } = api();
     app.on("browser-window-focus", onOtherFocus);
     win.once("closed", () => app.removeListener("browser-window-focus", onOtherFocus));
+    // Starts hidden: throttle immediately and reclaim after the idle timeout unless shown.
+    schedulePopoverIdleDestroy(win);
   }
   win.on("close", (event) => {
     if (leaving) return;
     if (name === "popover") {
-      // Made once and only hidden; quitting goes through "Quit".
+      // Hiding triggers idle throttling and reclaim; quitting goes through "Quit".
       event.preventDefault();
       win.hide();
+      schedulePopoverIdleDestroy(win);
       return;
     }
     // Closing it while DougBot is being set up only hides it: the setup goes on (Cancel stops it).
@@ -243,8 +349,14 @@ function create(name: UiWindow): BrowserWindow {
     prepare.closed(name);
   });
   win.on("closed", () => {
-    unregisterPage(name, contents);
+    unregisterPage(name, registered);
     if (windows.get(name) === win) windows.delete(name);
+    if (name === "popover") {
+      clearPopoverIdleTimer();
+      popoverReady = false;
+      queuedPopoverEvents.length = 0;
+      onPopoverClosed?.();
+    }
   });
   // The Dock's list and the Window menu name only the app's real windows: the popover is a panel.
   if (name === "popover" && isMac()) {
@@ -265,15 +377,23 @@ export function ensurePopover(): BrowserWindow {
   return windowOf("popover") ?? create("popover");
 }
 
-/** Made shortly after the app starts, so the tray's first click opens it at once. */
-export function prewarmPopover(after: number = PREWARM_MS): void {
-  setTimeout(() => {
+/**
+ * Lazy by default: avoids pinning a permanent hidden Chromium renderer at boot across macOS, Windows, and Linux.
+ * Pass `eager = true` only when an explicit hidden prewarm is desired.
+ */
+export function prewarmPopover(after: number = PREWARM_MS, eager = false): void {
+  if (!eager || leaving) return;
+  if (prewarmTimer !== null) clearTimeout(prewarmTimer);
+  prewarmTimer = setTimeout(() => {
+    prewarmTimer = null;
+    if (leaving) return;
     try {
       ensurePopover();
     } catch {
       // The windows aren't up yet (a quit): nothing to warm.
     }
-  }, after).unref?.();
+  }, after);
+  prewarmTimer.unref?.();
 }
 
 // ───────────────────────────── showing and hiding ─────────────────────────────
@@ -284,14 +404,18 @@ export function present(name: string): void {
   const which = name as UiWindow;
   const existing = windowOf(which);
   const win = existing ?? create(which);
+  if (which === "popover") cancelPopoverIdleDestroy(win);
   let revealed = false;
   const reveal = () => {
     if (revealed || win.isDestroyed()) return;
     revealed = true;
-    if (which === "popover") placePopover(win);
-    if (win.isMinimized()) win.restore();
+    if (which === "popover") {
+      cancelPopoverIdleDestroy(win);
+      placePopover(win);
+    }
+    if (win.isMinimized?.()) win.restore();
     win.show();
-    win.focus();
+    win.focus?.();
     emit("window://shown", which);
   };
   // A window just made shows once its first paint is ready (never a white flash); one that exists shows at once.
@@ -316,6 +440,7 @@ export function hide(name: string): void {
     return;
   }
   win.hide();
+  if (which === "popover") schedulePopoverIdleDestroy(win);
 }
 
 /** A click on the tray icon: the popover hides when it shows, opens when it doesn't (unless that very click just blurred it). */
@@ -323,6 +448,7 @@ export function togglePopover(now: number = Date.now()): void {
   const win = windowOf("popover");
   if (win?.isVisible()) {
     win.hide();
+    schedulePopoverIdleDestroy(win);
     return;
   }
   if (now - popoverClosedAt < POPOVER_DEBOUNCE_MS) return;
@@ -372,6 +498,16 @@ export function registerCommands(quit: () => void): void {
 
 /** For tests. */
 export function resetUiWindows(): void {
+  if (prewarmTimer !== null) {
+    clearTimeout(prewarmTimer);
+    prewarmTimer = null;
+  }
+  clearPopoverIdleTimer();
+  popoverIdleDestroyMs = POPOVER_IDLE_DESTROY_MS;
+  popoverReady = false;
+  queuedPopoverEvents.length = 0;
+  onPopoverClosed = null;
+  popoverBusyCheck = null;
   windows.clear();
   popoverClosedAt = 0;
   anchor = () => null;

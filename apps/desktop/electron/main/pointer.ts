@@ -78,15 +78,66 @@ let hitInFlight = false;
 let lastHitAt = 0;
 let lastHitResult: ScreenHitTarget | null = null;
 let lastChosen: { server: string; orgId: string; agentId: string } | null = null;
-let holdTimer: ReturnType<typeof setInterval> | null = null;
+let holdTimer: ReturnType<typeof setTimeout> | null = null;
+let holdWatching = false;
+let holdPaused = false;
+let stopHoldPowerWatch: (() => void) | null = null;
 let holdPollInFlight = false;
 let holdDownSince: number | null = null;
 let openedByHold = false;
 let selectionLocked = false;
 let setupPending = false;
+let pointerIdleTimer: ReturnType<typeof setTimeout> | null = null;
+let pointerIdleDestroyMs = 60_000;
 
 /** Minimum hold duration (ms) before Right Option / Right Alt activates Point Mode, avoiding accidental AltGr taps. */
 export const HOLD_ACTIVATE_MS = defaultHold.delay;
+/** Fast hold poll interval while the trigger key is pressed, the overlay is open, or release is pending. */
+export const HOLD_POLL_ACTIVE_MS = 55;
+/** Warm poll interval while the user was recently active (<5s) with the trigger key up. */
+export const HOLD_POLL_WARM_MS = 120;
+/** Idle poll interval when the system has been idle 5–29s. */
+export const HOLD_POLL_IDLE_MS = 500;
+/** Deep-idle poll interval when the system has been idle >=30s (0.67 Hz instead of 18.2 Hz). */
+export const HOLD_POLL_DEEP_IDLE_MS = 1500;
+/** Hidden pointer overlay window reclaim delay (frees full-screen transparent compositor & renderer). */
+export const POINTER_IDLE_DESTROY_MS = 60_000;
+
+/** Adaptive hold-trigger poll interval to avoid 18.2 Hz idle wakeups while preserving responsive hold activation. */
+export function holdPollIntervalMs(state: { active: boolean; idleSeconds: number }): number {
+  if (state.active) return HOLD_POLL_ACTIVE_MS;
+  if (state.idleSeconds >= 30) return HOLD_POLL_DEEP_IDLE_MS;
+  if (state.idleSeconds >= 5) return HOLD_POLL_IDLE_MS;
+  return HOLD_POLL_WARM_MS;
+}
+
+/** Overrides the idle-destroy delay for tests. */
+export function setPointerIdleDestroyMs(ms: number): void {
+  pointerIdleDestroyMs = ms;
+}
+
+function clearPointerIdleTimer(): void {
+  if (pointerIdleTimer === null) return;
+  clearTimeout(pointerIdleTimer);
+  pointerIdleTimer = null;
+}
+
+function setPointerThrottled(target: BrowserWindow, throttled: boolean): void {
+  if (target.isDestroyed()) return;
+  (target.webContents as { setBackgroundThrottling?: (allowed: boolean) => void }).setBackgroundThrottling?.(throttled);
+}
+
+function schedulePointerIdleDestroy(target: BrowserWindow): void {
+  clearPointerIdleTimer();
+  setPointerThrottled(target, true);
+  if (pointerIdleDestroyMs <= 0) return;
+  pointerIdleTimer = setTimeout(() => {
+    pointerIdleTimer = null;
+    if (win !== target || target.isDestroyed() || target.isVisible()) return;
+    target.destroy();
+  }, pointerIdleDestroyMs);
+  pointerIdleTimer.unref?.();
+}
 
 export const window = (): BrowserWindow | null => (win && !win.isDestroyed() ? win : null);
 export const isVisible = (): boolean => window()?.isVisible() === true;
@@ -255,6 +306,7 @@ async function ensureWindow(bounds: ScreenHitRect): Promise<BrowserWindow> {
     focusable: true,
     acceptFirstMouse: true,
     ...(isMac() ? { hiddenInMissionControl: true } : {}),
+    paintWhenInitiallyHidden: false,
     webPreferences: {
       preload: join(appRoot(), "out", "preload", "app.cjs"),
       sandbox: true,
@@ -263,6 +315,7 @@ async function ensureWindow(bounds: ScreenHitRect): Promise<BrowserWindow> {
       webSecurity: true,
       spellcheck: false,
       devTools: inspectorBuild(),
+      backgroundThrottling: true,
     },
   });
   win = made;
@@ -273,6 +326,7 @@ async function ensureWindow(bounds: ScreenHitRect): Promise<BrowserWindow> {
     if (!isAppPage(url)) event.preventDefault();
   });
   made.on("closed", () => {
+    clearPointerIdleTimer();
     unregisterPage(LABEL, contents);
     if (win === made) {
       win = null;
@@ -306,6 +360,7 @@ async function ensureWindow(bounds: ScreenHitRect): Promise<BrowserWindow> {
 
 /** Opens the floating overlay in either `pointing` (Point at Screen) or `quick` (Option+Space bar) mode. */
 export async function open(mode: PointerOpenMode, fromHold = false): Promise<void> {
+  if (mode === "pointing") prepareScreenHitWorker();
   const { screen } = api();
   const cursor = screen.getCursorScreenPoint();
   const display = screen.getDisplayNearestPoint(cursor);
@@ -315,8 +370,11 @@ export async function open(mode: PointerOpenMode, fromHold = false): Promise<voi
   lastHitResult = null;
   openedByHold = fromHold;
   selectionLocked = mode === "quick";
+  clearPointerIdleTimer();
   const target = await ensureWindow(bounds);
   if (display !== currentDisplay) return;
+  clearPointerIdleTimer();
+  setPointerThrottled(target, false);
   target.setBounds(bounds, false);
   target.setIgnoreMouseEvents(false);
   target.setFocusable(true);
@@ -353,6 +411,7 @@ export function hide(): void {
   const found = window();
   if (!found) return;
   found.hide();
+  schedulePointerIdleDestroy(found);
 }
 
 /** Called by the renderer when the user clicks/drags to lock a selection, so releasing Right Option keeps the composer open. */
@@ -379,16 +438,31 @@ export function stepHoldState(
   return null;
 }
 
-function startHoldWatcher(): void {
-  if (holdTimer !== null) return;
-  if (!isMac() && process.platform !== "win32") return;
-  holdTimer = setInterval(() => {
-    if (holdPollInFlight) return;
+function systemIdleSeconds(): number {
+  try {
+    const idle = (api() as { powerMonitor?: { getSystemIdleTime?: () => number } }).powerMonitor?.getSystemIdleTime?.();
+    return typeof idle === "number" && Number.isFinite(idle) && idle >= 0 ? idle : 0;
+  } catch {
+    return 0;
+  }
+}
+
+function scheduleNextHoldPoll(): void {
+  if (!holdWatching || holdPaused || holdTimer !== null) return;
+  const active = holdDownSince !== null || isVisible() || waitForRelease || shortcuts.editing;
+  const delayMs = holdPollIntervalMs({ active, idleSeconds: active ? 0 : systemIdleSeconds() });
+  holdTimer = setTimeout(() => {
+    holdTimer = null;
+    if (!holdWatching || holdPaused) return;
+    if (holdPollInFlight) {
+      scheduleNextHoldPoll();
+      return;
+    }
     holdPollInFlight = true;
     const control = process.platform === "win32" ? (shortcuts.settings.holdControl ?? defaultHold) : defaultHold;
     void isHoldTriggerPressed(control.key)
       .then(async (pressed) => {
-        if (holdTimer === null) return;
+        if (!holdWatching || holdPaused) return;
         if (!pressed) waitForRelease = false;
         if (shortcuts.editing || waitForRelease) {
           holdDownSince = null;
@@ -419,14 +493,57 @@ function startHoldWatcher(): void {
       .catch(() => {})
       .finally(() => {
         holdPollInFlight = false;
+        scheduleNextHoldPoll();
       });
-  }, 55);
+  }, delayMs);
   holdTimer.unref?.();
 }
 
+function startHoldWatcher(): void {
+  if (holdWatching) return;
+  if (!isMac() && process.platform !== "win32") return;
+  holdWatching = true;
+  holdPaused = false;
+  try {
+    const pm = (api() as { powerMonitor?: NodeJS.EventEmitter }).powerMonitor;
+    if (pm?.on && pm?.removeListener) {
+      const onPause = () => {
+        holdPaused = true;
+        holdDownSince = null;
+        if (holdTimer !== null) {
+          clearTimeout(holdTimer);
+          holdTimer = null;
+        }
+      };
+      const onResume = () => {
+        if (!holdWatching || !holdPaused) return;
+        holdPaused = false;
+        scheduleNextHoldPoll();
+      };
+      pm.on("lock-screen", onPause);
+      pm.on("suspend", onPause);
+      pm.on("unlock-screen", onResume);
+      pm.on("resume", onResume);
+      stopHoldPowerWatch = () => {
+        pm.removeListener("lock-screen", onPause);
+        pm.removeListener("suspend", onPause);
+        pm.removeListener("unlock-screen", onResume);
+        pm.removeListener("resume", onResume);
+      };
+    }
+  } catch {
+    // Running outside Electron in tests: continue without powerMonitor hooks.
+  }
+  scheduleNextHoldPoll();
+}
+
 function stopHoldWatcher(): void {
+  holdWatching = false;
+  holdPaused = false;
+  stopHoldPowerWatch?.();
+  stopHoldPowerWatch = null;
   if (holdTimer !== null) {
-    clearInterval(holdTimer);
+    clearTimeout(holdTimer);
     holdTimer = null;
   }
   holdPollInFlight = false;
@@ -753,7 +870,6 @@ export function installShortcuts(): void {
   shortcuts.load();
   shortcuts.install();
   if (!shortcutsEnabled()) return;
-  prepareScreenHitWorker();
   if (shortcuts.settings.holdToPoint) startHoldWatcher();
 }
 
@@ -766,9 +882,7 @@ export function uninstallShortcuts(): void {
 
 /** Updates pointer shortcut settings from Preferences or first-run setup. */
 export function setShortcuts(update: PointerShortcutUpdate) {
-  const wasOn = shortcutsEnabled();
   const settings = shortcuts.save(update);
-  if (settings.on && !wasOn) prepareScreenHitWorker();
   if (update.holdControl !== undefined) {
     holdDownSince = null;
     waitForRelease = true;
@@ -933,6 +1047,8 @@ export function registerCommands(openMainUrl: (url: URL) => Promise<void>): void
 /** For tests. */
 export function resetPointer(): void {
   stopHoldWatcher();
+  clearPointerIdleTimer();
+  pointerIdleDestroyMs = POINTER_IDLE_DESTROY_MS;
   setupPending = false;
   win = null;
   shortcuts.uninstall();

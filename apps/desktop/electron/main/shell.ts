@@ -4,6 +4,8 @@
  * (a click on the Dock icon, a second launch). `installShell` is called once, by the entry, before the app is ready;
  * `openFirstWindows` once it is, with what the computer's side learned at start.
  */
+import { mkdirSync, readFileSync } from "node:fs";
+import { join } from "node:path";
 import { api } from "./api";
 import * as appIcon from "./app-icon";
 import { bootInfo, precompute } from "./boot-info";
@@ -17,20 +19,74 @@ import { register } from "./ipc";
 import * as island from "./island";
 import { type AppExit, beginQuit, reopen } from "./lifecycle";
 import * as localApps from "./local-apps";
+import * as local from "./local-server";
 import { allServerWindows, openServerOrigins } from "./main-ref";
 import * as main from "./main-window";
 import * as menuActions from "./menu-actions";
 import * as menus from "./menus";
 import * as notch from "./notch";
 import { takeNoticeClick } from "./notify";
-import { inspectorBuild, isMac } from "./paths";
+import { appConfigDir, inspectorBuild, isMac } from "./paths";
 import * as pointer from "./pointer";
 import { hardenSession, installProtocol } from "./protocol";
+import { runners } from "./runners";
+import { writePrivate } from "./server-folder";
 import * as servers from "./servers";
 import * as sessions from "./sessions";
 import * as tray from "./tray";
 import * as ui from "./ui-windows";
 import * as windowState from "./window-state";
+
+interface ShellPrefs {
+  trayVisible?: boolean;
+  notchOn?: boolean;
+  notchSpot?: notch.IslandSpot;
+}
+
+const VALID_SPOTS: readonly notch.IslandSpot[] = ["bar", "below", "left", "right"];
+let cachedShellPrefs: ShellPrefs | null = null;
+
+function shellPrefsFile(): string {
+  return join(appConfigDir(), "shell-prefs.json");
+}
+
+function readShellPrefs(): ShellPrefs {
+  if (cachedShellPrefs) return cachedShellPrefs;
+  try {
+    const raw = JSON.parse(readFileSync(shellPrefsFile(), "utf8")) as Record<string, unknown>;
+    const prefs: ShellPrefs = {};
+    if (typeof raw.trayVisible === "boolean") prefs.trayVisible = raw.trayVisible;
+    if (typeof raw.notchOn === "boolean") prefs.notchOn = raw.notchOn;
+    if (typeof raw.notchSpot === "string" && (VALID_SPOTS as readonly string[]).includes(raw.notchSpot)) {
+      prefs.notchSpot = raw.notchSpot as notch.IslandSpot;
+    }
+    cachedShellPrefs = prefs;
+    return prefs;
+  } catch {
+    cachedShellPrefs = {};
+    return cachedShellPrefs;
+  }
+}
+
+function saveShellPrefs(patch: Partial<ShellPrefs>): void {
+  const prev = readShellPrefs();
+  const next: ShellPrefs = { ...prev, ...patch };
+  if (prev.trayVisible === next.trayVisible && prev.notchOn === next.notchOn && prev.notchSpot === next.notchSpot) {
+    return;
+  }
+  cachedShellPrefs = next;
+  try {
+    mkdirSync(appConfigDir(), { recursive: true });
+    writePrivate(shellPrefsFile(), JSON.stringify(next), true);
+  } catch {
+    // Non-fatal: defaults still apply on next boot.
+  }
+}
+
+/** For tests. */
+export function resetShellPrefs(): void {
+  cachedShellPrefs = null;
+}
 
 /** How long after a start at login an activation of the app is the system's own, not a click on its icon. */
 const LOGIN_ACTIVATION_MS = 3000;
@@ -88,8 +144,12 @@ export function windowHooks(): Partial<AppHooks> {
     coverServerHereReady: (recovered) => void cover.serverHereReady(recovered).catch(() => {}),
     refreshTray: () => {
       // The Mac's menu bar has the server here's state and Stop or Start; the other systems' tray has its own menu.
-      if (isMac()) menus.hereChanged();
-      else tray.refresh();
+      if (isMac()) {
+        menus.hereChanged();
+        if (readShellPrefs().trayVisible === undefined && (runners.anyPaired() || local.runs())) {
+          tray.setVisible(true);
+        }
+      } else tray.refresh();
     },
     serversChanged: menus.serversChanged,
     menuLabels: menus.labels,
@@ -111,7 +171,15 @@ export function registerWindowCommands(exit: AppExit): void {
   island.registerCommands(main.open, main.openApp);
   pointer.registerCommands(main.open);
   register("set_tray_state", (args) => tray.setState(args.state));
-  register("tray_visible", (args) => tray.setVisible(args.show === true), ["popover", "prefs"]);
+  register(
+    "tray_visible",
+    (args) => {
+      const show = args.show === true;
+      saveShellPrefs({ trayVisible: show });
+      tray.setVisible(show);
+    },
+    ["popover", "prefs"],
+  );
   register("app_menu_set", (args) => menus.setLabels(args.labels), ["popover"]);
   register("compat_get", () => graphics.compatGet(), ["prefs"]);
   register("compat_set", (args) => graphics.compatSet(args.on === true), ["prefs"]);
@@ -128,6 +196,10 @@ export function installShell(): void {
   menus.setOnChanged(() => tray.refresh());
   tray.setActions({ choose: menuActions.onEvent, clicked: () => ui.togglePopover() });
   ui.setAnchor(tray.bounds);
+  ui.setPopoverClosedHook(() => main.setNotListening());
+  ui.setPopoverBusyCheck(() => main.hasWaitingThisMac());
+  main.setPopoverReadyHook(() => ui.markPopoverReady());
+  notch.setConfigChangedHook((on, spot) => saveShellPrefs({ notchOn: on, notchSpot: spot }));
 
   registerWindowCommands(app);
   main.installChannels();
@@ -190,8 +262,15 @@ export function openFirstWindows(started: BootResult): void {
   const { atLogin, resume } = started;
   startedInBackground = atLogin;
   openedAt = Date.now();
+  menus.seedDefaultLabels();
   tray.create();
   menus.removeMenuBar();
+  if (isMac()) {
+    const prefs = readShellPrefs();
+    const showTray = prefs.trayVisible ?? (runners.anyPaired() || local.runs());
+    if (showTray) tray.setVisible(true);
+    if (prefs.notchOn !== false) void notch.setEnabled(true, prefs.notchSpot ?? "bar").catch(() => {});
+  }
   // Started at login: in the background (the popover, the tray). Opened by hand: the main window on the server open
   // now, or the first run while there is none. Opened again by macOS in the middle of a setup (the "Quit & Reopen"
   // after a permission): the main window on the page it showed, and the setup's window over it.

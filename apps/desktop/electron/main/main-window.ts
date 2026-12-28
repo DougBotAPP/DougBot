@@ -58,6 +58,7 @@ import {
 import * as menus from "./menus";
 import { takeNoticeClick } from "./notify";
 import { appRoot, homeDir, inspectorBuild, isLinux, isMac } from "./paths";
+import { runners } from "./runners";
 import * as servers from "./servers";
 import * as sessions from "./sessions";
 import * as ui from "./ui-windows";
@@ -801,10 +802,16 @@ export function fitPage(force = false, win: BrowserWindow | null = mainWindow())
   void win.webContents.executeJavaScript(fitPageScript(next.zoom, next.full, next.maximized)).catch(() => {});
 }
 
+/** Toggles Chromium background throttling on a server window when occluded/unfocused vs focused. */
+export function syncWindowThrottling(win: BrowserWindow | null, throttled: boolean): void {
+  if (!win || win.isDestroyed()) return;
+  (win.webContents as { setBackgroundThrottling?: (allowed: boolean) => void }).setBackgroundThrottling?.(throttled);
+}
+
 /** Tells the renderer whether its window is hidden (tray/minimized) and toggles Chromium throttling cleanly. */
 export function syncWindowHidden(win: BrowserWindow | null, hidden: boolean): void {
   if (!win || win.isDestroyed()) return;
-  (win.webContents as { setBackgroundThrottling?: (allowed: boolean) => void }).setBackgroundThrottling?.(hidden);
+  syncWindowThrottling(win, hidden);
   void win.webContents
     .executeJavaScript(
       `document.documentElement.toggleAttribute('data-window-hidden',${hidden});${desktopEventScript("window-visibility")}`,
@@ -1039,6 +1046,8 @@ function make(start: URL, origin: string, welcome: BrowserWindow | null = null):
   // The session's policy and downloads before its first page asks for anything.
   sessions.prepare(partition);
   const win = new BrowserWindow(windowOptions(placeSettings(origin), dark, process.platform, partition));
+  // Starts hidden until reveal/focus: allow throttling while covered or unfocused.
+  syncWindowThrottling(win, true);
   const contents = win.webContents;
   const id = contents.id;
   const label = mainLabelFor(id);
@@ -1244,12 +1253,16 @@ function wireWindow(win: BrowserWindow, state: Held): void {
   });
   win.on("enter-full-screen", () => fitPage(false, win));
   win.on("leave-full-screen", () => fitPage(false, win));
-  win.on("focus", () => focused(win));
+  win.on("focus", () => {
+    syncWindowThrottling(win, false);
+    focused(win);
+  });
   win.on("hide", () => syncWindowHidden(win, true));
   win.on("minimize", () => syncWindowHidden(win, true));
   win.on("show", () => syncWindowHidden(win, false));
   win.on("restore", () => syncWindowHidden(win, false));
   win.on("blur", () => {
+    syncWindowThrottling(win, true);
     // Read there, a note the notch still holds goes now rather than at the next minute's read.
     if (island.holdsNote()) workspaces.trigger();
   });
@@ -1384,11 +1397,26 @@ const waiting = new Map<number, Waiter>();
 let nextId = 0;
 let listening = false;
 let onListening: Array<() => void> = [];
+let popoverReadyHook: (() => void) | null = null;
 let lastSignIn: number | null = null;
+
+/** Called when the popover attaches its listeners (`this_mac_listening`) so queued menu actions flush. */
+export function setPopoverReadyHook(cb: (() => void) | null): void {
+  popoverReadyHook = cb;
+}
+
+/** Whether any `this_mac` request is currently waiting on the popover. */
+export const hasWaitingThisMac = (): boolean => waiting.size > 0;
+
+/** The popover window was destroyed: future relayed requests must wake a fresh popover first. */
+export function setNotListening(): void {
+  listening = false;
+}
 
 /** The popover listens for `this_mac` requests now. */
 export function setListening(): void {
   listening = true;
+  popoverReadyHook?.();
   const wake = onListening;
   onListening = [];
   for (const run of wake) run();
@@ -1435,6 +1463,8 @@ export interface BridgeEnv {
   loopback(): string | null;
   /** Hands a request to the popover; false when there is no popover to hand it to. */
   relay(id: number, request: Request): boolean;
+  /** Lazily spawns the popover when a relayed request arrives before it is listening. */
+  wake?(): void;
   ask(org: string, host: string): Promise<boolean>;
   now(): number;
   /** What the app answers by itself. */
@@ -1469,6 +1499,14 @@ export interface BridgeActions {
   installAppUpdate(): Promise<boolean>;
   localApp?(request: Request, origin: string): Promise<unknown>;
   homeWidget?(request: Request, origin: string): Promise<unknown>;
+  /** Direct main-process handlers avoiding popover IPC boomerangs. */
+  requests?(): void;
+  files?(): Promise<void>;
+  status?(
+    origin: string,
+    agentsHere: boolean,
+    serverHere: boolean,
+  ): { orgs: []; agentsHere: boolean; local: boolean } | null;
 }
 
 const realActions: BridgeActions = {
@@ -1620,6 +1658,16 @@ const realActions: BridgeActions = {
         throw "unknown request";
     }
   },
+  requests: () => ui.present("popover"),
+  files: async () => {
+    const dir = local.folder().path;
+    const filesDir = join(dir, "files");
+    const target = existsSync(filesDir) ? filesDir : dir;
+    const problem = await api().shell.openPath(target);
+    if (problem) throw problem;
+  },
+  status: (_origin, here, serverHere) =>
+    runners.anyPaired() ? null : { orgs: [], agentsHere: here, local: serverHere },
 };
 
 function realEnv(): BridgeEnv {
@@ -1632,6 +1680,9 @@ function realEnv(): BridgeEnv {
     relay: (id, request) => {
       ui.ensurePopover();
       return emitToPopover({ id, request });
+    },
+    wake: () => {
+      ui.ensurePopover();
     },
     ask: askToPair,
     now: () => Date.now(),
@@ -1728,6 +1779,12 @@ export async function thisMac(caller: Caller, raw: unknown, env: BridgeEnv = rea
     case "islandAgents":
       env.actions.islandAgents?.(origin, request);
       return {};
+    case "requests":
+      if (env.actions.requests) {
+        env.actions.requests();
+        return {};
+      }
+      break;
     case "servers":
       env.actions.servers();
       return {};
@@ -1790,6 +1847,14 @@ export async function thisMac(caller: Caller, raw: unknown, env: BridgeEnv = rea
     }
   }
   relayed = filesGate(relayed, serverHere);
+  if (relayed.kind === "files" && env.actions.files) {
+    await env.actions.files();
+    return {};
+  }
+  if (relayed.kind === "status" && env.actions.status) {
+    const direct = env.actions.status(origin, here, serverHere);
+    if (direct !== null) return direct;
+  }
   if (relayed.kind === "connect") {
     if (!here) throw "not_here";
     const host = page?.hostname ?? "";
@@ -1823,6 +1888,8 @@ function relay(env: BridgeEnv, request: Request): Promise<unknown> {
       send();
       return;
     }
+    // Lazily create the popover if it isn't running yet, then wait for `this_mac_listening`.
+    env.wake?.();
     // Right after the app opens, the popover may not listen yet: the request waits for it.
     const timer = setTimeout(() => {
       onListening = onListening.filter((run) => run !== go);
@@ -1843,6 +1910,7 @@ export function resetMainWindow(): void {
   nextId = 0;
   listening = false;
   onListening = [];
+  popoverReadyHook = null;
   lastSignIn = null;
   notices.on = true;
   notices.sent.length = 0;

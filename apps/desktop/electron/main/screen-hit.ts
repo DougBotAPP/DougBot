@@ -7,8 +7,11 @@
  * - Linux: queries AT-SPI2 through one Python process while the pointer is open (falls back to null when unavailable).
  * - Region capture: grabs the display thumbnail via Electron's `desktopCapturer` and crops to the exact box.
  */
-import { type ChildProcess, spawn } from "node:child_process";
+import { type ChildProcess, execFile, spawn } from "node:child_process";
+import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { createRequire } from "node:module";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { screenTextFields } from "@dougbot/ui/screen-ref";
 import type { Display } from "electron";
 import type { HoldControl } from "../shared/pointer-shortcut";
@@ -424,6 +427,32 @@ export function windowsTriggerPressed(key: HoldControl["key"]): boolean {
   return getKeyState !== null && windowsHoldDown(getKeyState, key);
 }
 
+/** Upper bound on either thumbnail axis for `desktopCapturer` fallback so 5K/6K multi-monitor setups avoid 100 MB+ RGBA spikes. */
+export const MAX_CAPTURE_THUMB_DIM = 2560;
+
+/** Computes bounded display thumbnail dimensions for `desktopCapturer`, preserving aspect ratio. */
+export function captureThumbnailSize(
+  displayBounds: Pick<ScreenHitRect, "width" | "height">,
+  scaleFactor: number,
+): { width: number; height: number } {
+  const scale = Math.min(2, Math.max(1, Number.isFinite(scaleFactor) && scaleFactor > 0 ? scaleFactor : 1));
+  const rawW = Math.max(1, Math.round(displayBounds.width * scale));
+  const rawH = Math.max(1, Math.round(displayBounds.height * scale));
+  const longest = Math.max(rawW, rawH);
+  if (longest <= MAX_CAPTURE_THUMB_DIM) return { width: rawW, height: rawH };
+  const ratio = MAX_CAPTURE_THUMB_DIM / longest;
+  return {
+    width: Math.max(1, Math.round(rawW * ratio)),
+    height: Math.max(1, Math.round(rawH * ratio)),
+  };
+}
+
+let macNativePromise: Promise<typeof import("./mac-native")> | null = null;
+function loadMacNative(): Promise<typeof import("./mac-native")> {
+  if (!macNativePromise) macNativePromise = import("./mac-native");
+  return macNativePromise;
+}
+
 /**
  * Cross-platform hold-to-point modifier check:
  * - macOS: Right Option (`kVK_RightOption = 61`) via `CGEventSourceKeyState`.
@@ -431,7 +460,7 @@ export function windowsTriggerPressed(key: HoldControl["key"]): boolean {
  */
 export async function isHoldTriggerPressed(key: HoldControl["key"] = "RightAlt"): Promise<boolean> {
   if (isMac()) {
-    const mac = await import("./mac-native");
+    const mac = await loadMacNative();
     return mac.rightOptionPressed();
   }
   if (isWindows()) return windowsTriggerPressed(key);
@@ -450,7 +479,7 @@ export async function hitTestScreen(
 ): Promise<ScreenHitTarget | null> {
   if (!Number.isFinite(x) || !Number.isFinite(y)) return null;
   if (isMac()) {
-    const mac = await import("./mac-native");
+    const mac = await loadMacNative();
     return mac.elementAtPoint(x, y, ownPid);
   }
   if (isWindows()) return hitFromWorker(x, y, ownPid, scaleFactor);
@@ -458,33 +487,101 @@ export async function hitTestScreen(
   return null;
 }
 
+function displayMatches(current: Display | undefined, expected: Display): boolean {
+  return Boolean(
+    current &&
+      current.scaleFactor === expected.scaleFactor &&
+      current.rotation === expected.rotation &&
+      current.bounds.x === expected.bounds.x &&
+      current.bounds.y === expected.bounds.y &&
+      current.bounds.width === expected.bounds.width &&
+      current.bounds.height === expected.bounds.height,
+  );
+}
+
+/** macOS single-rect capture via `/usr/sbin/screencapture -x -o -R`, avoiding full multi-monitor RGBA captures. */
+async function captureMacRectNative(rect: ScreenHitRect): Promise<Buffer | null> {
+  const dir = await mkdtemp(join(tmpdir(), "dougbot-cap-"));
+  const file = join(dir, "crop.png");
+  try {
+    const region = `${Math.round(rect.x)},${Math.round(rect.y)},${Math.round(rect.width)},${Math.round(rect.height)}`;
+    const ok = await new Promise<boolean>((resolve) => {
+      execFile("/usr/sbin/screencapture", ["-x", "-o", "-t", "png", "-R", region, file], { timeout: 3000 }, (err) =>
+        resolve(!err),
+      );
+    });
+    if (!ok) return null;
+    const png = await readFile(file);
+    return png.length > 0 ? png : null;
+  } catch {
+    return null;
+  } finally {
+    await rm(dir, { recursive: true, force: true }).catch(() => {});
+  }
+}
+
 /**
- * Captures the part of `rect` on the display where the pointer opened, using Electron's `desktopCapturer`.
+ * Captures the part of `rect` on the display where the pointer opened.
+ * Pre-validates display geometry and crop bounds before capturing, uses native single-rect capture on macOS,
+ * and caps `desktopCapturer` thumbnail dimensions to avoid multi-monitor 5K/6K RGBA memory spikes.
  * Returns null if Screen Recording is unavailable or capture fails.
  */
 export async function captureRegionPng(rect: ScreenHitRect, display: Display): Promise<Buffer | null> {
   if (rect.width < 2 || rect.height < 2) return null;
   try {
     const { desktopCapturer, screen } = api();
-    const { x, y, width, height } = display.bounds;
-    const scale = Math.min(2, Math.max(1, display.scaleFactor || 1));
-    const thumbW = Math.round(display.bounds.width * scale);
-    const thumbH = Math.round(display.bounds.height * scale);
-    if (!cropBoxFor(rect, display.bounds, { width: thumbW, height: thumbH })) return null;
+    const thumb = captureThumbnailSize(display.bounds, display.scaleFactor || 1);
+    if (!cropBoxFor(rect, display.bounds, thumb)) return null;
+    // Verify the display hasn't moved or disappeared BEFORE requesting an expensive screen capture.
+    const beforeDisplays = screen.getAllDisplays();
+    if (
+      !displayMatches(
+        beforeDisplays.find((d) => d.id === display.id),
+        display,
+      )
+    )
+      return null;
+
+    if (
+      isMac() &&
+      process.platform === "darwin" &&
+      typeof (process.versions as Record<string, string | undefined> | undefined)?.electron === "string"
+    ) {
+      const clipped = cropBoxFor(rect, display.bounds, {
+        width: Math.max(1, Math.round(display.bounds.width)),
+        height: Math.max(1, Math.round(display.bounds.height)),
+      });
+      if (clipped) {
+        const nativePng = await captureMacRectNative({
+          x: display.bounds.x + clipped.x,
+          y: display.bounds.y + clipped.y,
+          width: clipped.width,
+          height: clipped.height,
+        });
+        if (nativePng) {
+          const afterDisplays = screen.getAllDisplays();
+          if (
+            displayMatches(
+              afterDisplays.find((d) => d.id === display.id),
+              display,
+            )
+          )
+            return nativePng;
+          return null;
+        }
+      }
+    }
+
     const sources = await desktopCapturer.getSources({
       types: ["screen"],
-      thumbnailSize: { width: thumbW, height: thumbH },
+      thumbnailSize: thumb,
     });
     const displays = screen.getAllDisplays();
-    const current = displays.find((d) => d.id === display.id);
     if (
-      !current ||
-      current.scaleFactor !== display.scaleFactor ||
-      current.rotation !== display.rotation ||
-      current.bounds.x !== x ||
-      current.bounds.y !== y ||
-      current.bounds.width !== width ||
-      current.bounds.height !== height
+      !displayMatches(
+        displays.find((d) => d.id === display.id),
+        display,
+      )
     )
       return null;
     const source = sourceForDisplay(sources, display.id, displays.length);

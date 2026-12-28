@@ -84,6 +84,8 @@ let cachedBounds: Rect | null = null;
 let stopPowerWatch: (() => void) | null = null;
 let lastHapticAt = 0;
 let onLoaded: (() => void) | null = null;
+let onConfigChanged: ((on: boolean, spot: IslandSpot) => void) | null = null;
+let macPromise: Promise<typeof import("./mac-native")> | null = null;
 
 export const window = (): BrowserWindow | null => (win && !win.isDestroyed() ? win : null);
 
@@ -93,6 +95,11 @@ export const exists = (): boolean => window() !== null;
 /** Callback invoked whenever a freshly loaded notch page is ready to receive initial state. */
 export function setOnLoaded(cb: (() => void) | null): void {
   onLoaded = cb;
+}
+
+/** Callback invoked when Preferences toggles the notch or changes its screen edge, so main persists it for boot. */
+export function setConfigChangedHook(cb: ((on: boolean, spot: IslandSpot) => void) | null): void {
+  onConfigChanged = cb;
 }
 
 /** The left of a window `width` wide: centered on its screen, or against the edge the island stands on. */
@@ -159,7 +166,8 @@ export function provideNative(fake: Native | null): void {
 }
 
 async function mac(): Promise<typeof import("./mac-native")> {
-  return import("./mac-native");
+  if (!macPromise) macPromise = import("./mac-native");
+  return macPromise;
 }
 
 const appKit = async (): Promise<Native> => native ?? (await mac());
@@ -343,6 +351,7 @@ async function makeWindow(): Promise<void> {
     focusable: false,
     acceptFirstMouse: true,
     hiddenInMissionControl: true,
+    paintWhenInitiallyHidden: false,
     webPreferences: {
       preload: join(appRoot(), "out", "preload", "app.cjs"),
       sandbox: true,
@@ -352,7 +361,7 @@ async function makeWindow(): Promise<void> {
       spellcheck: false,
       devTools: inspectorBuild(),
       v8CacheOptions: "bypassHeatCheck",
-      backgroundThrottling: false,
+      backgroundThrottling: true,
     },
   });
   win = made;
@@ -550,7 +559,12 @@ export async function haptic(): Promise<void> {
 
 /** Registers the notch's commands. */
 export function registerCommands(): void {
-  register("notch_set", (args) => setEnabled(args.on === true, ISLAND_SPOTS.find((s) => s === args.spot) ?? "bar"));
+  register("notch_set", (args) => {
+    const on = args.on === true;
+    const where = ISLAND_SPOTS.find((s) => s === args.spot) ?? "bar";
+    onConfigChanged?.(on, where);
+    return setEnabled(on, where);
+  });
   register("notch_info", async (_args, { label }) => {
     const found = await info();
     // Preferences asks it too, only to know whether this screen has a notch.
@@ -581,4 +595,5 @@ export function resetNotch(): void {
   cachedPlacement = undefined;
   lastHapticAt = 0;
   onLoaded = null;
+  onConfigChanged = null;
 }

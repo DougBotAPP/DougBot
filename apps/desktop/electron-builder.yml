@@ -11,6 +11,23 @@ asarUnpack:
   - node_modules/koffi/**/*
   - node_modules/@koromix/koffi-*/**/*
 artifactName: ${productName}_${version}_${arch}.${ext}
+# Keep only Electron/Chromium locales matching DougBot's supported languages (packages/i18n/src/locale.ts).
+electronLanguages:
+  - en-US
+  - pt-BR
+  - es
+  - es-419
+  - fr
+  - de
+  - it
+  - nl
+  - ja
+  - ko
+  - zh-CN
+  - id
+  - tr
+  - pl
+  - ru
 directories:
   output: release
   buildResources: build
