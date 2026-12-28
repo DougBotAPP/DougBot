@@ -192,7 +192,7 @@ const NOT_A_LIGHT_REPLY = [
 
 const CODE = /```|~~~/;
 /** A Markdown table's rule line (`| --- | :-: |`). */
-const TABLE_RULE = /^\s*\|?\s*:?-{3,}:?\s*(\|\s*:?-{3,}:?\s*)+\|?\s*$/m;
+const TABLE_RULE = /^[ \t]*(?:\|[ \t]*)?:?-{3,}:?(?:[ \t]*\|[ \t]*:?-{3,}:?)+[ \t]*(?:\|[ \t]*)?\r?$/m;
 /** Ends asking something (an emoji after the question mark still asks). */
 const ASKS = /[?？](?:\s|\p{Extended_Pictographic}|\p{Emoji_Modifier}|\u{FE0F}|\u{200D})*$/u;
 
@@ -518,6 +518,7 @@ async function conversationSkip(
         eq(messages.authorAgentId, reply.authorAgentId as string),
         isNull(messages.deletedAt),
         gt(messages.createdAt, new Date(at.getTime() - MEDIA_AGENT_GAP_MS)),
+        sql`${messages.meta} ? 'media'`,
         sql`${messages.meta}->'media' is not null`,
       ),
     );

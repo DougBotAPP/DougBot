@@ -217,11 +217,12 @@ export function browserOpens(name: string, input: Record<string, unknown>): stri
   return input.steps.flatMap((s) => (s && typeof s === "object" && s.do === "open" ? [str(s.url)] : []));
 }
 
-/** Whether this agent already heard, in this conversation, of a connector for this site. */
-async function suggestedHere(ctx: ToolContext, connector: string, inRun: boolean) {
+/** Which of `connectors` this agent already heard of in this conversation. */
+async function alreadySuggested(ctx: ToolContext, connectors: string[], inRun: boolean): Promise<Set<string>> {
+  if (connectors.length === 0) return new Set();
   const { agentRuns: r, agentRunSteps: st } = schema;
-  const [hit] = await ctx.db
-    .select({ id: st.id })
+  const rows = await ctx.db
+    .select({ connectors: sql<unknown>`${st.data}->'data'->'connectors'` })
     .from(st)
     .innerJoin(r, eq(r.id, st.runId))
     .where(
@@ -234,11 +235,21 @@ async function suggestedHere(ctx: ToolContext, connector: string, inRun: boolean
         eq(st.orgId, ctx.orgId),
         eq(st.kind, "tool_result"),
         sql`${st.data}->'data'->>'code' = ${BROWSER_CONNECTOR_FIRST}`,
-        sql`${st.data}->'data'->'connectors' ? ${connector}`,
+        sql`${st.data}->'data'->'connectors' ?| array[${sql.join(
+          connectors.map((c) => sql`${c}`),
+          sql`, `,
+        )}]::text[]`,
       ),
-    )
-    .limit(1);
-  return hit !== undefined;
+    );
+  const seen = new Set<string>();
+  for (const row of rows) {
+    if (Array.isArray(row.connectors)) {
+      for (const c of row.connectors) if (typeof c === "string") seen.add(c);
+    } else if (row.connectors && typeof row.connectors === "object") {
+      for (const c of Object.keys(row.connectors)) seen.add(c);
+    }
+  }
+  return seen;
 }
 
 /**
@@ -266,9 +277,8 @@ export async function browserFirst(
   const services = own.length > 0 ? own : found;
   if (services.length === 0) return null;
   const connectors = ids.filter((id) => services.some((s) => s.names.includes(id)));
-  const fresh = [];
-  for (const id of connectors) if (!(await suggestedHere(ctx, id, own.length > 0))) fresh.push(id);
-  if (fresh.length === 0) return null;
+  const seen = await alreadySuggested(ctx, connectors, own.length > 0);
+  if (connectors.every((id) => seen.has(id))) return null;
   const ways = await Promise.all(services.map((s) => wayIn(ctx, s, tools.usable, tools.all, "the browser")));
   if (own.length > 0) {
     return {

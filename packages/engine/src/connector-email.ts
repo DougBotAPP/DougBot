@@ -19,7 +19,7 @@ const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === "obj
 const text = (v: unknown) => (typeof v === "string" ? v.trim() : "");
 const UUID = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 /** An address alone or after a name ("Ana <ana@acme.com>"). */
-const ADDRESS = /[^\s@<>]+@[^\s@<>]+\.[^\s@<>]+/;
+const ADDRESS = /[^\s@<>]@[^\s@<>]+\.[^\s@<>]/;
 
 const TO = ["to", "recipient_email", "recipient", "recipients", "to_recipients", "to_email", "to_emails"];
 const CC = ["cc", "cc_recipients", "cc_emails"];
@@ -33,15 +33,41 @@ const FILES = ["attachments", "attachment", "files"];
 
 const first = (p: Record<string, unknown>, keys: readonly string[]) => keys.map((k) => p[k]).find((v) => v != null);
 
+/** Splits comma/semicolon-separated addresses only after an `@domain` token (never inside `"Silva, Ana <...>"`). */
+function splitAddresses(raw: string): string[] {
+  if (!raw.includes("@")) {
+    const trimmed = raw.trim();
+    return trimmed ? [trimmed] : [];
+  }
+  const out: string[] = [];
+  let start = 0;
+  for (let i = 0; i < raw.length; i++) {
+    const ch = raw[i];
+    if (ch !== "," && ch !== ";") continue;
+    let j = i - 1;
+    while (j >= start && /\s/.test(raw[j] ?? "")) j--;
+    let hasAt = false;
+    for (let k = j; k >= start; k--) {
+      const c = raw[k] ?? "";
+      if (c === "," || c === ";" || /\s/.test(c)) break;
+      if (c === "@" && k < j) hasAt = true;
+    }
+    if (hasAt) {
+      const part = raw.slice(start, i).trim();
+      if (part) out.push(part);
+      start = i + 1;
+    }
+  }
+  const tail = raw.slice(start).trim();
+  if (tail) out.push(tail);
+  return out;
+}
+
 /** A recipient as the call writes it: a string, an object with its address, or a list of either. */
 function people(v: unknown): string[] {
   if (Array.isArray(v)) return v.flatMap(people);
   // A comma parts two addresses, never a name from its own ("Silva, Ana <ana@acme.com>").
-  if (typeof v === "string")
-    return v
-      .split(/(?<=@[^\s,;]+)\s*[,;]\s*/)
-      .map((s) => s.trim())
-      .filter(Boolean);
+  if (typeof v === "string") return splitAddresses(v);
   if (!isRecord(v)) return [];
   return people(v.email ?? v.address ?? (isRecord(v.emailAddress) ? v.emailAddress.address : undefined));
 }

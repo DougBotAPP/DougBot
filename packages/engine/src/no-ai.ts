@@ -1,5 +1,5 @@
 import type { PubSub } from "@dougbot/adapters";
-import { and, type Database, desc, type Executor, eq, gt, inArray, isNull, schema, sql } from "@dougbot/db";
+import { and, type Database, desc, type Executor, eq, gt, gte, inArray, isNull, schema, sql } from "@dougbot/db";
 import { BRAND_NAME } from "@dougbot/i18n/brand";
 import { aiConnectIntent, type ConnectIntent } from "./ai-intent";
 import { type AgentAi, type AiStatusDeps, agentAiState, NO_AI_REASONS, orgHasAi } from "./ai-status";
@@ -242,6 +242,7 @@ export async function postStandInLine(
           eq(messages.authorAgentId, run.agentId),
           eq(messages.agentRunId, run.id),
           isNull(messages.deletedAt),
+          gte(messages.createdAt, new Date(run.createdAt.getTime() - 1000)),
         ),
       )
       .limit(1);

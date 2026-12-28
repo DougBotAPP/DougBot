@@ -34,10 +34,11 @@ const SPOKEN_EVERY = 4;
 /** Words that are better read than heard: a link, an e-mail, a long number, a list, code. */
 export function writtenOnly(text: string) {
   return (
-    /https?:\/\/|www\.|\S+@\S+\.\S+/i.test(text) ||
+    /https?:\/\/|www\./i.test(text) ||
+    (text.includes("@") && /[^\s@]@[^\s@.]+\.[^\s@.]/.test(text)) ||
     /\d[\d .\-/]{7,}\d/.test(text) ||
-    /^\s*([-*•]|\d+[.)])\s/m.test(text) ||
-    /`/.test(text)
+    /^[ \t]*(?:[-*•]|\d+[.)])[ \t]/m.test(text) ||
+    text.includes("`")
   );
 }
 

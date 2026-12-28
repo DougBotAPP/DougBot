@@ -1,6 +1,6 @@
 import { randomInt, randomUUID } from "node:crypto";
 import { bareJid } from "@dougbot/adapters";
-import { and, type Database, eq, gt, like, schema } from "@dougbot/db";
+import { and, type Database, eq, gt, inArray, like, schema } from "@dougbot/db";
 import { appLocale } from "@dougbot/i18n/locale";
 import { recordAudit } from "../audit";
 import { actingFor } from "../audit-chain";
@@ -85,22 +85,27 @@ export async function claimWhatsAppLinkCode(
   const found = CODE_IN_TEXT.exec(text);
   if (!found?.[1]) return false;
   const allowedOrgIds = await accountAllowedOrgIds(deps.db, account);
-  let taken: { userId: string } | undefined;
-  let targetOrgId = account.orgId;
-  for (const candidateOrgId of allowedOrgIds) {
-    const identifier = keyOf(candidateOrgId, found[1]);
-    // One use: taken by the delete, so two messages with it link once.
-    const [row] = await deps.db
-      .delete(schema.verifications)
-      .where(and(eq(schema.verifications.identifier, identifier), gt(schema.verifications.expiresAt, new Date(now))))
-      .returning({ userId: schema.verifications.value });
-    if (row) {
-      taken = row;
-      targetOrgId = candidateOrgId;
-      break;
-    }
-  }
+  if (allowedOrgIds.length === 0) return false;
+  const orgByIdentifier = new Map(allowedOrgIds.map((id) => [keyOf(id, found[1] as string), id]));
+  // One use: taken by the delete, so two messages with it link once.
+  const deleted = await deps.db
+    .delete(schema.verifications)
+    .where(
+      and(
+        inArray(schema.verifications.identifier, [...orgByIdentifier.keys()]),
+        gt(schema.verifications.expiresAt, new Date(now)),
+      ),
+    )
+    .returning({ identifier: schema.verifications.identifier, userId: schema.verifications.value });
+  const order = new Map(allowedOrgIds.map((id, i) => [id, i]));
+  deleted.sort(
+    (a, b) =>
+      (order.get(orgByIdentifier.get(a.identifier) ?? "") ?? Number.MAX_SAFE_INTEGER) -
+      (order.get(orgByIdentifier.get(b.identifier) ?? "") ?? Number.MAX_SAFE_INTEGER),
+  );
+  const taken = deleted[0];
   if (!taken) return false;
+  const targetOrgId = orgByIdentifier.get(taken.identifier) ?? account.orgId;
   const [chat] = await deps.db.select().from(schema.whatsappChats).where(eq(schema.whatsappChats.id, chatId));
   if (!chat || chat.group || chat.accountId !== account.id) return false;
   if (!(await getMembership(deps.db, taken.userId, targetOrgId))) return false;

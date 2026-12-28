@@ -62,31 +62,53 @@ export const DATA_FOUNDATION_WINDOW_DAYS = 30;
 async function counts(db: Executor, orgId: string, since: Date) {
   const [row] = rowsOf<Record<string, number>>(
     await db.execute(sql`
+      with
+        audit_counts as (
+          select
+            count(*)::int as audit,
+            count(*) filter (where ${auditLog.action} = 'tool.call')::int as "toolCalls",
+            count(*) filter (where ${auditLog.action} = 'tool.call' and ${auditLog.details} ? 'data')::int as "tracedCalls",
+            count(*) filter (where ${auditLog.action} = 'guardrails.dlp_detected')::int as "dlpDetections",
+            count(*) filter (where ${auditLog.action} = 'data_catalog.masked')::int as "maskedAnswers",
+            count(*) filter (where ${auditLog.action} = 'guardrail.prompt_injection')::int as "promptInjections",
+            count(*) filter (where (${auditLog.details}->>'refusal') like 'guardrail_%')::int as "guardrailRefusals"
+          from ${auditLog}
+          where ${auditLog.orgId} = ${orgId} and ${auditLog.createdAt} >= ${since}
+        ),
+        team_counts as (
+          select
+            count(*) filter (where ${teamIncidents.createdAt} >= ${since})::int as incidents,
+            count(*) filter (where ${teamIncidents.status} not in ('resolved', 'muted'))::int as "openIncidents"
+          from ${teamIncidents}
+          where ${teamIncidents.orgId} = ${orgId}
+            and (${teamIncidents.createdAt} >= ${since} or ${teamIncidents.status} not in ('resolved', 'muted'))
+        ),
+        ai_counts as (
+          select
+            count(*) filter (where ${aiIncidents.openedAt} >= ${since})::int as "formalIncidents",
+            count(*) filter (where ${aiIncidents.status} <> 'closed')::int as "openFormalIncidents"
+          from ${aiIncidents}
+          where ${aiIncidents.orgId} = ${orgId}
+            and (${aiIncidents.openedAt} >= ${since} or ${aiIncidents.status} <> 'closed')
+        )
       select
-        (select count(*) from ${auditLog} where ${auditLog.orgId} = ${orgId} and ${auditLog.createdAt} >= ${since})::int as audit,
-        (select count(*) from ${auditLog} where ${auditLog.orgId} = ${orgId} and ${auditLog.createdAt} >= ${since}
-           and ${auditLog.action} = 'tool.call')::int as "toolCalls",
-        (select count(*) from ${auditLog} where ${auditLog.orgId} = ${orgId} and ${auditLog.createdAt} >= ${since}
-           and ${auditLog.action} = 'tool.call' and ${auditLog.details} ? 'data')::int as "tracedCalls",
-        (select count(*) from ${auditLog} where ${auditLog.orgId} = ${orgId} and ${auditLog.createdAt} >= ${since}
-           and ${auditLog.action} = 'guardrails.dlp_detected')::int as "dlpDetections",
-        (select count(*) from ${auditLog} where ${auditLog.orgId} = ${orgId} and ${auditLog.createdAt} >= ${since}
-           and ${auditLog.action} = 'data_catalog.masked')::int as "maskedAnswers",
-        (select count(*) from ${auditLog} where ${auditLog.orgId} = ${orgId} and ${auditLog.createdAt} >= ${since}
-           and ${auditLog.action} = 'guardrail.prompt_injection')::int as "promptInjections",
-        (select count(*) from ${auditLog} where ${auditLog.orgId} = ${orgId} and ${auditLog.createdAt} >= ${since}
-           and (${auditLog.details}->>'refusal') like 'guardrail_%')::int as "guardrailRefusals",
+        a.audit,
+        a."toolCalls",
+        a."tracedCalls",
+        a."dlpDetections",
+        a."maskedAnswers",
+        a."promptInjections",
+        a."guardrailRefusals",
         (select count(*) from ${approvals} where ${approvals.orgId} = ${orgId} and ${approvals.createdAt} >= ${since})::int as approvals,
-        (select count(*) from ${teamIncidents} where ${teamIncidents.orgId} = ${orgId} and ${teamIncidents.createdAt} >= ${since})::int as incidents,
-        (select count(*) from ${teamIncidents} where ${teamIncidents.orgId} = ${orgId}
-           and ${teamIncidents.status} not in ('resolved', 'muted'))::int as "openIncidents",
-        (select count(*) from ${aiIncidents} where ${aiIncidents.orgId} = ${orgId} and ${aiIncidents.openedAt} >= ${since})::int as "formalIncidents",
-        (select count(*) from ${aiIncidents} where ${aiIncidents.orgId} = ${orgId}
-           and ${aiIncidents.status} <> 'closed')::int as "openFormalIncidents",
+        t.incidents,
+        t."openIncidents",
+        i."formalIncidents",
+        i."openFormalIncidents",
         (select count(*) from ${skillRevisions} where ${skillRevisions.orgId} = ${orgId})::int as "skillRevisions",
         (select count(*) from ${orgRoles} where ${orgRoles.orgId} = ${orgId})::int as roles,
         (select count(*) from ${agents} where ${agents.orgId} = ${orgId} and ${agents.deletedAt} is null
            and ${agents.archivedAt} is null)::int as agents
+      from audit_counts a, team_counts t, ai_counts i
     `),
   );
   return row ?? {};

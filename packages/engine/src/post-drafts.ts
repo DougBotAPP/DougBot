@@ -1,4 +1,4 @@
-import { and, type Executor, inArray, schema } from "@dougbot/db";
+import { and, type Executor, inArray, schema, sql } from "@dougbot/db";
 import { CONNECTOR_CATALOG } from "./connectors/catalog";
 import { toolPrefixOfConnection } from "./connectors/connections";
 import { exposedToolName } from "./connectors/mcp";
@@ -169,18 +169,55 @@ export async function postDrafts(db: Executor, rows: readonly Approval[]): Promi
     if (draft) found.push({ row, draft });
   }
   if (found.length === 0) return out;
-  const containerRuns = [
-    ...new Set(found.flatMap(({ row, draft }) => (draft.tool.container && row.runId ? [row.runId] : []))),
+  const containerEntries = found.filter(({ row, draft }) => Boolean(draft.tool.container && row.runId));
+  const containerRuns = [...new Set(containerEntries.map(({ row }) => row.runId as string))];
+  const containerOrgIds = containerEntries.every(({ row }) => Boolean(row.orgId))
+    ? [...new Set(containerEntries.map(({ row }) => row.orgId))]
+    : [];
+  const containerNames = [
+    ...new Set(
+      containerEntries.map(({ draft }) =>
+        exposedToolName(draft.prefix, draft.ownOf((draft.tool.container as NonNullable<DraftTool["container"]>).tool)),
+      ),
+    ),
   ];
   const steps = containerRuns.length
     ? await db
-        .select({ runId: agentRunSteps.runId, kind: agentRunSteps.kind, data: agentRunSteps.data })
+        .select({
+          runId: agentRunSteps.runId,
+          kind: agentRunSteps.kind,
+          data: sql<Record<string, unknown>>`(select case when ${agentRunSteps.kind} = 'tool_call'
+            then jsonb_build_object('toolUseId', d->'toolUseId', 'input', d->'input')
+            else jsonb_build_object('toolUseId', d->'toolUseId', 'name', d->'name', 'content', d->'content')
+          end from (select ${agentRunSteps.data} as d) _t)`,
+        })
         .from(agentRunSteps)
         .where(
-          and(inArray(agentRunSteps.runId, containerRuns), inArray(agentRunSteps.kind, ["tool_call", "tool_result"])),
+          and(
+            containerOrgIds.length > 0 ? inArray(agentRunSteps.orgId, containerOrgIds) : undefined,
+            inArray(agentRunSteps.runId, containerRuns),
+            inArray(agentRunSteps.kind, ["tool_call", "tool_result"]),
+            inArray(sql`${agentRunSteps.data}->>'name'`, containerNames),
+          ),
         )
         .orderBy(agentRunSteps.runId, agentRunSteps.seq)
     : [];
+  const callsByUseId = new Map<unknown, Record<string, unknown>>();
+  const resultsByRunAndName = new Map<string, (typeof steps)[number][]>();
+  for (const s of steps) {
+    if (s.kind === "tool_call") {
+      const useId = s.data.toolUseId;
+      if (useId !== undefined && !callsByUseId.has(useId)) callsByUseId.set(useId, s.data);
+    } else if (s.kind === "tool_result") {
+      const key = `${s.runId}\0${str(s.data.name)}`;
+      let list = resultsByRunAndName.get(key);
+      if (!list) {
+        list = [];
+        resultsByRunAndName.set(key, list);
+      }
+      list.push(s);
+    }
+  }
   for (const { row, draft } of found) {
     const connection = byId.get(row.connectionId ?? "");
     let params = row.params;
@@ -189,19 +226,12 @@ export async function postDrafts(db: Executor, rows: readonly Approval[]): Promi
       // The container the publish names: the call whose answer holds its id, in the same run.
       const id = str(row.params[container.idKey]).trim();
       const name = exposedToolName(draft.prefix, draft.ownOf(container.tool));
-      const answered = id
-        ? steps.find(
-            (s) =>
-              s.runId === row.runId &&
-              s.kind === "tool_result" &&
-              s.data.name === name &&
-              str(s.data.content).includes(id),
-          )
-        : undefined;
-      const call = answered
-        ? steps.find((s) => s.kind === "tool_call" && s.data.toolUseId === answered.data.toolUseId)
-        : undefined;
-      const input = call?.data.input;
+      const answered =
+        id && row.runId
+          ? resultsByRunAndName.get(`${row.runId}\0${name}`)?.find((s) => str(s.data.content).includes(id))
+          : undefined;
+      const call = answered ? callsByUseId.get(answered.data.toolUseId) : undefined;
+      const input = call?.input;
       if (input && typeof input === "object") params = input as Record<string, unknown>;
       else params = {};
     }

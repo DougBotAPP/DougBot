@@ -1,5 +1,5 @@
 import type { AgentScope } from "@dougbot/adapters";
-import { and, type Database, desc, type Executor, eq, isNotNull, isNull, schema, sql } from "@dougbot/db";
+import { and, type Database, desc, type Executor, eq, gte, isNotNull, isNull, lte, schema, sql } from "@dougbot/db";
 import { getAgentCached, workspaceHomeId } from "./agents";
 import { fedByRoutine, runAuthorityById, UUID } from "./authority";
 import { BROWSER_SCOPE, DESKTOP_SCOPE } from "./browser/types";
@@ -82,11 +82,14 @@ export const notSystemMessage = (computer: string) =>
 async function newSeatId(db: Executor): Promise<string> {
   for (let tries = 0; tries < 8; tries++) {
     const id = crypto.randomUUID();
+    const prefix = id.slice(0, 8);
+    const min = `${prefix}-0000-0000-0000-000000000000`;
+    const max = `${prefix}-ffff-ffff-ffff-ffffffffffff`;
     const starts = (table: typeof agents | typeof rightHandSeats) =>
       db
         .select({ id: table.id })
         .from(table)
-        .where(sql`left(${table.id}::text, 8) = ${id.slice(0, 8)}`)
+        .where(and(gte(table.id, min), lte(table.id, max)))
         .limit(1);
     if ((await starts(agents)).length + (await starts(rightHandSeats)).length === 0) return id;
   }

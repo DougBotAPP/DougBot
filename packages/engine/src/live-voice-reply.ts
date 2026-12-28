@@ -53,7 +53,7 @@ const CODE_BLOCK = /```|~~~/;
 const LIST_LINE = /^\s*(?:[-*•]|\d{1,3}[.)])\s+\S/;
 const HEADING_LINE = /^#{1,6}\s+\S/;
 const QUOTE_LINE = /^\s*>/;
-const TABLE_RULE = /^[ \t]*\|?[ \t]*:?-{3,}:?[ \t]*\|/;
+const TABLE_RULE = /^[ \t]*(?:\|[ \t]*)?:?-{3,}:?[ \t]*\|/;
 /** An email written out: its subject line. */
 const SUBJECT_LINE = /^[ \t>*_#]*(?:assunto|subject|asunto)[ \t*_]*:/i;
 

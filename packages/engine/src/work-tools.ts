@@ -53,10 +53,27 @@ const planSchema = {
   },
 } as const;
 
-async function runOf(ctx: ToolContext) {
+async function updateRunOf(ctx: ToolContext) {
   if (!ctx.runId || ctx.background || ctx.bridge?.taskId) return null;
   const [run] = await ctx.db
-    .select()
+    .select({ id: agentRuns.id, background: agentRuns.background })
+    .from(agentRuns)
+    .where(and(eq(agentRuns.id, ctx.runId), eq(agentRuns.orgId, ctx.orgId), eq(agentRuns.agentId, ctx.agentId)));
+  return run && !run.background ? run : null;
+}
+
+async function steerRunOf(ctx: ToolContext) {
+  if (!ctx.runId || ctx.background || ctx.bridge?.taskId) return null;
+  const [run] = await ctx.db
+    .select({
+      id: agentRuns.id,
+      orgId: agentRuns.orgId,
+      agentId: agentRuns.agentId,
+      channelId: agentRuns.channelId,
+      triggerMessageId: agentRuns.triggerMessageId,
+      pendingMessageIds: agentRuns.pendingMessageIds,
+      background: agentRuns.background,
+    })
     .from(agentRuns)
     .where(and(eq(agentRuns.id, ctx.runId), eq(agentRuns.orgId, ctx.orgId), eq(agentRuns.agentId, ctx.agentId)));
   return run && !run.background ? run : null;
@@ -143,7 +160,7 @@ export function createWorkToolSource(deps: { pubsub?: PubSub }): ToolSource {
     },
     describe: (input) => ({ title: "Work in the background", detail: str(input.title) }),
     async execute(input, ctx) {
-      const run = await runOf(ctx);
+      const run = await listingRunOf(ctx);
       if (!run)
         return refused(
           "Only a conversation's run can go to the background: keep working here and answer when it's done.",
@@ -191,7 +208,7 @@ export function createWorkToolSource(deps: { pubsub?: PubSub }): ToolSource {
     },
     describe: (input) => ({ title: "Progress update", detail: str(input.text) }),
     async execute(input, ctx) {
-      const run = await runOf(ctx);
+      const run = await updateRunOf(ctx);
       if (!run) return refused("Only background work posts updates.");
       const out = await postWorkUpdate({ db: ctx.db, pubsub: deps.pubsub }, run.id, {
         text: str(input.text),
@@ -218,7 +235,7 @@ export function createWorkToolSource(deps: { pubsub?: PubSub }): ToolSource {
     },
     describe: () => ({ title: "Pass on to background work" }),
     async execute(input, ctx) {
-      const run = await runOf(ctx);
+      const run = await steerRunOf(ctx);
       if (!run) return refused("Only a conversation's run can pass a message on.");
       const out = await steerWork({ db: ctx.db, pubsub: deps.pubsub }, run, str(input.work_id));
       if (!out.ok) return refused(out.reason);
@@ -249,7 +266,7 @@ export function createWorkToolSource(deps: { pubsub?: PubSub }): ToolSource {
     },
     describe: () => ({ title: "Stop background work" }),
     async execute(input, ctx) {
-      const run = await runOf(ctx);
+      const run = await listingRunOf(ctx);
       if (!run) return refused("Only a conversation's run can stop background work.");
       const personId = (await runAuthority(ctx.db, run)).personId;
       if (!personId) return refused("No person asked for this stop.");

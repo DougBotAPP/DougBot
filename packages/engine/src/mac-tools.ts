@@ -1,5 +1,5 @@
 import { MAC_AUTOMATION_LIMITS, MAC_AUTOMATION_PROTOCOL, type MachineReplies, type PubSub } from "@dougbot/adapters";
-import type { Database } from "@dougbot/db";
+import { and, type Database, eq, gt, inArray, schema } from "@dougbot/db";
 import { recordAudit } from "./audit";
 import {
   checkDeviceUse,
@@ -9,10 +9,11 @@ import {
   pickDevice,
   workspaceDevices,
 } from "./device-resolve";
-import { machineRule, mayUseDevice } from "./devices";
+import { audienceAllows, machineRule } from "./devices";
 import { ToolOffError } from "./errors";
 import { callWhenBack, type MachineCaller, MachineRequestError } from "./machine-hub";
 import { MachineOfflineError, MachinePausedError } from "./machines";
+import { getMembership } from "./organizations";
 import { machineScope } from "./right-hand-seats";
 import { SANDBOX_SCOPE, SandboxUnavailableError } from "./sandbox";
 import { MAX_RESULT_CHARS } from "./tools/gateway";
@@ -74,13 +75,35 @@ export function createMacToolSource(deps: MacToolDeps): ToolSource {
     if (macs.length === 0) return [];
     const requester = await deviceRequester(ctx);
     if (!requester) return [];
-    const out: DeviceComputer[] = [];
+    const membership = await getMembership(ctx.db, requester, ctx.orgId);
+    if (!membership) return [];
+    const person = { userId: requester, roleIds: membership.roleIds };
+    const direct = new Set<string>();
+    const needGrant: string[] = [];
     for (const m of macs) {
-      if (await mayUseDevice(ctx.db, ctx.orgId, requester, machineRule(m), { runId: ctx.runId })) {
-        out.push(m);
-      }
+      const rule = machineRule(m);
+      if (audienceAllows(rule.audience, rule.ownerUserId, person, rule.belongsToWorkspace)) direct.add(m.id);
+      else needGrant.push(m.id);
     }
-    return out;
+    const granted = needGrant.length
+      ? new Set(
+          (
+            await ctx.db
+              .select({ machineId: schema.deviceAccessRequests.machineId })
+              .from(schema.deviceAccessRequests)
+              .where(
+                and(
+                  eq(schema.deviceAccessRequests.orgId, ctx.orgId),
+                  eq(schema.deviceAccessRequests.requesterUserId, requester),
+                  eq(schema.deviceAccessRequests.status, "once"),
+                  inArray(schema.deviceAccessRequests.machineId, needGrant),
+                  gt(schema.deviceAccessRequests.expiresAt, new Date()),
+                ),
+              )
+          ).flatMap((r) => (r.machineId ? [r.machineId] : [])),
+        )
+      : null;
+    return macs.filter((m) => direct.has(m.id) || granted?.has(m.id) === true);
   };
 
   const resolveMac = async (

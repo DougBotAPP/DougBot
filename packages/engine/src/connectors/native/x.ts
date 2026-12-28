@@ -289,8 +289,7 @@ const tools: Record<string, NativeTool> = {
       if (files.some((f) => f.contentType.startsWith("video/")) && files.length > 1) {
         return { content: "X takes one video alone, or up to 4 pictures: nothing was posted.", isError: true };
       }
-      const media: string[] = [];
-      for (const f of files) media.push(await uploadMedia(call, f));
+      const media = await Promise.all(files.map((f) => uploadMedia(call, f)));
       const posted = await xCall<{ data?: { id?: string } }>(
         call,
         "POST",

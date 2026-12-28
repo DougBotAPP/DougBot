@@ -928,7 +928,7 @@ async function waitForAnswer(deps: MeetingDeps, asked: MeetingSessionRow, turn: 
     const run = await runOfMessage(deps.db, turn.orgId, asked.agentId, messageId);
     if (run?.status === "done" || run?.status === "waiting_input") {
       const answer = formatMeetingSpokenReply(
-        await answersOfRun(deps.db, turn.orgId, run.id),
+        await answersOfRun(deps.db, turn.orgId, run.id, run.createdAt),
         meetingLanguage(turn.request),
       );
       if (answer) return finish("done", "answer", answer);
