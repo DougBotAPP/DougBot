@@ -9,6 +9,8 @@
  * Nothing here awaits the app being ready: `await app.whenReady()` at the top level of an ES module never returns (the
  * module's load must finish for the app to become ready); the entry uses `app.whenReady().then(…)`.
  */
+import * as nodeModule from "node:module";
+import { join } from "node:path";
 import { app, crashReporter, protocol } from "electron";
 import { choose } from "./graphics";
 import { APP_ID, appDataDir } from "./paths";
@@ -31,5 +33,13 @@ if (!app.requestSingleInstanceLock()) {
   // A second launch hands its arguments (a link, a flag) to the running app (`second-instance`) and goes.
   app.exit(0);
 } else {
+  // Persist V8 bytecode across launches before loading the main bundle (`index.js` + chunks).
+  // Harmless no-op on runtimes without `module.enableCompileCache` or read-only data directories.
+  try {
+    const cacheDir = process.env.NODE_COMPILE_CACHE || join(appDataDir(), "v8-compile-cache");
+    nodeModule.enableCompileCache?.(cacheDir);
+  } catch {
+    // Compile cache is purely an optimization; startup proceeds without it.
+  }
   await import("./index");
 }

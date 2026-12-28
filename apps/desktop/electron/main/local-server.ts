@@ -25,17 +25,8 @@
  */
 import { type ChildProcess, execFile, execFileSync, spawn } from "node:child_process";
 import { randomBytes } from "node:crypto";
-import {
-  chmodSync,
-  copyFileSync,
-  existsSync,
-  mkdirSync,
-  readFileSync,
-  renameSync,
-  rmSync,
-  statSync,
-  writeFileSync,
-} from "node:fs";
+import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { chmod, copyFile, readdir, rename, rm, stat } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { basename, dirname, join } from "node:path";
 import type {
@@ -89,6 +80,7 @@ import {
   goBack,
   installed,
   installVersionAsync,
+  KEEP_BACKUPS,
   localStamp,
   loopbackUrl,
   makePrivateDir,
@@ -99,7 +91,6 @@ import {
   portFree,
   portOf,
   prepare,
-  pruneBackups,
   putBack,
   readEnv,
   setNotHeldCheck,
@@ -128,6 +119,14 @@ export const REACH_EVENT = "local-server://reach";
 const HERE_FILE = "local-server.json";
 /** Starts in a row that don't answer `/api/health` in this long, all together, failed: no more tries (a first start migrates a new database). */
 export const ANSWER_WITHIN_MS = 180_000;
+/** Adaptive readiness poll intervals (ms) during server boot so fast boots are detected quickly without busy-waiting. */
+export const READY_POLL_MS = [40, 80, 150, 300] as const;
+
+/** Poll delay in milliseconds for 0-indexed `attempt`, clamped to the final steady-state interval. */
+export function readyPollDelay(attempt: number): number {
+  const index = Math.min(Math.max(0, Math.floor(attempt)), READY_POLL_MS.length - 1);
+  return READY_POLL_MS[index] ?? 300;
+}
 /** How long the server gets to drain on a stop before it is killed (it drains in 20 s itself). */
 export const STOP_GRACE_MS = 25_000;
 /** Starts in a row that never answered before the app stops trying (and an update goes back). */
@@ -492,7 +491,7 @@ export async function discardUnowned(folder: Folder): Promise<void> {
     for (let attempt = 0; attempt < 3; attempt += 1) {
       if (!existsSync(part)) break;
       try {
-        rmSync(part, { recursive: true, force: true });
+        await rm(part, { recursive: true, force: true });
         break;
       } catch {
         await sleep(300);
@@ -500,7 +499,7 @@ export async function discardUnowned(folder: Folder): Promise<void> {
     }
   }
   // Still there: the mark stays, and the next setup removes it first.
-  if (!existsSync(folder.db())) rmSync(folder.pending(), { force: true });
+  if (!existsSync(folder.db())) await rm(folder.pending(), { force: true }).catch(() => {});
 }
 
 // ───────────────────────────── what to do after an exit ─────────────────────────────
@@ -757,6 +756,8 @@ export function resetLocalServer(): void {
   cancelFlag = false;
   reachStopFlag = false;
   erasingFlag = false;
+  nameKnown = null;
+  nameAsked = false;
   if (nightlyTimer) clearInterval(nightlyTimer);
   nightlyTimer = null;
 }
@@ -833,6 +834,7 @@ export function phase(): Phase {
 export async function answersWithin(origin: string, waitMs: number): Promise<boolean> {
   const deadline = Date.now() + waitMs;
   const remote = origin.startsWith("https://");
+  let attempt = 0;
   for (;;) {
     const now = phase();
     if (
@@ -840,8 +842,10 @@ export async function answersWithin(origin: string, waitMs: number): Promise<boo
       (remote ? inner.served && origin === publicUrl() : origin === loopback() && !waitingForTunnel(origin))
     )
       return true;
-    if (!["running", "starting", "updating", "restarting"].includes(now) || Date.now() >= deadline) return false;
-    await sleep(100);
+    const remaining = deadline - Date.now();
+    if (!["running", "starting", "updating", "restarting"].includes(now) || remaining <= 0) return false;
+    await sleep(Math.min(100, readyPollDelay(attempt), remaining));
+    attempt += 1;
   }
 }
 
@@ -916,9 +920,9 @@ export async function readWindowsSystemName(run: NameRunner = runForName): Promi
 }
 
 /**
- * The person's name, read once per run of the app. The status is built on every step of the setup, and PowerShell
- * takes a second or more to start: asked there, it held the main process (and every window) on each step. Windows
- * reads it in the background and says it with the next status; the other systems' reads are instant.
+ * The person's name, read once per run of the app. The status is built on every step of the setup, and spawning
+ * PowerShell, `id` or `getent` synchronously holds the main process (and every window). Every platform reads it in the
+ * background once and says it with the next status.
  */
 let nameKnown: { name: string | null } | null = null;
 let nameAsked = false;
@@ -926,33 +930,43 @@ let nameAsked = false;
 /** The person's name on this computer, for the owner's name (the welcome window only). */
 function systemName(): string | null {
   if (nameKnown) return nameKnown.name;
-  if (isWindows()) {
-    if (!nameAsked) {
-      nameAsked = true;
+  if (!nameAsked) {
+    nameAsked = true;
+    if (isWindows()) {
       void readWindowsSystemName().then((name) => {
         nameKnown = { name };
         if (name) emitStatus();
       });
+    } else {
+      void unixSystemName().then((name) => {
+        nameKnown = { name };
+        if (name) emitStatus();
+      });
     }
-    return null;
   }
-  nameKnown = { name: unixSystemName() };
-  return nameKnown.name;
+  return null;
 }
 
 /** The account's full name on a Mac (`id -F`) or Linux (the passwd entry's comment). */
-function unixSystemName(): string | null {
+function unixSystemName(): Promise<string | null> {
+  return readUnixSystemName();
+}
+
+/** Reads the Unix account's full display name locally (`id -F` on macOS, `getent passwd` on Linux), off the main thread. */
+export async function readUnixSystemName(
+  run: NameRunner = runForName,
+  mac: boolean = isMac(),
+  user: string | undefined = process.env.USER,
+): Promise<string | null> {
   try {
     let text: string;
-    if (isMac()) {
-      text = execFileSync("id", ["-F"], { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }).trim();
+    if (mac) {
+      text = (await run("id", ["-F"], { encoding: "utf8", timeout: 3000, windowsHide: true })).trim();
     } else {
-      const user = process.env.USER;
       if (!user) return null;
-      const line = execFileSync("getent", ["passwd", user], {
-        encoding: "utf8",
-        stdio: ["ignore", "pipe", "ignore"],
-      }).trim();
+      const line = (
+        await run("getent", ["passwd", user], { encoding: "utf8", timeout: 3000, windowsHide: true })
+      ).trim();
       text = (line.split(":")[4] ?? "").split(",")[0]?.trim() ?? "";
     }
     return normalizeSystemName(text);
@@ -1198,6 +1212,7 @@ async function watch(child: ChildProcess, generation: number, port: number, f: F
       resolve();
     });
   });
+  let pollAttempt = 0;
   while (!exit.done) {
     if (inner.answered) {
       await done;
@@ -1224,7 +1239,8 @@ async function watch(child: ChildProcess, generation: number, port: number, f: F
       timedOut = true;
       child.kill("SIGKILL");
     }
-    await Promise.race([done, sleep(300)]);
+    await Promise.race([done, sleep(readyPollDelay(pollAttempt))]);
+    pollAttempt += 1;
   }
   forgetPipe(pid);
   const code = exit.code;
@@ -1592,10 +1608,12 @@ export async function stop(forget: boolean): Promise<void> {
 /** Waits for a start to answer, or to give up, or for Cancel (and quitting); the phase it ended in. */
 async function waitRunning(): Promise<Phase> {
   const deadline = Date.now() + ANSWER_WITHIN_MS + 30_000;
+  let attempt = 0;
   for (;;) {
     const now = inner.phase ?? "stopped";
     if (now === "running" || now === "failing" || Date.now() > deadline || cancelFlag) return now;
-    await sleep(200);
+    await sleep(Math.min(200, readyPollDelay(attempt)));
+    attempt += 1;
   }
 }
 
@@ -2179,12 +2197,12 @@ export async function backup(): Promise<string> {
   let ok = await tar(["-czf", tmp, "-C", f.path, ...parts]);
   if (ok) {
     try {
-      renameSync(tmp, out);
+      await rename(tmp, out);
     } catch {
       ok = false;
     }
   }
-  if (!ok) rmSync(tmp, { force: true });
+  if (!ok) await rm(tmp, { force: true }).catch(() => {});
   if (wasRunning) {
     freshStart();
     await spawnServer("starting").catch(() => {});
@@ -2194,39 +2212,70 @@ export async function backup(): Promise<string> {
     emitStatus();
     throw "the copy didn't finish";
   }
-  if (process.platform !== "win32") chmodSync(out, 0o600);
-  pruneBackups(f.backups());
-  inner.backupProblem = copyOut(out) ? null : "copy";
+  if (process.platform !== "win32") await chmod(out, 0o600);
+  await pruneBackupsAsync(f.backups());
+  inner.backupProblem = (await copyOut(out)) ? null : "copy";
   emitStatus();
   return out;
 }
 
+/** Async counterpart to `pruneBackups` so deleting older archives on external/network disks never blocks the main thread. */
+async function pruneBackupsAsync(dir: string): Promise<void> {
+  let names: string[];
+  try {
+    names = await readdir(dir);
+  } catch {
+    return;
+  }
+  const own: Array<{ at: number; path: string }> = [];
+  for (const name of names) {
+    if (!name.startsWith(BACKUP_PREFIX) || backupStamp(name) === null) continue;
+    const path = join(dir, name);
+    try {
+      const info = await stat(path);
+      if (info.isFile()) own.push({ at: info.mtimeMs, path });
+    } catch {
+      // Entry disappeared meanwhile.
+    }
+  }
+  own.sort((a, b) => b.at - a.at);
+  for (const old of own.slice(KEEP_BACKUPS)) await rm(old.path, { force: true }).catch(() => {});
+}
+
 /**
- * The new backup copied to the "Copy to" folder too (under a temporary name until it's whole), where the two newest
- * stay. False when it didn't get there; true with no such folder.
+ * Copies `file` into `dir` asynchronously (under a temporary name until whole) and prunes older DougBot archives in
+ * `dir`. Never blocks Electron's main thread during multi-hundred-MB or slow external-drive copies.
  */
-function copyOut(file: string): boolean {
-  const dir = inner.here.backup_copy;
-  if (dir === undefined) return true;
+export async function copyBackupOut(file: string, dir: string): Promise<boolean> {
   const base = basename(file);
   const tmp = join(dir, `${base}.tmp`);
   let copied = false;
   try {
-    if (statSync(dir).isDirectory()) {
-      copyFileSync(file, tmp);
-      renameSync(tmp, join(dir, base));
+    if ((await stat(dir)).isDirectory()) {
+      await copyFile(file, tmp);
+      await rename(tmp, join(dir, base));
       copied = true;
     }
   } catch {
     copied = false;
   }
   if (!copied) {
-    rmSync(tmp, { force: true });
+    await rm(tmp, { force: true }).catch(() => {});
     note(`backup: it didn't reach ${dir}`);
     return false;
   }
-  pruneBackups(dir);
+  await pruneBackupsAsync(dir);
   return true;
+}
+
+/**
+ * The new backup copied to the "Copy to" folder too (under a temporary name until it's whole), where the two newest
+ * stay. False when it didn't get there; true with no such folder.
+ */
+async function copyOut(file: string): Promise<boolean> {
+  const dir = inner.here.backup_copy;
+  if (dir === undefined) return true;
+  return copyBackupOut(file, dir);
 }
 
 /**
@@ -2269,7 +2318,7 @@ async function restore(file: string): Promise<void> {
   const unpacked = join(f.backups(), `restore-${at}.tmp`);
   makePrivateDir(unpacked);
   if (!(await tar(["-xzf", file, "-C", unpacked])) || !existsSync(join(unpacked, "db"))) {
-    rmSync(unpacked, { recursive: true, force: true });
+    await rm(unpacked, { recursive: true, force: true }).catch(() => {});
     throw "unreadable";
   }
   const envNow = readEnv(f);
@@ -2300,7 +2349,7 @@ async function restore(file: string): Promise<void> {
     swapped = errorText(error);
   }
   if (swapped === null && (await started())) {
-    rmSync(unpacked, { recursive: true, force: true });
+    await rm(unpacked, { recursive: true, force: true }).catch(() => {});
     return;
   }
   note(`restore: it didn't start (${swapped ?? "ok"}), putting back what was there`);
@@ -2313,7 +2362,7 @@ async function restore(file: string): Promise<void> {
   } catch (error) {
     back = errorText(error);
   }
-  rmSync(unpacked, { recursive: true, force: true });
+  await rm(unpacked, { recursive: true, force: true }).catch(() => {});
   if (back !== null) note(`restore: putting it back failed, the old data is in ${aside}`);
   await started();
   throw "start";

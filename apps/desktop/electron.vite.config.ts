@@ -1,7 +1,51 @@
 import { resolve } from "node:path";
+import { runInNewContext } from "node:vm";
 import react from "@vitejs/plugin-react";
 import { defineConfig, externalizeDepsPlugin } from "electron-vite";
 import type { Plugin } from "vite";
+
+const STATIC_LOCALE_MODULE =
+  /(?:apps\/desktop\/src\/i18n\/keys\.(?:en|pt-BR)|packages\/i18n\/src\/(?:en|pt-BR)-boot)\.ts$/;
+const PURE_OBJECT_EXPORT =
+  /^\s*(?:\/\*[\s\S]*?\*\/\s*|\/\/[^\n]*\n\s*)*export\s+const\s+(\w+)\s*=\s*(\{[\s\S]*\})\s*;?\s*$/;
+
+function singleQuotedJsString(text: string): string {
+  return `'${text
+    .replaceAll("\\", "\\\\")
+    .replaceAll("'", "\\'")
+    .replaceAll("\n", "\\n")
+    .replaceAll("\r", "\\r")
+    .replaceAll("\u2028", "\\u2028")
+    .replaceAll("\u2029", "\\u2029")}'`;
+}
+
+/**
+ * Emits pure static TypeScript locale dictionaries as `JSON.parse('...')` in production builds so V8 skips parsing
+ * thousands of object-literal AST nodes while keeping the TypeScript source (`Widen<typeof …>` and translator JSDoc
+ * notes) untouched.
+ */
+function stringifyLocaleModules(): Plugin {
+  return {
+    name: "dougbot-stringify-locale-modules",
+    apply: "build",
+    transform(code, id) {
+      const normalized = id.split("?")[0]?.replaceAll("\\", "/") ?? "";
+      if (!STATIC_LOCALE_MODULE.test(normalized)) return null;
+      const match = PURE_OBJECT_EXPORT.exec(code);
+      if (!match?.[1] || !match[2]) return null;
+      try {
+        const value: unknown = runInNewContext(`(${match[2]})`, Object.create(null));
+        if (!value || typeof value !== "object") return null;
+        return {
+          code: `export const ${match[1]} = /* @__PURE__ */ JSON.parse(${singleQuotedJsString(JSON.stringify(value))});\n`,
+          map: null,
+        };
+      } catch {
+        return null;
+      }
+    },
+  };
+}
 
 /**
  * A sandboxed preload can't load a second file, and rollup puts what several entries share in a chunk the entry then
@@ -39,6 +83,7 @@ export default defineConfig({
     build: {
       outDir: "out/main",
       target: "node24",
+      minify: true,
       rollupOptions: {
         input: { start: resolve("electron/main/start.ts"), index: resolve("electron/main/index.ts") },
         output: { format: "es", entryFileNames: "[name].js", chunkFileNames: "chunks/[name]-[hash].js" },
@@ -50,6 +95,7 @@ export default defineConfig({
     plugins: [ownCopyOfShared(), externalizeDepsPlugin({ exclude: [] })],
     build: {
       outDir: "out/preload",
+      minify: true,
       rollupOptions: {
         input: {
           app: resolve("electron/preload/app.ts"),
@@ -65,11 +111,13 @@ export default defineConfig({
   renderer: {
     root: ".",
     base: "./",
-    plugins: [react()],
+    json: { namedExports: false, stringify: true },
+    plugins: [react(), stringifyLocaleModules()],
     server: { port: 1420, strictPort: true },
     build: {
       outDir: "out/renderer",
       target: "chrome140",
+      minify: true,
       sourcemap: false,
       // The windows' app (index.html) and the main window's cover (cover.html), on its own: small, and it opens
       // without the rest.
