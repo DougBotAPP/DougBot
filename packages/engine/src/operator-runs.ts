@@ -13,6 +13,7 @@ import {
   isNull,
   lt,
   or,
+  rowsOf,
   type SQL,
   schema,
   sql,
@@ -520,12 +521,9 @@ const stepColumns = {
   // And the CLI's own tool a stalled turn hung in.
   tool: sql<string | null>`case when ${KIND} in ('tool_call', 'tool_result') then ${DATA}->>'name'
     when ${STALLED} then ${DATA}->>'tool' end`,
-  // Only the call's step holds the mark: a result reads it from the call it answers.
-  builtIn: sql<boolean | null>`case when ${KIND} = 'tool_call' then ${builtInSql(sql`${DATA}`)}
-    when ${KIND} = 'tool_result' then coalesce((select ${builtInSql(sql`c.data`)} from ${agentRunSteps} c
-      where c.run_id = ${STEP}.run_id and c.kind = 'tool_call' and c.seq < ${STEP}.seq
-        and c.data->>'toolUseId' = ${STEP}.data->>'toolUseId'
-      order by c.seq desc limit 1), false) end`,
+  // Only the call's step holds the mark: a result inherits it from its call in JS (with a single
+  // batch lookup when pagination splits a call and its result across pages).
+  builtIn: sql<boolean | null>`case when ${KIND} = 'tool_call' then ${builtInSql(sql`${DATA}`)} end`,
   connector: sql<string | null>`case when ${KIND} = 'tool_call' then ${DATA}->>'connector' end`,
   isError: sql<
     boolean | null
@@ -638,14 +636,49 @@ export async function operatorRunTrace(
         .where(and(eq(machines.orgId, run.orgId), eq(machines.id, tied.id)))
     : [];
 
+  const ordered = steps.reverse();
+  const calledBuiltIn = new Map<string, boolean>();
+  const straddling = new Set<string>();
+  const seenCallIds = new Set<string>();
+  for (const s of ordered) {
+    if (s.kind === "tool_call" && s.toolUseId) seenCallIds.add(s.toolUseId);
+    else if (s.kind === "tool_result" && s.toolUseId && !seenCallIds.has(s.toolUseId)) {
+      straddling.add(s.toolUseId);
+    }
+  }
+  if (straddling.size > 0 && ordered[0]) {
+    const priorCalls = await db
+      .select({
+        toolUseId: sql<string>`${DATA}->>'toolUseId'`,
+        builtIn: builtInSql(sql`${DATA}`),
+      })
+      .from(agentRunSteps)
+      .where(
+        and(
+          eq(agentRunSteps.runId, runId),
+          eq(KIND, "tool_call"),
+          lt(agentRunSteps.seq, ordered[0].seq),
+          inArray(sql`${DATA}->>'toolUseId'`, [...straddling]),
+        ),
+      )
+      .orderBy(asc(agentRunSteps.seq));
+    for (const c of priorCalls) calledBuiltIn.set(c.toolUseId, c.builtIn);
+  }
+
   const called = new Map<string, Date>();
-  const trail = steps.reverse().map(({ toolUseId, inputHash, pauseSource, pauseUsed, pauseWindow, keptMs, ...s }) => {
-    if (s.kind === "tool_call" && toolUseId) called.set(toolUseId, s.at);
+  const trail = ordered.map(({ toolUseId, inputHash, pauseSource, pauseUsed, pauseWindow, keptMs, ...s }) => {
+    if (s.kind === "tool_call" && toolUseId) {
+      called.set(toolUseId, s.at);
+      calledBuiltIn.set(toolUseId, Boolean(s.builtIn));
+    }
+    const builtIn =
+      s.kind === "tool_result" ? (toolUseId ? (calledBuiltIn.get(toolUseId) ?? false) : false) : s.builtIn;
     const since = s.kind === "tool_result" && toolUseId ? called.get(toolUseId) : undefined;
     const reason = s.kind === "context" ? listedOf(RELEASE_REASONS, s.reason) : codeOf(s.reason);
     const paused = listedOf(PAUSE_SOURCES, pauseSource);
     return {
       ...s,
+      builtIn,
       tool: codeOf(s.tool),
       connector: s.connector ? cutText(s.connector, 100) : null,
       refusal: codeOf(s.refusal),
@@ -748,10 +781,10 @@ const toolCallColumns = {
   resultChars: sql<number | null>`${resultCharsSql(sql`res.data`)}`.mapWith(Number),
 };
 
-const TOOL_CALL_GROUPS: Record<(typeof OPERATOR_TOOL_CALL_GROUPS)[number], SQL<string | null>> = {
-  tool: TOOL_NAME,
-  agent: sql`${agentRuns.agentId}::text`,
-  outcome: OUTCOME,
+const PAIRED_TOOL_CALL_GROUPS: Record<(typeof OPERATOR_TOOL_CALL_GROUPS)[number], SQL> = {
+  tool: sql`p.tool`,
+  agent: sql`p.agent_id::text`,
+  outcome: sql`p.outcome`,
 };
 
 interface ToolCallFilters {
@@ -787,7 +820,7 @@ async function toolCallsIn(db: Database, orgId: string, q: ToolCallFilters, now:
   if (!began && to.getTime() - from.getTime() > OPERATOR_TOOL_CALL_MAX_DAYS * 86_400_000)
     throw new ValidationError(`from and to are ${OPERATOR_TOOL_CALL_MAX_DAYS} days apart at most`);
 
-  const where = and(
+  const callWhere = and(
     // The step's own workspace, which is its run's: `agent_run_steps_tool_calls_idx` starts with it.
     eq(agentRunSteps.orgId, orgId),
     eq(agentRuns.orgId, orgId),
@@ -802,9 +835,9 @@ async function toolCallsIn(db: Database, orgId: string, q: ToolCallFilters, now:
     q.runId ? eq(agentRunSteps.runId, q.runId) : undefined,
     q.agentId ? eq(agentRuns.agentId, q.agentId) : undefined,
     q.tool ? sql`strpos(lower(${TOOL_NAME}), lower(${q.tool}::text)) > 0` : undefined,
-    q.outcome ? sql`${OUTCOME} = ${q.outcome}` : undefined,
   );
-  return { from, to, where };
+  const where = and(callWhere, q.outcome ? sql`${OUTCOME} = ${q.outcome}` : undefined);
+  return { from, to, where, callWhere };
 }
 
 /**
@@ -869,32 +902,112 @@ export async function operatorToolCallCounts(
 ) {
   const found = await toolCallsIn(db, orgId, query, now);
   if (!found) return null;
-  const group = TOOL_CALL_GROUPS[query.groupBy];
-  const ended = (outcome: ToolOutcome) => sql<number>`count(*) filter (where ${OUTCOME} = ${outcome})`.mapWith(Number);
-  const rows = await db
-    .select({
-      group,
-      // A name is the server's own when any call of it was: the same word names the same tool.
-      builtIn: sql<boolean>`bool_or(${BUILT_IN})`,
-      calls: count(),
-      errors: ended("error"),
-      refused: ended("refused"),
-      pending: ended("pending"),
-    })
-    .from(agentRunSteps)
-    .innerJoin(agentRuns, eq(agentRuns.id, agentRunSteps.runId))
-    .leftJoinLateral(RESULT, sql`true`)
-    .where(found.where)
-    .groupBy(group)
-    .orderBy(desc(count()), asc(group))
-    .limit(query.limit + 1);
+  const group = PAIRED_TOOL_CALL_GROUPS[query.groupBy];
+  // Pair calls with their first subsequent tool_result via a scoped tool_result CTE and a single
+  // reverse-seq running min window (O((C+R) log(C+R))) instead of a per-row LATERAL scan.
+  const rows = rowsOf<{
+    group: string | null;
+    builtIn: boolean;
+    calls: number;
+    errors: number;
+    refused: number;
+    pending: number;
+  }>(
+    await db.execute(sql`with calls as materialized (
+      select
+        ${agentRunSteps.runId} as run_id,
+        ${agentRunSteps.seq} as seq,
+        ${agentRuns.agentId} as agent_id,
+        ${TOOL_NAME} as tool,
+        ${DATA}->>'toolUseId' as tool_use_id,
+        ${BUILT_IN} as built_in
+      from ${agentRunSteps}
+      inner join ${agentRuns} on ${agentRuns.id} = ${agentRunSteps.runId}
+      where ${found.callWhere}
+    ),
+    call_runs as materialized (
+      select run_id, min(seq) as min_seq
+      from calls
+      group by run_id
+    ),
+    events as (
+      select
+        c.run_id,
+        c.tool_use_id,
+        c.seq,
+        true as is_call,
+        c.tool,
+        c.agent_id,
+        c.built_in,
+        null::text as res_key
+      from calls c
+      union all
+      select
+        res.run_id,
+        res.data->>'toolUseId' as tool_use_id,
+        res.seq,
+        false as is_call,
+        null::text as tool,
+        null::uuid as agent_id,
+        false as built_in,
+        lpad(res.seq::text, 10, '0') || ':' || case
+          when res.data->'data'->>'refusal' is not null then 'refused'
+          when res.data->'isError' = 'true'::jsonb then 'error'
+          else 'ok'
+        end as res_key
+      from call_runs cr
+      inner join ${agentRunSteps} res
+        on res.run_id = cr.run_id
+        and res.kind = 'tool_result'
+        and res.seq > cr.min_seq
+      where res.org_id = ${orgId}::uuid
+        and res.data->>'toolUseId' is not null
+    ),
+    paired as (
+      select
+        e.is_call,
+        e.tool,
+        e.agent_id,
+        e.built_in,
+        coalesce(
+          nullif(
+            split_part(
+              min(e.res_key collate "C") over (partition by e.run_id, e.tool_use_id order by e.seq desc),
+              ':',
+              2
+            ),
+            ''
+          ),
+          'pending'
+        ) as outcome
+      from events e
+    )
+    select
+      ${group} as "group",
+      -- A name is the server's own when any call of it was: the same word names the same tool.
+      bool_or(p.built_in) as "builtIn",
+      count(*)::int as calls,
+      count(*) filter (where p.outcome = 'error')::int as errors,
+      count(*) filter (where p.outcome = 'refused')::int as refused,
+      count(*) filter (where p.outcome = 'pending')::int as pending
+    from paired p
+    where p.is_call
+      ${query.outcome ? sql`and p.outcome = ${query.outcome}` : sql``}
+    group by ${group}
+    order by count(*) desc, ${group} asc
+    limit ${query.limit + 1}`),
+  );
   return {
     from: found.from,
     to: found.to,
     groups: rows.slice(0, query.limit).map(({ builtIn, ...g }) => ({
       ...g,
+      calls: Number(g.calls),
+      errors: Number(g.errors),
+      refused: Number(g.refused),
+      pending: Number(g.pending),
       group: query.groupBy === "agent" ? uuidOf(g.group) : codeOf(g.group),
-      builtIn: query.groupBy === "tool" ? builtIn : null,
+      builtIn: query.groupBy === "tool" ? Boolean(builtIn) : null,
     })),
     more: rows.length > query.limit,
   };

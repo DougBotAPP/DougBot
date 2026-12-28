@@ -5,7 +5,7 @@ import {
   type PlanWindow,
   type PlanWindowKind,
 } from "@dougbot/adapters";
-import { and, type Database, eq, gte, inArray, isNull, or, schema, sql } from "@dougbot/db";
+import { and, type Database, eq, gte, inArray, isNull, rowsOf, schema, sql } from "@dougbot/db";
 import { listPriceModelOf, nanoUsdToUsd, planModelCostNanoUsd, summedCostNanoUsd } from "@dougbot/providers";
 import { modelLimitOf } from "@dougbot/providers/plans";
 import type * as AppApi from "@dougbot/ui/app-api";
@@ -177,59 +177,85 @@ async function readUsage(
   since: Date,
   opts: { agentId?: string; hourly?: boolean; planOnly?: boolean } = {},
 ): Promise<UsageRow[]> {
-  // A literal, never a parameter: Postgres must see the same expression in the select and the group by.
+  // Pre-aggregate usage_records per (dimensions, run_id) first so each distinct run_id evaluates
+  // the consultation and routine-handoff EXISTS checks once instead of once per model call, and
+  // bound messages.created_at around agent_runs.created_at so Postgres prunes monthly partitions.
   const fmt = sql.raw(opts.hourly ? `'YYYY-MM-DD"T"HH24'` : `'YYYY-MM-DD'`);
-  const bucket = sql<string>`to_char(${usageRecords.createdAt} at time zone 'UTC', ${fmt})`;
-  // Literals inline for the same reason as `fmt`. The join is on the runs' primary key.
-  const use = sql<UseKind>`case
-    when ${usageRecords.runId} is null then 'people'
-    when exists (select 1 from ${agentConsultations} where ${agentConsultations.targetRunId} = ${usageRecords.runId}) then 'handoffs'
-    when ${agentRuns.background} and ${agentRuns.workId} is null then 'routines'
-    when exists (select 1 from ${schema.messages} where ${schema.messages.id} = ${agentRuns.triggerMessageId}
-      and ${schema.messages.orgId} = ${agentRuns.orgId} and ${schema.messages.authorType} = 'agent'
-      and ${schema.messages.meta} #>> '{notice,kind}' = 'routine_handoff') then 'routines'
-    else 'people' end`;
-  const rows = await db
-    .select({
-      agentId: usageRecords.agentId,
-      billedTo: usageRecords.billedTo,
-      machineId: usageRecords.machineId,
-      accountId: usageRecords.brainAccountId,
-      provider: usageRecords.provider,
-      model: usageRecords.model,
-      bucket,
-      use,
-      input: sql<string>`sum(${usageRecords.inputTokens})`,
-      output: sql<string>`sum(${usageRecords.outputTokens})`,
-      cacheRead: sql<string>`sum(${usageRecords.cacheReadTokens})`,
-      cacheWrite: sql<string>`sum(${usageRecords.cacheWriteTokens})`,
-      cost: sql<string>`sum(${usageRecords.costNanoUsd})`,
-    })
-    .from(usageRecords)
-    .leftJoin(agentRuns, eq(agentRuns.id, usageRecords.runId))
-    .where(
-      and(
-        eq(usageRecords.orgId, orgId),
-        gte(usageRecords.createdAt, since),
-        sql`${usageRecords.agentId} is not null`,
-        // A plan's rows, the router's too (they spend its limits), and the agent's own calls: Jev's and the router's
-        // on a key are recorded with its id but are no API use of its own (`agentBudgetsThisMonth`).
-        or(eq(usageRecords.billedTo, "plan"), eq(usageRecords.kind, "agent")),
-        sql`${usageRecords.provider} <> ${WEB_USAGE_PROVIDER}`,
-        ...(opts.agentId ? [eq(usageRecords.agentId, opts.agentId)] : []),
-        ...(opts.planOnly ? [eq(usageRecords.billedTo, "plan")] : []),
-      ),
+  const sinceIso = since.toISOString();
+  const rows = rowsOf<{
+    agentId: string | null;
+    billedTo: string;
+    machineId: string | null;
+    accountId: string | null;
+    provider: string;
+    model: string | null;
+    bucket: string;
+    use: UseKind;
+    input: string;
+    output: string;
+    cacheRead: string;
+    cacheWrite: string;
+    cost: string;
+  }>(
+    await db.execute(sql`with agg as materialized (
+      select
+        u.agent_id,
+        u.billed_to,
+        u.machine_id,
+        u.brain_account_id,
+        u.provider,
+        u.model,
+        to_char(u.created_at at time zone 'UTC', ${fmt}) as bucket,
+        u.run_id,
+        sum(u.input_tokens) as input_tokens,
+        sum(u.output_tokens) as output_tokens,
+        sum(u.cache_read_tokens) as cache_read_tokens,
+        sum(u.cache_write_tokens) as cache_write_tokens,
+        sum(u.cost_nano_usd) as cost_nano_usd
+      from ${usageRecords} u
+      where u.org_id = ${orgId}::uuid
+        and u.created_at >= ${sinceIso}::timestamptz
+        and u.agent_id is not null
+        -- A plan's rows, the router's too (they spend its limits), and the agent's own calls: Jev's and the router's
+        -- on a key are recorded with its id but are no API use of its own (agentBudgetsThisMonth).
+        and (u.billed_to = 'plan' or u.kind = 'agent')
+        and u.provider <> ${WEB_USAGE_PROVIDER}
+        ${opts.agentId ? sql`and u.agent_id = ${opts.agentId}::uuid` : sql``}
+        ${opts.planOnly ? sql`and u.billed_to = 'plan'` : sql``}
+      group by 1, 2, 3, 4, 5, 6, 7, 8
     )
-    .groupBy(
-      usageRecords.agentId,
-      usageRecords.billedTo,
-      usageRecords.machineId,
-      usageRecords.brainAccountId,
-      usageRecords.provider,
-      usageRecords.model,
-      bucket,
-      use,
-    );
+    select
+      a.agent_id as "agentId",
+      a.billed_to as "billedTo",
+      a.machine_id as "machineId",
+      a.brain_account_id as "accountId",
+      a.provider as "provider",
+      a.model as "model",
+      a.bucket as "bucket",
+      case
+        when a.run_id is null then 'people'
+        when exists (select 1 from ${agentConsultations} c where c.target_run_id = a.run_id) then 'handoffs'
+        when r.background and r.work_id is null then 'routines'
+        when r.id is not null and exists (
+          select 1 from ${schema.messages} m
+          where m.id = r.trigger_message_id
+            and m.org_id = r.org_id
+            and m.created_at >= r.created_at - interval '7 days'
+            and m.created_at <= r.created_at + interval '1 minute'
+            and m.author_type = 'agent'
+            and m.meta #>> '{notice,kind}' = 'routine_handoff'
+        ) then 'routines'
+        else 'people'
+      end as "use",
+      sum(a.input_tokens)::text as "input",
+      sum(a.output_tokens)::text as "output",
+      sum(a.cache_read_tokens)::text as "cacheRead",
+      sum(a.cache_write_tokens)::text as "cacheWrite",
+      sum(a.cost_nano_usd)::text as "cost"
+    from agg a
+    left join ${agentRuns} r on r.id = a.run_id
+    group by 1, 2, 3, 4, 5, 6, 7, 8`),
+  );
   return rows.map((r) => {
     const plan = r.billedTo === "plan";
     return {
@@ -264,6 +290,10 @@ interface Context {
     }
   >;
   accounts: Map<string, { row: typeof machineAccounts.$inferSelect; ownerName: string | null }>;
+  /** Active queue accounts grouped by `${machineId}:${kind}`, pre-sorted once by `(createdAt, id)`. */
+  queueAccountsByMachineKind: Map<string, (typeof machineAccounts.$inferSelect)[]>;
+  /** Memoized `currentKey(ctx, agentId)` per agent. */
+  currentKeyCache: Map<string, string | null>;
   /**
    * A computer's own sign-in's key → the key of the account it is (`ownSignInAccount`): the same Claude account
    * added there by the person who connected the computer is one row, never two
@@ -325,12 +355,24 @@ async function loadContext(db: Database, orgId: string): Promise<Context> {
       .where(eq(agents.orgId, orgId)),
   ]);
   const sameAs = new Map<string, string>();
+  const allAccountRows = accountRows.map((a) => a.row);
   for (const m of machineRows) {
-    const account = ownSignInAccount(
-      m,
-      accountRows.map((a) => a.row),
-    );
+    const account = ownSignInAccount(m, allAccountRows);
     if (account) sameAs.set(sourceKeyOf(m.id, "claude_code", null), sourceKeyOf(m.id, "claude_code", account.id));
+  }
+  const queueAccountsByMachineKind = new Map<string, (typeof machineAccounts.$inferSelect)[]>();
+  for (const row of allAccountRows) {
+    if (row.status !== "active" || row.accountRole !== "queue") continue;
+    const groupKey = `${row.machineId}:${row.kind}`;
+    let list = queueAccountsByMachineKind.get(groupKey);
+    if (!list) {
+      list = [];
+      queueAccountsByMachineKind.set(groupKey, list);
+    }
+    list.push(row);
+  }
+  for (const list of queueAccountsByMachineKind.values()) {
+    list.sort((x, y) => x.createdAt.getTime() - y.createdAt.getTime() || x.id.localeCompare(y.id));
   }
   return {
     machines: new Map(
@@ -348,6 +390,8 @@ async function loadContext(db: Database, orgId: string): Promise<Context> {
       ]),
     ),
     accounts: new Map(accountRows.map((a) => [a.row.id, a])),
+    queueAccountsByMachineKind,
+    currentKeyCache: new Map(),
     sameAs,
     agents: new Map(
       agentRows.map((a) => [
@@ -370,14 +414,29 @@ async function loadContext(db: Database, orgId: string): Promise<Context> {
 const keyOf = (ctx: Context, key: string) => ctx.sameAs.get(key) ?? key;
 
 /** Usage rows by the keys the views show (`keyOf`). */
-const rekeyed = (ctx: Context, rows: UsageRow[]) => rows.map((r) => ({ ...r, key: keyOf(ctx, r.key) }));
+const rekeyed = (ctx: Context, rows: UsageRow[]) =>
+  ctx.sameAs.size === 0 ? rows : rows.map((r) => (ctx.sameAs.has(r.key) ? { ...r, key: keyOf(ctx, r.key) } : r));
+
+/** Groups usage rows by `r.key` in one linear pass. */
+function indexByKey(rows: UsageRow[]): Map<string, UsageRow[]> {
+  const byKey = new Map<string, UsageRow[]>();
+  for (const r of rows) {
+    let list = byKey.get(r.key);
+    if (!list) {
+      list = [];
+      byKey.set(r.key, list);
+    }
+    list.push(r);
+  }
+  return byKey;
+}
 
 /**
  * The account an agent thinks with today; null on the API, or on a computer's own sign-in that isn't its owner's.
  * With no account picked, where the computer never proved its own sign-in, the account that stands in for it
  * (`accountWithNonePicked`, docs/adr/doug-0009-own-sign-in-falls-to-an-account.md): the one its turns think with.
  */
-function currentKey(ctx: Context, agentId: string): string | null {
+function resolveCurrentKey(ctx: Context, agentId: string): string | null {
   const a = ctx.agents.get(agentId);
   if (!a || a.archived || !a.machineId || !isAccountKind(a.brain)) return null;
   // A computer's own sign-in thinks only for the agents of the person who connected it (ADR 0059 §3).
@@ -391,23 +450,40 @@ function currentKey(ctx: Context, agentId: string): string | null {
   ) {
     const owner = a.ownerId;
     const kind = a.brain;
-    const rows = [...ctx.accounts.values()]
-      .map(({ row }) => row)
-      .filter(
-        (r) =>
-          r.machineId === a.machineId &&
-          r.kind === kind &&
-          r.status === "active" &&
-          r.accountRole === "queue" &&
-          accountServes(r, owner),
-      )
-      .sort((x, y) => x.createdAt.getTime() - y.createdAt.getTime() || x.id.localeCompare(y.id))
-      .map((r) => ({ id: r.id, createdBy: r.createdBy, rank: r.useOrder }));
+    const candidates = ctx.queueAccountsByMachineKind.get(`${a.machineId}:${kind}`) ?? [];
+    const rows: { id: string; createdBy: string | null; rank: number | null }[] = [];
+    for (const r of candidates) {
+      if (accountServes(r, owner)) rows.push({ id: r.id, createdBy: r.createdBy, rank: r.useOrder });
+    }
     const pick = pickOwnSignInStandIn(rows, owner);
     if (pick) return sourceKeyOf(a.machineId, kind, pick.id);
   }
   if (!a.accountId && !ownServes) return null;
   return keyOf(ctx, sourceKeyOf(a.machineId, a.brain, a.accountId));
+}
+
+function currentKey(ctx: Context, agentId: string): string | null {
+  const cached = ctx.currentKeyCache.get(agentId);
+  if (cached !== undefined) return cached;
+  const resolved = resolveCurrentKey(ctx, agentId);
+  ctx.currentKeyCache.set(agentId, resolved);
+  return resolved;
+}
+
+/** Groups active agent ids by their resolved `currentKey` in one pass. */
+function agentsByCurrentKey(ctx: Context): Map<string, Set<string>> {
+  const byKey = new Map<string, Set<string>>();
+  for (const id of ctx.agents.keys()) {
+    const key = currentKey(ctx, id);
+    if (!key) continue;
+    let set = byKey.get(key);
+    if (!set) {
+      set = new Set();
+      byKey.set(key, set);
+    }
+    set.add(id);
+  }
+  return byKey;
 }
 
 interface FoundAccount {
@@ -479,12 +555,12 @@ function windowStart(w: PlanWindow, now: number): number | null {
 }
 
 /** The account's rows by hour since a window started (`only` its model's); null for a window of unknown length. */
-function windowRows(w: PlanWindow, key: string, hourly: UsageRow[], now: number): UsageRow[] | null {
+function windowRows(w: PlanWindow, accountHourly: UsageRow[], now: number): UsageRow[] | null {
   const start = windowStart(w, now);
   if (start === null) return null;
   const from = new Date(start).toISOString().slice(0, 13);
   const only = WINDOW_MODEL[w.kind];
-  return hourly.filter((r) => r.key === key && r.bucket >= from && (!only || r.model?.includes(only)));
+  return accountHourly.filter((r) => r.bucket >= from && (!only || r.model?.includes(only)));
 }
 
 /**
@@ -493,12 +569,10 @@ function windowRows(w: PlanWindow, key: string, hourly: UsageRow[], now: number)
  */
 function partsOf(
   w: PlanWindow,
-  key: string,
-  hourly: UsageRow[],
+  inWindow: UsageRow[] | null,
   now: number,
   by: (r: UsageRow) => string,
 ): { id: string; percent: number }[] | null {
-  const inWindow = windowRows(w, key, hourly, now);
   if (inWindow === null) return null;
   // A window that already reset is empty again: its parts are the next window's to tell.
   if (w.usedPercent <= 0 || (w.resetsAt && Date.parse(w.resetsAt) <= now)) return [];
@@ -541,19 +615,18 @@ async function hourlySince(db: Database, ctx: Context, orgId: string, usages: (P
  */
 function usageForView(
   ctx: Context,
-  key: string,
   usage: PlanUsage,
-  hourly: UsageRow[],
-  now: Date,
+  rowsByWindow: (UsageRow[] | null)[],
+  nowMs: number,
 ): NonNullable<PlanAccountUsage["usage"]> {
   const { models = {}, ...rest } = usage;
-  const held = Object.entries(models).filter(([id]) => modelLimitOf(models, id, now.getTime()));
+  const held = Object.entries(models).filter(([id]) => modelLimitOf(models, id, nowMs));
   return {
     ...rest,
-    windows: usage.windows.map((w) => ({
+    windows: usage.windows.map((w, i) => ({
       ...w,
       agents:
-        partsOf(w, key, hourly, now.getTime(), (r) => r.agentId)?.map((p) => ({
+        partsOf(w, rowsByWindow[i] ?? null, nowMs, (r) => r.agentId)?.map((p) => ({
           agentId: p.id,
           // Archived agents too: their use still counts, and the app no longer lists them.
           name: ctx.agents.get(p.id)?.name ?? "",
@@ -570,21 +643,23 @@ function usageForView(
  */
 function kindsOf(
   usage: PlanUsage | null,
-  key: string,
   rows: UsageRow[],
-  hourly: UsageRow[],
+  rowsByWindow: (UsageRow[] | null)[],
   now: number,
   mayTalk: (agentId: string) => boolean,
 ): Pick<PlanAccountUsage, "kinds" | "hint"> {
-  const parted = (usage?.windows ?? []).flatMap((w) => {
-    const parts = partsOf(w, key, hourly, now, (r) => r.use);
-    return parts && parts.length > 0 ? [{ w, parts }] : [];
+  const parted = (usage?.windows ?? []).flatMap((w, i) => {
+    const inWindow = rowsByWindow[i] ?? null;
+    const parts = partsOf(w, inWindow, now, (r) => r.use);
+    return parts && parts.length > 0 ? [{ w, inWindow, parts }] : [];
   });
   const shown = parted.find((p) => p.w.kind === "seven_day") ?? parted[0] ?? null;
   const percentOf = (kind: UseKind) => (shown ? (shown.parts.find((p) => p.id === kind)?.percent ?? 0) : null);
+  const tokensByUse: Record<UseKind, number> = { handoffs: 0, people: 0, routines: 0 };
+  for (const r of rows) tokensByUse[r.use] += tokensOf(r);
   const kinds = USE_KINDS.map((kind) => ({
     kind,
-    tokens: rows.filter((r) => r.use === kind).reduce((s, r) => s + tokensOf(r), 0),
+    tokens: tokensByUse[kind],
     percent: percentOf(kind),
   })).filter((k) => k.tokens > 0 || (k.percent ?? 0) > 0);
   const handoffs = percentOf("handoffs") ?? 0;
@@ -596,7 +671,7 @@ function kindsOf(
     handoffs >= (percentOf("routines") ?? 0);
   if (!leads) return { kinds, hint: null };
   const handed = new Map<string, number>();
-  for (const r of windowRows(shown.w, key, hourly, now) ?? [])
+  for (const r of shown.inWindow ?? [])
     if (r.use === "handoffs") handed.set(r.agentId, (handed.get(r.agentId) ?? 0) + tokensOf(r));
   const top = [...handed].sort((a, b) => b[1] - a[1])[0]?.[0];
   return { kinds, hint: top && mayTalk(top) ? { kind: "handoffs", agentId: top } : null };
@@ -616,32 +691,33 @@ function accountUsage(
   ctx: Context,
   { info, usage }: FoundAccount,
   money: boolean,
-  month: UsageRow[],
-  hourly: UsageRow[],
+  rows: UsageRow[],
+  accountHourly: UsageRow[],
+  usingNow: ReadonlySet<string>,
   now: Date,
   mayTalk: (agentId: string) => boolean,
 ): PlanAccountUsage {
-  const rows = month.filter((r) => r.key === info.key);
   const tokens = new Map<string, number>();
   for (const r of rows) tokens.set(r.agentId, (tokens.get(r.agentId) ?? 0) + tokensOf(r));
-  const usingNow = [...ctx.agents.keys()].filter((id) => currentKey(ctx, id) === info.key);
   for (const id of usingNow) if (!tokens.has(id)) tokens.set(id, 0);
   const list = [...tokens]
     .map(([agentId, n]) => ({
       agentId,
       name: ctx.agents.get(agentId)?.name ?? "",
       tokens: n,
-      now: usingNow.includes(agentId),
+      now: usingNow.has(agentId),
     }))
     .sort((a, b) => b.tokens - a.tokens || Number(b.now) - Number(a.now) || a.name.localeCompare(b.name));
   const equivalent = equivalentNano(rows);
-  const shown = usage ? usageForView(ctx, info.key, usage, hourly, now) : null;
+  const nowMs = now.getTime();
+  const rowsByWindow = usage ? usage.windows.map((w) => windowRows(w, accountHourly, nowMs)) : [];
+  const shown = usage ? usageForView(ctx, usage, rowsByWindow, nowMs) : null;
   return {
     ...info,
     usage: shown,
     agents: list,
     monthTokens: list.reduce((s, a) => s + a.tokens, 0),
-    ...kindsOf(usage, info.key, rows, hourly, now.getTime(), mayTalk),
+    ...kindsOf(usage, rows, rowsByWindow, nowMs, mayTalk),
     ...(money ? { equivalentUsd: equivalent === null ? null : nanoUsdToUsd(equivalent) } : {}),
   };
 }
@@ -803,13 +879,11 @@ export async function orgPlanUsage(
     agentBudgetsThisMonth(db, orgId, now),
   ]);
   const month = rekeyed(ctx, read);
+  const agentsByKey = agentsByCurrentKey(ctx);
   const keys = new Set<string>();
   for (const { row } of ctx.accounts.values()) keys.add(sourceKeyOf(row.machineId, row.kind, row.id));
   for (const r of month) if (r.machineId) keys.add(r.key);
-  for (const id of ctx.agents.keys()) {
-    const key = currentKey(ctx, id);
-    if (key) keys.add(key);
-  }
+  for (const key of agentsByKey.keys()) keys.add(key);
   const found = [...keys].flatMap((k) => accountOf(ctx, k, userId) ?? []);
   const [hourly, mayTalk, costBreakdown] = await Promise.all([
     hourlySince(
@@ -822,8 +896,23 @@ export async function orgPlanUsage(
     talkableBy(db, orgId, ctx, userId),
     money ? readCostBreakdown(db, orgId, since) : Promise.resolve(undefined),
   ]);
+  const monthByKey = indexByKey(month);
+  const hourlyByKey = indexByKey(hourly);
+  const emptyRows: UsageRow[] = [];
+  const emptyAgents: ReadonlySet<string> = new Set();
   const accounts = found
-    .map((a) => accountUsage(ctx, a, money, month, hourly, now, mayTalk))
+    .map((a) =>
+      accountUsage(
+        ctx,
+        a,
+        money,
+        monthByKey.get(a.info.key) ?? emptyRows,
+        hourlyByKey.get(a.info.key) ?? emptyRows,
+        agentsByKey.get(a.info.key) ?? emptyAgents,
+        now,
+        mayTalk,
+      ),
+    )
     .sort(
       (a, b) =>
         a.machineName.localeCompare(b.machineName) ||
@@ -944,14 +1033,17 @@ export async function agentUsageFor(
   if (!own) throw new NotFoundError("Agent not found");
   // A copy: the loaded context may be shared with other reads.
   const ctx: Context = thinks
-    ? { ...loaded, agents: new Map(loaded.agents).set(agentId, { ...own, ...thinks }) }
+    ? {
+        ...loaded,
+        agents: new Map(loaded.agents).set(agentId, { ...own, ...thinks }),
+        currentKeyCache: new Map(),
+      }
     : loaded;
   const rows = rekeyed(ctx, read);
 
   const total = rows.reduce((s, r) => s + tokensOf(r), 0);
   const curKey = currentKey(ctx, agentId);
-  const groups = new Map<string, UsageRow[]>();
-  for (const r of rows) groups.set(r.key, [...(groups.get(r.key) ?? []), r]);
+  const groups = indexByKey(rows);
   if (curKey && !groups.has(curKey)) groups.set(curKey, []);
   const budget = budgets.get(agentId);
   let equivalent: number | null = null;
@@ -1022,7 +1114,18 @@ export async function agentUsageFor(
       hourlySince(db, ctx, orgId, [found.usage], now),
       talkableBy(db, orgId, ctx, viewer),
     ]);
-    current = accountUsage(ctx, found, money, month, hourly, now, mayTalk);
+    const usingNow = new Set<string>();
+    for (const id of ctx.agents.keys()) if (currentKey(ctx, id) === found.info.key) usingNow.add(id);
+    current = accountUsage(
+      ctx,
+      found,
+      money,
+      month.filter((r) => r.key === found.info.key),
+      hourly.filter((r) => r.key === found.info.key),
+      usingNow,
+      now,
+      mayTalk,
+    );
   }
   const view: AgentPlanUsageView = {
     month: since.toISOString().slice(0, 7),

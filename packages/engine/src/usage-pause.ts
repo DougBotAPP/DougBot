@@ -1,5 +1,5 @@
 import type { PlanUsage, PubSub } from "@dougbot/adapters";
-import { and, type Database, desc, type Executor, eq, inArray, type SQL, schema, sql } from "@dougbot/db";
+import { and, type Database, desc, type Executor, eq, inArray, rowsOf, schema, sql } from "@dougbot/db";
 import {
   extraUsageLeft,
   modelQuota,
@@ -221,6 +221,34 @@ export async function lineHeadLooks(db: Executor, orgId: string, key: string, no
  * wait that parked again right after a wake (`steady`) isn't woken for `REPARK_STEADY_MS` after that park (a wait behind
  * the head of an unknown reset sleeps on a day's safety timer, so it must still be woken later).
  */
+type WaitingForBrainJson = {
+  code?: unknown;
+  waitId?: unknown;
+  until?: unknown;
+  since?: unknown;
+  model?: unknown;
+};
+
+type UsageWaitJson = {
+  since?: unknown;
+  parkedAt?: unknown;
+};
+
+function parseJsonObject<T extends Record<string, unknown>>(value: unknown): T | null {
+  if (!value) return null;
+  if (typeof value === "string") {
+    try {
+      const parsed = JSON.parse(value);
+      return parsed && typeof parsed === "object" ? (parsed as T) : null;
+    } catch {
+      return null;
+    }
+  }
+  return typeof value === "object" ? (value as T) : null;
+}
+
+const toDate = (value: Date | string): Date => (value instanceof Date ? value : new Date(value));
+
 export async function wakePlanWaits(
   db: Executor,
   orgId: string,
@@ -232,60 +260,127 @@ export async function wakePlanWaits(
   onlyPool = false,
 ): Promise<string[]> {
   const { agentRuns, agents } = schema;
-  const fields = {
-    id: agentRuns.id,
-    background: agentRuns.background,
-    workId: agentRuns.workId,
-    waitId: sql<string | null>`${agentRuns.transcript}->'waitingForBrain'->>'waitId'`,
-    until: sql<string | null>`${agentRuns.transcript}->'waitingForBrain'->>'until'`,
-    since: waitSinceSql,
-    parkedAt: sql<string | null>`${agentRuns.transcript}->'usageWait'->>'parkedAt'`,
-    createdAt: agentRuns.createdAt,
-  };
-  const parked = (code: SQL) =>
-    and(
-      eq(agentRuns.orgId, orgId),
-      eq(agentRuns.status, "waiting_input"),
-      code,
-      // Its own sign-in's line, or one of the other accounts it may go on with (`wakeKeys`): any of them with room again
-      // wakes it, and its resume starts on its agent's own account.
-      sql`(${agentRuns.transcript}->'waitingForBrain'->>'waitKey' = ${key}
-        or coalesce(${agentRuns.transcript}->'waitingForBrain'->'wakeKeys', '[]'::jsonb) ? ${key})`,
-      sql`(not (${agentRuns.transcript}->'waitingForBrain' ? 'steady')
-        or coalesce((${agentRuns.transcript}->'usageWait'->>'parkedAt')::bigint, 0) < ${now - REPARK_STEADY_MS})`,
-      room
-        ? sql`not (${agentRuns.transcript}->'waitingForBrain' ? 'scope')`
-        : sql`(not (${agentRuns.transcript}->'waitingForBrain' ? 'model') or ${agentRuns.transcript}->'waitingForBrain'->>'model' is not distinct from ${model})`,
-      onlyPool
-        ? sql`(${agentRuns.transcript}->'waitingForBrain'->>'model' !~* '(gemini|^auto$)' and trim(coalesce(${agentRuns.transcript}->'waitingForBrain'->>'model', '')) <> '')`
-        : undefined,
-    );
-  const limits = await db
-    .select(fields)
-    .from(agentRuns)
-    .where(parked(sql`${agentRuns.transcript}->'waitingForBrain'->>'code' = 'plan_limit'`))
-    .orderBy(agentRuns.createdAt)
-    .limit(100);
-  // Pauses have a query of their own, so the ones the reading leaves paused never take the limit waits' places.
   const reading = room?.usage;
-  const pauses = reading
-    ? (
-        await db
-          .select({
-            ...fields,
-            waitModel: sql<string | null>`${agentRuns.transcript}->'waitingForBrain'->>'model'`,
-            brainAccountLentBy: runLentBy,
-            builtin: agents.builtin,
-          })
-          .from(agentRuns)
-          .innerJoin(agents, eq(agents.id, agentRuns.agentId))
-          .where(parked(sql`${agentRuns.transcript}->'waitingForBrain'->>'code' = 'usage_pause'`))
-          .orderBy(agentRuns.createdAt)
-          .limit(100)
-      ).filter((r) => longWorkHasRoom(planReading(reading, r.waitModel, paysExtraUsage(r), now)))
-    : [];
+  const steadyCutoff = String(now - REPARK_STEADY_MS);
+  const wfbExpr = sql`r.transcript->'waitingForBrain'`;
+  // Extract `waitingForBrain` and `usageWait` once per matching row instead of repeating JSONB paths
+  // across the projection and predicates, and avoid wrapping `wakeKeys` in `coalesce` so GIN indexes match.
+  // Partitioning `row_number()` by `code` keeps up to 100 `plan_limit` rows and 100 `usage_pause` rows
+  // in one scan so older pauses never crowd out limit waits.
+  const matched = rowsOf<{
+    id: string;
+    background: boolean;
+    workId: string | null;
+    createdAt: Date | string;
+    wfb: unknown;
+    uw: unknown;
+    moveLentBy: string | null;
+    hasAccountMove: boolean;
+    agentLentBy: string | null;
+    builtin: string | null;
+  }>(
+    await db.execute(sql`with candidates as materialized (
+      select
+        r.id,
+        r.agent_id,
+        r.background,
+        r.work_id,
+        r.created_at,
+        ${wfbExpr} as wfb,
+        r.transcript->'usageWait' as uw,
+        ${reading ? sql`case when r.transcript ? 'accountMove' then r.transcript->'accountMove'->>'lentBy' else null end` : sql`null::text`} as move_lent_by,
+        ${reading ? sql`r.transcript ? 'accountMove'` : sql`false`} as has_account_move
+      from ${agentRuns} r
+      where r.org_id = ${orgId}::uuid
+        and r.status = 'waiting_input'
+        and ${reading ? sql`${wfbExpr}->>'code' in ('plan_limit', 'usage_pause')` : sql`${wfbExpr}->>'code' = 'plan_limit'`}
+        -- Its own sign-in's line, or one of the other accounts it may go on with (wakeKeys): any of them with room again
+        -- wakes it, and its resume starts on its agent's own account.
+        and (${wfbExpr}->>'waitKey' = ${key} or (${wfbExpr}->'wakeKeys') ? ${key})
+    ),
+    filtered as (
+      select
+        c.*,
+        ${reading ? sql`row_number() over (partition by c.wfb->>'code' order by c.created_at)` : sql`row_number() over (order by c.created_at)`} as rn
+      from candidates c
+      where (not (c.wfb ? 'steady') or coalesce((c.uw->>'parkedAt')::bigint, 0) < ${steadyCutoff}::bigint)
+        and ${room ? sql`not (c.wfb ? 'scope')` : sql`(not (c.wfb ? 'model') or c.wfb->>'model' is not distinct from ${model}::text)`}
+        ${onlyPool ? sql`and (c.wfb->>'model' !~* '(gemini|^auto$)' and trim(coalesce(c.wfb->>'model', '')) <> '')` : sql``}
+    )
+    select
+      f.id,
+      f.background,
+      f.work_id as "workId",
+      f.created_at as "createdAt",
+      f.wfb,
+      f.uw,
+      f.move_lent_by as "moveLentBy",
+      f.has_account_move as "hasAccountMove",
+      ${reading ? sql`a.brain_account_lent_by` : sql`null::text`} as "agentLentBy",
+      ${reading ? sql`a.builtin` : sql`null::text`} as "builtin"
+    from filtered f
+    ${reading ? sql`left join ${agents} a on a.id = f.agent_id` : sql``}
+    where f.rn <= 100
+    order by f.created_at`),
+  );
+
+  type WakeCandidate = {
+    id: string;
+    background: boolean;
+    workId: string | null;
+    waitId: string | null;
+    until: string | null;
+    since: number;
+    parkedAt: number;
+    createdAt: Date;
+  };
+  const decode = (r: {
+    id: string;
+    background: boolean;
+    workId: string | null;
+    createdAt: Date | string;
+    wfb: unknown;
+    uw: unknown;
+  }) => {
+    const wfb = parseJsonObject<WaitingForBrainJson>(r.wfb);
+    const uw = parseJsonObject<UsageWaitJson>(r.uw);
+    const createdAt = toDate(r.createdAt);
+    const since = wfb?.since != null ? Number(wfb.since) : uw?.since != null ? Number(uw.since) : createdAt.getTime();
+    const parkedAt = uw?.parkedAt != null ? Number(uw.parkedAt) : since;
+    return {
+      code: typeof wfb?.code === "string" ? wfb.code : null,
+      waitModel: typeof wfb?.model === "string" ? wfb.model : null,
+      row: {
+        id: r.id,
+        background: r.background,
+        workId: r.workId,
+        waitId: typeof wfb?.waitId === "string" ? wfb.waitId : null,
+        until: typeof wfb?.until === "string" ? wfb.until : null,
+        since,
+        parkedAt,
+        createdAt,
+      } satisfies WakeCandidate,
+    };
+  };
+
+  const limits: WakeCandidate[] = [];
+  const pauses: WakeCandidate[] = [];
+  for (const r of matched) {
+    const decoded = decode(r);
+    if (decoded.code === "plan_limit") {
+      limits.push(decoded.row);
+    } else if (decoded.code === "usage_pause" && reading) {
+      const brainAccountLentBy = r.hasAccountMove ? r.moveLentBy : r.agentLentBy;
+      if (
+        longWorkHasRoom(
+          planReading(reading, decoded.waitModel, paysExtraUsage({ brainAccountLentBy, builtin: r.builtin }), now),
+        )
+      ) {
+        pauses.push(decoded.row);
+      }
+    }
+  }
   const due = [...limits, ...pauses]
-    .map((r) => ({ ...r, since: Number(r.since), parkedAt: Number(r.parkedAt ?? r.since) }))
     .filter((r) => r.waitId && !(Date.parse(r.until ?? "") <= now + RESUME_GAP_MS) && !(room && r.parkedAt >= room.at))
     .sort(inLineOrder);
   const wokenIds = new Set(due.map((r) => r.id));
@@ -296,7 +391,14 @@ export async function wakePlanWaits(
         ? sql`(f.machine_account_id is null or f.machine_account_id = ${waitAccountId}::uuid)`
         : sql`f.machine_account_id is null`;
     const customParked = await db
-      .select(fields)
+      .select({
+        id: agentRuns.id,
+        background: agentRuns.background,
+        workId: agentRuns.workId,
+        createdAt: agentRuns.createdAt,
+        wfb: sql<unknown>`${agentRuns.transcript}->'waitingForBrain'`,
+        uw: sql<unknown>`${agentRuns.transcript}->'usageWait'`,
+      })
       .from(agentRuns)
       .innerJoin(agents, eq(agents.id, agentRuns.agentId))
       .where(
@@ -317,9 +419,10 @@ export async function wakePlanWaits(
       )
       .limit(100);
     for (const r of customParked) {
-      if (!wokenIds.has(r.id) && r.waitId) {
-        wokenIds.add(r.id);
-        due.push({ ...r, since: Number(r.since), parkedAt: Number(r.parkedAt ?? r.since) });
+      const { row } = decode(r);
+      if (!wokenIds.has(row.id) && row.waitId) {
+        wokenIds.add(row.id);
+        due.push(row);
       }
     }
   }
