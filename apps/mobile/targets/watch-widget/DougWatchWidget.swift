@@ -1,3 +1,4 @@
+import ImageIO
 import SwiftUI
 import UIKit
 import WidgetKit
@@ -24,9 +25,14 @@ enum WatchWidgetGroup {
     return "group.\(base)"
   }
 
-  static var defaults: UserDefaults? {
-    groupID.flatMap { UserDefaults(suiteName: $0) }
-  }
+  static let defaults: UserDefaults? = groupID.flatMap { UserDefaults(suiteName: $0) }
+
+  private static let faceCache: NSCache<NSString, UIImage> = {
+    let cache = NSCache<NSString, UIImage>()
+    cache.countLimit = 16
+    cache.totalCostLimit = 1 * 1024 * 1024
+    return cache
+  }()
 
   /// An agent's id as a file name: letters, digits and dashes only, lowercased (`WatchAppGroup.safeId`).
   static func safeId(_ id: String) -> String {
@@ -39,14 +45,42 @@ enum WatchWidgetGroup {
     return try? JSONDecoder().decode(WidgetSnapshot.self, from: data)
   }
 
-  /// `watch-faces/<safeId>.png` in the group's container, as the app cached it. Never another agent's face.
-  static func face(for agentId: String) -> UIImage? {
+  /// `watch-faces/<safeId>.png` in the group's container, downsampled to complication size and cached in NSCache.
+  /// Never another agent's face.
+  static func face(for agentId: String, maxPixelSize: Int = 96) -> UIImage? {
     let safe = safeId(agentId)
     guard !safe.isEmpty, let groupID,
       let container = FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: groupID)
     else { return nil }
     let file = container.appendingPathComponent("watch-faces", isDirectory: true).appendingPathComponent("\(safe).png")
-    return UIImage(contentsOfFile: file.path)
+    guard FileManager.default.fileExists(atPath: file.path) else { return nil }
+    let pixels = max(32, maxPixelSize)
+    let mtime = Int((try? file.resourceValues(forKeys: [.contentModificationDateKey]))?.contentModificationDate?.timeIntervalSince1970 ?? 0)
+    let key = "\(file.path)#\(mtime)#\(pixels)" as NSString
+    if let cached = faceCache.object(forKey: key) { return cached }
+    guard let image = downsample(url: file, maxPixelSize: pixels) ?? UIImage(contentsOfFile: file.path) else {
+      return nil
+    }
+    let cost = image.cgImage.map { $0.bytesPerRow * $0.height } ?? (pixels * pixels * 4)
+    faceCache.setObject(image, forKey: key, cost: cost)
+    return image
+  }
+
+  private static func downsample(url: URL, maxPixelSize: Int) -> UIImage? {
+    let sourceOptions: [CFString: Any] = [kCGImageSourceShouldCache: false]
+    guard let source = CGImageSourceCreateWithURL(url as CFURL, sourceOptions as CFDictionary) else {
+      return nil
+    }
+    let options: [CFString: Any] = [
+      kCGImageSourceCreateThumbnailFromImageAlways: true,
+      kCGImageSourceShouldCacheImmediately: true,
+      kCGImageSourceCreateThumbnailWithTransform: true,
+      kCGImageSourceThumbnailMaxPixelSize: maxPixelSize,
+    ]
+    guard let cgImage = CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary) else {
+      return nil
+    }
+    return UIImage(cgImage: cgImage)
   }
 }
 
@@ -343,7 +377,7 @@ struct AgentFace: View {
   var size: CGFloat
 
   var body: some View {
-    if snapshot.signedIn, let image = WatchWidgetGroup.face(for: snapshot.agentId) {
+    if snapshot.signedIn, let image = WatchWidgetGroup.face(for: snapshot.agentId, maxPixelSize: Int(ceil(size * 2))) {
       Image(uiImage: image)
         .resizable()
         .interpolation(.high)

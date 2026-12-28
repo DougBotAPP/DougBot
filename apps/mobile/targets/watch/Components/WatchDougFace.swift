@@ -1,3 +1,4 @@
+import ImageIO
 import SwiftUI
 import UIKit
 
@@ -28,20 +29,46 @@ enum WatchFaceMood: String, Equatable, Sendable {
   }
 }
 
-/// The agents' faces read once from the App Group, again only when the phone sends a new one (`faceRevision`).
+/// The agents' faces read once from the App Group, downsampled to display size and kept in a memory-bounded NSCache,
+/// refreshed only when the phone sends a new one (`faceRevision`).
 @MainActor
 final class WatchFaceImageCache {
   static let shared = WatchFaceImageCache()
 
-  private var images: [String: UIImage] = [:]
+  private let cache: NSCache<NSString, UIImage> = {
+    let cache = NSCache<NSString, UIImage>()
+    cache.countLimit = 40
+    cache.totalCostLimit = 4 * 1024 * 1024
+    return cache
+  }()
 
-  func image(at url: URL, revision: Int) -> UIImage? {
-    let key = "\(url.path)#\(revision)"
-    if let image = images[key] { return image }
-    guard let image = UIImage(contentsOfFile: url.path) else { return nil }
-    if images.count > 40 { images.removeAll() }
-    images[key] = image
+  func image(at url: URL, revision: Int, maxPixelSize: Int = 164) -> UIImage? {
+    let pixels = max(32, maxPixelSize)
+    let key = "\(url.path)#\(revision)#\(pixels)" as NSString
+    if let cached = cache.object(forKey: key) { return cached }
+    guard let image = Self.downsample(url: url, maxPixelSize: pixels) ?? UIImage(contentsOfFile: url.path) else {
+      return nil
+    }
+    let cost = image.cgImage.map { $0.bytesPerRow * $0.height } ?? (pixels * pixels * 4)
+    cache.setObject(image, forKey: key, cost: cost)
     return image
+  }
+
+  private static func downsample(url: URL, maxPixelSize: Int) -> UIImage? {
+    let sourceOptions: [CFString: Any] = [kCGImageSourceShouldCache: false]
+    guard let source = CGImageSourceCreateWithURL(url as CFURL, sourceOptions as CFDictionary) else {
+      return nil
+    }
+    let options: [CFString: Any] = [
+      kCGImageSourceCreateThumbnailFromImageAlways: true,
+      kCGImageSourceShouldCacheImmediately: true,
+      kCGImageSourceCreateThumbnailWithTransform: true,
+      kCGImageSourceThumbnailMaxPixelSize: maxPixelSize,
+    ]
+    guard let cgImage = CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary) else {
+      return nil
+    }
+    return UIImage(cgImage: cgImage)
   }
 }
 
@@ -235,7 +262,9 @@ struct WatchDougFace: View {
   @ViewBuilder private var face: some View {
     if isDoug {
       doug
-    } else if let url = imageURL, let image = WatchFaceImageCache.shared.image(at: url, revision: revision) {
+    } else if let url = imageURL,
+      let image = WatchFaceImageCache.shared.image(at: url, revision: revision, maxPixelSize: Int(ceil(size * 2)))
+    {
       Image(uiImage: image)
         .resizable()
         .interpolation(.high)
@@ -763,17 +792,24 @@ struct WatchStepBar: View {
   var body: some View {
     HStack(spacing: 3) {
       ForEach(0..<max(1, min(total, 10)), id: \.self) { index in
-        GeometryReader { geo in
-          ZStack(alignment: .leading) {
-            Capsule().fill(Color.white.opacity(0.13))
-            if index < done {
-              Capsule().fill(color).shadow(color: color.opacity(0.6), radius: 3)
-            } else if index == done && total > 0 {
+        if index < done {
+          Capsule()
+            .fill(color)
+            .shadow(color: color.opacity(0.6), radius: 3)
+            .frame(height: 4)
+        } else if index == done && total > 0 {
+          GeometryReader { geo in
+            ZStack(alignment: .leading) {
+              Capsule().fill(Color.white.opacity(0.13))
               Capsule().fill(color.opacity(0.85)).frame(width: geo.size.width * 0.5)
             }
           }
+          .frame(height: 4)
+        } else {
+          Capsule()
+            .fill(Color.white.opacity(0.13))
+            .frame(height: 4)
         }
-        .frame(height: 4)
       }
     }
     .accessibilityElement()

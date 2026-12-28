@@ -123,10 +123,11 @@ jobs:
       - name: Native project
         working-directory: apps/mobile
         run: bunx expo prebuild --platform android --clean --no-install
-      # Production: an app bundle for the Play Store with the phones' architectures (arm64 and 32-bit ARM; x86 is only
-      # emulators, and x86 Chromebooks run ARM apps). Preview: an APK to install directly, arm64 only (every current
-      # phone). Two workers, so at most two C++ libraries compile at once; Gradle keeps 4 GB of heap for R8 (the
-      # template's 2 GB isn't enough) and Kotlin's daemon, which would otherwise copy Gradle's, gets 2 GB.
+      # Production AAB (Play Store): arm64 and 32-bit ARM so Play splits per device (x86 is only emulators, and x86
+      # Chromebooks run ARM apps). Direct-download APKs (production APK and preview APK): arm64 only (every current
+      # phone), matching eas.json's apk profile. Two workers, so at most two C++ libraries compile at once; Gradle
+      # keeps 4 GB of heap for R8 (the template's 2 GB isn't enough) and Kotlin's daemon, which would otherwise copy
+      # Gradle's, gets 2 GB.
       - name: Build
         working-directory: apps/mobile/android
         env:
@@ -136,7 +137,7 @@ jobs:
         run: |
           if [ "$APP_VARIANT" = production ] && [ "${{ inputs.artifact || 'aab' }}" = apk ]; then
             task=:app:assembleReleaseWithFirebase
-            architectures=arm64-v8a,armeabi-v7a
+            architectures=arm64-v8a
           elif [ "$APP_VARIANT" = production ]; then
             task=:app:bundleReleaseWithFirebase
             architectures=arm64-v8a,armeabi-v7a

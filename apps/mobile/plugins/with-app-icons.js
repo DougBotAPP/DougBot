@@ -2,9 +2,12 @@
  * Expo config plugin: the app icons a person may pick on their phone (ADR 0179), besides the one the app ships with
  * (`ios.icon` and `android.adaptiveIcon` in app.config.ts). Their files are assets/app-icons/<id>/, written by
  * scripts/app-icons.ts from the Doug (DougBot); the ids are packages/client's `APP_ICONS` (a test keeps them equal).
- * - iOS: one `AppIcon-<id>` set per icon in the asset catalog, in light, dark and tinted (iOS 18), named in
- *   ASSETCATALOG_COMPILER_ALTERNATE_APPICON_NAMES so the build lists them in Info.plist; the app switches with
- *   `setAlternateIconName` (modules/app-icon).
+ * - iOS: the 4 multi-appearance icons (`OTHERS`) stay in `Images.xcassets` (`AppIcon-<id>.appiconset` in light, dark
+ *   and tinted, listed in `ASSETCATALOG_COMPILER_ALTERNATE_APPICON_NAMES` with `ASSETCATALOG_COMPILER_OPTIMIZATION =
+ *   space`). The 320 single-look made icons are flattened opaque RGB PNGs at exact iPhone/iPad UI display sizes
+ *   (120/180/152/167 px), copied as bundle resources and registered in `Info.plist` under
+ *   `CFBundleIcons.CFBundleAlternateIcons` and `CFBundleIcons~ipad.CFBundleAlternateIcons`; the app switches every
+ *   icon the same way with `setAlternateIconName("AppIcon-<id>")` (modules/app-icon).
  * - Android: there is no call for it, so the launcher's entry moves from MainActivity to one `activity-alias` per icon
  *   (`.AppIcon<Id>`, only the shipped one on), each with its adaptive icon (back, front and one-color layers, and a
  *   PNG for Android 7); the app turns the picked one on and the others off.
@@ -20,7 +23,13 @@ const { execFileSync } = require("node:child_process");
 const { createHash } = require("node:crypto");
 const fs = require("node:fs");
 const path = require("node:path");
-const { IOSConfig, withAndroidManifest, withDangerousMod, withXcodeProject } = require("expo/config-plugins");
+const {
+  IOSConfig,
+  withAndroidManifest,
+  withDangerousMod,
+  withInfoPlist,
+  withXcodeProject,
+} = require("expo/config-plugins");
 
 const ICONS = ["night", "moon", "sky", "peekNight", "peekSky"];
 /** The shipped icon is the app's own (`AppIcon`, `ic_launcher`); these are the others. */
@@ -101,6 +110,48 @@ const IOS_LOOKS = [
   { file: "ios-tinted.png", appearance: "tinted" },
 ];
 
+/** Flattened opaque RGB PNG variants for single-look made alternate icons (iPhone @2x/@3x, iPad 76/83.5pt @2x). */
+const IOS_MADE_VARIANTS = [
+  { file: "ios-120.png", suffix: "@2x.png", size: 120 },
+  { file: "ios-180.png", suffix: "@3x.png", size: 180 },
+  { file: "ios-152.png", suffix: "-76x76@2x~ipad.png", size: 152 },
+  { file: "ios-167.png", suffix: "-83.5x83.5@2x~ipad.png", size: 167 },
+];
+const IOS_MADE_DIR = "MadeAppIcons";
+
+/**
+ * Registers the 320 single-look made alternate icons in Info.plist under `CFBundleIcons` (iPhone) and
+ * `CFBundleIcons~ipad` (iPad) without overwriting existing entries. Idempotent across repeated prebuilds.
+ */
+function iosMadeInfoPlist(plist) {
+  const iphoneIcons = { ...(plist.CFBundleIcons ?? {}) };
+  const iphoneAlternates = { ...(iphoneIcons.CFBundleAlternateIcons ?? {}) };
+  const ipadIcons = { ...(plist["CFBundleIcons~ipad"] ?? {}) };
+  const ipadAlternates = { ...(ipadIcons.CFBundleAlternateIcons ?? {}) };
+  for (const id of MADE_IDS) {
+    const name = iosName(id);
+    iphoneAlternates[name] = {
+      CFBundleIconFiles: [name],
+      UIPrerenderedIcon: true,
+    };
+    ipadAlternates[name] = {
+      CFBundleIconFiles: [name, `${name}-76x76`, `${name}-83.5x83.5`],
+      UIPrerenderedIcon: true,
+    };
+  }
+  return {
+    ...plist,
+    CFBundleIcons: {
+      ...iphoneIcons,
+      CFBundleAlternateIcons: iphoneAlternates,
+    },
+    "CFBundleIcons~ipad": {
+      ...ipadIcons,
+      CFBundleAlternateIcons: ipadAlternates,
+    },
+  };
+}
+
 function withIosIcons(config) {
   const withFiles = withDangerousMod(config, [
     "ios",
@@ -118,28 +169,51 @@ function withIosIcons(config) {
         fs.writeFileSync(path.join(dir, "Contents.json"), `${JSON.stringify(iosContents(files), null, 2)}\n`);
       }
       const made = madeFiles(projectRoot);
+      const madeOut = path.join(platformProjectRoot, projectName, IOS_MADE_DIR);
+      fs.mkdirSync(madeOut, { recursive: true });
       for (const id of MADE_IDS) {
-        const dir = path.join(catalog, `${iosName(id)}.appiconset`);
-        fs.mkdirSync(dir, { recursive: true });
-        const filename = "App-Icon-1024x1024@1x.png";
-        fs.copyFileSync(path.join(made, id, "ios.png"), path.join(dir, filename));
-        const contents = iosContents([{ filename, appearance: null }]);
-        fs.writeFileSync(path.join(dir, "Contents.json"), `${JSON.stringify(contents, null, 2)}\n`);
+        // Remove any legacy 1024x1024 .appiconset left behind by an older prebuild.
+        fs.rmSync(path.join(catalog, `${iosName(id)}.appiconset`), { recursive: true, force: true });
+        const name = iosName(id);
+        for (const { file, suffix } of IOS_MADE_VARIANTS) {
+          fs.copyFileSync(path.join(made, id, file), path.join(madeOut, `${name}${suffix}`));
+        }
       }
       return c;
     },
   ]);
-  return withXcodeProject(withFiles, (c) => {
+  const withPlist = withInfoPlist(withFiles, (c) => {
+    c.modResults = iosMadeInfoPlist(c.modResults);
+    return c;
+  });
+  return withXcodeProject(withPlist, (c) => {
     const project = c.modResults;
-    const { target } = IOSConfig.XcodeUtils.getApplicationNativeTarget({
+    const { projectName } = c.modRequest;
+    const { uuid: targetUuid, target } = IOSConfig.XcodeUtils.getApplicationNativeTarget({
       project,
-      projectName: c.modRequest.projectName,
+      projectName,
     });
     for (const [, build] of IOSConfig.XcodeUtils.getBuildConfigurationsForListId(
       project,
       target.buildConfigurationList,
     )) {
-      build.buildSettings.ASSETCATALOG_COMPILER_ALTERNATE_APPICON_NAMES = `"${[...OTHERS, ...MADE_IDS].map(iosName).join(" ")}"`;
+      build.buildSettings.ASSETCATALOG_COMPILER_ALTERNATE_APPICON_NAMES = `"${OTHERS.map(iosName).join(" ")}"`;
+      build.buildSettings.ASSETCATALOG_COMPILER_OPTIMIZATION = "space";
+    }
+    const groupPath = `${projectName}/${IOS_MADE_DIR}`;
+    IOSConfig.XcodeUtils.ensureGroupRecursively(project, groupPath);
+    for (const id of MADE_IDS) {
+      const name = iosName(id);
+      for (const { suffix } of IOS_MADE_VARIANTS) {
+        IOSConfig.XcodeUtils.addResourceFileToGroup({
+          filepath: `${groupPath}/${name}${suffix}`,
+          groupName: groupPath,
+          project,
+          targetUuid,
+          isBuildFile: true,
+          verbose: false,
+        });
+      }
     }
     return c;
   });
@@ -264,3 +338,6 @@ module.exports.androidAlias = androidAlias;
 module.exports.androidRes = androidRes;
 module.exports.launcherAliases = launcherAliases;
 module.exports.iosContents = iosContents;
+module.exports.iosMadeInfoPlist = iosMadeInfoPlist;
+module.exports.IOS_MADE_VARIANTS = IOS_MADE_VARIANTS;
+module.exports.IOS_MADE_DIR = IOS_MADE_DIR;

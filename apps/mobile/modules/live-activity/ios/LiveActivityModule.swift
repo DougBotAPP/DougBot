@@ -47,9 +47,12 @@ struct StartInput: Record {
 /// drawings, left in the app group (`saveFace`). A press of its buttons (`DougAnswerIntent`) waits in the app group's
 /// defaults for the JavaScript (`takePresses`, `onPress`), which sends it and says so (`pressDone`).
 public class LiveActivityModule: Module {
+  private let stateLock = NSLock()
   private var watched = Set<String>()
   /// The newest token of each activity, for `onEnd`.
   private var tokens = [String: String]()
+  /// The token- and state-observation tasks per activity, cancelled when the activity ends or the module tears down.
+  private var watchTasks = [String: (Task<Void, Never>, Task<Void, Never>)]()
   private var observer: NSObjectProtocol?
   private var background: UIBackgroundTaskIdentifier = .invalid
 
@@ -157,11 +160,25 @@ public class LiveActivityModule: Module {
       ) { [weak self] _ in
         self?.sendEvent("onPress", [:])
       }
-      Self.forgetOldFaces()
+      DispatchQueue.global(qos: .utility).async { Self.forgetOldFaces() }
     }
 
     OnDestroy {
-      if let observer = self.observer { NotificationCenter.default.removeObserver(observer) }
+      if let observer = self.observer {
+        NotificationCenter.default.removeObserver(observer)
+        self.observer = nil
+      }
+      self.stateLock.lock()
+      let tasks = Array(self.watchTasks.values)
+      self.watchTasks.removeAll()
+      self.watched.removeAll()
+      self.tokens.removeAll()
+      self.stateLock.unlock()
+      for (tokenTask, stateTask) in tasks {
+        tokenTask.cancel()
+        stateTask.cancel()
+      }
+      DispatchQueue.main.async { [weak self] in self?.releaseBackground() }
     }
 
     OnStartObserving {
@@ -176,27 +193,54 @@ public class LiveActivityModule: Module {
   }
 
   private func watch(_ activity: Activity<DougActivityAttributes>) {
-    guard !watched.contains(activity.id) else { return }
-    watched.insert(activity.id)
     let id = activity.id
+    stateLock.lock()
+    let inserted = watched.insert(id).inserted
+    stateLock.unlock()
+    guard inserted else { return }
+
     let attributes = activity.attributes
-    Task { [weak self] in
+    let tokenTask = Task { [weak self] in
       for await data in activity.pushTokenUpdates {
+        if Task.isCancelled { break }
         let token = data.map { String(format: "%02x", $0) }.joined()
-        self?.tokens[id] = token
-        self?.sendEvent(
+        guard let self else { break }
+        self.stateLock.lock()
+        let stillWatched = self.watched.contains(id)
+        if stillWatched { self.tokens[id] = token }
+        self.stateLock.unlock()
+        guard stillWatched else { break }
+        self.sendEvent(
           "onPushToken",
           ["id": id, "token": token, "orgId": attributes.orgId, "since": attributes.since]
         )
       }
     }
-    Task { [weak self] in
+    let stateTask = Task { [weak self] in
       for await state in activity.activityStateUpdates {
+        if Task.isCancelled { break }
         if state == .dismissed || state == .ended {
-          self?.sendEvent("onEnd", ["id": id, "token": self?.tokens[id] ?? "", "orgId": attributes.orgId])
+          guard let self else { break }
+          self.stateLock.lock()
+          let token = self.tokens.removeValue(forKey: id) ?? ""
+          self.watched.remove(id)
+          let tasks = self.watchTasks.removeValue(forKey: id)
+          self.stateLock.unlock()
+          tasks?.0.cancel()
+          self.sendEvent("onEnd", ["id": id, "token": token, "orgId": attributes.orgId])
           break
         }
       }
+    }
+
+    stateLock.lock()
+    if watched.contains(id) {
+      watchTasks[id] = (tokenTask, stateTask)
+      stateLock.unlock()
+    } else {
+      stateLock.unlock()
+      tokenTask.cancel()
+      stateTask.cancel()
     }
   }
 
@@ -210,9 +254,7 @@ public class LiveActivityModule: Module {
     return "group.\(id)"
   }
 
-  private static var defaults: UserDefaults {
-    group.flatMap { UserDefaults(suiteName: $0) } ?? .standard
-  }
+  private static let defaults: UserDefaults = group.flatMap { UserDefaults(suiteName: $0) } ?? .standard
 
   private static var folder: URL? {
     guard let group, let base = FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: group)

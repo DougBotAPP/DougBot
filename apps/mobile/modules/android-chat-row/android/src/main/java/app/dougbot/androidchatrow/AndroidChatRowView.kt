@@ -1,15 +1,17 @@
 package app.dougbot.androidchatrow
 
+import android.content.ComponentCallbacks2
 import android.content.Context
 import android.content.res.ColorStateList
+import android.content.res.Configuration
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.graphics.BitmapShader
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.LinearGradient
 import android.graphics.Matrix
 import android.graphics.Paint
-import android.graphics.Path
 import android.graphics.RectF
 import android.graphics.Shader
 import android.graphics.Typeface
@@ -18,19 +20,25 @@ import android.graphics.drawable.RippleDrawable
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
+import android.os.Process
 import android.text.TextPaint
 import android.text.TextUtils
 import android.util.Base64
 import android.util.LruCache
 import android.view.MotionEvent
+import com.facebook.react.modules.network.OkHttpClientProvider
 import expo.modules.kotlin.AppContext
 import expo.modules.kotlin.viewevent.EventDispatcher
 import expo.modules.kotlin.views.ExpoView
+import okhttp3.Request
 import java.lang.ref.WeakReference
-import java.net.HttpURLConnection
-import java.net.URL
 import java.util.concurrent.ConcurrentHashMap
-import java.util.concurrent.Executors
+import java.util.concurrent.LinkedBlockingQueue
+import java.util.concurrent.ThreadFactory
+import java.util.concurrent.ThreadPoolExecutor
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicInteger
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
@@ -132,6 +140,7 @@ class AndroidChatRowView(context: Context, appContext: AppContext) : ExpoView(co
   private val avatarTilePaint = Paint(Paint.ANTI_ALIAS_FLAG)
   private val lightBadgePaint = Paint(Paint.ANTI_ALIAS_FLAG)
   private val bitmapPaint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
+  private val avatarShaderPaint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
 
   private val avatarRect = RectF()
   private val pausedRect = RectF()
@@ -139,7 +148,6 @@ class AndroidChatRowView(context: Context, appContext: AppContext) : ExpoView(co
   private val trackRect = RectF()
   private val fillRect = RectF()
   private val actionRect = RectF()
-  private val avatarClipPath = Path()
   private val shaderMatrix = Matrix()
   private val lightBadgeShader = LinearGradient(
     0.1f,
@@ -156,6 +164,7 @@ class AndroidChatRowView(context: Context, appContext: AppContext) : ExpoView(co
   private var lastTouchY = -1f
   private var currentBitmapKey: String? = null
   private var activeBitmap: Bitmap? = null
+  private var activeBitmapShader: BitmapShader? = null
 
   private val rippleDrawable = RippleDrawable(
     ColorStateList.valueOf(rippleColor),
@@ -164,6 +173,7 @@ class AndroidChatRowView(context: Context, appContext: AppContext) : ExpoView(co
   )
 
   init {
+    registerMemoryTrim(context)
     setWillNotDraw(false)
     isClickable = true
     isLongClickable = false
@@ -344,27 +354,40 @@ class AndroidChatRowView(context: Context, appContext: AppContext) : ExpoView(co
     monoPaint.fontFeatureSettings = "tnum"
   }
 
+  private fun setActiveBitmap(bmp: Bitmap?) {
+    if (bmp === activeBitmap && (bmp == null || activeBitmapShader != null)) return
+    activeBitmap = bmp
+    if (bmp != null && !bmp.isRecycled) {
+      val shader = BitmapShader(bmp, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP)
+      activeBitmapShader = shader
+      avatarShaderPaint.shader = shader
+    } else {
+      activeBitmapShader = null
+      avatarShaderPaint.shader = null
+    }
+  }
+
   private fun refreshAvatarBitmap() {
     val uri = avatarUri
     if (uri.isNullOrEmpty()) {
       currentBitmapKey = null
-      activeBitmap = null
+      setActiveBitmap(null)
       return
     }
     val key = cacheKeyFor(uri, avatarCookie)
     currentBitmapKey = key
     val cached = bitmapCache.get(key)
     if (cached != null && !cached.isRecycled) {
-      activeBitmap = cached
+      setActiveBitmap(cached)
       return
     }
-    activeBitmap = null
+    setActiveBitmap(null)
     requestBitmapAsync(key, uri, avatarCookie, this)
   }
 
   internal fun onBitmapDecoded(key: String, bmp: Bitmap) {
     if (key == currentBitmapKey && !bmp.isRecycled) {
-      activeBitmap = bmp
+      setActiveBitmap(bmp)
       invalidate()
     }
   }
@@ -400,13 +423,12 @@ class AndroidChatRowView(context: Context, appContext: AppContext) : ExpoView(co
     val cornerPx = dp(avatarCornerDp)
     val bmp = activeBitmap
     if (bmp != null && !bmp.isRecycled) {
-      if (cornerPx > 0f) {
-        avatarClipPath.rewind()
-        avatarClipPath.addRoundRect(avatarRect, cornerPx, cornerPx, Path.Direction.CW)
-        val save = canvas.save()
-        canvas.clipPath(avatarClipPath)
-        canvas.drawBitmap(bmp, null, avatarRect, bitmapPaint)
-        canvas.restoreToCount(save)
+      val shader = activeBitmapShader
+      if (cornerPx > 0f && shader != null && bmp.width > 0 && bmp.height > 0) {
+        shaderMatrix.setScale(avPx / bmp.width.toFloat(), avPx / bmp.height.toFloat())
+        shaderMatrix.postTranslate(avatarRect.left, avatarRect.top)
+        shader.setLocalMatrix(shaderMatrix)
+        canvas.drawRoundRect(avatarRect, cornerPx, cornerPx, avatarShaderPaint)
       } else {
         canvas.drawBitmap(bmp, null, avatarRect, bitmapPaint)
       }
@@ -661,11 +683,51 @@ class AndroidChatRowView(context: Context, appContext: AppContext) : ExpoView(co
     private val LIGHT_BADGE_COLORS = intArrayOf(0xE0D6FF78.toInt(), 0xB89CFA05.toInt(), 0xCCBEFF50.toInt())
     private val LIGHT_BADGE_POSITIONS = floatArrayOf(0f, 0.55f, 1f)
     private val mainHandler = Handler(Looper.getMainLooper())
-    private val decodePool = Executors.newFixedThreadPool(3)
+    private val decodeThreadCount = AtomicInteger(1)
+    private val decodePool = ThreadPoolExecutor(
+      3,
+      3,
+      30L,
+      TimeUnit.SECONDS,
+      LinkedBlockingQueue(),
+      ThreadFactory { runnable ->
+        Thread({
+          Process.setThreadPriority(Process.THREAD_PRIORITY_BACKGROUND)
+          runnable.run()
+        }, "doug-chat-row-decode-${decodeThreadCount.getAndIncrement()}").apply {
+          isDaemon = true
+        }
+      },
+    ).apply {
+      allowCoreThreadTimeOut(true)
+    }
     private val typefaceCache = ConcurrentHashMap<String, Typeface>()
     private val inflight = ConcurrentHashMap<String, MutableList<WeakReference<AndroidChatRowView>>>()
+    private val trimRegistered = AtomicBoolean(false)
 
     private val bitmapCache = object : LruCache<String, Bitmap>(192) {}
+
+    private fun registerMemoryTrim(context: Context) {
+      if (!trimRegistered.compareAndSet(false, true)) return
+      val appContext = context.applicationContext ?: return
+      appContext.registerComponentCallbacks(
+        object : ComponentCallbacks2 {
+          override fun onTrimMemory(level: Int) {
+            when {
+              level >= ComponentCallbacks2.TRIM_MEMORY_UI_HIDDEN -> bitmapCache.evictAll()
+              level >= ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW -> bitmapCache.trimToSize(bitmapCache.maxSize() / 2)
+            }
+          }
+
+          override fun onConfigurationChanged(newConfig: Configuration) {}
+
+          @Deprecated("Deprecated in Java")
+          override fun onLowMemory() {
+            bitmapCache.evictAll()
+          }
+        },
+      )
+    }
 
     fun typefaceNamed(context: Context, fileName: String, fallback: Typeface): Typeface {
       typefaceCache[fileName]?.let { return it }
@@ -722,18 +784,15 @@ class AndroidChatRowView(context: Context, appContext: AppContext) : ExpoView(co
             }
           }
           uri.startsWith("http://") || uri.startsWith("https://") -> {
-            val conn = (URL(uri).openConnection() as? HttpURLConnection) ?: return null
-            conn.connectTimeout = 5000
-            conn.readTimeout = 8000
-            // Both names (docs/adr/doug-0209-dougbot-wire-names.md): a server not yet updated reads only the second.
-            conn.setRequestProperty("X-DougBot-Client", "mobile")
-            conn.setRequestProperty("X-Agentes-Client", "mobile")
-            if (!cookie.isNullOrEmpty()) conn.setRequestProperty("Cookie", cookie)
-            try {
-              if (conn.responseCode !in 200..299) null
-              else conn.inputStream.use { stream -> BitmapFactory.decodeStream(stream) }
-            } finally {
-              conn.disconnect()
+            val builder = Request.Builder()
+              .url(uri)
+              // Both names (docs/adr/doug-0209-dougbot-wire-names.md): a server not yet updated reads only the second.
+              .header("X-DougBot-Client", "mobile")
+              .header("X-Agentes-Client", "mobile")
+            if (!cookie.isNullOrEmpty()) builder.header("Cookie", cookie)
+            OkHttpClientProvider.getOkHttpClient().newCall(builder.build()).execute().use { response ->
+              if (!response.isSuccessful) null
+              else response.body?.byteStream()?.use { stream -> BitmapFactory.decodeStream(stream) }
             }
           }
           else -> null
