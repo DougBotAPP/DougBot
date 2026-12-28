@@ -789,7 +789,7 @@ export function pickedCodex(): string | undefined {
 }
 
 /** Each copy's `--version`; the newest that answers wins (the first on the PATH among equals), with its path. */
-async function detectCodex(run: Run, bins: string[]): Promise<Probe> {
+async function detectCodex(run: Run, bins: string[], checkLogin = true): Promise<Probe> {
   const looks = await Promise.all(bins.map(async (path) => ({ path, r: await readVersion(run, path) })));
   const ok = looks
     .filter(({ r }) => !r.error && r.status === 0)
@@ -800,6 +800,7 @@ async function detectCodex(run: Run, bins: string[]): Promise<Probe> {
   );
   codexPick = best?.path;
   if (best) {
+    if (!checkLogin) return { entry: best };
     // Protocol 81: whether the computer's own sign-in thinks (`codex login status`); absent when it couldn't tell.
     const status = await run(best.path, ["login", "status"]);
     const said = `${status.stdout}\n${status.stderr ?? ""}`;
@@ -830,11 +831,14 @@ async function detectWithModels(
 }
 
 async function detectVersion(run: Run, name: "claude" | "codex"): Promise<Probe> {
-  const r = await readVersion(run, name);
+  if (name !== "claude") {
+    const r = await readVersion(run, name);
+    if (r.error || r.status !== 0) return versionFailed(r);
+    return { entry: { version: versionLine(r) } };
+  }
+  const [r, auth] = await Promise.all([readVersion(run, name), claudeAuth(run)]);
   if (r.error || r.status !== 0) return versionFailed(r);
   const version = versionLine(r);
-  if (name !== "claude") return { entry: { version } };
-  const auth = await claudeAuth(run);
   return auth ? { entry: { version, ...auth } } : { entry: { version }, unsure: true };
 }
 
@@ -974,7 +978,7 @@ export function cachedCodexVersion(
   let kept: { version?: string; at: number } | undefined;
   return async (): Promise<string | undefined | null> => {
     if (kept && now() - kept.at < EXECUTORS_TTL_MS) return kept.version;
-    const p = await detectCodex(run, codexBins()).catch((): Probe => ({ unsure: true }));
+    const p = await detectCodex(run, codexBins(), false).catch((): Probe => ({ unsure: true }));
     if (p.unsure) return null;
     kept = { ...(p.entry ? { version: p.entry.version } : {}), at: now() };
     return kept.version;

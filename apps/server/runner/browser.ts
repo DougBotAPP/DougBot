@@ -3033,13 +3033,6 @@ export class BrowserManager {
         const left = await this.leftAllowedSites(session, allowed, signal);
         if (left) return { success: false, data: null, error: left };
       }
-      // Every snapshot, whoever asks for it: a page that won't take the script is read as it is.
-      if (command === "snapshot") {
-        await this.run(session, ["eval", NAME_CONTROLS], {
-          timeoutMs: QUICK_TIMEOUT_MS,
-          ...(signal ? { signal } : {}),
-        });
-      }
     }
     const human =
       (HUMAN_COMMANDS.has(command) && !this.opts.plainInput
@@ -3053,6 +3046,7 @@ export class BrowserManager {
     if (!human) await this.toolbarGoes(session, command, stops);
     const plain =
       human ??
+      (command === "snapshot" ? await this.snapshotWithNames(session, args, timeoutMs, stops) : null) ??
       (QUICK_OPENS.has(command) && args.length === 1 && !args[0]?.startsWith("-")
         ? await this.openQuick(session, args[0] as string, timeoutMs, stops)
         : null) ??
@@ -3080,6 +3074,43 @@ export class BrowserManager {
       if (left) return { success: false, data: null, error: left };
     }
     return answer;
+  }
+
+  /**
+   * Labels unnamed icon buttons (`NAME_CONTROLS`) and captures the accessibility snapshot in a single
+   * `agent-browser batch` invocation (without `--bail`, so a page that rejects the script is still read as-is).
+   * Falls back to two sequential invocations if the batch output isn't a usable two-item result array.
+   */
+  private async snapshotWithNames(
+    session: Session,
+    args: string[],
+    timeoutMs: number,
+    signal?: AbortSignal,
+  ): Promise<BrowserAnswer> {
+    const out = await this.run(session, ["batch", "--json", "--omit-command"], {
+      timeoutMs,
+      stdin: JSON.stringify([
+        ["eval", NAME_CONTROLS],
+        ["snapshot", ...args],
+      ]),
+      ...(signal ? { signal } : {}),
+    });
+    const results = batchResults(out);
+    const snap = results?.length === 2 ? results[1] : null;
+    if (isRecord(snap) && typeof snap.success === "boolean") {
+      if (snap.success) return { success: true, data: snap.result ?? null };
+      const error = typeof snap.error === "string" && snap.error ? snap.error : out.error;
+      return { success: false, data: null, ...(error ? { error: error.slice(0, 2000) } : {}) };
+    }
+    if (signal?.aborted || out.error?.startsWith(NO_ANSWER)) return out;
+    await this.run(session, ["eval", NAME_CONTROLS], {
+      timeoutMs: QUICK_TIMEOUT_MS,
+      ...(signal ? { signal } : {}),
+    });
+    return this.run(session, ["snapshot", ...args], {
+      timeoutMs,
+      ...(signal ? { signal } : {}),
+    });
   }
 
   /**
@@ -5324,21 +5355,25 @@ export class BrowserManager {
         },
       });
     };
-    // A person drives it: the picture comes from the tab's own socket (`PageLink`), never held in the daemon's queue
-    // in front of their input, nor holding that queue while they type.
-    const link = this.driving(session) ? await this.pageLink(session, stream) : null;
+    // Direct CDP capture on the tab's own socket (`PageLink`) avoids blocking behind the daemon's queue and avoids
+    // spawning CLI subprocesses in both control and watch modes; ephemeral watch links close once done.
+    const link = await this.pageLink(session, stream);
     if (link) {
-      const [shot, metrics] = await Promise.all([
-        this.pageCall(
-          link,
-          { method: "Page.captureScreenshot", params: { format: "jpeg", quality: 70 } },
-          QUICK_TIMEOUT_MS,
-        ),
-        this.pageCall(link, { method: "Page.getLayoutMetrics", params: {} }, QUICK_TIMEOUT_MS),
-      ]);
-      const data = shot && isRecord(shot.result) && typeof shot.result.data === "string" ? shot.result.data : "";
-      const layout = metrics && isRecord(metrics.result) ? metrics.result.cssLayoutViewport : null;
-      if (data) return sendShot(data, isRecord(layout) ? pageSize(layout.clientWidth, layout.clientHeight) : null);
+      try {
+        const [shot, metrics] = await Promise.all([
+          this.pageCall(
+            link,
+            { method: "Page.captureScreenshot", params: { format: "jpeg", quality: 70 } },
+            QUICK_TIMEOUT_MS,
+          ),
+          this.pageCall(link, { method: "Page.getLayoutMetrics", params: {} }, QUICK_TIMEOUT_MS),
+        ]);
+        const data = shot && isRecord(shot.result) && typeof shot.result.data === "string" ? shot.result.data : "";
+        const layout = metrics && isRecord(metrics.result) ? metrics.result.cssLayoutViewport : null;
+        if (data) return sendShot(data, isRecord(layout) ? pageSize(layout.clientWidth, layout.clientHeight) : null);
+      } finally {
+        if (!this.driving(session) && !link.waiting.size && stream.page === link) this.closePage(stream);
+      }
       if (!waiting()) return;
     }
     const file = path.join(this.opts.home, "browser", `${session.name}-frame.jpg`);

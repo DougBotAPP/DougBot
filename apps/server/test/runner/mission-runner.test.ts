@@ -259,8 +259,8 @@ test("cache: an unsure look is retried soon, never kept for the TTL; hello never
   let release: () => void = () => {};
   let gate = Promise.resolve();
   let looks = 0;
-  const run = async (command: string) => {
-    if (command === "claude") looks++;
+  const run = async (command: string, args: string[]) => {
+    if (command === "claude" && args[0] === "--version") looks++;
     await gate;
     return answer(command) as { status: number | null; stdout: string };
   };

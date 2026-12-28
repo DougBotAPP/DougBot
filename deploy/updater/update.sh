@@ -107,6 +107,15 @@ update_whatsapp() {
     say "the WhatsApp gateway didn't start, the app stays on the new version: docker compose logs whatsapp"
 }
 
+# Running containers in this compose project (`<id> <service>` per line), queried once per tick without parsing YAML.
+project_containers() {
+  docker ps --filter "label=com.docker.compose.project=$project" --filter "status=running" \
+    --format '{{.ID}} {{.Label "com.docker.compose.service"}}' 2>/dev/null
+}
+container_of() {
+  printf '%s\n' "$1" | awk -v s="$2" '$2 == s { print $1; exit }'
+}
+
 # Meeting sidecars update in a separate non-blocking pass only when idle (0 active calls), never rolling back `dougbot`.
 meeting_services() { docker compose config --services | grep -xE 'meeting-bot|meeting-egress' || true; }
 
@@ -118,14 +127,21 @@ meeting_busy() {
   return 1
 }
 
-# `up` alone starts the image already here, so a new one is pulled first. What a call put off, or what failed, stays
-# written down for the next look.
+# `up` alone starts the image already here, so a new one is pulled first unless `check_meetings` already pulled it.
+# What a call put off, or what failed, stays written down for the next look.
 update_meetings() {
-  meeting_svcs=$(meeting_services)
+  already_pulled=${1:-}
+  if [ -n "$already_pulled" ]; then
+    meeting_svcs=$already_pulled
+  else
+    meeting_svcs=$(meeting_services)
+  fi
   if [ -z "$meeting_svcs" ]; then return 0; fi
   : >"$STATE/meetings"
-  # shellcheck disable=SC2086 # one word per service
-  docker compose pull --quiet $meeting_svcs >/dev/null 2>&1 || true
+  if [ -z "$already_pulled" ]; then
+    # shellcheck disable=SC2086 # one word per service
+    docker compose pull --quiet $meeting_svcs >/dev/null 2>&1 || true
+  fi
   if meeting_busy; then
     say "meeting-bot is in a call: its update waits until the call ends"
     return 0
@@ -141,15 +157,27 @@ update_meetings() {
 # Their images go out on their own, some minutes after the app's: every look checks them too, and leaves alone the
 # ones somebody stopped.
 check_meetings() {
-  for svc in $(meeting_services); do
-    sidecar=$(docker compose ps --quiet "$svc" 2>/dev/null)
+  ps_list=${1:-}
+  pulled_svcs=
+  if [ -n "$ps_list" ]; then
+    found_svcs=$(printf '%s\n' "$ps_list" | awk '$2 == "meeting-egress" || $2 == "meeting-bot" { print $2 }')
+  else
+    found_svcs=$(meeting_services)
+  fi
+  for svc in $found_svcs; do
+    if [ -n "$ps_list" ]; then
+      sidecar=$(container_of "$ps_list" "$svc")
+    else
+      sidecar=$(docker compose ps --quiet "$svc" 2>/dev/null)
+    fi
     if [ -z "$sidecar" ]; then continue; fi
     sidecar_ref=$(docker inspect --format '{{.Config.Image}}' "$sidecar" 2>/dev/null) || continue
     docker pull --quiet "$sidecar_ref" >/dev/null 2>&1 || true
+    pulled_svcs="${pulled_svcs:+$pulled_svcs }$svc"
     sidecar_new=$(docker image inspect --format '{{.Id}}' "$sidecar_ref" 2>/dev/null) || continue
     if [ "$(docker inspect --format '{{.Image}}' "$sidecar" 2>/dev/null)" != "$sidecar_new" ]; then : >"$STATE/meetings"; fi
   done
-  if [ -e "$STATE/meetings" ]; then update_meetings; fi
+  if [ -e "$STATE/meetings" ]; then update_meetings "$pulled_svcs"; fi
 }
 
 # The app is back once /api/health answers; announced, it says `restart: ready` once nothing long runs there.
@@ -370,7 +398,11 @@ check() {
   if [ "$(lower "${AUTO_UPDATE:-on}")" = off ]; then return; fi
   if held; then return; fi
   if ! in_window; then return; fi
-  container=$(docker compose ps --quiet dougbot 2>/dev/null)
+  ps_list=$(project_containers)
+  container=$(container_of "$ps_list" dougbot)
+  if [ -z "$container" ]; then
+    container=$(docker compose ps --quiet dougbot 2>/dev/null)
+  fi
   if [ -z "$container" ]; then return; fi
   running=$(docker inspect --format '{{.Image}}' "$container") || return
   if ! docker pull --quiet "$REF" >/dev/null; then
@@ -379,7 +411,7 @@ check() {
   fi
   new=$(docker image inspect --format '{{.Id}}' "$REF") || return
   if [ "$new" = "$running" ]; then
-    check_meetings
+    check_meetings "$ps_list"
     return
   fi
   if [ -f "$STATE/skip" ] && [ "$(cat "$STATE/skip")" = "$new" ]; then return; fi

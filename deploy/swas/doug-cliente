@@ -1274,7 +1274,7 @@ faz_backup() { # <codigo> <pasta> <prefixo: manual|remocao>
     return 1
   }
   umask 077
-  if ! compose "$1" "$2" exec -T postgres pg_dump -Fc -U "$BANCO_USUARIO" -d "$BANCO_NOME" >"$parcial" || [[ ! -s $parcial ]]; then
+  if ! compose "$1" "$2" exec -T postgres pg_dump -Fc -U "$BANCO_USUARIO" -d "$BANCO_NOME" --compress=zstd:3 >"$parcial" || [[ ! -s $parcial ]]; then
     rm -f "$parcial"
     umask 022
     printf 'doug-cliente: o pg_dump do banco de %s falhou\n' "$1" >&2

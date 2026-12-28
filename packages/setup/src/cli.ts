@@ -18,6 +18,7 @@ import {
   readSync,
   renameSync,
   rmSync,
+  statfsSync,
   statSync,
   writeFileSync,
 } from "node:fs";
@@ -707,13 +708,35 @@ async function whyUnhealthy(): Promise<Problem | null> {
 }
 
 /**
- * The free space on Docker's own disk, as a container sees it: the same on Linux and in the virtual machine a Mac's or
- * Windows' Docker runs in. Through the updater's small image, which the start downloads anyway; null when it can't say.
+ * The free space on Docker's own disk, in MiB: on Linux reads `DockerRootDir` directly via `statfsSync` (avoiding
+ * pulling or starting a `docker:cli` container), falling back to the `docker:cli` container `df` probe on non-Linux
+ * (where Docker runs in a VM) or when the directory isn't readable by this user. Null when it can't say.
  */
-async function dockerFreeMb(images?: string[]): Promise<number | null> {
+export async function dockerFreeMb(
+  images?: string[],
+  deps: {
+    platform?: NodeJS.Platform;
+    exec?: typeof exec;
+    statfs?: (path: string) => { bavail: number | bigint; bsize: number | bigint };
+  } = {},
+): Promise<number | null> {
+  const platform = deps.platform ?? process.platform;
+  const runCmd = deps.exec ?? exec;
+  const statfs = deps.statfs ?? statfsSync;
+  if (platform === "linux") {
+    try {
+      const info = await runCmd("docker", ["info", "--format", "{{.DockerRootDir}}"], 10_000);
+      const rootDir = info.code === 0 ? info.stdout.trim() || "/var/lib/docker" : "/var/lib/docker";
+      const stats = statfs(rootDir);
+      const available = Math.floor((Number(stats.bavail) * Number(stats.bsize)) / (1024 * 1024));
+      if (Number.isFinite(available) && available >= 0) return available;
+    } catch {
+      // Fall through to the container df probe when DockerRootDir isn't readable by this user.
+    }
+  }
   const probe = (images ?? (await composeImages())).find((ref) => /(^|\/)docker:[^/]*cli/.test(ref));
   if (!probe) return null;
-  const run = await exec(
+  const run = await runCmd(
     "docker",
     ["run", "--rm", "--network", "none", "--entrypoint", "df", probe, "-Pk", "/"],
     600_000,
@@ -768,11 +791,71 @@ Promise.all([get("/api/health"), get("/api/app/auth-config"), get("/api/instance
 /** The app's service in the compose file this run uses (`appServiceOf`): set once the file is there. */
 let appService = APP_SERVICE;
 
-async function probeApp(): Promise<App | null> {
-  const probe = await exec("docker", ["compose", "exec", "-T", appService, "bun", "-e", APP_PROBE], 20_000);
-  if (probe.code !== 0) return null;
+/** Extracts a local loopback base URL from `docker port <cid> 3000/tcp` output, or null when unpublished. */
+export function publishedLoopbackUrl(portOutput: string): string | null {
+  for (const raw of portOutput.split("\n")) {
+    const match = /^(127\.0\.0\.1|0\.0\.0\.0|\[::1?\]):(\d+)$/.exec(raw.trim());
+    if (match?.[2]) return `http://127.0.0.1:${match[2]}`;
+  }
+  return null;
+}
+
+type ProbeFetch = (input: string | URL | Request, init?: RequestInit) => Promise<Response>;
+
+/** Probes the running app directly over loopback HTTP when its host port is published. */
+export async function probeAppViaHttp(baseUrl: string, fetchImpl: ProbeFetch = fetch): Promise<App | null> {
+  const signal = AbortSignal.timeout(5_000);
+  const get = async (path: string) => {
+    const res = await fetchImpl(`${baseUrl}${path}`, { redirect: "error", signal });
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    return (await res.json()) as Record<string, unknown>;
+  };
   try {
-    const app = JSON.parse(probe.stdout) as App;
+    const [health, auth, instance] = await Promise.all([
+      get("/api/health"),
+      get("/api/app/auth-config"),
+      get("/api/instance").catch(() => ({}) as Record<string, unknown>),
+    ]);
+    if (!health || typeof health !== "object" || typeof health.status !== "string") return null;
+    const ownerClaim = (instance.ownerClaim ?? auth.ownerClaim) as boolean | undefined;
+    const houseTexts = instance.houseTexts as { state?: string } | undefined;
+    return {
+      health: health as App["health"],
+      firstRun: ownerClaim ? true : Boolean(auth.firstRun),
+      ownerClaim,
+      url: instance.url as string | undefined,
+      publicTunnel: instance.publicTunnel as App["publicTunnel"],
+      dougTeam: instance.dougTeamUnavailable as string | undefined,
+      house: houseTexts?.state,
+    };
+  } catch {
+    return null;
+  }
+}
+
+export type AppProbeTarget = { containerId?: string; httpUrl?: string | null };
+
+/** Resolves the app container ID (and loopback URL, if published locally) once to avoid re-parsing Compose YAML. */
+export async function resolveAppProbeTarget(
+  runCmd: typeof exec = exec,
+  service = appService,
+  dockerHost = process.env.DOCKER_HOST ?? "",
+): Promise<AppProbeTarget> {
+  const ps = await runCmd("docker", ["compose", "ps", "-q", service], 10_000);
+  const containerId = ps.code === 0 ? (ps.stdout.trim().split("\n")[0]?.trim() ?? "") : "";
+  if (!containerId) return {};
+  const isLocalDaemon = !dockerHost || dockerHost.startsWith("unix://");
+  let httpUrl: string | null = null;
+  if (isLocalDaemon) {
+    const port = await runCmd("docker", ["port", containerId, "3000/tcp"], 5_000);
+    if (port.code === 0) httpUrl = publishedLoopbackUrl(port.stdout);
+  }
+  return { containerId, httpUrl };
+}
+
+function parseAppProbeOutput(stdout: string): App | null {
+  try {
+    const app = JSON.parse(stdout) as App;
     if (app.ownerClaim) app.firstRun = true;
     return app;
   } catch {
@@ -780,11 +863,35 @@ async function probeApp(): Promise<App | null> {
   }
 }
 
+export async function probeApp(
+  target?: AppProbeTarget,
+  deps: { exec?: typeof exec; fetch?: ProbeFetch; service?: string } = {},
+): Promise<App | null> {
+  const runCmd = deps.exec ?? exec;
+  const fetchImpl = deps.fetch ?? fetch;
+  const service = deps.service ?? appService;
+  if (target?.httpUrl) {
+    const viaHttp = await probeAppViaHttp(target.httpUrl, fetchImpl);
+    if (viaHttp) return viaHttp;
+  }
+  if (target?.containerId) {
+    const probe = await runCmd("docker", ["exec", target.containerId, "bun", "-e", APP_PROBE], 20_000);
+    if (probe.code === 0) return parseAppProbeOutput(probe.stdout);
+    return null;
+  }
+  const probe = await runCmd("docker", ["compose", "exec", "-T", service, "bun", "-e", APP_PROBE], 20_000);
+  if (probe.code !== 0) return null;
+  return parseAppProbeOutput(probe.stdout);
+}
+
 /** Waits for /api/health, and for `until`; `notYet` is the failure when the app answers but `until` never holds. */
 async function waitForApp(timeoutS: number, until: (app: App) => boolean = () => true, notYet?: Problem): Promise<App> {
   const deadline = Date.now() + timeoutS * 1000;
+  let target: AppProbeTarget | null = null;
   for (;;) {
-    const app = await probeApp();
+    if (!target) target = await resolveAppProbeTarget();
+    const app = await probeApp(target);
+    if (!app && target.containerId) target = null;
     const healthy = app?.health?.status === "ok";
     if (healthy && until(app)) return app;
     if (!app) {
