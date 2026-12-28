@@ -597,14 +597,16 @@ export function applyWorkspaceEvent(qc: QueryClient, orgId: string, event: { typ
     readList(qc, `${orgId}:working`, { queryKey: keys.working(orgId) });
     return true;
   }
-  // A routine's run was queued, started or ended: only the routines list and that routine's run history.
+  // A routine's run was queued, started or ended: only the routines list, that routine's run history, and its webhook calls.
   if (event.type === "routine.runs") {
     const routineId = (event as { routineId?: unknown }).routineId;
     void qc.invalidateQueries({ queryKey: keys.routines(orgId), exact: true });
     if (typeof routineId === "string" && routineId) {
       void qc.invalidateQueries({ queryKey: keys.routineRuns(orgId, routineId), exact: true });
+      void qc.invalidateQueries({ queryKey: keys.routineHook(orgId, routineId), exact: true });
     } else {
       void qc.invalidateQueries({ queryKey: ["org", orgId, "routines", "runs"] });
+      void qc.invalidateQueries({ queryKey: ["org", orgId, "routines", "hook"] });
     }
     return true;
   }

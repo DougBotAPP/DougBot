@@ -436,7 +436,7 @@ describe("Deliverable 3: Infinite query storm fixes, artifactBlob isolation, and
     expect(stale(keys.wikiReads(ORG))).toBe(false);
     expect(stale(keys.wikiTrash(ORG))).toBe(false);
 
-    // 2. routine.runs only touches exact routines list + that routine's runs
+    // 2. routine.runs only touches exact routines list + that routine's runs and webhook calls
     seed([
       keys.routines(ORG),
       keys.routineRuns(ORG, "r1"),
@@ -444,16 +444,18 @@ describe("Deliverable 3: Infinite query storm fixes, artifactBlob isolation, and
       keys.ronda(ORG, "a1"),
       keys.routineBrain(ORG, "r1"),
       keys.routineHook(ORG, "r1"),
+      keys.routineHook(ORG, "r2"),
       keys.routineMcpEvents(ORG, "r1"),
       keys.webhookSetup(ORG, "frameio"),
     ]);
     applyWorkspaceEvent(qc, ORG, { type: "routine.runs", routineId: "r1" } as { type: string });
     expect(stale(keys.routines(ORG))).toBe(true);
     expect(stale(keys.routineRuns(ORG, "r1"))).toBe(true);
+    expect(stale(keys.routineHook(ORG, "r1"))).toBe(true);
     expect(stale(keys.routineRuns(ORG, "r2"))).toBe(false);
+    expect(stale(keys.routineHook(ORG, "r2"))).toBe(false);
     expect(stale(keys.ronda(ORG, "a1"))).toBe(false);
     expect(stale(keys.routineBrain(ORG, "r1"))).toBe(false);
-    expect(stale(keys.routineHook(ORG, "r1"))).toBe(false);
     expect(stale(keys.routineMcpEvents(ORG, "r1"))).toBe(false);
     expect(stale(keys.webhookSetup(ORG, "frameio"))).toBe(false);
 
