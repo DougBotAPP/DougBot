@@ -1,66 +1,40 @@
 import {
   ApiError,
   cachePinned,
-  keys,
   type Message,
-  type Mission,
-  type MissionEligibleAgent,
   type ThreadInfo,
-  useApi,
-  useChannelCategories,
-  useChannels,
-  useCloseMission,
-  useCreateMission,
   useDms,
-  useEligibleAgents,
-  useFollowThread,
   useMe,
-  useMissionControl,
   usePinMessage,
-  usePins,
   useReactions,
   useTaskFromMessage,
-  useThreadInfo,
-  useThreadMutation,
   useToggleReaction,
 } from "@dougbot/client";
 import { deliveryOf } from "@dougbot/client/lib/copy-craft";
 import { textOrMedia } from "@dougbot/client/lib/media";
 import { messagePath } from "@dougbot/client/lib/message-links";
-import { summaryParts } from "@dougbot/client/lib/missions";
 import { canReport } from "@dougbot/client/lib/safety";
 import { listedText } from "@dougbot/client/lib/voice";
-import { modeKey } from "@dougbot/client/lib/workspace-mode";
 import { chartBlocksOf } from "@dougbot/ui/widgets/spec";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
-import type { TFunction } from "i18next";
-import { type ReactNode, useState } from "react";
+import { useQueryClient } from "@tanstack/react-query";
+import { useCallback, useMemo } from "react";
 import { useTranslation } from "react-i18next";
-import { ActivityIndicator, Pressable, StyleSheet, View } from "react-native";
+import { Pressable, StyleSheet, View } from "react-native";
 import { serverUrl } from "@/lib/server";
-import { Button, CHROME_MAX_SCALE, Icon, Locked, OPTION_ROW, Text, useToast } from "@/ui";
+import { CHROME_MAX_SCALE, OPTION_ROW, Text, useToast } from "@/ui";
 import { router } from "@/ui/navigation";
-import { useCallAction } from "../call/CallButton";
-import { useMovesChannel } from "../categories/CategoryScreens";
-import { categoryHrefs } from "../categories/logic";
-import { threadHome } from "../chats/logic";
-import { setPinDraft } from "../dashboards/logic";
-import { usePhoneDeliveryKit } from "../files/DeliveryKit";
 import { chatHref } from "../links/logic";
-import { missionComputerText } from "../missions/logic";
 import { AgentFace, Face } from "../shared/Face";
-import { useColors, useDirectory, useEdition, useMeId, useNamesComputers, useOrgId } from "../shared/hooks";
-import { genderOf, previewOf } from "../shared/logic";
-import { SheetTitle } from "../shared/PromptForm";
-import { type ActionItem, ActionList, copyText, successHaptic, Tile, tapHaptic, useSurface } from "../shared/parts";
-import { type QuickTile, QuickTiles } from "../shared/QuickTiles";
+import { useDirectory, useEdition, useMeId, useOrgId } from "../shared/hooks";
+import { previewOf } from "../shared/logic";
+import { type ActionItem, ActionList, copyText, tapHaptic, useSurface } from "../shared/parts";
 import { useSheet } from "../shared/SheetHost";
-import { TextArea } from "../shared/TextArea";
-
+import type { ChannelOptionsProps } from "./ChannelOptionsSheet";
 import { QUICK_REACTIONS, reactionName, reactionPills } from "./logic";
 import type { MenuSymbol } from "./MessageMenu";
-import { PassageSheet } from "./PassageSheet";
-import { ReportSheet } from "./ReportSheet";
+import type { MissionSummaryViewProps } from "./MissionSummarySheet";
+import type { NewMissionFormProps } from "./NewMissionSheet";
+import type { ThreadHomeInfo, ThreadOptionsProps } from "./ThreadOptionsSheet";
 
 // ── Long press on a message ──────────────────────────────────────────────────
 
@@ -110,8 +84,11 @@ export function useMessageActions(context: MessageActionsContext, close: () => v
   const pin = usePinMessage(orgId);
   const toTask = useTaskFromMessage(orgId);
   const sheetHost = useSheet();
-  // "Denunciar" (docs/adr/doug-0120-report-and-block.md): the reasons' sheet takes this menu's place (no close in between).
-  const reportIt = () => sheetHost.open(<ReportSheet message={m} />);
+  // "Denunciar" (docs/adr/doug-0120-report-and-block.md): the reasons' sheet loads lazily on tap.
+  const reportIt = () => {
+    const { ReportSheet } = require("./ReportSheet") as typeof import("./ReportSheet");
+    sheetHost.open(<ReportSheet message={m} />);
+  };
   // "Criar tarefa" (ADR doug-0018): the message's thread becomes the task's conversation, nothing moves. A thread that
   // already is a task's gives that task back, which the toast says.
   const makeTask = () => {
@@ -149,15 +126,22 @@ export function useMessageActions(context: MessageActionsContext, close: () => v
       },
     );
   };
-  const pills = reactionPills(cached.data ?? m.reactions, meId);
+  const pills = useMemo(() => reactionPills(cached.data ?? m.reactions, meId), [cached.data, m.reactions, meId]);
   const agentName = m.author.type === "agent" ? dir.nameOf(m.author) : "";
   const rootId = m.threadId ?? m.id;
-  // Of a voice message only what was typed beside it: its words are the audio's.
-  const text = previewOf(listedText(m.body, m.meta));
-  // An agent's charts can be pinned to a dashboard as widgets (ADR 0135).
-  const charts = m.local || m.author.type !== "agent" ? [] : chartBlocksOf(m.body);
+  // Memoize O(L) message body parsers (`previewOf`, `chartBlocksOf`, `deliveryOf`) across reaction/pin/query updates.
+  const { text, charts, delivery } = useMemo(() => {
+    // Of a voice message only what was typed beside it: its words are the audio's.
+    const text = previewOf(listedText(m.body, m.meta));
+    // An agent's charts can be pinned to a dashboard as widgets (ADR 0135).
+    const charts = m.local || m.author.type !== "agent" ? [] : chartBlocksOf(m.body);
+    // An agent's delivery without its introduction and explanation (`deliveryOf`), beside the whole text.
+    const delivery = text && m.author.type === "agent" ? deliveryOf(m.body) : null;
+    return { text, charts, delivery };
+  }, [m.body, m.meta, m.local, m.author.type]);
   const pinChart = () => {
     close();
+    const { setPinDraft } = require("../dashboards/logic") as typeof import("../dashboards/logic");
     setPinDraft({ messageId: m.id, agentId: m.author.id ?? "", blocks: charts });
     router.push("/widget-pin");
   };
@@ -168,7 +152,6 @@ export function useMessageActions(context: MessageActionsContext, close: () => v
     toggle.mutate({ reaction, on: !mine });
     close();
   };
-  const delivery = text && m.author.type === "agent" ? deliveryOf(m.body) : null;
   const copied = (ok: boolean, title: string) =>
     toast(ok ? { title, icon: "copy" } : { title: t("mobile.app.failed"), icon: "x" });
   const answer: MessageAction[] = [
@@ -186,7 +169,7 @@ export function useMessageActions(context: MessageActionsContext, close: () => v
           },
         ]
       : []),
-    // The passages' sheet takes this menu's place (no close in between).
+    // The passages' sheet loads lazily on tap and takes this menu's place (no close in between).
     ...(text && onPassage
       ? [
           {
@@ -194,7 +177,10 @@ export function useMessageActions(context: MessageActionsContext, close: () => v
             icon: "quote" as const,
             symbol: "text.quote" as const,
             label: t("channel.passage.title"),
-            onPress: () => sheetHost.open(<PassageSheet body={listedText(m.body, m.meta)} onQuote={onPassage} />),
+            onPress: () => {
+              const { PassageSheet } = require("./PassageSheet") as typeof import("./PassageSheet");
+              sheetHost.open(<PassageSheet body={listedText(m.body, m.meta)} onQuote={onPassage} />);
+            },
           },
         ]
       : []),
@@ -373,6 +359,10 @@ export function MessageActions(props: MessageActionsContext) {
   const surface = useSurface();
   const sheet = useSheet();
   const { text, react, groups } = useMessageActions(props, sheet.close);
+  const previewText = useMemo(
+    () => text || previewOf(textOrMedia(t, m.body, m.meta)) || t("mobile.chat.approvalPreview"),
+    [text, t, m.body, m.meta],
+  );
   return (
     <>
       {m.local ? null : (
@@ -395,7 +385,7 @@ export function MessageActions(props: MessageActionsContext) {
       <View style={[styles.preview, surface]}>
         <Face who={m.author} size={24} live={false} />
         <Text variant="small" tone="ink2" numberOfLines={3} style={styles.grow}>
-          {text || previewOf(textOrMedia(t, m.body, m.meta)) || t("mobile.chat.approvalPreview")}
+          {previewText}
         </Text>
       </View>
       <View style={styles.groups}>
@@ -412,493 +402,25 @@ export function MessageActions(props: MessageActionsContext) {
 /** What the conversation's "+" (the "Tudo" sheet, `AllSheet`) hands back to `onPlus`. */
 export type PlusPick = "camera" | "photos" | "file" | "media" | "mission" | "summary" | "remind";
 
-// ── ⋯ of a thread or a mission ───────────────────────────────────────────────
+// ── ⋯ of a thread or a mission (lazily loaded) ───────────────────────────────
 
-export function ThreadOptions({
-  thread,
-  mission,
-  onMission,
-  onPins,
-  canTask = false,
-}: {
-  thread: ThreadInfo;
-  mission: Mission | null;
-  /** "Criar tarefa com esta conversa" is offered: the person may write here (ADR doug-0018). */
-  canTask?: boolean;
-  /** "Transformar em missão" (a plain thread). */
-  onMission?: () => void;
-  /** "Fixadas" of the conversation. */
-  onPins?: () => void;
-}) {
-  const { t } = useTranslation();
+export function ThreadOptions(props: ThreadOptionsProps) {
   const orgId = useOrgId();
-  const dir = useDirectory();
-  const home = threadHome(thread, useDms(orgId).data);
-  const toast = useToast();
-  const sheet = useSheet();
-  const qc = useQueryClient();
-  const mutate = useThreadMutation(orgId);
-  const follow = useFollowThread(orgId);
-  // The sheet keeps the thread it opened with: "Seguir" reads the live view.
-  const live = useThreadInfo(orgId, thread.id);
-  const following = Boolean(live.data?.following ?? thread.following);
-  const setFollowing = (next: boolean) => {
-    const key = keys.threadInfo(orgId, thread.id);
-    const put = (value: boolean) =>
-      qc.setQueryData<ThreadInfo>(key, (cur) => (cur ? { ...cur, following: value } : cur));
-    put(next);
-    follow.mutate(
-      { threadId: thread.id, following: next },
-      {
-        onError: () => {
-          put(!next);
-          fail();
-        },
-      },
-    );
-  };
-  const control = useMissionControl(orgId);
-  const close = useCloseMission(orgId);
-  // A thread on a GIF or a sticker has no words of its own to title it (ADR 0091).
-  const title = thread.title?.trim() || previewOf(thread.rootText) || t("mobile.chat.thread");
-  const name = mission ? (dir.agentById.get(mission.agentId)?.name ?? "") : "";
-  const g = genderOf(name);
-  const fail = () => toast({ title: t("mobile.app.failed"), icon: "x" });
-  const toTask = useTaskFromMessage(orgId);
-  const makeTask = () =>
-    toTask.mutate(thread.id, {
-      onSuccess: (task) => {
-        sheet.close();
-        toast({
-          title: t("mobile.task.made", { number: task.number }),
-          subtitle: t("mobile.task.madeSub"),
-          icon: "issue",
-          action: { label: t("mobile.task.open"), onPress: () => router.push(`/issues/${task.number}`) },
-        });
-      },
-      onError: fail,
-    });
-  const act = (action: "archive") =>
-    mutate.mutate(
-      { type: "action", thread, action },
-      {
-        onSuccess: () => {
-          sheet.close();
-          toast({
-            title: t(`mobile.thread.done.${action}`),
-            icon: "archive",
-          });
-          if (router.canGoBack()) router.back();
-        },
-        onError: fail,
-      },
-    );
-  const open =
-    mission &&
-    (mission.status === "active" ||
-      mission.status === "paused" ||
-      mission.status === "proposed" ||
-      mission.status === "awaiting_close");
-  return (
-    <>
-      <SheetTitle
-        leading={<Tile icon={mission ? "target" : "reply"} />}
-        title={title}
-        subtitle={
-          home.kind === "channel"
-            ? t(mission ? "mobile.thread.missionIn" : "mobile.thread.threadIn", { channel: home.channel })
-            : t(mission ? "mobile.chat.missionWith" : "mobile.chat.threadWith", { name: home.name })
-        }
-      />
-      <ActionList
-        items={[
-          {
-            key: "follow",
-            icon: "bell" as const,
-            label: t("mobile.thread.follow"),
-            hint: t("mobile.thread.followHint"),
-            checked: following,
-            onPress: () => setFollowing(!following),
-          },
-          ...(onPins ? [{ key: "pins", icon: "pin" as const, label: t("mobile.pins.title"), onPress: onPins }] : []),
-          ...(mission
-            ? [
-                {
-                  key: "plan",
-                  icon: "list" as const,
-                  label: t("mobile.thread.seePlan"),
-                  onPress: () => {
-                    sheet.close();
-                    router.push(`/mission/${mission.id}`);
-                  },
-                },
-                ...(mission.canAct && mission.status === "active"
-                  ? [
-                      {
-                        key: "pause",
-                        icon: "pause" as const,
-                        label: t("mobile.thread.pause"),
-                        hint: t(`mobile.thread.pauseHint${g}`, { name }),
-                        onPress: () =>
-                          control.mutate(
-                            { missionId: mission.id, action: "pause" },
-                            {
-                              onSuccess: () => {
-                                sheet.close();
-                                toast({ title: t("mobile.thread.done.paused"), agentId: mission.agentId });
-                              },
-                              onError: fail,
-                            },
-                          ),
-                      },
-                    ]
-                  : []),
-                ...(mission.canAct && mission.status === "paused"
-                  ? [
-                      {
-                        key: "resume",
-                        icon: "sparkle" as const,
-                        label: t("mobile.thread.resume"),
-                        onPress: () =>
-                          control.mutate(
-                            { missionId: mission.id, action: "resume" },
-                            {
-                              onSuccess: () => {
-                                sheet.close();
-                                toast({ title: t("mobile.thread.done.resumed"), agentId: mission.agentId });
-                              },
-                              onError: fail,
-                            },
-                          ),
-                      },
-                    ]
-                  : []),
-              ]
-            : [
-                // The conversation becomes a task's, without moving (ADR doug-0018).
-                ...(canTask && thread.task === null && thread.state !== "archived"
-                  ? [
-                      {
-                        key: "task",
-                        icon: "issue" as const,
-                        label: t("mobile.task.makeThread"),
-                        hint: t("mobile.task.madeSub"),
-                        onPress: makeTask,
-                      },
-                    ]
-                  : []),
-                ...(onMission
-                  ? [
-                      {
-                        key: "mission",
-                        icon: "target" as const,
-                        label: t("mobile.chat.toMission"),
-                        hint: t("mobile.thread.toMissionHint"),
-                        onPress: onMission,
-                      },
-                    ]
-                  : []),
-              ]),
-        ]}
-      />
-      <ActionList
-        items={[
-          ...(mission
-            ? mission.canManage && open
-              ? [
-                  {
-                    key: "done",
-                    icon: "check" as const,
-                    label: t("mobile.thread.conclude"),
-                    hint: t("mobile.thread.concludeHint"),
-                    onPress: () =>
-                      close.mutate(
-                        { missionId: mission.id, outcome: "done", saveToWiki: true },
-                        {
-                          onSuccess: () => {
-                            sheet.close();
-                            successHaptic();
-                            toast({ title: t("mobile.thread.done.concluded"), agentId: mission.agentId });
-                          },
-                          onError: fail,
-                        },
-                      ),
-                  },
-                ]
-              : []
-            : // No "Fechar": done is a task's state, never a conversation's (ADR doug-0018).
-              []),
-          ...(thread.canManage
-            ? [
-                {
-                  key: "archive",
-                  icon: "archive" as const,
-                  label: t("mobile.thread.archive"),
-                  hint: t("mobile.thread.archiveHint"),
-                  onPress: () => act("archive"),
-                },
-              ]
-            : []),
-        ]}
-      />
-    </>
-  );
+  const dms = useDms(orgId).data;
+  const { threadHome } = require("../chats/logic") as typeof import("../chats/logic");
+  const { ThreadOptionsSheet } = require("./ThreadOptionsSheet") as typeof import("./ThreadOptionsSheet");
+  const home: ThreadHomeInfo = threadHome(props.thread, dms);
+  return <ThreadOptionsSheet {...props} home={home} />;
 }
 
-// ── ⋯ of a channel or a DM ───────────────────────────────────────────────────
+// ── ⋯ of a channel or a DM (lazily loaded) ───────────────────────────────────
 
-export function ChannelOptions({
-  channelId,
-  title,
-  subtitle,
-  leading,
-  agentId,
-  about,
-  onPins,
-  onMembers,
-  onSearch,
-  callable = false,
-  onSessions,
-  onPhoneCall,
-}: {
-  /** "Sessões anteriores" (Nova sessão, docs/adr/doug-0057-redesign-vidro-celular.md). */
-  onSessions?: (() => void) | undefined;
-  /** "Me ligue" and "Ligar para alguém": Doug calls by phone (the redesign's phone calls). */
-  onPhoneCall?: ((mode: "me" | "someone") => void) | undefined;
-  channelId: string;
-  title: string;
-  subtitle?: string;
-  leading: ReactNode;
-  /** An agent's DM: "Perfil". */
-  agentId?: string | null;
-  /** Under the title: a person's status in a DM with them (ADR 0084). */
-  about?: ReactNode;
-  onPins: () => void;
-  /** A channel: who is in it (and, for admins, adding and removing). */
-  onMembers?: (() => void) | undefined;
-  /** A DM: searching it (its header keeps the room for the name and the agent's own buttons). */
-  onSearch?: (() => void) | undefined;
-  /** Calls are offered here (the header's call button): "Ligar" leads the tiles. */
-  callable?: boolean;
-}) {
-  const { t } = useTranslation();
-  const orgId = useOrgId();
-  const sheet = useSheet();
-  const pins = usePins(orgId, channelId);
-  const count = pins.data?.length ?? 0;
-  const call = useCallAction(channelId, title, agentId);
-  // A channel's sidebar category (ADR 0080), for whoever may move it.
-  const moves = useMovesChannel(channelId);
-  const channel = useChannels(orgId).data?.find((c) => c.id === channelId);
-  const categories = useChannelCategories(orgId);
-  const categoryName = channel?.categoryId
-    ? categories.data?.find((c) => c.id === channel.categoryId)?.name
-    : undefined;
-  // What a conversation does most, as "Tudo"'s tiles: calling, finding, who is in, what is pinned, who it is.
-  const tiles: QuickTile[] = [
-    ...(callable
-      ? [
-          {
-            key: "call",
-            icon: "handset" as const,
-            label: t("mobile.chat.call"),
-            accent: true,
-            onPress: () => sheet.close(call.run),
-          },
-        ]
-      : []),
-    ...(onSearch
-      ? [{ key: "search", icon: "search" as const, label: t("mobile.homeTools.searchTile"), onPress: onSearch }]
-      : []),
-    ...(onMembers ? [{ key: "members", icon: "members" as const, label: t("shell.members"), onPress: onMembers }] : []),
-    { key: "pins", icon: "pin" as const, label: t("mobile.pins.title"), count, onPress: onPins },
-    ...(agentId
-      ? [
-          {
-            key: "profile",
-            leading: <AgentFace agentId={agentId} size={26} live={false} />,
-            label: t("mobile.chat.profile"),
-            onPress: () => {
-              sheet.close();
-              router.push(`/agent/${agentId}`);
-            },
-          },
-        ]
-      : []),
-  ];
-  // Every approved delivery of the conversation, in order (docs/adr/doug-0195-delivery-kit.md).
-  const kit = usePhoneDeliveryKit(channelId);
-  const rest: ActionItem[] = [
-    ...(kit.count > 0
-      ? [
-          {
-            key: "deliveryKit",
-            icon: "download" as const,
-            label: t("deliveryKit.downloadCount", { count: kit.count }),
-            hint: t("deliveryKit.order"),
-            onPress: () => sheet.close(() => void kit.run()),
-          },
-        ]
-      : []),
-    ...(onSessions
-      ? [
-          {
-            key: "sessions",
-            icon: "clock" as const,
-            label: t("mobile.vidro.chat.earlierSessions"),
-            onPress: onSessions,
-          },
-        ]
-      : []),
-    ...(onPhoneCall
-      ? [
-          {
-            key: "callMe",
-            icon: "phone" as const,
-            label: t("mobile.vidro.chat.callMe"),
-            onPress: () => sheet.close(() => onPhoneCall("me")),
-          },
-          {
-            key: "callSomeone",
-            icon: "handset" as const,
-            label: t("mobile.vidro.chat.callSomeone"),
-            onPress: () => sheet.close(() => onPhoneCall("someone")),
-          },
-        ]
-      : []),
-    ...(onMembers && moves
-      ? [
-          {
-            key: "category",
-            icon: "list" as const,
-            label: t("channelCategories.category"),
-            hint: categoryName ?? t("channelCategories.noCategory"),
-            onPress: () => {
-              sheet.close();
-              router.push(categoryHrefs.pick(channelId));
-            },
-          },
-        ]
-      : []),
-  ];
-  return (
-    <>
-      <SheetTitle leading={leading} title={title} {...(subtitle ? { subtitle } : {})} />
-      {about}
-      <QuickTiles items={tiles} />
-      {rest.length > 0 ? <ActionList items={rest} /> : null}
-    </>
-  );
+export function ChannelOptions(props: ChannelOptionsProps) {
+  const { ChannelOptionsSheet } = require("./ChannelOptionsSheet") as typeof import("./ChannelOptionsSheet");
+  return <ChannelOptionsSheet {...props} />;
 }
 
-// ── Nova missão ──────────────────────────────────────────────────────────────
-
-/**
- * "Começar uma missão" / "Transformar em missão": the goal, who does it (the
- * agents that can run one for you) and where; the agent makes a plan and
- * waits for "Começar".
- */
-export function NewMissionForm({
-  goal: initialGoal = "",
-  channelId,
-  threadId,
-  preferredAgentId,
-  currentThreadId,
-}: {
-  goal?: string;
-  channelId: string;
-  /** The thread that becomes its home (else a new thread in the channel). */
-  threadId?: string | null;
-  preferredAgentId?: string | null;
-  /** The thread on screen: no navigation when the mission lives there. */
-  currentThreadId?: string | null;
-}) {
-  const { t } = useTranslation();
-  const orgId = useOrgId();
-  const c = useColors();
-  const toast = useToast();
-  const sheet = useSheet();
-  const eligible = useEligibleAgents(orgId);
-  // On the Cloud missions wait for the workspace's own computer: nobody connects one.
-  const waitCloud = useCloudMissionWait();
-  const cloud = useEdition() === "cloud";
-  const names = useNamesComputers();
-  const create = useCreateMission(orgId);
-  const [goal, setGoal] = useState(initialGoal);
-  const [picked, setPicked] = useState<string | null>(null);
-  // With roles that call no agent there is nobody to pick, as on the web (docs/adr/doug-0201-agents-answer-the-whole-team.md).
-  const list = (eligible.data ?? []).filter((a) => a.reason !== "not_in_audience");
-  const usable = list.filter((a) => a.eligible !== false);
-  const agentId =
-    picked ??
-    (preferredAgentId && usable.some((a) => a.agentId === preferredAgentId) ? preferredAgentId : null) ??
-    usable[0]?.agentId ??
-    null;
-  const agent = list.find((a) => a.agentId === agentId);
-  const submit = () => {
-    if (!agentId || !goal.trim() || create.isPending) return;
-    create.mutate(
-      { agentId, goal: goal.trim(), ...(threadId ? { threadId } : { channelId }) },
-      {
-        onSuccess: (mission) => {
-          sheet.close();
-          successHaptic();
-          toast({ title: t("mobile.newMission.created", { name: agent?.name ?? "" }), agentId: mission.agentId });
-          if (mission.threadId !== currentThreadId) router.push(chatHref(mission.channelId, mission.threadId));
-        },
-        onError: () => toast({ title: t("mobile.app.failed"), icon: "x" }),
-      },
-    );
-  };
-  return (
-    <>
-      <SheetTitle leading={<Tile icon="target" />} title={t("mobile.newMission.title")} />
-      <Text variant="body" tone="muted">
-        {t("mobile.newMission.intro")}
-      </Text>
-      <Locked when={create.isPending}>
-        <TextArea
-          value={goal}
-          onChangeText={setGoal}
-          placeholder={t("mobile.newMission.placeholder")}
-          accessibilityLabel={t("mobile.newMission.placeholder")}
-          autoFocus={!initialGoal}
-        />
-      </Locked>
-      {eligible.isLoading ? <ActivityIndicator color={c.muted} /> : null}
-      {list.length > 0 ? (
-        <Locked when={create.isPending}>
-          <ActionList
-            items={[
-              ...list.map((a) => ({
-                key: a.agentId,
-                leading: <AgentFace agentId={a.agentId} size={OPTION_ROW.face} live={false} />,
-                label: a.name,
-                hint: (waitCloud && !a.machine ? waitCloud : whereText(t, a, { cloud, names })) ?? undefined,
-                disabled: a.eligible === false,
-                trailing: a.agentId === agentId ? <Icon name="check" size={18} color={c.ink} /> : undefined,
-                onPress: a.eligible === false ? undefined : () => setPicked(a.agentId),
-              })),
-            ]}
-          />
-        </Locked>
-      ) : eligible.isSuccess ? (
-        <Text variant="small" tone="muted">
-          {waitCloud ?? t("mobile.newMission.noAgents")}
-        </Text>
-      ) : null}
-      <Button
-        variant="primary"
-        wide
-        icon="sparkle"
-        label={t("mobile.newMission.submit")}
-        loading={create.isPending}
-        disabled={!agentId || !goal.trim()}
-        onPress={submit}
-      />
-    </>
-  );
-}
+// ── Nova missão (lazily loaded) ──────────────────────────────────────────────
 
 /**
  * "Missions start once Acme's computer is ready." on the Cloud (a personal workspace's: once your agents' computer is,
@@ -909,50 +431,35 @@ function useCloudMissionWait() {
   const orgId = useOrgId();
   const org = useMe().data?.organizations.find((o) => o.id === orgId);
   if (useEdition() !== "cloud") return null;
+  const { modeKey } =
+    require("@dougbot/client/lib/workspace-mode") as typeof import("@dougbot/client/lib/workspace-mode");
   return t("missions.waitingCloud", {
     computer: t(modeKey(org, "computerSetup.titleInSentence"), { org: org?.name ?? "" }),
   });
 }
 
 /**
- * "MacBook do Walter · ligado" (`missionComputerText`: by name only where the workspace has more than one), or why
- * it can't do a mission for you; the Cloud's computer is never off.
+ * "Começar uma missão" / "Transformar em missão": the goal, who does it (the
+ * agents that can run one for you) and where; the agent makes a plan and
+ * waits for "Começar".
  */
-function whereText(t: TFunction, a: MissionEligibleAgent, where: { cloud: boolean; names: boolean }) {
-  if (a.eligible === false && a.reason) return t(`mobile.newMission.reason.${a.reason}`);
-  if (!a.machine) return t("mobile.newMission.reason.no_computer");
-  return missionComputerText(t, a.machine, where);
+export function NewMissionForm(props: NewMissionFormProps) {
+  // On the Cloud missions wait for the workspace's own computer: nobody connects one.
+  const waitCloud = useCloudMissionWait();
+  const renderAgentFace = useCallback(
+    (agentId: string) => <AgentFace agentId={agentId} size={OPTION_ROW.face} live={false} />,
+    [],
+  );
+  const { NewMissionSheet } = require("./NewMissionSheet") as typeof import("./NewMissionSheet");
+  return <NewMissionSheet {...props} waitCloud={waitCloud} renderAgentFace={renderAgentFace} />;
 }
 
-// ── /summary of a mission ────────────────────────────────────────────────────
+// ── /summary of a mission (lazily loaded) ────────────────────────────────────
 
 /** Where the mission stands (only for me), in the web card's lines: the server's `text` is English. */
-export function MissionSummaryView({ missionId }: { missionId: string }) {
-  const { t } = useTranslation();
-  const api = useApi();
-  const orgId = useOrgId();
-  const c = useColors();
-  const summary = useQuery({
-    queryKey: keys.missionPart(orgId, missionId, "summary"),
-    queryFn: () => api.missions.summary(orgId, missionId),
-    staleTime: 0,
-  });
-  return (
-    <>
-      <SheetTitle leading={<Tile icon="sparkle" />} title={t("mobile.plus.summary")} />
-      {summary.isError ? (
-        <Text tone="muted">{t("mobile.app.failed")}</Text>
-      ) : !summary.data ? (
-        <ActivityIndicator color={c.muted} />
-      ) : (
-        <Text variant="body" tone="ink2">
-          {summaryParts(summary.data)
-            .map((p) => t(`missions.summary.${p.key}`, { count: p.count, total: p.total ?? 0 }))
-            .join("\n")}
-        </Text>
-      )}
-    </>
-  );
+export function MissionSummaryView(props: MissionSummaryViewProps) {
+  const { MissionSummarySheet } = require("./MissionSummarySheet") as typeof import("./MissionSummarySheet");
+  return <MissionSummarySheet {...props} />;
 }
 
 const styles = StyleSheet.create({

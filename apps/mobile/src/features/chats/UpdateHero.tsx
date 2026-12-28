@@ -1,7 +1,7 @@
 import { useRequestServerUpdate } from "@dougbot/client";
 import { howToAlert } from "@dougbot/client/lib/server-outdated";
 import { LinearGradient } from "expo-linear-gradient";
-import { useContext, useEffect, useState } from "react";
+import { memo, useCallback, useContext, useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Alert, BackHandler, Platform, Pressable, StyleSheet, View } from "react-native";
 import Animated, {
@@ -52,6 +52,14 @@ const HERO_LIME = {
   light: ["#D8FF7A", "#C4FC4C", "#B0F228"] as const,
 };
 
+const HERO_GRADIENT_LOCATIONS = [0, 0.58, 1] as const;
+const HERO_GRADIENT_START = { x: 0.15, y: 0 } as const;
+const HERO_GRADIENT_END = { x: 0.85, y: 1 } as const;
+const SCRIM_START = { x: 0.5, y: 0 } as const;
+const SCRIM_END = { x: 0.5, y: 1 } as const;
+const CHANGELOG_ENTERING = FadeIn.duration(180);
+const CHANGELOG_EXITING = FadeOut.duration(150);
+
 const HERO_INK = "#0A0A0A";
 const HERO_MUTED_INK = "rgba(10, 10, 10, 0.72)";
 const HERO_SECONDARY_BG = "rgba(10, 10, 10, 0.10)";
@@ -72,7 +80,7 @@ interface UpdateHeroEyesProps {
  * Giant expressive rocking & blinking Doug eyes centered inside the full-bleed Vidro Lima hero.
  * Driven purely on the UI thread via Reanimated and paused automatically off-screen or with Reduce Motion.
  */
-function UpdateHeroEyes({ overscroll, paused = false }: UpdateHeroEyesProps) {
+const UpdateHeroEyes = memo(function UpdateHeroEyes({ overscroll, paused = false }: UpdateHeroEyesProps) {
   const reduced = useReducedMotion();
   const appActive = useAppActive();
   const still = useStillMotion(paused || !appActive);
@@ -135,7 +143,7 @@ function UpdateHeroEyes({ overscroll, paused = false }: UpdateHeroEyesProps) {
       </Animated.View>
     </View>
   );
-}
+});
 
 export interface UpdateHeroProps {
   model: UpdateHeroModel;
@@ -166,13 +174,13 @@ export function UpdateHero({
   const { scheme } = useTheme();
   const dark = scheme === "dark";
   const reduced = useReducedMotion();
-  const w = updateHeroWords(i18n.language);
+  const w = useMemo(() => updateHeroWords(i18n.language), [i18n.language]);
   const requestUpdate = useRequestServerUpdate();
   const [internalOpen, setInternalOpen] = useState(false);
 
   const open = controlledOpen ?? internalOpen;
   const { top: headerH } = useTabChrome();
-  const scrim = heroTopScrim(headerH - TOP_BOTTOM);
+  const scrim = useMemo(() => heroTopScrim(headerH - TOP_BOTTOM), [headerH]);
   const overscroll = useDerivedValue(() => heroOverscroll(scrollY ? scrollY.value : 0, reduced));
 
   const chevTurn = useSharedValue(open ? 180 : 0);
@@ -185,12 +193,30 @@ export function UpdateHero({
 
   const updating = model.state === "requested" || model.state === "updating" || requestUpdate.isPending;
   const failed = model.state === "failed" || requestUpdate.isError;
-  const title = w.title(model.version);
-  const subtitle = heroSubtitle(w, { updating, failed, ...(model.howTo.pinned ? { pinned: true } : {}) });
-  const hasChangelog = hasUpdateChangelog(model);
+  const title = useMemo(() => w.title(model.version), [w, model.version]);
+  const subtitle = useMemo(
+    () => heroSubtitle(w, { updating, failed, ...(model.howTo.pinned ? { pinned: true } : {}) }),
+    [w, updating, failed, model.howTo.pinned],
+  );
+  const hasChangelog = useMemo(() => hasUpdateChangelog(model), [model]);
   const limeColors = dark ? HERO_LIME.dark : HERO_LIME.light;
+  const wrapStyle = useMemo(() => [styles.wrap, { marginTop: pinned ? 0 : -headerH }], [pinned, headerH]);
+  const bleedStyle = useMemo(() => [styles.overscrollBleed, { backgroundColor: limeColors[0] }], [limeColors]);
+  const bleedScrimStyle = useMemo(() => [styles.overscrollScrim, { backgroundColor: scrim.colors[0] }], [scrim]);
+  const cardStyle = useMemo(
+    () => [
+      styles.card,
+      {
+        paddingTop: headerH + 6,
+        paddingBottom: hasChangelog ? 12 : 20,
+      },
+    ],
+    [headerH, hasChangelog],
+  );
+  const darkScrimStyle = useMemo(() => [styles.darkScrim, { height: scrim.height }], [scrim.height]);
+  const primaryBtnStyle = useMemo(() => [styles.primaryBtn, { opacity: updating ? 0.65 : 1 }], [updating]);
 
-  const onUpdate = () => {
+  const onUpdate = useCallback(() => {
     haptics.light();
     if (model.canOneClick) {
       requestUpdate.mutate();
@@ -202,46 +228,36 @@ export function UpdateHero({
       ...(guide ? [{ text: t("serverOutdated.guide"), onPress: () => openLink(guide) }] : []),
       { text: t("common.close"), style: "cancel" as const },
     ]);
-  };
+  }, [model.canOneClick, model.howTo, requestUpdate, t]);
 
-  const onLater = () => {
+  const onLater = useCallback(() => {
     haptics.selection();
     onDismiss();
-  };
+  }, [onDismiss]);
 
-  const handleToggleNotes = () => {
+  const handleToggleNotes = useCallback(() => {
     haptics.selection();
     if (onToggleNotes) {
       onToggleNotes();
       return;
     }
     setInternalOpen((prev) => !prev);
-  };
+  }, [onToggleNotes]);
 
   return (
-    <View style={[styles.wrap, { marginTop: pinned ? 0 : -headerH }]}>
+    <View style={wrapStyle}>
       {!pinned ? (
-        <View pointerEvents="none" style={[styles.overscrollBleed, { backgroundColor: limeColors[0] }]}>
-          {dark ? (
-            <View pointerEvents="none" style={[styles.overscrollScrim, { backgroundColor: scrim.colors[0] }]} />
-          ) : null}
+        <View pointerEvents="none" style={bleedStyle}>
+          {dark ? <View pointerEvents="none" style={bleedScrimStyle} /> : null}
         </View>
       ) : null}
 
-      <View
-        style={[
-          styles.card,
-          {
-            paddingTop: headerH + 6,
-            paddingBottom: hasChangelog ? 12 : 20,
-          },
-        ]}
-      >
+      <View style={cardStyle}>
         <LinearGradient
           colors={limeColors}
-          locations={[0, 0.58, 1]}
-          start={{ x: 0.15, y: 0 }}
-          end={{ x: 0.85, y: 1 }}
+          locations={HERO_GRADIENT_LOCATIONS}
+          start={HERO_GRADIENT_START}
+          end={HERO_GRADIENT_END}
           style={StyleSheet.absoluteFill}
         />
 
@@ -250,9 +266,9 @@ export function UpdateHero({
             pointerEvents="none"
             colors={scrim.colors}
             locations={scrim.locations}
-            start={{ x: 0.5, y: 0 }}
-            end={{ x: 0.5, y: 1 }}
-            style={[styles.darkScrim, { height: scrim.height }]}
+            start={SCRIM_START}
+            end={SCRIM_END}
+            style={darkScrimStyle}
           />
         ) : null}
 
@@ -275,7 +291,7 @@ export function UpdateHero({
             accessibilityLabel={updating ? w.updating : w.update}
             hitSlop={4}
             contentStyle={styles.btnIn}
-            style={[styles.primaryBtn, { opacity: updating ? 0.65 : 1 }]}
+            style={primaryBtnStyle}
           >
             <Text variant="footnote" maxFontSizeMultiplier={CHROME_MAX_SCALE} style={styles.primaryText}>
               {updating ? w.updating : w.update}
@@ -334,9 +350,9 @@ export function UpdateHeroChangelog({ model, onClose, onDismiss, paused = false 
   const { end } = useTabChrome();
   const foot = useContext(TabFoot);
   const reduced = useReducedMotion();
-  const ink = glassInk(scheme);
-  const stage = stageLook(scheme);
-  const w = updateHeroWords(i18n.language);
+  const ink = useMemo(() => glassInk(scheme), [scheme]);
+  const stage = useMemo(() => stageLook(scheme), [scheme]);
+  const w = useMemo(() => updateHeroWords(i18n.language), [i18n.language]);
   const { y, onScroll } = useTabScroll();
 
   useEffect(() => {
@@ -348,13 +364,29 @@ export function UpdateHeroChangelog({ model, onClose, onDismiss, paused = false 
     return () => sub.remove();
   }, [onClose]);
 
-  const sections = parseChangelogSections(model.notes, i18n.language);
+  const sections = useMemo(() => parseChangelogSections(model.notes, i18n.language), [model.notes, i18n.language]);
+  const footHeight = foot?.height ?? 0;
+  const overlayStyle = useMemo(() => [styles.changelogOverlay, { backgroundColor: stage.base }], [stage.base]);
+  const changelogContentStyle = useMemo(
+    () => ({
+      paddingTop: HERO_BOTTOM_RADIUS + 18,
+      paddingHorizontal: PAGE_X,
+      paddingBottom: end + footHeight + 28,
+    }),
+    [end, footHeight],
+  );
+  const guideUrl = model.howTo.guideUrl;
+  const onOpenGuide = useCallback(() => {
+    if (!guideUrl) return;
+    haptics.selection();
+    openLink(guideUrl);
+  }, [guideUrl]);
 
   return (
     <Animated.View
-      entering={reduced ? undefined : FadeIn.duration(180)}
-      exiting={reduced ? undefined : FadeOut.duration(150)}
-      style={[styles.changelogOverlay, { backgroundColor: stage.base }]}
+      entering={reduced ? undefined : CHANGELOG_ENTERING}
+      exiting={reduced ? undefined : CHANGELOG_EXITING}
+      style={overlayStyle}
     >
       <View style={styles.changelogHeroSlot}>
         <UpdateHero
@@ -373,11 +405,7 @@ export function UpdateHeroChangelog({ model, onClose, onDismiss, paused = false 
         scrollEventThrottle={16}
         contentInsetAdjustmentBehavior="never"
         style={styles.changelogScroll}
-        contentContainerStyle={{
-          paddingTop: HERO_BOTTOM_RADIUS + 18,
-          paddingHorizontal: PAGE_X,
-          paddingBottom: end + (foot?.height ?? 0) + 28,
-        }}
+        contentContainerStyle={changelogContentStyle}
       >
         <Text variant="title" style={[styles.changelogHeading, { color: ink.ink }]}>
           {w.changelogTitle(model.version)}
@@ -413,12 +441,9 @@ export function UpdateHeroChangelog({ model, onClose, onDismiss, paused = false 
           </Text>
         )}
 
-        {model.howTo.guideUrl ? (
+        {guideUrl ? (
           <Pressable
-            onPress={() => {
-              haptics.selection();
-              openLink(model.howTo.guideUrl as string);
-            }}
+            onPress={onOpenGuide}
             accessibilityRole="link"
             accessibilityLabel={w.fullChangelog}
             hitSlop={8}

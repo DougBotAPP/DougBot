@@ -5,7 +5,13 @@ import { fillPluralGaps, type LocaleStrings } from "@dougbot/i18n/plurals";
 import { getLocales } from "expo-localization";
 import i18n from "i18next";
 import { initReactI18next } from "react-i18next";
-import { loadFeatureLocale } from "@/features/i18n/locales";
+import {
+  createFeatureMissingKeyHandler,
+  hasDeferredFeatureLocale,
+  loadFeatureBootLocale,
+  loadFeatureLocale,
+  scheduleFeatureRestHydration,
+} from "@/features/i18n/locales";
 import { DEFAULT_LOCALE, pickLocale, withMobileKeys } from "@/i18n/merge";
 import { readValueSync, writeValue } from "@/lib/storage";
 
@@ -33,7 +39,7 @@ const SHARED: Record<AppLocale, () => LocaleStrings> = {
 const bundle = (code: AppLocale) =>
   withMobileKeys(
     { [code]: { translation: fillPluralGaps(code, SHARED[code]()) } },
-    { [code]: loadFeatureLocale(code) },
+    { [code]: hasDeferredFeatureLocale(code) ? loadFeatureBootLocale(code) : loadFeatureLocale(code) },
   )[code] ?? {};
 
 let initialLanguage: AppLocale | undefined;
@@ -84,6 +90,7 @@ function startLocale(): AppLocale {
 export function setLocale(code: AppLocale) {
   if (!i18n.hasResourceBundle(code, "translation")) {
     for (const [ns, strings] of Object.entries(bundle(code))) i18n.addResourceBundle(code, ns, strings);
+    scheduleFeatureRestHydration(i18n, [code]);
   }
   void i18n.changeLanguage(code);
 }
@@ -92,17 +99,20 @@ export function setLocale(code: AppLocale) {
 export function setupI18n(): typeof i18n {
   if (i18n.isInitialized) return i18n;
   const lng = startLocale();
+  const startupCodes = [...new Set<AppLocale>([lng, DEFAULT_LOCALE])];
   void i18n.use(initReactI18next).init({
-    resources: Object.fromEntries([...new Set([lng, DEFAULT_LOCALE])].map((code) => [code, bundle(code)])),
+    resources: Object.fromEntries(startupCodes.map((code) => [code, bundle(code)])),
     lng,
     fallbackLng: DEFAULT_LOCALE,
     supportedLngs: LOCALE_CODES,
     load: "currentOnly",
     interpolation: { escapeValue: false },
     initAsync: false,
+    parseMissingKeyHandler: createFeatureMissingKeyHandler(i18n),
   });
   // ponytail: a Hermes without Intl.ListFormat gets plain commas in `format.list`; drop once every supported Hermes has it.
   if (typeof Intl.ListFormat === "undefined") i18n.services.formatter?.add("list", (v: string[]) => v.join(", "));
+  scheduleFeatureRestHydration(i18n, startupCodes);
   return i18n;
 }
 

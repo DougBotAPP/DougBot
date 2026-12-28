@@ -36,7 +36,7 @@ import { can } from "@dougbot/client/lib/permissions";
 import { modelChoices, providerLabel } from "@dougbot/client/lib/providers";
 import { isRightHand } from "@dougbot/client/lib/right-hand";
 import { useQueryClient } from "@tanstack/react-query";
-import { useEffect, useState } from "react";
+import { memo, useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ActivityIndicator, StyleSheet, View } from "react-native";
 import { DB_FONTES } from "@/brand/tokens";
@@ -79,6 +79,11 @@ type Choice = Intent | "auto";
 const CHOICE_ICON: Record<Choice, IconName> = { auto: "sparkle", smart: "brain", balanced: "swap", fast: "bolt" };
 
 type Account = AiAccounts["accounts"][number];
+
+const EMPTY_MODELS: ReturnType<typeof useModels>["data"] extends { models: infer M } | undefined ? M : never[] = [];
+const EMPTY_KEYS: NonNullable<AgentBrain["keys"]> = [];
+const EMPTY_ACCOUNTS: Account[] = [];
+const EMPTY_OPTIONS: IntentOption[] = [];
 
 /** What a choice puts the agent on: an intent's option, or Automático (no size, no price of its own). */
 type Shown = Pick<IntentOption, "tile" | "account" | "model" | "label" | "prices" | "current">;
@@ -158,21 +163,40 @@ function Choices({
   const api = useApi();
   const qc = useQueryClient();
   const toast = useToast();
-  const models = useModels().data?.models ?? [];
+  const models = useModels().data?.models ?? EMPTY_MODELS;
   // "Atualizar modelos" (docs/adr/doug-0150-youtube-cards.md §5): the server reads the model lists again now.
   const refreshModels = useRefreshModels(orgId);
   const credentials = useCredentials(orgId, can(org, "manage_credentials"));
   const platform = usePlatformKey(orgId);
-  const mine = useAiAccounts(orgId, view.canUsePlans).data?.accounts ?? [];
-  const api_ = modelChoices(models, credentials.data ?? view.keys ?? [], platform.data ?? false);
-  const options = intentOptions(t, i18n.language, view, agent.ownerUserId, api_, agent.model, models);
-  const places = intentPlaces(t, view, agent.ownerUserId, api_, agent.model, models);
-  const stuck = limitedHere(view, places);
-  const stuckPlace = stuck ? places.find((p) => p.account === stuck) : undefined;
-  const picks = intentChoices(view, options, Date.now(), stuck !== null);
+  const mine = useAiAccounts(orgId, view.canUsePlans).data?.accounts ?? EMPTY_ACCOUNTS;
+  const credsOrKeys = credentials.data ?? view.keys ?? EMPTY_KEYS;
+  const hasPlatform = platform.data ?? false;
+  const api_ = useMemo(() => modelChoices(models, credsOrKeys, hasPlatform), [models, credsOrKeys, hasPlatform]);
+  const options = useMemo(
+    () => intentOptions(t, i18n.language, view, agent.ownerUserId, api_, agent.model, models),
+    [t, i18n.language, view, agent.ownerUserId, api_, agent.model, models],
+  );
+  const places = useMemo(
+    () => intentPlaces(t, view, agent.ownerUserId, api_, agent.model, models),
+    [t, view, agent.ownerUserId, api_, agent.model, models],
+  );
+  const stuck = useMemo(() => limitedHere(view, places), [view, places]);
+  const stuckPlace = useMemo(() => (stuck ? places.find((p) => p.account === stuck) : undefined), [stuck, places]);
+  const choiceNowMs = useMemo(() => {
+    void view;
+    void options;
+    return Date.now();
+  }, [view, options]);
+  const picks = useMemo(
+    () => intentChoices(view, options, choiceNowMs, stuck !== null),
+    [view, options, choiceNowMs, stuck],
+  );
   const mayConnect = mayConnectAi(agent, useMeId(), org);
   // Automático stays on the account the agent thinks with: at its limit, it gets nobody going again.
-  const auto = stuck ? null : autoOption(t, i18n.language, view, agent.ownerUserId, api_, agent.model, models);
+  const auto = useMemo(
+    () => (stuck ? null : autoOption(t, i18n.language, view, agent.ownerUserId, api_, agent.model, models)),
+    [stuck, t, i18n.language, view, agent.ownerUserId, api_, agent.model, models],
+  );
   // Where the agent comes from, as on the web: the account at its limit, its meter and when it is back.
   const limitNote = stuck ? (
     <View style={[styles.card, styles.from, { backgroundColor: colors.raised, borderColor: colors.line }]}>
@@ -191,7 +215,7 @@ function Choices({
       </Note>
     </View>
   ) : null;
-  const now = agentNow(view, agent.model, models);
+  const now = useMemo(() => agentNow(view, agent.model, models), [view, agent.model, models]);
   const currentChoice: Choice | undefined = auto?.current ? "auto" : picks.find((p) => p.option.current)?.intent;
   // The current choice comes marked; on a model none of them is, the balanced one, ready to switch to. Derived on
   // every render until the person picks, so models and keys that load after the sheet opens still preselect one.
@@ -203,7 +227,30 @@ function Choices({
   // A place chosen by hand for an intent ("Roda na conta"); else the rule's.
   const [moved, setMoved] = useState<Partial<Record<Intent, IntentOption>>>({});
   const [busy, setBusy] = useState(false);
-  const g = agentGrammar(agent.name);
+  const g = useMemo(() => agentGrammar(agent.name), [agent.name]);
+
+  const autoShown: Shown | undefined = useMemo(
+    () => (auto ? { ...auto, label: t("brain.auto.label"), prices: null } : undefined),
+    [auto, t],
+  );
+  const intentOf = (c: Choice | undefined): Intent | undefined => (c && c !== "auto" ? c : undefined);
+  const shownOf = (c: Choice): Shown | undefined =>
+    c === "auto" ? autoShown : (moved[c] ?? picks.find((p) => p.intent === c)?.option);
+  const chosen = choice ? shownOf(choice) : undefined;
+  const chosenIntent = intentOf(choice);
+  const chosenOption = chosenIntent
+    ? (moved[chosenIntent] ?? picks.find((p) => p.intent === chosenIntent)?.option)
+    : undefined;
+  const candidatePlaces = useMemo(
+    () =>
+      chosenIntent && chosenOption
+        ? placesFor(options, chosenOption, chosenIntent, choiceNowMs, stuck !== null)
+        : EMPTY_OPTIONS,
+    [options, chosenOption, chosenIntent, choiceNowMs, stuck],
+  );
+  // "Se a cota acabar, usar": the person's own order, on the agent's computer, for a plan they own the agent of.
+  const machineId = view.computer?.machineId;
+  const here = useMemo(() => mine.filter((a) => a.machineId === machineId), [mine, machineId]);
 
   /** Leaves the sheet for the screen that changes one fact. */
   const go = (open: () => void) => () => {
@@ -227,15 +274,6 @@ function Choices({
       </>
     );
 
-  const autoShown: Shown | undefined = auto ? { ...auto, label: t("brain.auto.label"), prices: null } : undefined;
-  const intentOf = (c: Choice | undefined): Intent | undefined => (c && c !== "auto" ? c : undefined);
-  const shownOf = (c: Choice): Shown | undefined =>
-    c === "auto" ? autoShown : (moved[c] ?? picks.find((p) => p.intent === c)?.option);
-  const chosen = choice ? shownOf(choice) : undefined;
-  const chosenIntent = intentOf(choice);
-  const chosenOption = chosenIntent
-    ? (moved[chosenIntent] ?? picks.find((p) => p.intent === chosenIntent)?.option)
-    : undefined;
   const changes = chosen !== undefined && !chosen.current;
   const accountOf = (o: Shown) => view.accounts.find((a) => a.id === o.account?.id);
   const choices: Choice[] = [...(auto ? (["auto"] as const) : []), ...picks.map((p) => p.intent)];
@@ -262,9 +300,7 @@ function Choices({
   const target = chosen ? (samePlace(chosen) ? chosen.label : `${chosen.label} · ${placeName(chosen)}`) : "";
   const pickPlace = () => {
     if (!chosenIntent || !chosenOption) return;
-    const others = placesFor(options, chosenOption, chosenIntent, Date.now(), stuck !== null).filter(
-      (o) => !samePick(o, chosenOption),
-    );
+    const others = candidatePlaces.filter((o) => !samePick(o, chosenOption));
     if (others.length === 0) return;
     chooseAction(
       t("mobile.aiPanel.sheet.runsOn"),
@@ -279,9 +315,6 @@ function Choices({
     );
   };
 
-  // "Se a cota acabar, usar": the person's own order, on the agent's computer, for a plan they own the agent of.
-  const machineId = view.computer?.machineId;
-  const here = mine.filter((a) => a.machineId === machineId);
   const onPlan = chosen !== undefined && chosen.tile.kind !== "model" && view.canUsePlans;
   const standIn = onPlan ? standInFor(here, chosen.account?.id ?? null) : null;
   const standInState = standIn?.usage ? standingOf(standIn) : "ok";
@@ -506,13 +539,7 @@ function Choices({
             value={placeName(chosen)}
             sub={loginOf(chosen)}
             mark={placeMark(chosen)}
-            onPress={
-              chosenIntent &&
-              chosenOption &&
-              placesFor(options, chosenOption, chosenIntent, Date.now(), stuck !== null).length > 1
-                ? pickPlace
-                : undefined
-            }
+            onPress={candidatePlaces.length > 1 ? pickPlace : undefined}
           />
           {onPlan ? (
             <Line
@@ -582,7 +609,7 @@ function Choices({
  * A fact: its name on the left, its value with a mark on the right (and under it a second line, a login), a chevron
  * when it opens a choice.
  */
-function Line({
+const Line = memo(function Line({
   label,
   value,
   sub,
@@ -636,7 +663,7 @@ function Line({
   ) : (
     row
   );
-}
+});
 
 const styles = StyleSheet.create({
   grow: { flex: 1, minWidth: 0 },
