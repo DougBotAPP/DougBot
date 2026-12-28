@@ -1,5 +1,6 @@
 import { type Proposal, useDecideProposals, useOpenProposals } from "@dougbot/client";
 import { isOpen, proposalWhy, sortProposals, staleCount } from "@dougbot/client/lib/proposals";
+import { memo, useMemo } from "react";
 import { useTranslation } from "react-i18next";
 import { RefreshControl, StyleSheet, View } from "react-native";
 import { Button, EmptyState, Text, useToast } from "@/ui";
@@ -11,15 +12,33 @@ import { useOrgId, usePullRefresh } from "../shared/hooks";
 import { PushedLargeTitle } from "../shared/PushedLargeTitle";
 import { InstructionProposalCard } from "./InstructionProposalCard";
 
+const ProposalRow = memo(function ProposalRow({ p }: { p: Proposal }) {
+  const { t } = useTranslation();
+  const ids = useMemo(() => [p.id], [p.id]);
+  return (
+    <View style={styles.item}>
+      <Text variant="subhead" tone="muted">
+        {p.target.type === "memory"
+          ? t("proposals.memoryBy", { name: p.requestedBy?.name || t("proposals.memoryAuthor") })
+          : proposalWhy(t, p)}
+      </Text>
+      {p.target.type === "agent_settings" ? <ChangeRequestRow p={p} /> : <InstructionProposalCard ids={ids} />}
+    </View>
+  );
+});
+
 /** The open proposals, each with why and its card, decided here. What was decided stays on the web's list. */
 export function ProposalsScreen({ proposalId }: { proposalId?: string }) {
   const { t } = useTranslation();
   const orgId = useOrgId();
   const proposals = useOpenProposals(orgId);
   const pull = usePullRefresh(proposals.refetch);
-  const open = sortProposals((proposals.data ?? []).filter(isOpen));
-  const selected = open.findIndex((p) => p.id === proposalId);
-  if (selected > 0) open.unshift(...open.splice(selected, 1));
+  const open = useMemo(() => {
+    const sorted = sortProposals((proposals.data ?? []).filter(isOpen));
+    const selected = proposalId ? sorted.findIndex((p) => p.id === proposalId) : -1;
+    if (selected > 0) sorted.unshift(...sorted.splice(selected, 1));
+    return sorted;
+  }, [proposals.data, proposalId]);
   const look = useEmptyLook();
   return (
     <PushedLargeTitle
@@ -41,14 +60,7 @@ export function ProposalsScreen({ proposalId }: { proposalId?: string }) {
       <View style={styles.list}>
         <DecideAll open={open} />
         {open.map((p) => (
-          <View key={p.id} style={styles.item}>
-            <Text variant="subhead" tone="muted">
-              {p.target.type === "memory"
-                ? t("proposals.memoryBy", { name: p.requestedBy?.name || t("proposals.memoryAuthor") })
-                : proposalWhy(t, p)}
-            </Text>
-            {p.target.type === "agent_settings" ? <ChangeRequestRow p={p} /> : <InstructionProposalCard ids={[p.id]} />}
-          </View>
+          <ProposalRow key={p.id} p={p} />
         ))}
       </View>
     </PushedLargeTitle>
@@ -65,7 +77,13 @@ function DecideAll({ open }: { open: Proposal[] }) {
   const decide = useDecideProposals(orgId);
   const toast = useToast();
   const failed = useFailed();
-  const mine = open.filter((p) => p.canDecide).sort((a, b) => a.createdAt.localeCompare(b.createdAt));
+  const mine = useMemo(
+    () =>
+      open
+        .filter((p) => p.canDecide)
+        .sort((a, b) => (a.createdAt < b.createdAt ? -1 : a.createdAt > b.createdAt ? 1 : 0)),
+    [open],
+  );
   if (mine.length < 2) return null;
   const count = mine.length;
   const ask = (decision: "accept" | "refuse") =>

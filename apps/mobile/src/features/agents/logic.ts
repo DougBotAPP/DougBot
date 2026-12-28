@@ -178,7 +178,10 @@ export function memoryOrigin(m: Pick<Memory, "from" | "origin" | "editedByUserId
 export function knownAboutMe(list: Memory[] | undefined): Memory[] {
   return (list ?? [])
     .filter((m) => !m.archived)
-    .sort((a, b) => Number(b.pinned) - Number(a.pinned) || b.updatedAt.localeCompare(a.updatedAt));
+    .sort(
+      (a, b) =>
+        Number(b.pinned) - Number(a.pinned) || (b.updatedAt < a.updatedAt ? -1 : b.updatedAt > a.updatedAt ? 1 : 0),
+    );
 }
 
 /**

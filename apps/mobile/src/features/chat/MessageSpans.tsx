@@ -4,7 +4,7 @@ import { atThisServer, parseFileLink, parseMessageLink } from "@dougbot/client/l
 import { FactContext, factParts } from "@dougbot/client/lib/origins";
 import { linkSite, type TableCellRead, tableColumnKinds } from "@dougbot/client/lib/table";
 import { LinearGradient } from "expo-linear-gradient";
-import { type ReactNode, useContext, useEffect, useMemo, useState } from "react";
+import { type ReactNode, useCallback, useContext, useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import {
   FlatList,
@@ -54,7 +54,8 @@ import { MessageRefText } from "./MessageRefText";
 /** A link as this server's, when it is a page of one of my workspaces at another of its addresses (`atThisServer`). */
 function useHereAddress(): (href: string) => string {
   const orgs = useOrgMaybe()?.orgs;
-  return (href) => atThisServer(href, serverUrl(), orgs?.map((o) => o.id) ?? []);
+  const orgIds = useMemo(() => orgs?.map((o) => o.id) ?? [], [orgs]);
+  return useCallback((href: string) => atThisServer(href, serverUrl(), orgIds), [orgIds]);
 }
 
 /**
@@ -208,11 +209,11 @@ function MentionText({
   const { i18n } = useTranslation();
   // Every agent, unlisted ones too: a private agent's @ is still a mention.
   const { agentById, memberByHandle } = useDirectory();
-  const agents = [...agentById.values()];
+  const agents = useMemo(() => [...agentById.values()], [agentById]);
   const { scheme } = useTheme();
   const handle = text.slice(1);
   const all = everyone && isEveryoneWord(handle);
-  const agentTint = mentionTint(handle, agents, scheme);
+  const agentTint = useMemo(() => mentionTint(handle, agents, scheme), [handle, agents, scheme]);
   const person = all || agentTint ? undefined : memberByHandle.get(handle.toLowerCase());
   if (!all && !agentTint && !person) return <RNText>{text}</RNText>;
   // The redesign's mention (the mockups' "@Rosa 3 capas…"): written as the words around it, in their ink and weight;
@@ -226,6 +227,20 @@ function MentionText({
 }
 
 type TableBlock = Extract<Block, { kind: "table" }>;
+
+/** How long a table with late-resolving links/mentions keeps its measurement copy mounted after widths stop changing. */
+const LATE_TABLE_SETTLE_MS = 1_500;
+const MAX_SETTLED_TABLES = 400;
+const settledTables = new Set<string>();
+
+function markTableSettled(key: string) {
+  settledTables.delete(key);
+  settledTables.add(key);
+  if (settledTables.size > MAX_SETTLED_TABLES) {
+    const oldest = settledTables.keys().next();
+    if (!oldest.done) settledTables.delete(oldest.value);
+  }
+}
 
 /** The table's sideways scroller, its offset read on the UI thread: the standing column and the fade follow it there. */
 const TableScroller = Animated.createAnimatedComponent(GestureScrollView);
@@ -308,10 +323,24 @@ export function Table({
     if (Object.keys(drawn).length > 0) keepColumns(columnsKey, drawn);
   }, [columnsKey, drawn]);
   // The unseen copy only until every column has its width: a table coming back has them all, and drew each of its
-  // cells twice on every mount for nothing. Kept while a cell's pill or name loads after it mounts (wider then): its
-  // column measures again and widens, where measured once at the icon the title wrapped in it.
+  // cells twice on every mount for nothing. Kept briefly while a cell's pill or name loads after it mounts (wider
+  // then), then unmounted once widths settle so a table with links/mentions never keeps a permanent 2x hidden copy.
   const unmeasured = header.some((_, col) => drawn[col] === undefined);
-  const late = useMemo(() => tableResolvesLate(header, rows), [header, rows]);
+  const hasLate = useMemo(() => tableResolvesLate(header, rows), [header, rows]);
+  const [settledKey, setSettledKey] = useState<string | null>(() =>
+    settledTables.has(columnsKey) ? columnsKey : null,
+  );
+  const late = hasLate && !settledTables.has(columnsKey) && settledKey !== columnsKey;
+  useEffect(() => {
+    if (!late || unmeasured) return;
+    // `drawn` is in deps so each late-resolving pill width change resets the settle window.
+    void drawn;
+    const timer = setTimeout(() => {
+      markTableSettled(columnsKey);
+      setSettledKey(columnsKey);
+    }, LATE_TABLE_SETTLE_MS);
+    return () => clearTimeout(timer);
+  }, [late, unmeasured, columnsKey, drawn]);
   const kinds = useMemo(
     () =>
       tableColumnKinds(

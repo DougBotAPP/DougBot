@@ -9,7 +9,8 @@ import {
   whoSeesLabel,
   wikiAudienceOf,
 } from "@dougbot/client/lib/who-sees";
-import { useState } from "react";
+import { LegendList } from "@legendapp/list/react-native";
+import { memo, useCallback, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ScrollView, StyleSheet, View } from "react-native";
 import { useOrg } from "@/providers/org";
@@ -47,15 +48,43 @@ export function useWhoSeesDraft(
     return now === "me" && listed ? "people" : now;
   });
   const [picked, setPicked] = useState<ReadonlySet<string>>(() => pickedOf(value, meId));
-  const toggle = (id: string) =>
-    setPicked((now) => {
-      const next = new Set(now);
-      if (!next.delete(id)) next.add(id);
-      return next;
-    });
-  const choice: AudienceChoice = audienceOfKind(kind, [...picked], meId);
+  const toggle = useCallback(
+    (id: string) =>
+      setPicked((now) => {
+        const next = new Set(now);
+        if (!next.delete(id)) next.add(id);
+        return next;
+      }),
+    [],
+  );
+  const choice: AudienceChoice = useMemo(() => audienceOfKind(kind, [...picked], meId), [kind, picked, meId]);
   return { kind, setKind, picked, toggle, choice, ready: kind !== "people" || picked.size > 0 };
 }
+
+const WhoSeesMemberRow = memo(function WhoSeesMemberRow({
+  userId,
+  name,
+  checked,
+  locked,
+  onToggle,
+}: {
+  userId: string;
+  name: string;
+  checked: boolean;
+  locked: boolean;
+  onToggle: (id: string) => void;
+}) {
+  const who = useMemo(() => ({ type: "person" as const, id: userId }), [userId]);
+  const handlePress = useCallback(() => onToggle(userId), [onToggle, userId]);
+  return (
+    <GroupedRow
+      label={name}
+      leading={<Face who={who} size={26} live={false} />}
+      checked={checked}
+      onPress={locked ? undefined : handlePress}
+    />
+  );
+});
 
 /** "Quem vê" (ADR 0151), the web's three options as rows, the people under them when it's some of them. */
 export function WhoSeesRows({ draft }: { draft: ReturnType<typeof useWhoSeesDraft> }) {
@@ -63,6 +92,7 @@ export function WhoSeesRows({ draft }: { draft: ReturnType<typeof useWhoSeesDraf
   const dir = useDirectory();
   const meId = useMeId();
   const stays = !can(useOrg().org, "administrator");
+  const members = useMemo(() => [...dir.memberById.values()], [dir.memberById]);
   return (
     <>
       <GroupedList>
@@ -78,13 +108,14 @@ export function WhoSeesRows({ draft }: { draft: ReturnType<typeof useWhoSeesDraf
       </GroupedList>
       {draft.kind === "people" ? (
         <GroupedList>
-          {[...dir.memberById.values()].map((m) => (
-            <GroupedRow
+          {members.map((m) => (
+            <WhoSeesMemberRow
               key={m.userId}
-              label={m.name}
-              leading={<Face who={{ type: "person", id: m.userId }} size={26} live={false} />}
+              userId={m.userId}
+              name={m.name}
               checked={draft.picked.has(m.userId) || (stays && m.userId === meId)}
-              onPress={stays && m.userId === meId ? undefined : () => draft.toggle(m.userId)}
+              locked={stays && m.userId === meId}
+              onToggle={draft.toggle}
             />
           ))}
         </GroupedList>
@@ -205,6 +236,40 @@ function Form({
 }) {
   const { t } = useTranslation();
   const c = useColors();
+  const dir = useDirectory();
+  const meId = useMeId();
+  const stays = !can(useOrg().org, "administrator");
+  const members = useMemo(
+    () => (draft.kind === "people" ? [...dir.memberById.values()] : []),
+    [dir.memberById, draft.kind],
+  );
+  const lastIndex = members.length - 1;
+  const header = (
+    <View style={styles.section}>
+      <GroupedHeader>{t("whoSees.label")}</GroupedHeader>
+      <GroupedList>
+        {KINDS.map((k) => (
+          <GroupedRow
+            key={k.kind}
+            icon={k.icon}
+            label={t(k.label as "whoSees.everyone")}
+            checked={draft.kind === k.kind}
+            onPress={() => draft.setKind(k.kind)}
+          />
+        ))}
+      </GroupedList>
+    </View>
+  );
+  const footer = (
+    <View style={styles.fields}>
+      <GroupedFooter>{note ? `${note} ${t("whoSees.admins")}` : t("whoSees.admins")}</GroupedFooter>
+      {onMore ? (
+        <GroupedList>
+          <GroupedRow label={t("whoSees.moreOptions")} chevron onPress={onMore} />
+        </GroupedList>
+      ) : null}
+    </View>
+  );
   return (
     <View style={[styles.screen, { backgroundColor: c.grouped }]}>
       <PushedHeader
@@ -213,20 +278,54 @@ function Form({
         grouped
         action={{ label: t("common.save"), disabled: saving || !draft.ready, onPress: onSave }}
       />
-      <ScrollView contentInsetAdjustmentBehavior="automatic" contentContainerStyle={styles.in}>
-        <Locked when={saving} style={styles.fields}>
-          <View>
-            <GroupedHeader>{t("whoSees.label")}</GroupedHeader>
-            <WhoSeesRows draft={draft} />
-            <GroupedFooter>{note ? `${note} ${t("whoSees.admins")}` : t("whoSees.admins")}</GroupedFooter>
-          </View>
-          {onMore ? (
-            <GroupedList>
-              <GroupedRow label={t("whoSees.moreOptions")} chevron onPress={onMore} />
-            </GroupedList>
-          ) : null}
+      {draft.kind === "people" ? (
+        <Locked when={saving} style={styles.screen}>
+          <LegendList
+            data={members}
+            keyExtractor={(m) => m.userId}
+            recycleItems
+            estimatedItemSize={54}
+            contentInsetAdjustmentBehavior="automatic"
+            contentContainerStyle={styles.in}
+            ListHeaderComponent={header}
+            ListFooterComponent={footer}
+            extraData={draft.picked}
+            renderItem={({ item: m, index }) => (
+              <View
+                style={[
+                  styles.memberItem,
+                  { backgroundColor: c.raised, borderColor: c.line },
+                  index === 0 ? styles.memberFirst : null,
+                  index === lastIndex ? styles.memberLast : null,
+                ]}
+              >
+                {index > 0 ? <View style={[styles.memberDivider, { backgroundColor: c.line }]} /> : null}
+                <WhoSeesMemberRow
+                  userId={m.userId}
+                  name={m.name}
+                  checked={draft.picked.has(m.userId) || (stays && m.userId === meId)}
+                  locked={stays && m.userId === meId}
+                  onToggle={draft.toggle}
+                />
+              </View>
+            )}
+          />
         </Locked>
-      </ScrollView>
+      ) : (
+        <ScrollView contentInsetAdjustmentBehavior="automatic" contentContainerStyle={styles.in}>
+          <Locked when={saving} style={styles.fields}>
+            <View>
+              {header}
+              <GroupedFooter>{note ? `${note} ${t("whoSees.admins")}` : t("whoSees.admins")}</GroupedFooter>
+            </View>
+            {onMore ? (
+              <GroupedList>
+                <GroupedRow label={t("whoSees.moreOptions")} chevron onPress={onMore} />
+              </GroupedList>
+            ) : null}
+          </Locked>
+        </ScrollView>
+      )}
     </View>
   );
 }
@@ -234,5 +333,10 @@ function Form({
 const styles = StyleSheet.create({
   screen: { flex: 1 },
   in: { padding: 16, paddingBottom: 40 },
+  section: { marginBottom: 12 },
   fields: { gap: 16 },
+  memberItem: { borderLeftWidth: 1, borderRightWidth: 1, overflow: "hidden" },
+  memberFirst: { borderTopWidth: 1, borderTopLeftRadius: 22, borderTopRightRadius: 22 },
+  memberLast: { borderBottomWidth: 1, borderBottomLeftRadius: 22, borderBottomRightRadius: 22 },
+  memberDivider: { height: 1 },
 });

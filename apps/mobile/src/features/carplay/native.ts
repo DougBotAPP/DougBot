@@ -46,7 +46,9 @@ export interface CarNative {
   setState(id: CarState): void;
   showNotice(view: CarNoticeView): Promise<boolean>;
   showAgents(view: CarAgentsView): Promise<boolean>;
-  onEvent(listener: (e: CarEvent) => void): void;
+  /** Subscribes to native CarPlay events and returns an idempotent unsubscribe handle (replacing any prior listener). */
+  // biome-ignore lint/suspicious/noConfusingVoidType: test doubles may omit the unsubscribe return value
+  onEvent(listener: (e: CarEvent) => void): (() => void) | void;
 }
 
 interface NativeDougCar {
@@ -59,17 +61,35 @@ interface NativeDougCar {
   removeListeners(count: number): void;
 }
 
+const emitters = new WeakMap<NativeDougCar, NativeEventEmitter>();
+const activeSubs = new WeakMap<NativeDougCar, { remove(): void }>();
+
 export function carNative(): CarNative | null {
   if (Platform.OS !== "ios") return null;
   const native = NativeModules.DougCar as NativeDougCar | undefined;
   if (!native) return null;
-  const events = new NativeEventEmitter(native);
+  let events = emitters.get(native);
+  if (!events) {
+    events = new NativeEventEmitter(native);
+    emitters.set(native, events);
+  }
   return {
     status: () => native.status(),
     showVoice: (view) => native.showVoice(view),
     setState: (id) => native.setState(id),
     showNotice: (view) => native.showNotice(view),
     showAgents: (view) => native.showAgents(view),
-    onEvent: (listener) => void events.addListener("car", (e) => listener(e as CarEvent)),
+    onEvent: (listener) => {
+      activeSubs.get(native)?.remove();
+      const sub = events.addListener("car", (e) => listener(e as CarEvent));
+      activeSubs.set(native, sub);
+      let removed = false;
+      return () => {
+        if (removed) return;
+        removed = true;
+        sub.remove();
+        if (activeSubs.get(native) === sub) activeSubs.delete(native);
+      };
+    },
   };
 }

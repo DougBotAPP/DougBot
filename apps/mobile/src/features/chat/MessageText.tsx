@@ -9,7 +9,7 @@ import { AnswerBlock, type ReplyAnswers } from "./Answers";
 import { ChartCard } from "./ChartCard";
 import { CodeCard } from "./CodeCard";
 import { keepOpen, keptOpen } from "./kept-sizes";
-import { blockGap, blocksOf, CHAT_TEXT_MAX_SCALE, type ChatText, type Inline } from "./logic";
+import { type Block, blockGap, blocksOf, CHAT_TEXT_MAX_SCALE, type ChatText, type Inline } from "./logic";
 import { useRowLook } from "./look";
 import { Spans } from "./MessageSpans";
 import { TableCard } from "./TableCard";
@@ -22,6 +22,18 @@ export interface MessageSpoken {
 }
 export const NO_SPOKEN_MENU: MessageSpoken = {};
 export const MessageSpokenContext = createContext<MessageSpoken>(NO_SPOKEN_MENU);
+
+/** Cached top-margin styles for the fixed `TEXT_RHYTHM` gap values (avoids per-block style object allocations). */
+const GAP_STYLES: Record<number, { marginTop: number }> = {
+  4: { marginTop: 4 },
+  6: { marginTop: 6 },
+  8: { marginTop: 8 },
+  12: { marginTop: 12 },
+  20: { marginTop: 20 },
+};
+
+const EMPTY_FIT: { maxFontSizeMultiplier?: number } = {};
+const CAPPED_FIT = { maxFontSizeMultiplier: CHAT_TEXT_MAX_SCALE } as const;
 
 /** The invisible copy of the stamp's room, ending a text line (`stampRoom`). */
 function Room({ text }: { text: string }) {
@@ -89,131 +101,219 @@ export const MessageText = memo(function MessageText({
   const spoken = useContext(MessageSpokenContext);
   // Kept for the texts read lately (`blocksOf`): a row scrolled back into view doesn't parse its text again.
   const blocks = useMemo(() => blocksOf(body), [body]);
-  const inked = ink ? { color: ink } : undefined;
+  const inked = useMemo(() => (ink ? { color: ink } : undefined), [ink]);
   const variant = small ? "footnote" : "body";
   // In a conversation, the person's Tamanho do texto, which the system's text size grows up to its cap.
   const base = small ? null : look.text;
   const sized = base && mine ? { fontSize: base.fontSize - 1, lineHeight: base.lineHeight - 3 } : base;
   const line = small ? undefined : (sized ?? styles.line);
   const fit = sized ? { maxFontSizeMultiplier: CHAT_TEXT_MAX_SCALE } : {};
+  const sizedFontSize = sized?.fontSize;
+  const sizedLineHeight = sized?.lineHeight;
+  const stableLine = useMemo(
+    () =>
+      small
+        ? undefined
+        : sizedFontSize !== undefined && sizedLineHeight !== undefined
+          ? { fontSize: sizedFontSize, lineHeight: sizedLineHeight }
+          : styles.line,
+    [small, sizedFontSize, sizedLineHeight],
+  );
+  const stableFit = sized ? CAPPED_FIT : EMPTY_FIT;
   // A text block's own props: its size cap and, to a screen reader, the message's menu.
-  const said = { ...fit, ...spoken };
-  const plain = { ...said, selectable };
-  const spans = (inline: Inline[]) => <Spans inline={inline} channelRefs={channelRefs} everyone={everyone} ink={ink} />;
+  const said = useMemo(
+    () => (spoken === NO_SPOKEN_MENU ? stableFit : { ...stableFit, ...spoken }),
+    [stableFit, spoken],
+  );
+  const plain = useMemo(() => ({ ...said, selectable }), [said, selectable]);
   const tone = muted ? "muted" : "ink";
   const last = blocks.length - 1;
-  const tail = (i: number) => (room && i === last ? <Room text={room} /> : null);
   // A list's marker stands in the middle of its first line.
-  const lineHeight = sized?.lineHeight ?? (small ? SMALL_LINE : styles.line.lineHeight);
-  const headed = [sized ? headingOf(sized) : small ? styles.headingSmall : styles.headingBody, styles.heading];
+  const lineHeight = sizedLineHeight ?? (small ? SMALL_LINE : styles.line.lineHeight);
+  const headed = useMemo(
+    () =>
+      [
+        sizedFontSize !== undefined && sizedLineHeight !== undefined
+          ? headingOf({ fontSize: sizedFontSize, lineHeight: sizedLineHeight })
+          : small
+            ? styles.headingSmall
+            : styles.headingBody,
+        styles.heading,
+      ] as const,
+    [sizedFontSize, sizedLineHeight, small],
+  );
+  const cut = useMemo(() => (ink ? ([styles.cut, { backgroundColor: c.bg }] as const) : null), [ink, c.bg]);
+  void line;
+  void fit;
   return (
     <View style={styles.wrap}>
-      {blocks.map((b, i) => {
-        // The room above each block by what it follows (`blockGap`): a list's items close together, a heading apart
-        // from what it ends and close to what it opens.
-        const gap = blockGap(blocks[i - 1]?.kind, b.kind);
-        const above = gap > 0 ? { marginTop: gap } : undefined;
-        const cut = ink ? [styles.cut, { backgroundColor: c.bg }] : null;
-        switch (b.kind) {
-          case "answer":
-            return answers ? (
-              // biome-ignore lint/suspicious/noArrayIndexKey: the blocks of one text, in order
-              <View key={i} style={[above, cut]}>
-                <AnswerBlock directive={b.directive} answers={answers} />
-              </View>
-            ) : (
-              // biome-ignore lint/suspicious/noArrayIndexKey: the blocks of one text, in order
-              <Text key={i} variant={variant} tone={tone} style={[line, inked, above]} {...plain}>
-                {`::${b.directive.kind}[${b.directive.refs.join(",")}]`}
-              </Text>
-            );
-          case "code":
-            return (
-              // biome-ignore lint/suspicious/noArrayIndexKey: the blocks of one text, in order
-              <View key={i} style={above}>
-                <Fenced lang={b.lang} text={b.text} accent={accent} />
-              </View>
-            );
-          case "table":
-            return (
-              // biome-ignore lint/suspicious/noArrayIndexKey: the blocks of one text, in order
-              <View key={i} style={[above, cut]}>
-                <TableCard header={b.header} rows={b.rows} align={b.align} />
-              </View>
-            );
-          case "heading":
-            return (
-              // biome-ignore lint/suspicious/noArrayIndexKey: the blocks of one text, in order
-              <Text key={i} variant={variant} tone="ink" style={[line, headed, inked, above]} {...said}>
-                {spans(b.inline)}
-                {tail(i)}
-              </Text>
-            );
-          case "bullet":
-            return (
-              // biome-ignore lint/suspicious/noArrayIndexKey: the blocks of one text, in order
-              <View key={i} style={[styles.bullet, above]}>
-                {b.ordinal ? (
-                  <Text variant={variant} tone="faint" style={[line, styles.ordinal, inked]} {...fit}>
-                    {`${b.ordinal}.`}
-                  </Text>
-                ) : (
-                  // The web's marker: a small square, in the middle of the item's first line.
-                  <View style={[styles.marker, { height: lineHeight }]}>
-                    <View style={[styles.square, { backgroundColor: ink ?? c.faint }]} />
-                  </View>
-                )}
-                <Text variant={variant} tone={tone} style={[line, styles.bulletText, inked]} {...said}>
-                  {spans(b.inline)}
-                  {tail(i)}
-                </Text>
-              </View>
-            );
-          case "details":
-            return (
-              // biome-ignore lint/suspicious/noArrayIndexKey: the blocks of one text, in order
-              <View key={i} style={[above, cut]}>
-                <Details
-                  summary={b.summary}
-                  body={b.body}
-                  muted={muted}
-                  accent={accent}
-                  channelRefs={channelRefs}
-                  answers={answers}
-                />
-              </View>
-            );
-          case "divider":
-            return (
-              // biome-ignore lint/suspicious/noArrayIndexKey: the blocks of one text, in order
-              <View key={i} style={[styles.divider, { backgroundColor: ink ? `${ink}24` : c.line }, above]} />
-            );
-          case "quote": {
-            // A quote reads on a plate a step off what is around it (on my solid bubble, its ink's), never a colored
-            // bar at its left edge.
-            const quoteBg = { backgroundColor: ink ? `${ink}26` : c.plate };
-            return (
-              // biome-ignore lint/suspicious/noArrayIndexKey: the blocks of one text, in order
-              <View key={i} style={[styles.quote, quoteBg, above]}>
-                <Text variant={variant} tone="muted" style={[line, inked]} {...said}>
-                  {spans(b.inline)}
-                  {tail(i)}
-                </Text>
-              </View>
-            );
-          }
-          default:
-            return (
-              // biome-ignore lint/suspicious/noArrayIndexKey: the blocks of one text, in order
-              <Text key={i} variant={variant} tone={tone} style={[line, inked, above]} {...plain}>
-                {spans(b.inline)}
-                {tail(i)}
-              </Text>
-            );
-        }
-      })}
+      {blocks.map((b, i) => (
+        <MemoBlock
+          // biome-ignore lint/suspicious/noArrayIndexKey: the blocks of one text, in order; prefix blocks keep reference identity across streaming deltas
+          key={i}
+          b={b}
+          gap={blockGap(blocks[i - 1]?.kind, b.kind)}
+          variant={variant}
+          tone={tone}
+          line={stableLine}
+          headed={headed}
+          inked={inked}
+          cut={cut}
+          fit={stableFit}
+          said={said}
+          plain={plain}
+          lineHeight={lineHeight}
+          muted={muted}
+          accent={accent}
+          channelRefs={channelRefs}
+          everyone={everyone}
+          ink={ink}
+          answers={answers}
+          tailRoom={room && i === last ? room : undefined}
+          cFaint={c.faint}
+          cLine={c.line}
+          cPlate={c.plate}
+        />
+      ))}
     </View>
   );
+});
+
+const MemoBlock = memo(function MemoBlock({
+  b,
+  gap,
+  variant,
+  tone,
+  line,
+  headed,
+  inked,
+  cut,
+  fit,
+  said,
+  plain,
+  lineHeight,
+  muted,
+  accent,
+  channelRefs,
+  everyone,
+  ink,
+  answers,
+  tailRoom,
+  cFaint,
+  cLine,
+  cPlate,
+}: {
+  b: Block;
+  gap: number;
+  variant: "footnote" | "body";
+  tone: "muted" | "ink";
+  line: ChatText | typeof styles.line | undefined;
+  headed: readonly [object, typeof styles.heading];
+  inked: { color: string } | undefined;
+  cut: readonly [typeof styles.cut, { backgroundColor: string }] | null;
+  fit: { maxFontSizeMultiplier?: number };
+  said: MessageSpoken & { maxFontSizeMultiplier?: number };
+  plain: MessageSpoken & { maxFontSizeMultiplier?: number; selectable: boolean };
+  lineHeight: number;
+  muted: boolean;
+  accent?: string;
+  channelRefs?: Record<string, string>;
+  everyone: boolean;
+  ink?: string;
+  answers?: ReplyAnswers | undefined;
+  tailRoom?: string | undefined;
+  cFaint: string;
+  cLine: string;
+  cPlate: string;
+}) {
+  const above = gap > 0 ? (GAP_STYLES[gap] ?? { marginTop: gap }) : undefined;
+  const tail = tailRoom ? <Room text={tailRoom} /> : null;
+  const spans = (inline: Inline[]) => <Spans inline={inline} channelRefs={channelRefs} everyone={everyone} ink={ink} />;
+  switch (b.kind) {
+    case "answer":
+      return answers ? (
+        <View style={[above, cut]}>
+          <AnswerBlock directive={b.directive} answers={answers} />
+        </View>
+      ) : (
+        <Text variant={variant} tone={tone} style={[line, inked, above]} {...plain}>
+          {`::${b.directive.kind}[${b.directive.refs.join(",")}]`}
+        </Text>
+      );
+    case "code":
+      return (
+        <View style={above}>
+          <Fenced lang={b.lang} text={b.text} accent={accent} />
+        </View>
+      );
+    case "table":
+      return (
+        <View style={[above, cut]}>
+          <TableCard header={b.header} rows={b.rows} align={b.align} />
+        </View>
+      );
+    case "heading":
+      return (
+        <Text variant={variant} tone="ink" style={[line, headed, inked, above]} {...said}>
+          {spans(b.inline)}
+          {tail}
+        </Text>
+      );
+    case "bullet":
+      return (
+        <View style={[styles.bullet, above]}>
+          {b.ordinal ? (
+            <Text variant={variant} tone="faint" style={[line, styles.ordinal, inked]} {...fit}>
+              {`${b.ordinal}.`}
+            </Text>
+          ) : (
+            // The web's marker: a small square, in the middle of the item's first line.
+            <View style={[styles.marker, { height: lineHeight }]}>
+              <View style={[styles.square, { backgroundColor: ink ?? cFaint }]} />
+            </View>
+          )}
+          <Text variant={variant} tone={tone} style={[line, styles.bulletText, inked]} {...said}>
+            {spans(b.inline)}
+            {tail}
+          </Text>
+        </View>
+      );
+    case "details":
+      return (
+        <View style={[above, cut]}>
+          <Details
+            summary={b.summary}
+            body={b.body}
+            muted={muted}
+            accent={accent}
+            channelRefs={channelRefs}
+            answers={answers}
+          />
+        </View>
+      );
+    case "divider":
+      return <View style={[styles.divider, { backgroundColor: ink ? `${ink}24` : cLine }, above]} />;
+    case "quote": {
+      // A quote reads on a plate a step off what is around it (on my solid bubble, its ink's), never a colored
+      // bar at its left edge.
+      const quoteBg = { backgroundColor: ink ? `${ink}26` : cPlate };
+      return (
+        <View style={[styles.quote, quoteBg, above]}>
+          <Text variant={variant} tone="muted" style={[line, inked]} {...said}>
+            {spans(b.inline)}
+            {tail}
+          </Text>
+        </View>
+      );
+    }
+    default:
+      return (
+        <Text variant={variant} tone={tone} style={[line, inked, above]} {...plain}>
+          {spans(b.inline)}
+          {tail}
+        </Text>
+      );
+  }
 });
 
 /** A page's footnote line (`small`): its list's markers stand in its middle. */
@@ -223,15 +323,15 @@ const SMALL_LINE = 18;
 const headingOf = (text: ChatText) => ({ fontSize: text.fontSize + 2, lineHeight: text.lineHeight + 1 });
 
 /** A fenced block: a ```chart that reads as one is drawn; anything else is a code card. */
-function Fenced({ lang, text, accent }: { lang: string; text: string; accent?: string }) {
+const Fenced = memo(function Fenced({ lang, text, accent }: { lang: string; text: string; accent?: string }) {
   const isChart = lang.toLowerCase() === "chart";
   const chart = useMemo(() => (isChart ? parseChart(text) : null), [isChart, text]);
   if (chart) return <ChartCard spec={chart} {...(accent ? { accent } : {})} />;
   return <CodeCard lang={isChart ? "json" : lang} text={text} />;
-}
+});
 
 /** A collapsed block (`<details>`, ADR 0147): its summary opens what only some want to read. */
-function Details({
+const Details = memo(function Details({
   summary,
   body,
   muted,
@@ -286,7 +386,7 @@ function Details({
       ) : null}
     </View>
   );
-}
+});
 
 const styles = StyleSheet.create({
   wrap: { marginTop: 1 },

@@ -8,7 +8,7 @@ import { type Href, ThemeProvider as NavigationThemeProvider, Stack, usePathname
 import * as SplashScreen from "expo-splash-screen";
 import { StatusBar } from "expo-status-bar";
 import * as SystemUI from "expo-system-ui";
-import { type ComponentRef, memo, useCallback, useEffect, useRef, useState } from "react";
+import { type ComponentRef, memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { StyleSheet, View } from "react-native";
 import { AppLockOverlay, AppLockProvider, useAppLock } from "@/features/app-lock";
 import { Entering } from "@/features/auth/Entering";
@@ -47,15 +47,22 @@ import { router, useNavigationTheme } from "@/ui/navigation";
 import { useTheme } from "@/ui/theme";
 
 void SplashScreen.preventAutoHideAsync().catch(() => {});
-// A phone stands upright everywhere but the agent's screen (`useSideways`), an iPad and an iPhone Duo as they are held.
-// iOS starts upright (the plugin); Android only from here.
-orientation.rest();
-keepLastCrash();
-// A notification's button pressed with the app closed starts it in the background: the press is sent before any screen.
-startPushButtons();
-catchGlobalErrors();
 // A worklet that throws on the UI thread is reported and skipped, never the app closing (ADR 0104, 2026-11-30).
 installUiThreadGuard();
+
+let deferredBootStarted = false;
+/** Non-blocking boot listeners and disk/orientation setup run right after first paint instead of before Frame 0. */
+function runDeferredBootWork() {
+  if (deferredBootStarted) return;
+  deferredBootStarted = true;
+  // A phone stands upright everywhere but the agent's screen (`useSideways`), an iPad and an iPhone Duo as they are held.
+  // iOS starts upright (the plugin); Android only from here.
+  orientation.rest();
+  keepLastCrash();
+  // A notification's button pressed with the app closed starts it in the background: the press is sent before any screen.
+  startPushButtons();
+  catchGlobalErrors();
+}
 
 /**
  * Root: the providers, then the session gate. What breaks while drawing outside `(app)`'s own boundary (the sign-in
@@ -64,6 +71,10 @@ installUiThreadGuard();
  * closing.
  */
 export default function RootLayout() {
+  useEffect(() => {
+    const frame = requestAnimationFrame(runDeferredBootWork);
+    return () => cancelAnimationFrame(frame);
+  }, []);
   return (
     <AppProviders>
       <ErrorBoundary fallback={(error, reset) => <ScreenError error={error as Error} retry={async () => reset()} />}>
@@ -314,6 +325,9 @@ const GateContent = memo(function GateContent({
     }
   }, [intent, owner, compact, blocked]);
 
+  const foldSession = useMemo(() => ({ choice, choose }), [choice]);
+  const stackOptions = useMemo(() => ({ headerShown: false, contentStyle: { backgroundColor: colorsBg } }), [colorsBg]);
+
   return (
     <>
       <StatusBar style={launching && down === null ? "dark" : scheme === "dark" ? "light" : "dark"} animated />
@@ -326,8 +340,8 @@ const GateContent = memo(function GateContent({
         accessibilityElementsHidden={covered || summary}
         importantForAccessibility={covered || summary ? "no-hide-descendants" : "auto"}
       >
-        <FoldSession.Provider value={{ choice, choose }}>
-          <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: colorsBg } }}>
+        <FoldSession.Provider value={foldSession}>
+          <Stack screenOptions={stackOptions}>
             <Stack.Protected guard={inApp} redirectTo="/sign-in">
               <Stack.Screen name="(app)" />
             </Stack.Protected>
