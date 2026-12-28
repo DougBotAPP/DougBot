@@ -21,6 +21,7 @@ import {
   type ModelRequest,
   type ModelResult,
   type ModelUsage,
+  oneShot,
   ProviderError,
   type StopReason,
   stableToolsFirst,
@@ -372,17 +373,30 @@ const EXPLICIT_CACHE = new Set([
 ]);
 
 /**
- * The breakpoint a marked block carries for this model, and how many fit. Claude takes four, one of them the automatic
- * one on top, and an hour (`cacheTtl`); GPT-5.6 and later, three beside their own (OpenRouter turns the marker into
+ * The breakpoint a marked block carries for this model, and how many fit in the system after reserving room for the
+ * automatic breakpoint (when active), the stable-tools breakpoint (Claude) and the history breakpoint. Claude takes
+ * four total and an hour (`cacheTtl`); GPT-5.6 and later, three beside their own (OpenRouter turns the marker into
  * OpenAI's); the models that cache only where told, four. Null: the model caches the prefix by itself.
  */
 function breakpointsOf(
   request: ModelRequest,
-): { control: NonNullable<TextPart["cache_control"]>; room: number } | null {
-  if (isClaude(request.model))
-    return { control: { type: "ephemeral", ...(request.cacheTtl === "1h" ? { ttl: "1h" } : {}) }, room: 3 };
-  if (cachesAtBreakpoints(request.model)) return { control: { type: "ephemeral" }, room: 3 };
-  return EXPLICIT_CACHE.has(request.model) ? { control: { type: "ephemeral" }, room: 4 } : null;
+  automatic: boolean,
+): { control: NonNullable<TextPart["cache_control"]>; systemRoom: number } | null {
+  const hasHistory = request.messages.some(
+    (m) => typeof m.content !== "string" && m.content.some((b) => b.type === "text" && Boolean(b.cache && b.text)),
+  );
+  if (isClaude(request.model)) {
+    const hasTool = Boolean(request.tools?.some((t) => t.stable));
+    return {
+      control: { type: "ephemeral", ...(request.cacheTtl === "1h" ? { ttl: "1h" } : {}) },
+      systemRoom: Math.max(0, 4 - (automatic ? 1 : 0) - (hasTool ? 1 : 0) - (hasHistory ? 1 : 0)),
+    };
+  }
+  if (cachesAtBreakpoints(request.model))
+    return { control: { type: "ephemeral" }, systemRoom: Math.max(0, 3 - (hasHistory ? 1 : 0)) };
+  return EXPLICIT_CACHE.has(request.model)
+    ? { control: { type: "ephemeral" }, systemRoom: Math.max(0, 4 - (hasHistory ? 1 : 0)) }
+    : null;
 }
 
 /** The `reasoning` to send: the nearest effort the model takes (a tie goes up), thinking off only where it can be. */
@@ -405,12 +419,13 @@ export function reasoningFor(
 const paragraphs = (parts: ContentBlock[]) =>
   parts.flatMap((b) => (b.type === "text" && b.text ? [b.text] : [])).join("\n\n");
 
-function toMessages(request: ModelRequest, compatible: boolean): Message[] {
-  const points = compatible ? null : breakpointsOf(request);
+function toMessages(request: ModelRequest, compatible: boolean, automatic: boolean): Message[] {
+  const points = compatible ? null : breakpointsOf(request, automatic);
   const blocks = typeof request.system === "string" ? [{ text: request.system, cache: true }] : request.system;
   const kept = blocks.filter((b) => b.text.length > 0);
-  // The history's end takes one breakpoint; the system's latest ones the rest.
-  const marked = points ? kept.flatMap((b, i) => (b.cache ? [i] : [])).slice(-(points.room - 1)) : [];
+  // The history's end, stable tools and automatic cache take their breakpoints; the system's latest ones the rest.
+  const marked =
+    points && points.systemRoom > 0 ? kept.flatMap((b, i) => (b.cache ? [i] : [])).slice(-points.systemRoom) : [];
   const system = kept.map(
     (b, i): TextPart => ({
       type: "text",
@@ -512,6 +527,12 @@ const effortSupport = new Map<string, readonly string[]>();
 
 function toBody(request: ModelRequest, compatible: boolean, id?: string, session?: string) {
   const claude = !compatible && isClaude(request.model);
+  // Stateless one-shot calls omit top-level automatic caching so unique user payloads don't pay the 1.25× write tax;
+  // system breakpoints still cache reusable instructions, and prewarm (`maxTokens: 0`) still writes whole.
+  const automatic = claude && (!oneShot(request, session) || request.maxTokens === 0);
+  const toolControl = claude
+    ? { type: "ephemeral" as const, ...(request.cacheTtl === "1h" ? { ttl: "1h" as const } : {}) }
+    : undefined;
   const info = modelInfo(request.model) ?? (id ? modelInfo(`${id}:${request.model}`) : undefined);
   const reasoning = compatible ? undefined : reasoningFor(request.effort, info);
   // A workspace endpoint (#432): Chat Completions' own `reasoning_effort`, which OpenAI, vLLM, LiteLLM and most gateways
@@ -530,17 +551,21 @@ function toBody(request: ModelRequest, compatible: boolean, id?: string, session
         : compatible && request.effort && request.effort !== "none"
           ? request.effort
           : undefined;
+  const orderedTools = request.tools && request.tools.length > 0 ? stableToolsFirst(request.tools) : null;
+  const lastStableTool = orderedTools && toolControl ? orderedTools.filter((t) => t.stable).length - 1 : -1;
   return {
     model: request.model,
-    messages: toMessages(request, compatible),
+    messages: toMessages(request, compatible, automatic),
     max_tokens: request.maxTokens,
     stream: true as const,
-    ...(request.tools && request.tools.length > 0
+    ...(orderedTools
       ? {
-          // The stable tools first: every model's prefix cache keeps them when a tool group loads.
-          tools: stableToolsFirst(request.tools).map((t) => ({
+          // The stable tools first: every model's prefix cache keeps them when a tool group loads; Claude gets a
+          // breakpoint after the last stable tool matching Anthropic's Messages API layout.
+          tools: orderedTools.map((t, i) => ({
             type: "function" as const,
             function: { name: t.name, description: t.description, parameters: t.inputSchema },
+            ...(toolControl && i === lastStableTool ? { cache_control: toolControl } : {}),
           })),
         }
       : {}),
@@ -558,8 +583,8 @@ function toBody(request: ModelRequest, compatible: boolean, id?: string, session
       : {}),
     // Plain Chat Completions sends usage only when asked.
     ...(compatible ? { stream_options: { include_usage: true } } : {}),
-    // Claude's automatic caching also covers the growing conversation of a tool loop.
-    ...(claude ? { cache_control: { type: "ephemeral" as const } } : {}),
+    // Claude's automatic caching also covers the growing conversation of a tool loop (omitted on stateless one-shots).
+    ...(automatic ? { cache_control: { type: "ephemeral" as const } } : {}),
     // Every call of a conversation goes to the provider that holds its cache, from the first one on.
     ...(!compatible && session ? { session_id: session } : {}),
   };

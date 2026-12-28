@@ -22,6 +22,7 @@ import {
   type ModelRequest,
   type ModelResult,
   type ModelUsage,
+  oneShot,
   PDF_MEDIA_TYPE,
   ProviderError,
   type StopReason,
@@ -105,8 +106,14 @@ export function createAnthropicProvider(
 
   return {
     id,
-    async stream(input, { apiKey, workspaceId, endpoint, onDelta, onReasoning, onOutput }): Promise<ModelResult> {
+    async stream(
+      input,
+      { apiKey, workspaceId, endpoint, session, onDelta, onReasoning, onOutput },
+    ): Promise<ModelResult> {
       const request = laidOut(input);
+      // Stateless one-shot calls omit top-level automatic caching so unique user payloads don't pay the 1.25× write
+      // tax; system breakpoints still cache reusable instructions, and prewarm (`maxTokens: 0`) still writes whole.
+      const automatic = !compat && (!oneShot(request, session) || request.maxTokens === 0);
       // A key that names its own address (a workspace endpoint, or DougBot's wallet relay serving a house key,
       // docs/adr/doug-0135-doug-wallet.md §8.5) is sent there instead of the provider's.
       const baseURL = endpoint?.style === "anthropic" ? endpoint.baseURL : undefined;
@@ -147,7 +154,7 @@ export function createAnthropicProvider(
         return {
           model: request.model,
           max_tokens: request.maxTokens,
-          system: toSystem(request, compat ? undefined : room(request)),
+          system: toSystem(request, compat ? undefined : room(request, automatic)),
           // Another company's endpoint (DeepSeek, Kimi, Z.ai, MiniMax) isn't trusted to take images, unless it says it does.
           messages: toMessageParams(
             textOnly ? withoutImages(request.messages, request.model) : request.messages,
@@ -156,7 +163,7 @@ export function createAnthropicProvider(
             // Anthropic behind a compatible endpoint refuses a 1-hour breakpoint after the system's 5-minute ones.
             compat ? undefined : cacheControl(request),
           ),
-          ...(compat ? {} : { cache_control: { type: "ephemeral" as const } }),
+          ...(automatic ? { cache_control: { type: "ephemeral" as const } } : {}),
           ...(tools.length > 0 ? { tools } : {}),
           ...(forced && thinkingOff ? { tool_choice: { type: "any" as const } } : {}),
           ...(thinkingOff
@@ -314,11 +321,11 @@ const cacheControl = (request: ModelRequest): CacheControl =>
   request.cacheTtl === "1h" ? { type: "ephemeral", ttl: "1h" } : { type: "ephemeral" };
 
 /** The system's breakpoints: what is left after the automatic one, the stable tools' one and the history's. */
-const room = (request: ModelRequest) => ({
+const room = (request: ModelRequest, automatic: boolean) => ({
   control: cacheControl(request),
   max:
     MAX_BREAKPOINTS -
-    1 -
+    (automatic ? 1 : 0) -
     (request.tools?.some((t) => t.stable) ? 1 : 0) -
     (request.messages.some((m) => typeof m.content !== "string" && m.content.some((b) => b.type === "text" && b.cache))
       ? 1

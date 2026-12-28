@@ -521,7 +521,7 @@ describe("prompt cache: a stable prefix whatever tools load", () => {
         maxTokens: 10,
         ...request,
       },
-      { apiKey: "k", onDelta: () => {} },
+      { apiKey: "k", session: "conv-1", onDelta: () => {} },
     );
     return { body: requests[0]?.body as Record<string, unknown>, result };
   };

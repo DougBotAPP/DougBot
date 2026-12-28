@@ -545,20 +545,8 @@ test("the capability count is independent of directories, order and the answerin
       for (const list of [shown, [...shown].reverse()]) {
         for (const compact of [false, true]) {
           const prompt = describeCapabilities(list, [], false, { answering: true, compact });
-          // A CLI session's text names the apps alone (doug-0068 addendum 2026-12-24 (2)).
-          if (compact) {
-            expect(prompt).toContain("- Connected apps: first, second\n");
-            continue;
-          }
-          expect(
-            prompt
-              .split("\n")
-              .filter((line) => line.startsWith("- Connected app:"))
-              .sort(),
-          ).toEqual([
-            `- Connected app: first (${n} tool${n === 1 ? "" : "s"})`,
-            `- Connected app: second (${all.length} tools)`,
-          ]);
+          // Connected apps are named by name alone on both CLI and API runs so cold listings never bust cache.
+          expect(prompt).toContain("- Connected apps: first, second\n");
         }
       }
     }

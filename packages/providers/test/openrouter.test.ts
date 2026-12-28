@@ -50,11 +50,11 @@ function scripted(...answers: { body: string; status?: number; type?: string }[]
   return { fetcher, requests };
 }
 
-const call = (request: Partial<ModelRequest>, fetcher: typeof fetch) => {
+const call = (request: Partial<ModelRequest>, fetcher: typeof fetch, session?: string) => {
   const deltas: string[] = [];
   const result = createOpenRouterProvider({ fetch: fetcher, maxRetries: 0 }).stream(
     { model: "~z-ai/glm-latest", system: "s", messages: [{ role: "user", content: "hi" }], maxTokens: 900, ...request },
-    { apiKey: "or-test-key", onDelta: (d) => deltas.push(d) },
+    { apiKey: "or-test-key", session, onDelta: (d) => deltas.push(d) },
   );
   return { result, deltas };
 };
@@ -323,6 +323,7 @@ describe("OpenRouter adapter (Chat Completions, scripted transport)", () => {
         effort: "none",
       },
       fetcher,
+      "conv-1",
     ).result;
     const body = requests[0]?.body;
     expect(body?.cache_control).toEqual({ type: "ephemeral" });
@@ -353,6 +354,7 @@ describe("OpenRouter adapter (Chat Completions, scripted transport)", () => {
         ],
       },
       fetcher,
+      "conv-1",
     ).result;
     const body = requests[0]?.body;
     // The conversation's automatic breakpoint stays at 5 minutes (a longer entry must come first).
@@ -361,10 +363,10 @@ describe("OpenRouter adapter (Chat Completions, scripted transport)", () => {
       { type: "text", text: "org" },
       { type: "text", text: "agent", cache_control: { type: "ephemeral", ttl: "1h" } },
     ]);
-    expect(((body?.tools ?? []) as { function: { name: string } }[]).map((t) => t.function.name)).toEqual([
-      "z_core",
-      "a_group_tool",
-    ]);
+    const sentTools = (body?.tools ?? []) as { function: { name: string }; cache_control?: unknown }[];
+    expect(sentTools.map((t) => t.function.name)).toEqual(["z_core", "a_group_tool"]);
+    expect(sentTools[0]?.cache_control).toEqual({ type: "ephemeral", ttl: "1h" });
+    expect(sentTools[1]?.cache_control).toBeUndefined();
   });
 
   test("the reply: text deltas, tool calls by index, merged reasoning, the answering model, split usage and OpenRouter's cost", async () => {

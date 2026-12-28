@@ -31,14 +31,14 @@ afterEach(async () => {
 });
 
 /** The Anthropic request body a captured request becomes (the transport refuses after reading it: no network). */
-async function anthropicBody(request: ModelRequest): Promise<Record<string, unknown>> {
+async function anthropicBody(request: ModelRequest, session?: string): Promise<Record<string, unknown>> {
   let body: Record<string, unknown> = {};
   const fetcher = (async (_url: unknown, init?: RequestInit) => {
     body = JSON.parse(String(init?.body ?? "{}"));
     throw new Error("captured");
   }) as unknown as typeof fetch;
   await createAnthropicProvider({ fetch: fetcher, maxRetries: 0 })
-    .stream(request, { apiKey: "k", onDelta: () => {} })
+    .stream(request, { apiKey: "k", session, onDelta: () => {} })
     .catch(() => {});
   return body;
 }
@@ -61,7 +61,8 @@ test("API brain: core tools first and cached for an hour whatever group loads; t
     body: "@dev quais issues estão abertas?",
   });
   await drainOutbox(f.db, f.handlers);
-  const [greeting, asking] = f.provider.calls.map((c) => c.request);
+  const [first, second] = f.provider.calls;
+  const [greeting, asking] = [first?.request, second?.request];
   if (!greeting || !asking) throw new Error("two calls expected");
 
   // The engine asks for an hour, and marks the tools every run of the agent lists the same.
@@ -82,7 +83,7 @@ test("API brain: core tools first and cached for an hour whatever group loads; t
   expect(marked).toHaveLength(2);
   expect(system[marked[1] ?? 0]?.text).toStartWith("# What you can do");
 
-  const [a, b] = await Promise.all([anthropicBody(greeting), anthropicBody(asking)]);
+  const [a, b] = await Promise.all([anthropicBody(greeting, first?.session), anthropicBody(asking, second?.session)]);
   const hour = { type: "ephemeral", ttl: "1h" };
   for (const body of [a, b]) {
     const tools = body.tools as Record<string, unknown>[];
