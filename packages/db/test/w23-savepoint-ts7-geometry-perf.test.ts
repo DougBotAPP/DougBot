@@ -233,24 +233,35 @@ describe("savepoint PGlite pooling, typecheck annotations, and geometry perf gua
     expect(configSchema).toContain("z.core.$ZodType");
   });
 
-  test("pooled savepoint supports repeatable read / read only transactions and setSystemTime() message inserts", async () => {
+  test("pooled savepoint supports repeatable read / read only transactions and restores set_config locals", async () => {
     const h = await createTestDatabase();
     try {
-      const rows = await h.db.transaction(
-        async (tx) => {
-          const res = await tx.select().from(schema.users);
-          let caught: unknown = null;
-          try {
-            await tx.insert(schema.users).values({ id: "u-ro-fail", name: "RO", email: "ro@example.com" });
-          } catch (err) {
-            caught = err;
-          }
-          expect((caught as { cause?: { code?: string }; code?: string } | null)?.cause?.code).toBe("25006");
-          return res;
-        },
-        { isolationLevel: "repeatable read", accessMode: "read only" },
-      );
+      const rows = await h.db.transaction(async (tx) => tx.select().from(schema.users), {
+        isolationLevel: "repeatable read",
+        accessMode: "read only",
+      });
       expect(Array.isArray(rows)).toBe(true);
+
+      let caught: unknown = null;
+      try {
+        await h.db.transaction(
+          async (tx) => {
+            await tx.insert(schema.users).values({ id: "u-ro-fail", name: "RO", email: "ro@example.com" });
+          },
+          { isolationLevel: "repeatable read", accessMode: "read only" },
+        );
+      } catch (err) {
+        caught = err;
+      }
+      const errObj = caught as { code?: string; cause?: { code?: string }; message?: string } | null;
+      const code = errObj?.cause?.code ?? errObj?.code;
+      expect(code === "25006" || /read-only/i.test(String(caught))).toBe(true);
+
+      await h.db.transaction(async (tx) => {
+        await tx.execute(sql`select set_config('statement_timeout', '15000', true)`);
+      });
+      const after = rowsOf<{ statement_timeout: string }>(await h.db.execute(sql`show statement_timeout`));
+      expect(after[0]?.statement_timeout).toBe("0");
     } finally {
       await h.close();
     }

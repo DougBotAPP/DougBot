@@ -90,9 +90,13 @@ interface SharedAppContext {
 
 const activeAppContext = new AsyncLocalStorage<SharedAppContext>();
 let bootstrapAppContext: SharedAppContext | null = null;
+const openAppContexts = new Set<SharedAppContext>();
 
 function currentAppContext(): SharedAppContext {
-  const ctx = activeAppContext.getStore() ?? bootstrapAppContext;
+  const ctx =
+    activeAppContext.getStore() ??
+    bootstrapAppContext ??
+    (openAppContexts.size === 1 ? openAppContexts.values().next().value : undefined);
   if (!ctx) throw new Error("Shared test router accessed outside active server context");
   return ctx;
 }
@@ -129,9 +133,10 @@ function alsProxy<T extends object>(getTarget: () => T, isCallable = false): T {
 
 /**
  * Proxies a service container (`adapters` or `extras`) so properties destructured during `createApp()` route
- * registration (e.g. `deps.extras.gitProxy`, `deps.adapters.pubsub`) still resolve dynamically per request.
+ * registration (e.g. `deps.extras.gitProxy`, `deps.extras.artifacts.blobs`) still resolve dynamically per request,
+ * while request-time lookups return the live target directly so background/socket callbacks never touch ALS proxies.
  */
-function alsContainerProxy<T extends object>(getContainer: () => T): T {
+function alsContainerProxy<T extends object>(getContainer: () => T, depth = 0): T {
   const nested = new Map<PropertyKey, unknown>();
   return new Proxy({} as T, {
     get(_target, prop) {
@@ -139,9 +144,18 @@ function alsContainerProxy<T extends object>(getContainer: () => T): T {
       const val = Reflect.get(real, prop, real);
       if (val === null || val === undefined || Array.isArray(val)) return val;
       if (typeof val !== "object" && typeof val !== "function") return val;
+      if (!bootstrapAppContext) {
+        return typeof val === "function" ? (val as (...args: unknown[]) => unknown).bind(real) : val;
+      }
       let cached = nested.get(prop);
       if (!cached) {
-        cached = alsProxy(() => Reflect.get(getContainer(), prop) as object, typeof val === "function");
+        if (typeof val === "function") {
+          cached = alsProxy(() => Reflect.get(getContainer(), prop) as object, true);
+        } else if (depth < 2) {
+          cached = alsContainerProxy(() => Reflect.get(getContainer(), prop) as object, depth + 1);
+        } else {
+          cached = alsProxy(() => Reflect.get(getContainer(), prop) as object, false);
+        }
         nested.set(prop, cached);
       }
       return cached;
@@ -158,6 +172,9 @@ function alsContainerProxy<T extends object>(getContainer: () => T): T {
     getOwnPropertyDescriptor(_target, prop) {
       const desc = Reflect.getOwnPropertyDescriptor(getContainer(), prop);
       return desc ? { ...desc, configurable: true } : undefined;
+    },
+    getPrototypeOf() {
+      return Reflect.getPrototypeOf(getContainer());
     },
   });
 }
@@ -566,6 +583,7 @@ export async function createTestServer(
   let sharedAuthProxy: SharedAppContext["services"]["auth"] | null = null;
   let app: ReturnType<typeof createApp>;
   if (canReuseCompiledApp(options)) {
+    openAppContexts.add(sharedContext);
     const shared = getSharedCompiledApp(sharedContext, appsFetchDocument);
     sharedAuthProxy = shared.authProxy;
     let dedicatedApp: ReturnType<typeof createApp> | null = null;
@@ -632,6 +650,7 @@ export async function createTestServer(
   const server = {
     db,
     close: async () => {
+      openAppContexts.delete(sharedContext);
       if (sharedAuthProxy) invalidateAuthSessionCache(sharedAuthProxy);
       await engine.machineHub.stop();
       engine.streams.stop();

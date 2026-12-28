@@ -69,6 +69,7 @@ export async function createTestDatabase(options?: {
   } else {
     slot.inUse = true;
     slot.depth = 0;
+    slot.txStack = [];
     slot.txTail = Promise.resolve();
     slot.lastMessageMs = 0;
   }
@@ -146,6 +147,7 @@ export async function acquireSeededTestDatabase<T>(
       await client.exec("SAVEPOINT __ok");
       slot.savepointName = "__seeded_root";
       slot.depth = 0;
+      slot.txStack = [];
       slot.txTail = Promise.resolve();
       slot.lastMessageMs = 0;
       entry = { slot, seedData };
@@ -157,6 +159,7 @@ export async function acquireSeededTestDatabase<T>(
   } else {
     entry.slot.inUse = true;
     entry.slot.depth = 0;
+    entry.slot.txStack = [];
     entry.slot.txTail = Promise.resolve();
     entry.slot.lastMessageMs = 0;
   }
@@ -187,11 +190,17 @@ async function createIsolatedPglite(): Promise<{ db: Database; close: () => Prom
   };
 }
 
+interface TxFrame {
+  savedLocals: Map<string, string>;
+  readOnly: boolean;
+}
+
 interface PooledPGlite {
   client: StatementCachePGlite;
   inUse: boolean;
   inOuterTx: boolean;
   depth: number;
+  txStack: TxFrame[];
   tainted: boolean;
   txTail: Promise<void>;
   savepointName: string;
@@ -222,6 +231,7 @@ async function releasePooledSlot(slot: PooledPGlite, pool: PooledPGlite[], maxId
     await slot.client.exec(`ROLLBACK TO SAVEPOINT ${slot.savepointName}`);
     await slot.client.exec("SAVEPOINT __ok");
     slot.depth = 0;
+    slot.txStack = [];
     slot.txTail = Promise.resolve();
     slot.lastMessageMs = 0;
     slot.inUse = false;
@@ -250,6 +260,7 @@ async function releaseSeededSlot(
     await slot.client.exec(`ROLLBACK TO SAVEPOINT ${slot.savepointName}`);
     await slot.client.exec("SAVEPOINT __ok");
     slot.depth = 0;
+    slot.txStack = [];
     slot.txTail = Promise.resolve();
     slot.lastMessageMs = 0;
     slot.inUse = false;
@@ -305,6 +316,7 @@ async function initSavepointSlot(client: StatementCachePGlite, savepointName: st
     inUse: true,
     inOuterTx: true,
     depth: 0,
+    txStack: [],
     tainted: false,
     txTail: Promise.resolve(),
     savepointName,
@@ -323,6 +335,7 @@ const WRITE_HINT = /\b(?:insert|update|delete|merge|copy|nextval|setval|into|pg_
 const IS_MESSAGE_INSERT =
   /^(?:\s|--[^\n]*(?:\n|$)|\/\*[\s\S]*?\*\/)*(?:with\b[\s\S]*?)?insert\s+into\s+(?:"?public"?\.)?"?messages"?\b/i;
 const SET_LOCAL_RE = /^\s*set\s+local\s+([a-z_][a-z0-9_.]*)\s*(?:=|\bto\b)/i;
+const SET_CONFIG_LOCAL_RE = /\bset_config\s*\(\s*'([a-z_][a-z0-9_.]*)'\s*,[^,]+,\s*true\s*\)/gi;
 const SET_TRANSACTION_RE = /^\s*set\s+(?:local\s+)?transaction\b/i;
 const READ_ONLY_TX_RE = /\bread\s+only\b/i;
 const READ_WRITE_TX_RE = /\bread\s+write\b/i;
@@ -405,10 +418,17 @@ function createSavepointProxy(slot: PooledPGlite): PGlite {
   ): Promise<unknown> => {
     const trimmed = q.trim().replace(/;+$/, "").trim();
     const upper = trimmed.toUpperCase();
+    const stackFrame = slot.txStack.at(-1) ?? null;
+    const activeSavedLocals = savedLocals ?? stackFrame?.savedLocals ?? null;
+    const activeTxState = txState ?? stackFrame ?? null;
 
     if (slot.inOuterTx) {
       if (upper === "BEGIN" || upper.startsWith("BEGIN ") || upper === "START TRANSACTION") {
         const sp = `__sp_${++slot.depth}`;
+        slot.txStack.push({
+          savedLocals: new Map(),
+          readOnly: READ_ONLY_TX_RE.test(trimmed),
+        });
         await origExec(`SAVEPOINT ${sp}`);
         if (slot.depth === 1) {
           await origQuery("select set_config('app.test_tx_now', clock_timestamp()::text, true)");
@@ -418,7 +438,11 @@ function createSavepointProxy(slot: PooledPGlite): PGlite {
       if (upper === "COMMIT" || upper === "END" || upper === "COMMIT TRANSACTION" || upper === "END TRANSACTION") {
         if (slot.depth > 0) {
           const sp = `__sp_${slot.depth--}`;
+          const frame = slot.txStack.pop();
           await origExec(`RELEASE SAVEPOINT ${sp}`);
+          if (frame && frame.savedLocals.size > 0) {
+            await restoreLocals(frame.savedLocals);
+          }
           if (slot.depth === 0) {
             await origQuery("select set_config('app.test_tx_now', '', true)");
             await advanceOk();
@@ -429,6 +453,7 @@ function createSavepointProxy(slot: PooledPGlite): PGlite {
       if (upper === "ROLLBACK" || upper === "ABORT" || upper === "ROLLBACK TRANSACTION") {
         if (slot.depth > 0) {
           const sp = `__sp_${slot.depth--}`;
+          slot.txStack.pop();
           await origExec(`ROLLBACK TO SAVEPOINT ${sp}`);
           await origExec(`RELEASE SAVEPOINT ${sp}`);
           if (slot.depth === 0) {
@@ -440,9 +465,9 @@ function createSavepointProxy(slot: PooledPGlite): PGlite {
       if (SET_TRANSACTION_RE.test(trimmed)) {
         // Inside the single-connection savepoint wrapper every transaction is already serialized; Postgres rejects
         // `SET TRANSACTION` (25001) after outer-tx queries, so emulate `READ ONLY` in JS and treat isolation as a no-op.
-        if (txState) {
-          if (READ_ONLY_TX_RE.test(trimmed)) txState.readOnly = true;
-          else if (READ_WRITE_TX_RE.test(trimmed)) txState.readOnly = false;
+        if (activeTxState) {
+          if (READ_ONLY_TX_RE.test(trimmed)) activeTxState.readOnly = true;
+          else if (READ_WRITE_TX_RE.test(trimmed)) activeTxState.readOnly = false;
         }
         return kind === "query" ? { rows: [], fields: [], affectedRows: 0 } : [];
       }
@@ -453,20 +478,25 @@ function createSavepointProxy(slot: PooledPGlite): PGlite {
       }
     }
 
-    if (txState?.readOnly && !isPureRead(trimmed) && !/^set\b|^show\b|^explain\b/i.test(trimmed)) {
+    if (activeTxState?.readOnly && !isPureRead(trimmed) && !/^set\b|^show\b|^explain\b/i.test(trimmed)) {
       const err = Object.assign(new Error("cannot execute write statement in a read-only transaction"), {
         code: "25006",
       });
       throw err;
     }
 
-    if (savedLocals && slot.inOuterTx) {
-      const m = SET_LOCAL_RE.exec(trimmed);
-      if (m?.[1] && !savedLocals.has(m[1])) {
-        const param = m[1].toLowerCase();
+    if (activeSavedLocals && slot.inOuterTx) {
+      const localParams: string[] = [];
+      const setLocal = SET_LOCAL_RE.exec(trimmed);
+      if (setLocal?.[1]) localParams.push(setLocal[1].toLowerCase());
+      for (const m of trimmed.matchAll(SET_CONFIG_LOCAL_RE)) {
+        if (m[1]) localParams.push(m[1].toLowerCase());
+      }
+      for (const param of localParams) {
+        if (param === "app.test_tx_now" || activeSavedLocals.has(param)) continue;
         const prev = await origQuery<{ v: string }>("select current_setting($1, true) as v", [param]).catch(() => null);
         if (prev?.rows[0]?.v !== undefined && prev.rows[0].v !== null) {
-          savedLocals.set(param, prev.rows[0].v);
+          activeSavedLocals.set(param, prev.rows[0].v);
         }
       }
     }
