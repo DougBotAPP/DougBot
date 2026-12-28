@@ -432,8 +432,136 @@ describe("harness shapes memoization, defaults matcher and server/up.sh invarian
 
 describe("harness ssim.py batch parity and shoot pipeline batching", () => {
   test("ssim.py --batch matches single-call mode identically and handles repeated mocks and missing files", () => {
+    const ssimPy = join(MOBILE_ROOT, "harness/ssim.py");
+    const compileCheck = spawnSync("python3", ["-m", "py_compile", ssimPy], { encoding: "utf8" });
+    expect(compileCheck.status).toBe(0);
+
+    const hasImagingDeps = spawnSync("python3", ["-c", "import numpy, PIL"], { encoding: "utf8" }).status === 0;
+
     const dir = mkdtempSync(join(tmpdir(), "w21-ssim-test-"));
     try {
+      if (!hasImagingDeps) {
+        // CI runners without numpy/Pillow: verify real Python execution of ssim.py --batch,
+        // single-call parity, LRU mock caching, missing-file null, and empty batch via a stdlib shim.
+        const shimRun = spawnSync(
+          "python3",
+          [
+            "-c",
+            `
+import io, json, math, os, runpy, sys, types
+
+class Arr:
+    def __init__(self, rows):
+        self.rows = rows
+        self.shape = (len(rows), len(rows[0]) if rows else 0)
+    def __mul__(self, o):
+        if isinstance(o, Arr):
+            return Arr([[a * b for a, b in zip(r1, r2)] for r1, r2 in zip(self.rows, o.rows)])
+        return Arr([[a * o for a in r] for r in self.rows])
+    __rmul__ = __mul__
+    def __add__(self, o):
+        if isinstance(o, Arr):
+            return Arr([[a + b for a, b in zip(r1, r2)] for r1, r2 in zip(self.rows, o.rows)])
+        return Arr([[a + o for a in r] for r in self.rows])
+    __radd__ = __add__
+    def __sub__(self, o):
+        if isinstance(o, Arr):
+            return Arr([[a - b for a, b in zip(r1, r2)] for r1, r2 in zip(self.rows, o.rows)])
+        return Arr([[a - o for a in r] for r in self.rows])
+    def __truediv__(self, o):
+        if isinstance(o, Arr):
+            return Arr([[a / b for a, b in zip(r1, r2)] for r1, r2 in zip(self.rows, o.rows)])
+        return Arr([[a / o for a in r] for r in self.rows])
+    def __pow__(self, p):
+        return Arr([[a ** p for a in r] for r in self.rows])
+    def __getitem__(self, key):
+        rs, cs = key
+        rows = self.rows[rs] if isinstance(rs, slice) else [self.rows[rs]]
+        return Arr([r[cs] if isinstance(cs, slice) else [r[cs]] for r in rows])
+    def mean(self):
+        flat = [v for r in self.rows for v in r]
+        return sum(flat) / len(flat)
+
+class Vec(list):
+    def __sub__(self, x): return Vec([a - x for a in self])
+    def __pow__(self, p): return Vec([a ** p for a in self])
+    def __neg__(self): return Vec([-a for a in self])
+    def __truediv__(self, x): return Vec([a / x for a in self])
+    def sum(self): return sum(self)
+
+np = types.ModuleType("numpy")
+np.float64 = float
+np.arange = lambda n: Vec(range(n))
+np.exp = lambda v: Vec([math.exp(x) for x in v])
+def pad(arr, pads, mode="reflect"):
+    (pt, pb), (pl, pr) = pads
+    rows = [r[pl:0:-1] + r + r[-2:-2-pr:-1] if (pl or pr) else list(r) for r in arr.rows]
+    if pt or pb:
+        rows = rows[pt:0:-1] + rows + rows[-2:-2-pb:-1]
+    return Arr(rows)
+np.pad = pad
+np.asarray = lambda x, dtype=None: x
+
+open_counts = {}
+class FakeImg:
+    def __init__(self, path):
+        data = open(path, "rb").read()
+        open_counts[path] = open_counts.get(path, 0) + 1
+        vals = [float(b) for b in data]
+        self.arr = Arr([vals[i:i+16] for i in range(0, 256, 16)])
+    def __enter__(self): return self
+    def __exit__(self, *a): return False
+    def convert(self, _): return self
+    def resize(self, *_): return self.arr
+
+pil = types.ModuleType("PIL")
+pil_img = types.ModuleType("PIL.Image")
+pil_img.LANCZOS = 1
+pil_img.open = lambda p: FakeImg(p)
+pil.Image = pil_img
+sys.modules["numpy"] = np
+sys.modules["PIL"] = pil
+sys.modules["PIL.Image"] = pil_img
+
+ssim_py, d = sys.argv[1], sys.argv[2]
+base = os.path.join(d, "base.png")
+near = os.path.join(d, "near.png")
+other = os.path.join(d, "other.png")
+missing = os.path.join(d, "missing.png")
+open(base, "wb").write(bytes((i * 13 + 7) % 256 for i in range(256)))
+open(near, "wb").write(bytes(((i * 13 + 7) % 256) ^ 3 for i in range(256)))
+open(other, "wb").write(bytes((255 - ((i * 29 + 11) % 256)) for i in range(256)))
+
+def run_cli(argv, stdin_str=""):
+    old_argv, old_in, old_out = sys.argv, sys.stdin, sys.stdout
+    buf = io.StringIO()
+    sys.argv, sys.stdin, sys.stdout = [ssim_py] + argv, io.StringIO(stdin_str), buf
+    try:
+        runpy.run_path(ssim_py, run_name="__main__")
+    finally:
+        sys.argv, sys.stdin, sys.stdout = old_argv, old_in, old_out
+    return buf.getvalue().strip()
+
+expected = [float(run_cli([p, base, "16", "16"])) for p in (base, near, other)]
+assert expected[0] == 1.0, expected
+assert expected[1] > expected[2], expected
+open_counts.clear()
+batch_out = json.loads(run_cli(["--batch", "16", "16"], json.dumps([[base, base], [near, base], [other, base], [missing, base]])))
+assert batch_out == expected + [None], (batch_out, expected)
+# Repeated mock path 'base' is cached by lru_cache across the 3 valid pairs (opened once as mock + once as shot).
+assert open_counts[base] == 2, open_counts
+assert json.loads(run_cli(["--batch", "16", "16"], "[]")) == []
+`,
+            ssimPy,
+            dir,
+          ],
+          { encoding: "utf8" },
+        );
+        expect(shimRun.stderr).toBe("");
+        expect(shimRun.status).toBe(0);
+        return;
+      }
+
       const makePngs = spawnSync(
         "python3",
         [
@@ -457,7 +585,6 @@ Image.fromarray(other).save(os.path.join(d, "other.png"))
       );
       expect(makePngs.status).toBe(0);
 
-      const ssimPy = join(MOBILE_ROOT, "harness/ssim.py");
       const base = join(dir, "base.png");
       const near = join(dir, "near.png");
       const other = join(dir, "other.png");
