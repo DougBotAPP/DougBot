@@ -109,8 +109,14 @@ describe("the usage ring's sheet", () => {
     for (const file of ["features/usage/UsageScreen.tsx", "features/usage/UsageSheet.tsx", "features/ai/AiPanel.tsx"])
       expect(src(file)).not.toContain("PLAN_TONE[");
     expect(src("features/shell/HeaderUsageRing.tsx")).toContain('router.push("/usage-sheet")');
+    expect(src("features/shell/HeaderUsageRing.tsx")).toContain('icon="chart"');
+    expect(src("features/shell/HeaderUsageRing.tsx")).not.toContain("<ProviderLogo");
     const sheet = src("features/usage/UsageSheet.tsx");
+    expect(sheet).toContain("useConnectedUsage");
     expect(sheet).toContain("planWindowSections");
     expect(sheet).toContain("<PlanModels");
+    expect(sheet).toContain("refreshAccountUsage");
+    expect(sheet).not.toContain("tightestAccount");
+    expect(sheet).not.toContain("formatTokensShort");
   });
 });

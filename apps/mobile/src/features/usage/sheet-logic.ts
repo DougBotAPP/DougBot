@@ -1,4 +1,4 @@
-import type { AiLimit, MachineAccount, PlanAccountUsage } from "@dougbot/client";
+import type { AiLimit, MachineAccount, PlanAccountUsage, PlanUsage } from "@dougbot/client";
 import { standInFor } from "@dougbot/client/lib/ai-panel";
 import { formatPercent } from "@dougbot/client/lib/format";
 import { type PlanLevel, planLevel, planState, planSummaryWindows } from "@dougbot/ui/plan-state";
@@ -37,7 +37,7 @@ export function tightestAccount<A extends Pick<PlanAccountUsage, "signedOut" | "
  * alert). Both empty while the account is fine.
  */
 export function coverOf(
-  account: Pick<PlanAccountUsage, "accountId" | "machineId" | "usage">,
+  account: Pick<PlanAccountUsage, "accountId" | "machineId"> & { usage: PlanUsage | null },
   accounts: readonly (Pick<MachineAccount, "id" | "label" | "mine" | "status" | "useOrder" | "usage"> & {
     machineId: string;
   })[],

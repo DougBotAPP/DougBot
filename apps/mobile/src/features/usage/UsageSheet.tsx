@@ -1,38 +1,22 @@
-import { useAiAccounts, useAiLimits, usePlanUsage } from "@dougbot/client";
-import { namesText, upperFirst } from "@dougbot/client/lib/format";
-import {
-  accountName,
-  accountOwner,
-  accountShares,
-  groupUsageAccounts,
-  planMeterText,
-  servesText,
-} from "@dougbot/client/lib/plan-usage";
+import { useAiLimits, useApi } from "@dougbot/client";
+import { formatPercent, formatUsd, namesText } from "@dougbot/client/lib/format";
+import { planMeterText, planModelUsage } from "@dougbot/client/lib/plan-usage";
 import { planName } from "@dougbot/client/lib/plans";
-import {
-  modelQuota,
-  PLAN_ALMOST,
-  planLevel,
-  planLine,
-  planState,
-  planWindowSections,
-  planWindows,
-} from "@dougbot/ui/plan-state";
+import { apiBudgetLevel, leftOf, paceOf, resetIn, ringLevel } from "@dougbot/client/lib/rail-usage";
+import { modelQuota, planWindowSections, planWindows } from "@dougbot/ui/plan-state";
+import { useEffect } from "react";
 import { useTranslation } from "react-i18next";
 import { ActivityIndicator, StyleSheet, View } from "react-native";
 import { useOrg } from "@/providers/org";
-import { Button, ProviderLogo, SheetScreen, Text } from "@/ui";
+import { Button, Icon, ProviderLogo, SheetScreen, Text } from "@/ui";
 import { GlassCard } from "@/ui/GlassCard";
 import { GlassMenu, GlassMenuRow } from "@/ui/GlassMenu";
 import { router } from "@/ui/navigation";
-import { AgentFace } from "../shared/Face";
-import { useColors, useDirectory, useNow } from "../shared/hooks";
+import { useColors } from "../shared/hooks";
 import { goBack } from "../shared/parts";
-import { Meter, PlanModels, Tag, usePlanTone } from "./parts";
-import { coverOf, shareFact, tightestAccount } from "./sheet-logic";
-
-/** The face beside an agent's name in "Quem está usando agora". */
-const FACE = 28;
+import { PlanModels, Tag, usePlanTone } from "./parts";
+import { coverOf } from "./sheet-logic";
+import { useConnectedUsage } from "./useConnectedUsage";
 
 /** Closes the sheet, then opens what was asked over the screen behind it (as the settings sheet does). */
 const leave = (href: string) => {
@@ -41,182 +25,301 @@ const leave = (href: string) => {
 };
 
 /**
- * The usage ring's sheet (the owner's pass of 4 December 2026, docs/adr/doug-0045-simple-mode.md): a glance before
- * the page of settings. The account closest to its limit, whose it is, where it stands in words ("No limite até
- * 21:54. Claude 2 está cobrindo.") and its windows as bars in the brand's colors with when each renews; who is using
- * it now, each face with its part of the window, never tokens; the other accounts one short line each; "Ver tudo"
- * opens IA e uso. Half the screen at first (the system's sheet), all of it pulled up.
+ * Remaining-capacity bar matching the web's `RailUsageCard`: fills to `left%` in the window's tone (`usePlanTone`:
+ * lime while it has room, amber near the limit, danger red when critical/limited) with an optional pace tick showing
+ * the share of the window still remaining.
+ */
+function RemainingBar({
+  left,
+  pace,
+  label,
+  color,
+}: {
+  left: number;
+  pace: number | null;
+  label: string;
+  color: string;
+}) {
+  const c = useColors();
+  const clamped = Math.max(0, Math.min(100, left));
+  return (
+    <View
+      accessible
+      accessibilityRole="progressbar"
+      accessibilityLabel={label}
+      accessibilityValue={{ min: 0, max: 100, now: Math.round(clamped) }}
+      style={[styles.track, { backgroundColor: c.plate }]}
+    >
+      <View style={[styles.fill, { width: `${clamped}%`, backgroundColor: color }]} />
+      {pace !== null ? <View style={[styles.pace, { left: `${pace}%`, backgroundColor: c.ink }]} /> : null}
+    </View>
+  );
+}
+
+/**
+ * Connected AIs' usage sheet, opened from the usage icon in the header bar or iPad rail (mirrors the web's
+ * `RailUsageCard`): lists every connected AI account, plan and API key with remaining-capacity windows (grouped by
+ * model pool when present), per-model limits, active stand-in cover notes, workspace API spend, and credits, plus
+ * "Ver tudo" leading to `/usage`.
  */
 export function UsageSheet() {
   const { t, i18n } = useTranslation();
-  const { orgId } = useOrg();
+  const { orgId, org } = useOrg();
+  const api = useApi();
   const c = useColors();
-  const dir = useDirectory();
   const toneOf = usePlanTone();
-  const usage = usePlanUsage(orgId);
-  const mine = useAiAccounts(orgId);
   const alerts = useAiLimits(orgId).data?.alerts ?? [];
-  const text = planMeterText(t, i18n.language);
-  const accounts = usage.data ? groupUsageAccounts(usage.data.accounts, mine.data) : [];
-  const now = useNow(60_000);
-  const tight = tightestAccount(accounts, now);
+  const { rows, apiSummary, credits, creditsName, walletOn, hasAny, isLoading, mineAccounts, now } = useConnectedUsage(
+    orgId,
+    org,
+  );
+  const text = planMeterText(t, i18n.language, new Date(now));
+  const number = new Intl.NumberFormat(i18n.language);
+
+  // Opening the sheet asks the computer for fresh plan usage readings (delivered via `machine.updated`).
+  useEffect(() => {
+    void api.machines.refreshAccountUsage(orgId).catch(() => undefined);
+  }, [api, orgId]);
+
   // The sheet's one way on, its whole width (ui-polish rule 23).
   const seeAll = (
     <Button variant="secondary" wide label={t("mobile.usageSheet.seeAll")} onPress={() => leave("/usage")} />
   );
-  if (!tight?.usage)
+
+  if (!hasAny) {
     return (
       <SheetScreen>
-        {usage.isLoading ? <ActivityIndicator color={c.muted} /> : null}
+        <View style={styles.head}>
+          <View style={styles.heading}>
+            <Icon name="chart" size={20} color={c.ink} />
+            <Text variant="display2" accessibilityRole="header" style={styles.grow}>
+              {t("lab.aiUsage")}
+            </Text>
+          </View>
+        </View>
+        {isLoading ? <ActivityIndicator color={c.muted} /> : null}
         {seeAll}
       </SheetScreen>
     );
-  const state = planState(tight.usage, now);
-  const cover = coverOf(tight, mine.data?.accounts ?? [], alerts, now);
-  // Where it stands in its level's tone, then who answers for it in plain ink: each a sentence of its own.
-  const sentence = (s: string) => (/[.!?…]$/u.test(s) ? s : `${s}.`);
-  const where = state.state === "limited" ? text.limited(state.until) : state.state === "almost" ? text.almost : null;
-  const covered = [
-    cover.standIn ? t("mobile.usageSheet.covering", { name: cover.standIn }) : null,
-    cover.stopped.length > 0
-      ? t("aiLimit.stopped", { count: cover.stopped.length, names: namesText(t, cover.stopped, 2) })
-      : null,
-  ]
-    .filter((s): s is string => Boolean(s))
-    .map(sentence)
-    .join(" ");
-  const statusTone = toneOf(planLevel(state.used, state.state === "limited"));
-  const whose = [accountOwner(t, tight), servesText(t, tight)].filter(Boolean).join(" · ");
-  const shares = accountShares(tight, now);
-  const window = shares.window ? text.short(shares.window) : null;
-  const others = accounts.filter((a) => a.key !== tight.key);
+  }
+
+  const apiLevel = apiBudgetLevel(apiSummary);
+  const apiTone = toneOf(apiLevel);
+  const apiSub = apiSummary
+    ? apiSummary.costUsd !== undefined && apiSummary.budgetUsd !== undefined
+      ? t("settings.usageAgentLine", {
+          spent: formatUsd(i18n.language, apiSummary.costUsd),
+          budget: formatUsd(i18n.language, apiSummary.budgetUsd),
+        })
+      : apiSummary.costUsd !== undefined
+        ? formatUsd(i18n.language, apiSummary.costUsd)
+        : t("usageViews.budgetShare", { percent: formatPercent(i18n.language, apiSummary.maxBudgetPercent) })
+    : undefined;
+
   return (
     <SheetScreen>
-      <GlassCard radius={22} style={styles.card}>
-        <View style={styles.head}>
-          <ProviderLogo id={tight.provider ?? tight.kind} size="sm" />
-          <View style={styles.name}>
-            <Text variant="title" tone="ink" accessibilityRole="header">
-              {accountName(t, tight)}
-            </Text>
-            {tight.plan ? <Tag text={planName(tight.plan)} color={c.muted} /> : null}
-          </View>
+      <View style={styles.head}>
+        <View style={styles.heading}>
+          <Icon name="chart" size={20} color={c.ink} />
+          <Text variant="display2" accessibilityRole="header" style={styles.grow}>
+            {t("lab.aiUsage")}
+          </Text>
         </View>
-        {whose ? (
-          <Text variant="small" tone="muted">
-            {upperFirst(whose, i18n.language)}
-          </Text>
-        ) : null}
-        {where ? (
-          <Text variant="subhead" style={[styles.bold, { color: statusTone }]}>
-            {sentence(where)}
-          </Text>
-        ) : null}
-        {covered ? (
-          <Text variant="subhead" tone="ink2">
-            {covered}
-          </Text>
-        ) : null}
-        {(() => {
-          const windows = planWindows(tight.usage, now);
-          const sections = planWindowSections(windows);
-          const items = sections ?? windows.map((w) => ({ w, group: null as string | null, first: false }));
-          return items.map(({ w, group, first }, i) => {
-            const level = planLevel(w.used);
-            const tone = toneOf(level);
-            const quota = modelQuota(w);
-            const label = sections && quota ? text.window({ kind: quota.kind }) : text.window(w);
-            const groupHeading = sections && first ? text.group?.(group) : null;
+      </View>
+
+      {rows.length > 0 ? (
+        <GlassCard radius={22} style={styles.card}>
+          {rows.map((row, idx) => {
+            const windows = row.usage ? planWindows(row.usage, now) : [];
+            const modelLimits = planModelUsage(t, i18n.language, row.usage, row.provider, new Date(now));
+            const planLabel = row.plan ? planName(row.plan) : null;
+            const planBadge = planLabel && !row.name.toLowerCase().includes(planLabel.toLowerCase()) ? planLabel : null;
+            const sections = windows.length > 0 ? planWindowSections(windows) : null;
+            const windowItems = sections ?? windows.map((w) => ({ w, group: null as string | null, first: false }));
+            const hasDetail = windows.length > 0 || modelLimits.length > 0;
+            const cover =
+              row.accountId && row.machineId && row.usage
+                ? coverOf(
+                    { accountId: row.accountId, machineId: row.machineId, usage: row.usage },
+                    mineAccounts,
+                    alerts,
+                    now,
+                  )
+                : null;
+            const coverLine = cover
+              ? [
+                  cover.standIn ? t("mobile.usageSheet.covering", { name: cover.standIn }) : null,
+                  cover.stopped.length > 0
+                    ? t("aiLimit.stopped", { count: cover.stopped.length, names: namesText(t, cover.stopped, 2) })
+                    : null,
+                ]
+                  .filter(Boolean)
+                  .join(" · ")
+              : "";
+
             return (
-              <View key={`${w.kind}:${w.label ?? i}`} style={styles.window}>
-                {groupHeading ? (
-                  <Text variant="caption" tone="muted" style={styles.bold}>
-                    {groupHeading}
-                  </Text>
-                ) : null}
-                <View style={styles.windowLine}>
-                  <Text variant="subhead" tone="ink" style={styles.grow}>
-                    {label}
-                  </Text>
-                  <Text
-                    variant="subhead"
-                    style={[styles.tabular, styles.bold, { color: level === "ok" ? c.ink : tone }]}
-                  >
-                    {`${w.used}%`}
-                  </Text>
-                </View>
-                <Meter value={w.used} label={label} mark={PLAN_ALMOST} color={tone} />
-                {w.resetsAt ? (
-                  <Text variant="caption" tone="muted">
-                    {text.resets(w.resetsAt)}
-                  </Text>
-                ) : null}
+              <View
+                key={row.key}
+                style={[styles.row, idx > 0 ? [styles.rowDivider, { borderTopColor: c.line }] : null]}
+              >
+                {hasDetail ? (
+                  <>
+                    <View style={styles.rowHead}>
+                      <ProviderLogo id={row.logo} size="sm" />
+                      <View style={styles.nameRow}>
+                        <Text variant="callout" tone="ink" style={styles.bold}>
+                          {row.name}
+                        </Text>
+                        {planBadge ? <Tag text={planBadge} color={c.muted} /> : null}
+                      </View>
+                    </View>
+                    {coverLine ? (
+                      <Text variant="caption" tone="muted">
+                        {coverLine}
+                      </Text>
+                    ) : null}
+                    {windows.length > 0 ? (
+                      <View style={styles.windows}>
+                        {windowItems.map(({ w, group, first }, i) => {
+                          const left = leftOf(w.used);
+                          const pace = paceOf(w, now);
+                          const level = ringLevel(w.used);
+                          const tone = toneOf(level);
+                          const quota = modelQuota(w);
+                          const label = sections && quota ? text.window({ kind: quota.kind }) : text.window(w);
+                          const groupHeading = sections && first ? text.group(group) : null;
+                          const reset = resetIn(t, w.resetsAt, now);
+                          return (
+                            <View key={`${w.kind}:${w.label ?? i}`} style={styles.window}>
+                              {groupHeading ? (
+                                <Text variant="caption" tone="muted" style={styles.bold}>
+                                  {groupHeading}
+                                </Text>
+                              ) : null}
+                              <View style={styles.windowLine}>
+                                <Text variant="small" tone="ink2" style={styles.grow}>
+                                  {label}
+                                </Text>
+                                <View style={styles.windowMeta}>
+                                  <Text
+                                    variant="small"
+                                    style={[styles.tabular, styles.bold, { color: level === "ok" ? c.ink : tone }]}
+                                  >
+                                    {t("lab.aiUsageLeft", { percent: left })}
+                                  </Text>
+                                  {reset ? (
+                                    <Text variant="caption" tone="muted" style={styles.tabular}>
+                                      {reset}
+                                    </Text>
+                                  ) : null}
+                                </View>
+                              </View>
+                              <RemainingBar left={left} pace={pace} label={label} color={tone} />
+                            </View>
+                          );
+                        })}
+                      </View>
+                    ) : null}
+                    <PlanModels usage={row.usage} provider={row.provider} />
+                  </>
+                ) : (
+                  <View style={styles.simpleRow}>
+                    <ProviderLogo id={row.logo} size="sm" />
+                    <View style={styles.simpleCopy}>
+                      <View style={styles.nameRow}>
+                        <Text variant="callout" tone="ink" style={styles.bold}>
+                          {row.name}
+                        </Text>
+                        {planBadge ? <Tag text={planBadge} color={c.muted} /> : null}
+                      </View>
+                      <Text variant="caption" tone="muted">
+                        {row.apiKey ? t("lab.aiUsageNoReading") : t("lab.aiUsageNoLimit")}
+                      </Text>
+                    </View>
+                    <Text
+                      variant="small"
+                      style={[styles.tabular, styles.bold, { color: row.usage?.limited ? toneOf("limited") : c.muted }]}
+                    >
+                      {row.apiKey
+                        ? t("lab.aiUsageNotReported")
+                        : row.usage?.limited
+                          ? text.limited(null)
+                          : t("lab.aiUsageUnavailable")}
+                    </Text>
+                  </View>
+                )}
               </View>
             );
-          });
-        })()}
-        <PlanModels usage={tight.usage} provider={tight.provider} />
-      </GlassCard>
-      {shares.shown.length > 0 ? (
-        <View style={styles.section}>
-          <Text variant="eyebrow">{t("mobile.usageSheet.usingNow")}</Text>
-          <GlassMenu>
-            {shares.shown.map((a) => {
-              const fact = shareFact(t, i18n.language, window, a);
-              return (
-                <GlassMenuRow
-                  key={a.agentId}
-                  leading={<AgentFace agentId={a.agentId} size={FACE} live={false} />}
-                  label={dir.agentById.get(a.agentId)?.name ?? a.name}
-                  strong
-                  {...(fact ? { value: fact } : {})}
-                  onPress={() => leave(`/agent-usage/${a.agentId}`)}
-                />
-              );
-            })}
-          </GlassMenu>
-        </View>
+          })}
+        </GlassCard>
       ) : null}
-      {others.length > 0 ? (
-        <View style={styles.section}>
-          <Text variant="eyebrow">{t("mobile.usageSheet.others")}</Text>
-          <GlassMenu>
-            {others.map((a) => {
-              const line = a.usage ? planLine(a.usage, text, now) : null;
-              const sub = [
-                a.plan ? planName(a.plan) : null,
-                line?.top ? `${text.short(line.top)} ${line.top.used}%` : null,
-              ]
-                .filter(Boolean)
-                .join(" · ");
-              return (
-                <GlassMenuRow
-                  key={a.key}
-                  leading={<ProviderLogo id={a.provider ?? a.kind} size="sm" off={a.signedOut} />}
-                  label={accountName(t, a)}
-                  strong
-                  {...(sub ? { sub } : {})}
-                  onPress={() => leave("/usage")}
-                />
-              );
-            })}
-          </GlassMenu>
-        </View>
+
+      {apiSummary !== null || credits !== null ? (
+        <GlassMenu>
+          {apiSummary !== null ? (
+            <GlassMenuRow
+              key="api"
+              icon="key"
+              label={t("usageViews.api.title")}
+              strong
+              {...(apiSub ? { sub: apiSub } : {})}
+              trailing={
+                <Text
+                  variant="small"
+                  style={[styles.tabular, styles.bold, { color: apiLevel === "ok" ? c.ink : apiTone }]}
+                >
+                  {formatPercent(i18n.language, apiSummary.maxBudgetPercent)}
+                </Text>
+              }
+              onPress={() => leave("/usage")}
+            />
+          ) : null}
+          {credits !== null ? (
+            <GlassMenuRow
+              key="credits"
+              icon={walletOn ? "wallet" : "image"}
+              label={creditsName}
+              strong
+              sub={t("lab.aiUsageCredits")}
+              value={number.format(credits)}
+              onPress={() => leave(walletOn ? "/wallet" : "/usage")}
+            />
+          ) : null}
+        </GlassMenu>
       ) : null}
+
       {seeAll}
     </SheetScreen>
   );
 }
 
 const styles = StyleSheet.create({
-  card: { padding: 16, gap: 12 },
-  head: { flexDirection: "row", alignItems: "center", gap: 12 },
+  head: { flexDirection: "row", alignItems: "center", paddingHorizontal: 6, paddingTop: 4, paddingBottom: 4 },
+  heading: { flex: 1, flexDirection: "row", alignItems: "center", gap: 10 },
+  card: { paddingHorizontal: 16, paddingVertical: 4 },
+  row: { paddingVertical: 12, gap: 10 },
+  rowDivider: { borderTopWidth: StyleSheet.hairlineWidth },
+  rowHead: { flexDirection: "row", alignItems: "center", gap: 10 },
+  simpleRow: { flexDirection: "row", alignItems: "center", gap: 10 },
+  simpleCopy: { flex: 1, minWidth: 0, gap: 2 },
   // The name wraps rather than losing its end, the plan's tag after it.
-  name: { flex: 1, flexDirection: "row", flexWrap: "wrap", alignItems: "center", columnGap: 8, rowGap: 4 },
+  nameRow: {
+    flex: 1,
+    minWidth: 0,
+    flexDirection: "row",
+    flexWrap: "wrap",
+    alignItems: "center",
+    columnGap: 8,
+    rowGap: 4,
+  },
   bold: { fontWeight: "600" },
   tabular: { fontVariant: ["tabular-nums"] },
-  grow: { flex: 1 },
-  window: { gap: 6 },
-  windowLine: { flexDirection: "row", alignItems: "baseline", gap: 8 },
-  section: { gap: 8 },
+  grow: { flex: 1, minWidth: 0 },
+  windows: { gap: 10 },
+  window: { gap: 5 },
+  windowLine: { flexDirection: "row", alignItems: "baseline", flexWrap: "wrap", gap: 8 },
+  windowMeta: { flexDirection: "row", alignItems: "baseline", gap: 8 },
+  track: { height: 6, borderRadius: 3, overflow: "hidden" },
+  fill: { position: "absolute", top: 0, bottom: 0, left: 0, borderRadius: 3 },
+  pace: { position: "absolute", top: 0, bottom: 0, width: 2, marginLeft: -1, borderRadius: 1 },
 });

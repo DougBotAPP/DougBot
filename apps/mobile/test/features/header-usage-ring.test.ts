@@ -1,97 +1,95 @@
 import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { ringStrokeDashoffset, USAGE_RING_GEOMETRY, USAGE_RING_HIT_SLOP } from "../../src/features/shell/usage-ring";
+import type { RailAiRow } from "@dougbot/client/lib/rail-usage";
+import { ringToneColor, USAGE_DOT_SIZE, usageButtonLabel } from "../../src/features/shell/usage-ring";
+import { translator } from "./fixtures";
 
 const src = (rel: string) => readFileSync(join(import.meta.dir, "../../src", rel), "utf8");
+const NOW = Date.parse("2026-12-04T18:00:00Z");
 
-describe("HeaderUsageRing geometry, Liquid Glass plate, SVG arc, and tactile/hitbox invariants", () => {
-  test("matches IconButton 40 pt geometry with non-overlapping radial clearances for concentric arcs and xs logo", () => {
-    const { center, outerR, innerR, outerStroke, innerStroke } = USAGE_RING_GEOMETRY;
-    expect(USAGE_RING_GEOMETRY).toEqual({
-      box: 40,
-      center: 20,
-      outerR: 16.5,
-      innerR: 12.8,
-      outerStroke: 2.3,
-      innerStroke: 1.8,
-    });
-
-    const iconButton = src("ui/IconButton.tsx");
-    expect(iconButton).toContain("export const ICON_BUTTON_SIZE = 40;");
-
-    const ringSource = src("features/shell/HeaderUsageRing.tsx");
-    expect(ringSource).toContain("const BOX = ICON_BUTTON_SIZE;");
-    expect(ringSource).toContain("const CENTER = BOX / 2;");
-    expect(ringSource).toContain('<ProviderLogo id={summary.markId} size="xs" />');
-
-    // Outer stroke fits strictly inside the 40 pt circle, inner stroke stays cleanly inside outer stroke, and the
-    // 14x14 `xs` provider mark (corner radius 7 * sqrt(2)) clears the inside of the inner ring.
-    expect(outerR + outerStroke / 2).toBeLessThan(center);
-    expect(outerR - outerStroke / 2).toBeGreaterThan(innerR + innerStroke / 2);
-    expect(innerR - innerStroke / 2).toBeGreaterThan(7 * Math.SQRT2);
-
-    const outerZero = ringStrokeDashoffset(0, outerR);
-    expect(outerZero.dashOffset).toBeCloseTo(outerZero.circumference, 6);
-    expect(ringStrokeDashoffset(100, outerR).dashOffset).toBeCloseTo(0, 6);
-
-    const outer61 = ringStrokeDashoffset(61, outerR);
-    expect(outer61.dashOffset).toBeCloseTo(outer61.circumference * 0.39, 6);
-
-    const inner50 = ringStrokeDashoffset(50, innerR);
-    expect(inner50.dashOffset).toBeCloseTo(inner50.circumference * 0.5, 6);
+describe("HeaderUsageRing usage icon button, corner dot, and Liquid Glass plate invariants", () => {
+  test("renders the chart usage icon inside IconButton plate instead of a provider logo or concentric SVG ring", () => {
+    const source = src("features/shell/HeaderUsageRing.tsx");
+    expect(source).toContain(
+      '<IconButton plate icon="chart" label={label} onPress={() => router.push("/usage-sheet")} />',
+    );
+    expect(source).not.toContain("<ProviderLogo");
+    expect(source).not.toContain("<Svg");
+    expect(source).not.toContain("boxShadow");
+    expect(source).not.toContain("BlurView");
+    expect(source).not.toMatch(/\bhaptics\b/);
+    expect(source).toContain('level !== "ok"');
+    expect(USAGE_DOT_SIZE).toBe(10);
   });
 
-  test("keeps >=44 pt touch target with zero hitSlop overlap against adjacent NoticesButton", () => {
-    expect(USAGE_RING_HIT_SLOP).toEqual({ top: 4, bottom: 4, left: 2, right: 2 });
-
-    expect(USAGE_RING_GEOMETRY.box + USAGE_RING_HIT_SLOP.left + USAGE_RING_HIT_SLOP.right).toBeGreaterThanOrEqual(44);
-    expect(USAGE_RING_GEOMETRY.box + USAGE_RING_HIT_SLOP.top + USAGE_RING_HIT_SLOP.bottom).toBeGreaterThanOrEqual(44);
+  test("matches NoticesButton 40 pt IconButton geometry without overlapping hitSlop", () => {
+    const iconButton = src("ui/IconButton.tsx");
+    expect(iconButton).toContain("export const ICON_BUTTON_SIZE = 40;");
+    expect(iconButton).toContain("to={0.9}");
+    expect(iconButton).toContain("<Glass");
 
     const tabScreen = src("features/shell/TabScreen.tsx");
     const rightMatch = /right:\s*\{[^}]*\bgap:\s*(\d+)/.exec(tabScreen);
     expect(rightMatch).not.toBeNull();
     const headerGap = Number(rightMatch?.[1]);
 
-    const iconButton = src("ui/IconButton.tsx");
     const hitSlopMatch = /hitSlop=\{small \? [^:]+ : (\d+)\}/.exec(iconButton);
     expect(hitSlopMatch).not.toBeNull();
-    const noticesHitSlop = Number(hitSlopMatch?.[1]);
+    const buttonHitSlop = Number(hitSlopMatch?.[1]);
 
-    expect(USAGE_RING_HIT_SLOP.right + noticesHitSlop).toBeLessThan(headerGap);
-
-    const ringSource = src("features/shell/HeaderUsageRing.tsx");
-    expect(ringSource).toContain("hitSlop={USAGE_RING_HIT_SLOP}");
-    expect(ringSource).not.toContain("hitSlop={5}");
+    // Adjacent IconButtons meet cleanly at the gap midpoint with zero overlap.
+    expect(buttonHitSlop + buttonHitSlop).toBeLessThanOrEqual(headerGap);
   });
 
-  test("uses single PressScale haptic, 0.9 press spring, full-size contentStyle, and Liquid Glass plate", () => {
-    const ringSource = src("features/shell/HeaderUsageRing.tsx");
-    expect(ringSource).not.toMatch(/\bhaptics\b/);
-    expect(ringSource).toContain("to={0.9}");
-    expect(ringSource).toContain("contentStyle={styles.buttonIn}");
-    expect(ringSource).toContain("<Glass liquid intensity={40} style={[styles.plate, edge]}>");
-    expect(ringSource).toContain("const edge = usePlateEdge();");
-    expect(ringSource).not.toContain("specularGlassBox");
-    expect(ringSource).not.toContain("boxShadow");
-    expect(ringSource).not.toContain("BlurView");
+  test("formats accessible label with all connected AIs, API spend fallback, or plain usage title", async () => {
+    const t = await translator("pt-BR");
+    const rows: RailAiRow[] = [
+      {
+        key: "c1",
+        logo: "claude_code",
+        provider: "claude_code",
+        name: "Claude Ultra",
+        plan: "ultra",
+        usage: {
+          source: "turn",
+          at: new Date(NOW).toISOString(),
+          windows: [{ kind: "five_hour", usedPercent: 40, resetsAt: new Date(NOW + 90 * 60_000).toISOString() }],
+        },
+        apiKey: false,
+      },
+      {
+        key: "key:k1",
+        logo: "deepseek",
+        provider: "deepseek",
+        name: "DeepSeek",
+        plan: null,
+        usage: null,
+        apiKey: true,
+      },
+    ];
 
-    const buttonInMatch = /buttonIn:\s*\{([^}]*)\}/.exec(ringSource);
-    expect(buttonInMatch).not.toBeNull();
-    const buttonInBody = buttonInMatch?.[1] ?? "";
-    expect(buttonInBody).toContain("flex: 1");
-    expect(buttonInBody).toContain('width: "100%"');
-    expect(buttonInBody).toContain('height: "100%"');
-    expect(buttonInBody).toContain('alignItems: "center"');
-    expect(buttonInBody).toContain('justifyContent: "center"');
+    const withRows = usageButtonLabel(t, "pt-BR", { rows, apiSummary: null, now: NOW });
+    expect(withRows).toContain("Claude Ultra");
+    expect(withRows).toContain("60% restante");
+    expect(withRows).toContain("DeepSeek");
+    expect(withRows).toContain("Sem dados de uso");
+
+    const apiOnly = usageButtonLabel(t, "pt-BR", {
+      rows: [],
+      apiSummary: { tokens: 1000, maxBudgetPercent: 42, agentCount: 1 },
+      now: NOW,
+    });
+    expect(apiOnly).toContain("API do workspace");
+
+    const creditsOnly = usageButtonLabel(t, "pt-BR", { rows: [], apiSummary: null, now: NOW });
+    expect(creditsOnly).toBe("Uso");
   });
 
-  test("uses numeric SVG G rotation around numeric originX/originY and matching 40x40 viewBox", () => {
-    const ringSource = src("features/shell/HeaderUsageRing.tsx");
-    expect(ringSource).toContain("<G rotation={-90} originX={CENTER} originY={CENTER}>");
-    expect(ringSource).not.toContain("origin={");
-    expect(ringSource).toContain("<Svg width={BOX} height={BOX} viewBox={`0 0 $" + "{BOX} $" + "{BOX}`}");
-    expect(ringSource).toContain("summary.outerPercent > 0");
-    expect(ringSource).toContain("summary.innerPercent > 0");
+  test("maps status dot colors cleanly in dark and light themes", () => {
+    expect(ringToneColor("ok", "dark")).toBe("#9CFA05");
+    expect(ringToneColor("almost", "dark")).toBe("#F59E0B");
+    expect(ringToneColor("critical", "dark")).toBe("#FF5A5F");
+    expect(ringToneColor("limited", "light")).toBe("#DC2626");
   });
 });
