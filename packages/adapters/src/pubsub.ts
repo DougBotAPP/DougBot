@@ -175,6 +175,35 @@ const HEARTBEAT_TOPIC = "pubsub.heartbeat";
 const MISSED_TOPIC = "pubsub.missed";
 
 /**
+ * Ephemeral single-consumer topics keyed by a unique request/run/upload ID: when the sole subscriber is already in
+ * this process, deliver locally via microtask without a Postgres `pg_notify` round-trip or cross-replica broadcast.
+ * Whenever no local subscriber exists, publishing falls through to Postgres `NOTIFY` for cross-replica delivery.
+ */
+const SINGLE_CONSUMER_TOPIC_PREFIXES = [
+  "brain:",
+  "machine-rpc-reply:",
+  "upload:",
+  "tab-reply:",
+  "run-steer-reply:",
+] as const;
+
+function isSingleConsumerTopic(topic: string): boolean {
+  for (let i = 0; i < SINGLE_CONSUMER_TOPIC_PREFIXES.length; i++) {
+    if (topic.startsWith(SINGLE_CONSUMER_TOPIC_PREFIXES[i] as string)) return true;
+  }
+  return false;
+}
+
+const scheduleFlush =
+  typeof setImmediate === "function"
+    ? (fn: () => void) => {
+        setImmediate(fn);
+      }
+    : (fn: () => void) => {
+        setTimeout(fn, 0);
+      };
+
+/**
  * A payload's topic, read without parsing it: `publish` writes `{"t":"<topic>","e":…}`, the topic first. Null for
  * anything else, or a topic JSON had to escape, which the caller parses whole.
  */
@@ -356,7 +385,7 @@ export async function createPostgresPubSub(
   };
   const flush = () => {
     scheduled = false;
-    if (pumping) return; // the statement on its way takes what was queued meanwhile next
+    if (pumping || (queue.length === 0 && pendingBeat === null)) return; // already pumping or already drained
     pumping = pump().finally(() => {
       pumping = null;
       if (queue.length > 0 || pendingBeat !== null) flush();
@@ -365,7 +394,7 @@ export async function createPostgresPubSub(
   const kick = () => {
     if (scheduled) return;
     scheduled = true;
-    setTimeout(flush, 0); // after awaited publishes of this tick have queued too
+    scheduleFlush(flush); // runs after all awaited microtasks of the current turn have queued
   };
 
   // The heartbeat: it must come back through the queue, NOTIFY and LISTEN like any event. postgres.js listens again
@@ -413,6 +442,14 @@ export async function createPostgresPubSub(
 
   return {
     async publish(topic, event) {
+      if (isSingleConsumerTopic(topic)) {
+        const local = registry.topics.get(topic);
+        if (local && local.size > 0) {
+          const cloned = structuredClone(event);
+          queueMicrotask(() => deliver(registry.topics.get(topic), cloned));
+          return;
+        }
+      }
       const payload = JSON.stringify({ t: topic, e: event });
       const bytes = Buffer.byteLength(payload);
       if (bytes > MAX_NOTIFY_BYTES) throw new PayloadTooLargeError(bytes);

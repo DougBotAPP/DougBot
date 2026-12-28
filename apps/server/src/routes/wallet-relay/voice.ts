@@ -46,6 +46,9 @@ export const WALLET_RELAY_BASE = "/api/wallet-relay/v1";
 const HOUSE_PATH = `${WALLET_RELAY_BASE}/voice/house`;
 const GEMINI_PATH = `${WALLET_RELAY_BASE}/voice/gemini`;
 const ATTACH_PATH = new RegExp(`^${WALLET_RELAY_BASE}/voice/gpt-live/sessions/([A-Za-z0-9_-]{1,128})/attach$`);
+const UTF8_DECODER = new TextDecoder();
+/** Cap stalled voice audio backlog (~10 s of 24 kHz PCM16) to prevent unbounded send-buffer growth. */
+const MAX_VOICE_BACKLOG = 512 * 1024;
 
 /**
  * The house voice's key the relay serves other installations with: only with `WALLET_RELAY_HOUSE_VOICE=on`
@@ -108,7 +111,7 @@ export function walletRelayVoiceRoutes(deps: WalletRelayDeps) {
       return relayError(c, 413, "too_large", "That request is too large");
     let body: unknown = null;
     try {
-      body = JSON.parse(new TextDecoder().decode(raw));
+      body = JSON.parse(UTF8_DECODER.decode(raw));
     } catch {}
     const made = await voice.createGptLive({ installationId: c.get("installation").id, wallet: c.get("wallet"), body });
     if (!made.ok) return refused(made);
@@ -265,10 +268,20 @@ export function walletRelayVoiceSockets(deps: WalletRelayDeps) {
         socket.data.id = "";
         const bridge = openPhoneRelay(ticket, {
           text: (data) => {
-            if (socket.readyState === 1) socket.send(data);
+            if (socket.readyState !== 1) return;
+            if (socket.send(data) === 0 || socket.getBufferedAmount() > MAX_VOICE_BACKLOG) {
+              socket.close(1013, "too far behind");
+            }
           },
           binary: (pcm) => {
-            if (socket.readyState === 1) socket.send(pcm);
+            if (socket.readyState !== 1) return;
+            if (
+              socket.getBufferedAmount() > MAX_VOICE_BACKLOG ||
+              socket.send(pcm) === 0 ||
+              socket.getBufferedAmount() > MAX_VOICE_BACKLOG
+            ) {
+              socket.close(1013, "too far behind");
+            }
           },
           close: (code, reason) => {
             if (socket.readyState === 1) socket.close(code, reason);
@@ -280,7 +293,14 @@ export function walletRelayVoiceSockets(deps: WalletRelayDeps) {
       }
       const peer = {
         send: (data: string) => {
-          if (socket.readyState === 1) socket.send(data);
+          if (socket.readyState !== 1) return;
+          if (
+            socket.getBufferedAmount() > MAX_VOICE_BACKLOG ||
+            socket.send(data) === 0 ||
+            socket.getBufferedAmount() > MAX_VOICE_BACKLOG
+          ) {
+            socket.close(1013, "too far behind");
+          }
         },
         close: () => {
           if (socket.readyState === 1) socket.close(1000, "ended");
@@ -298,7 +318,9 @@ export function walletRelayVoiceSockets(deps: WalletRelayDeps) {
     message(socket: VoiceSocket, raw: string | Buffer) {
       // A take over carries PCM frames; the voices' frames are JSON text both ways, anything else isn't their shape.
       if (socket.data.mode === "phone")
-        return socket.data.phone?.message(typeof raw === "string" ? raw : new Uint8Array(raw));
+        return socket.data.phone?.message(
+          typeof raw === "string" ? raw : new Uint8Array(raw.buffer, raw.byteOffset, raw.byteLength),
+        );
       if (typeof raw === "string") socket.data.pipe?.message(raw);
     },
     close(socket: VoiceSocket) {

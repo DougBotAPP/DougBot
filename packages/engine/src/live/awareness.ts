@@ -1,11 +1,12 @@
 import { type PeerState, type PeerUser, readPeerState, sanitizePeerState } from "@dougbot/live/awareness";
 import {
   type AwarenessEntry,
+  applyAwarenessEntries,
   awarenessMessage,
   readAwarenessUpdate,
-  writeAwarenessUpdate,
 } from "@dougbot/live/protocol";
-import { Awareness, applyAwarenessUpdate, encodeAwarenessUpdate, removeAwarenessStates } from "y-protocols/awareness";
+import * as encoding from "lib0/encoding";
+import { Awareness, removeAwarenessStates } from "y-protocols/awareness";
 import type * as Y from "yjs";
 
 /**
@@ -169,23 +170,34 @@ export class DocPresence {
 
   /** The states of `clientIds` as awareness updates, split so each fits `maxBytes` once in base64. */
   encode(clientIds: readonly number[], maxBytes = AWARENESS_RELAY_BYTES): Uint8Array[] {
-    const known = clientIds.filter((id) => this.awareness.meta.has(id));
     const budget = Math.floor((maxBytes * 3) / 4) - 64;
     const parts: Uint8Array[] = [];
-    let batch: number[] = [];
+    let batch: Uint8Array[] = [];
     let size = 0;
-    for (const id of known) {
-      const one = encodeAwarenessUpdate(this.awareness, [id]).byteLength;
+    const flush = () => {
+      const encoder = encoding.createEncoder();
+      encoding.writeVarUint(encoder, batch.length);
+      for (const item of batch) encoding.writeUint8Array(encoder, item);
+      parts.push(encoding.toUint8Array(encoder));
+      batch = [];
+      size = 0;
+    };
+    for (const id of clientIds) {
+      const meta = this.awareness.meta.get(id);
+      if (!meta) continue;
+      const state = this.awareness.states.get(id) ?? null;
+      const entryEnc = encoding.createEncoder();
+      encoding.writeVarUint(entryEnc, id);
+      encoding.writeVarUint(entryEnc, meta.clock);
+      encoding.writeVarString(entryEnc, JSON.stringify(state));
+      const one = encoding.toUint8Array(entryEnc);
       // One state alone is under 4 KiB (`LIVE_LIMITS.awarenessBytes`), so it always fits a part of its own.
-      if (batch.length > 0 && size + one > budget) {
-        parts.push(encodeAwarenessUpdate(this.awareness, batch));
-        batch = [];
-        size = 0;
-      }
-      batch.push(id);
-      size += one;
+      // Reserve 2 bytes for the batch length varuint header.
+      if (batch.length > 0 && size + one.byteLength + 2 > budget) flush();
+      batch.push(one);
+      size += one.byteLength;
     }
-    if (batch.length > 0) parts.push(encodeAwarenessUpdate(this.awareness, batch));
+    if (batch.length > 0) flush();
     return parts;
   }
 
@@ -220,7 +232,7 @@ export class DocPresence {
       );
       kept.push({ clientId: entry.clientId, clock: entry.clock, state });
     }
-    if (kept.length > 0) applyAwarenessUpdate(this.awareness, writeAwarenessUpdate(kept), FROM_REPLICA);
+    if (kept.length > 0) applyAwarenessEntries(this.awareness, kept, FROM_REPLICA);
   }
 
   /** An agent's presence set by this process (`state` null: gone), at the clock its owner chose. */
@@ -232,7 +244,7 @@ export class DocPresence {
     const current = this.awareness.meta.get(clientId)?.clock ?? 0;
     // A later clock wins; a removal at the clock of the state it removes is taken too.
     const at = Math.max(clock, state === null ? current : current + 1);
-    applyAwarenessUpdate(this.awareness, writeAwarenessUpdate([{ clientId, clock: at, state }]), FROM_AGENT);
+    applyAwarenessEntries(this.awareness, [{ clientId, clock: at, state }], FROM_AGENT);
   }
 
   /** Who holds a client id. */

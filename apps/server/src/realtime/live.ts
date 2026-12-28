@@ -25,7 +25,7 @@ import { isLivePing, LIVE_CLOSE, LIVE_PONG, LIVE_PONG_UNSAVED, type LiveMode } f
 import type { Auth } from "../auth";
 import type { Logger } from "../logger";
 import { allowedOrigins } from "../routes/app/context";
-import { personUpgrade, UUID } from "./ws";
+import { isLiveSessionToken, personUpgrade, UUID } from "./ws";
 
 /**
  * Live files' sockets (ADR 0196 §3): `GET /api/live?orgId=<uuid>&fileId=<uuid>[&text=1]` carries one spreadsheet,
@@ -161,8 +161,16 @@ function fromBase64(text: string): Uint8Array | null {
   if (text.length === 0 || text.length % 4 !== 0 || !BASE64.test(text)) return null;
   return new Uint8Array(Buffer.from(text, "base64"));
 }
-const toBase64 = (bytes: Uint8Array) =>
-  Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength).toString("base64");
+/** Shared base64 cache keyed by `Uint8Array` frame reference so mobile (`text=1`) fanout encodes once per frame. */
+const base64Cache = new WeakMap<Uint8Array, string>();
+const toBase64 = (bytes: Uint8Array) => {
+  let encoded = base64Cache.get(bytes);
+  if (encoded === undefined) {
+    encoded = Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength).toString("base64");
+    base64Cache.set(bytes, encoded);
+  }
+  return encoded;
+};
 
 export function createLiveSockets(deps: LiveSocketDeps) {
   const origins = allowedOrigins(deps.config);
@@ -174,6 +182,9 @@ export function createLiveSockets(deps: LiveSocketDeps) {
   const perPerson = new Map<string, number>();
   /** Workspaces whose Drive changed, with their check due (`filesChangedMs`). */
   const drives = new Map<string, ReturnType<typeof setTimeout>>();
+  /** Ref-counted org and channel topic subscriptions shared across open live sockets. */
+  const orgSubs = new Map<string, { off: Unsubscribe; sockets: Set<Socket> }>();
+  const channelSubs = new Map<string, { off: Unsubscribe; sockets: Set<Socket> }>();
   let stopping = false;
   // Pub/sub was deaf for a while (ADR 0010): an event that changed someone's access may have been missed, so every
   // socket reads its access again now instead of at its next period. The documents catch up on their own (`LiveDocs`).
@@ -242,9 +253,8 @@ export function createLiveSockets(deps: LiveSocketDeps) {
     d.sessionCheckStartedAt = Date.now();
     const check = (async () => {
       try {
-        const { internalAdapter } = await deps.auth.$context;
-        const found = await internalAdapter.findSession(d.sessionToken);
-        if (!found || found.session.userId !== d.userId || found.session.expiresAt <= new Date()) {
+        const ok = await isLiveSessionToken(deps.db, d.sessionToken, d.userId);
+        if (!ok) {
           shut(ws, LIVE_CLOSE.forbidden, "session revoked");
           return false;
         }
@@ -291,15 +301,35 @@ export function createLiveSockets(deps: LiveSocketDeps) {
     d.channelOff = null;
     d.channelId = channelId;
     if (!channelId) return;
-    d.channelOff = deps.pubsub.subscribe(channelTopic(channelId), (event) => {
-      const id =
-        event.type === "artifact.updated"
-          ? (event.artifact as { id?: unknown } | undefined)?.id
-          : event.type === "artifact.deleted"
-            ? event.artifactId
-            : undefined;
-      if (id === d.fileId) soon(ws);
-    });
+    let entry = channelSubs.get(channelId);
+    if (!entry) {
+      const members = new Set<Socket>();
+      const off = deps.pubsub.subscribe(channelTopic(channelId), (event) => {
+        const id =
+          event.type === "artifact.updated"
+            ? (event.artifact as { id?: unknown } | undefined)?.id
+            : event.type === "artifact.deleted"
+              ? event.artifactId
+              : undefined;
+        if (typeof id !== "string") return;
+        for (const sock of members) {
+          if (!sock.data.ended && sock.data.fileId === id) soon(sock);
+        }
+      });
+      entry = { off, sockets: members };
+      channelSubs.set(channelId, entry);
+    }
+    entry.sockets.add(ws);
+    let removed = false;
+    d.channelOff = () => {
+      if (removed) return;
+      removed = true;
+      entry.sockets.delete(ws);
+      if (entry.sockets.size === 0 && channelSubs.get(channelId) === entry) {
+        channelSubs.delete(channelId);
+        entry.off();
+      }
+    };
   }
 
   /** Access read again soon: what came meanwhile shares one check. */
@@ -403,30 +433,62 @@ export function createLiveSockets(deps: LiveSocketDeps) {
   /** The workspace's events that may change what the person may do in the file. */
   function listen(ws: Socket) {
     const d = ws.data;
-    d.listeners.push(
-      deps.pubsub.subscribe(orgTopic(d.orgId), (raw) => {
-        if (d.ended) return;
+    const orgId = d.orgId;
+    let entry = orgSubs.get(orgId);
+    if (!entry) {
+      const members = new Set<Socket>();
+      const off = deps.pubsub.subscribe(orgTopic(orgId), (raw) => {
+        if (members.size === 0) return;
         const event = raw as unknown as OrgEvent;
         if (event.type === "membership.revoked") {
-          if (event.userId !== d.userId) return;
-          // Out of the workspace: closed at once, outside the publisher's call stack (in-memory pub/sub delivers
-          // synchronously). Out of a conversation: the file may still be theirs to read some other way.
-          if (!event.channelId) return queueMicrotask(() => shut(ws, LIVE_CLOSE.forbidden, "membership revoked"));
-          if (event.channelId === d.channelId) soon(ws);
+          for (const sock of [...members]) {
+            const sd = sock.data;
+            if (sd.ended || event.userId !== sd.userId) continue;
+            // Out of the workspace: closed at once, outside the publisher's call stack (in-memory pub/sub delivers
+            // synchronously). Out of a conversation: the file may still be theirs to read some other way.
+            if (!event.channelId) {
+              queueMicrotask(() => shut(sock, LIVE_CLOSE.forbidden, "membership revoked"));
+              continue;
+            }
+            if (event.channelId === sd.channelId) soon(sock);
+          }
           return;
         }
         if (event.type === "channel.archived") {
-          if (event.channelId === d.channelId) soon(ws);
+          for (const sock of members) {
+            if (!sock.data.ended && event.channelId === sock.data.channelId) soon(sock);
+          }
           return;
         }
         if (event.type !== "org.broadcast") return;
         const inner = event.event;
-        if (closesWorkspace(inner)) return queueMicrotask(() => shut(ws, LIVE_CLOSE.forbidden, "organization closed"));
+        if (closesWorkspace(inner)) {
+          for (const sock of [...members]) {
+            if (!sock.data.ended) queueMicrotask(() => shut(sock, LIVE_CLOSE.forbidden, "organization closed"));
+          }
+          return;
+        }
         // Being deleted (read-only from now on), or its standing changed some other way.
-        if (inner.type === "org.deleting" || inner.type === "org.standing") return soon(ws);
-        if (inner.type === "artifacts.changed") filesChanged(d.orgId);
-      }),
-    );
+        if (inner.type === "org.deleting" || inner.type === "org.standing") {
+          for (const sock of members) if (!sock.data.ended) soon(sock);
+          return;
+        }
+        if (inner.type === "artifacts.changed") filesChanged(orgId);
+      });
+      entry = { off, sockets: members };
+      orgSubs.set(orgId, entry);
+    }
+    entry.sockets.add(ws);
+    let removed = false;
+    d.listeners.push(() => {
+      if (removed) return;
+      removed = true;
+      entry.sockets.delete(ws);
+      if (entry.sockets.size === 0 && orgSubs.get(orgId) === entry) {
+        orgSubs.delete(orgId);
+        entry.off();
+      }
+    });
     watchChannel(ws, d.channelId);
   }
 
@@ -582,7 +644,8 @@ export function createLiveSockets(deps: LiveSocketDeps) {
         pumping: false,
         wake: null,
         lastPong: 0,
-        sessionValidatedAt: 0,
+        // `personUpgrade` just verified the session against Postgres (`disableCookieCache: true`).
+        sessionValidatedAt: now,
         sessionCheck: null,
         sessionCheckStartedAt: 0,
         checking: false,
@@ -614,7 +677,7 @@ export function createLiveSockets(deps: LiveSocketDeps) {
       // Two upgrades raced past the count.
       if (open > limits.perPerson) return shut(ws, LIVE_CLOSE.tooMany, "too many files open");
       try {
-        if (!(await liveSession(ws, true))) return;
+        if (!(await liveSession(ws, false))) return;
         listen(ws);
         const session: LiveSession = await deps.docs.join(d.orgId, d.fileId, connOf(ws));
         if (d.ended) {

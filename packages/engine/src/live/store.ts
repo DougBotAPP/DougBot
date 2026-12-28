@@ -1,4 +1,4 @@
-import { and, asc, type Database, type Executor, eq, gt, lte, schema, sql } from "@dougbot/db";
+import { and, asc, type Database, type Executor, eq, gt, inArray, lte, schema, sql } from "@dougbot/db";
 import * as Y from "yjs";
 import { UUID } from "../authority";
 import { NotFoundError } from "../errors";
@@ -109,6 +109,32 @@ async function liveDocHead(db: Executor, orgId: string, fileId: string) {
   return row ?? null;
 }
 
+/**
+ * Auto-commit batched head/compaction read for all hosted documents on this process (avoids N per-document
+ * `REPEATABLE READ` transactions every `tailCheckMs` when nothing changed).
+ */
+export async function readLiveDocHeads(
+  db: Executor,
+  fileIds: readonly string[],
+): Promise<Map<string, { orgId: string; headSeq: number; compactedSeq: number }>> {
+  const out = new Map<string, { orgId: string; headSeq: number; compactedSeq: number }>();
+  const validIds = fileIds.filter((id) => UUID.test(id));
+  if (validIds.length === 0) return out;
+  const rows = await db
+    .select({
+      artifactId: liveDocs.artifactId,
+      orgId: liveDocs.orgId,
+      headSeq: liveDocs.headSeq,
+      compactedSeq: liveDocs.compactedSeq,
+    })
+    .from(liveDocs)
+    .where(inArray(liveDocs.artifactId, validIds));
+  for (const row of rows) {
+    out.set(row.artifactId, { orgId: row.orgId, headSeq: row.headSeq, compactedSeq: row.compactedSeq });
+  }
+  return out;
+}
+
 /** The compacted state alone, decoded (empty when the row is gone). */
 async function compactedState(db: Executor, fileId: string): Promise<Uint8Array> {
   const [row] = await db.select({ state: liveDocs.state }).from(liveDocs).where(eq(liveDocs.artifactId, fileId));
@@ -151,15 +177,37 @@ export async function loadHeadDoc(db: Database, orgId: string, fileId: string) {
   return { doc: docOf(stored.state, stored.changes), seq: stored.seq, row: stored.row };
 }
 
-/** The head as one update (merged without building the document): a first load over HTTP. */
+/** Above this delta count, folding via a single `Y.Doc.transact` avoids `Y.mergeUpdates`'s quadratic blowup. */
+const MERGE_TRANSACT_THRESHOLD = 64;
+
+/** The head as one update (merged without building the document for small tails): a first load over HTTP. */
 export async function loadHeadState(db: Database, orgId: string, fileId: string) {
   const stored = await loadStored(db, orgId, fileId);
   if (!stored) return null;
   const parts = [stored.state, ...stored.changes.map((c) => c.update)].filter((p) => p.byteLength > 0);
   let state: Uint8Array;
-  if (parts.length === 0) state = Y.encodeStateAsUpdate(new Y.Doc());
-  else if (parts.length === 1) state = parts[0] as Uint8Array;
-  else state = Y.mergeUpdates(parts);
+  if (parts.length === 0) {
+    const empty = new Y.Doc();
+    try {
+      state = Y.encodeStateAsUpdate(empty);
+    } finally {
+      empty.destroy();
+    }
+  } else if (parts.length === 1) {
+    state = parts[0] as Uint8Array;
+  } else if (parts.length >= MERGE_TRANSACT_THRESHOLD) {
+    const doc = new Y.Doc();
+    try {
+      doc.transact(() => {
+        for (const part of parts) Y.applyUpdate(doc, part);
+      });
+      state = Y.encodeStateAsUpdate(doc);
+    } finally {
+      doc.destroy();
+    }
+  } else {
+    state = Y.mergeUpdates(parts);
+  }
   return { state, seq: stored.seq, row: stored.row };
 }
 
