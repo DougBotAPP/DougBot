@@ -25,13 +25,16 @@ export const MIN_BYTES = 1024;
 export async function compressFile(file: string) {
   const bytes = await readFile(file);
   if (bytes.length < MIN_BYTES) return;
+  const html = file.endsWith(".html");
   const large = bytes.length >= LARGE_ASSET_BYTES;
+  // Entry HTML documents (index.html, .landing/*.html) are small and uncached first-byte payloads; keep max Brotli density.
+  const brotliQuality = html ? constants.BROTLI_MAX_QUALITY : large ? BROTLI_COLD_QUALITY : BROTLI_HOT_QUALITY;
   const [zst, br, gzipped] = await Promise.all([
     zstd(bytes, { params: { [constants.ZSTD_c_compressionLevel]: ZSTD_BUILD_LEVEL } }),
     brotli(bytes, {
       params: {
         [constants.BROTLI_PARAM_MODE]: constants.BROTLI_MODE_TEXT,
-        [constants.BROTLI_PARAM_QUALITY]: large ? BROTLI_COLD_QUALITY : BROTLI_HOT_QUALITY,
+        [constants.BROTLI_PARAM_QUALITY]: brotliQuality,
         [constants.BROTLI_PARAM_SIZE_HINT]: bytes.length,
       },
     }),

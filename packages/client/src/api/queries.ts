@@ -1629,6 +1629,20 @@ export { cardsInto, seedCards };
  * reads ask only for `after` (`NEWER_READ_MARGIN_MS` before the newest kept message) and fall back to a whole page if
  * `newer.length === MESSAGES_PAGE`.
  */
+/**
+ * Shallow reference-preserving `structuralSharing` for message lists: keeps the previous array reference when
+ * every element is already identical (e.g. `useThreadMessages` `placeholderData: () => [root]` or unchanged
+ * refetches) without recursively deep-diffing thousands of cached `Message` objects via `replaceEqualDeep`.
+ */
+function shareMessageList(oldData: unknown, newData: unknown): unknown {
+  if (oldData === newData) return oldData;
+  if (!Array.isArray(oldData) || !Array.isArray(newData) || oldData.length !== newData.length) return newData;
+  for (let i = 0; i < oldData.length; i++) {
+    if (oldData[i] !== newData[i]) return newData;
+  }
+  return oldData;
+}
+
 export const messagesQuery = (api: ApiClient, orgId: string, channelId: string) =>
   queryOptions({
     queryKey: keys.messages(orgId, channelId),
@@ -1664,9 +1678,9 @@ export const messagesQuery = (api: ApiClient, orgId: string, channelId: string) 
     staleTime: 30_000,
     gcTime: CHAT_KEPT_MS,
     retryDelay: 300,
-    // `withNewer` and `withLocalCopies` already preserve message object references; skipping TanStack Query's
-    // recursive `replaceEqualDeep` avoids deep-diffing thousands of cached messages on every refetch.
-    structuralSharing: false,
+    // `withNewer` and `withLocalCopies` already preserve message object references; shallow reference sharing avoids
+    // recursively deep-diffing thousands of cached messages via `replaceEqualDeep` on every refetch.
+    structuralSharing: shareMessageList,
   });
 
 /**
@@ -5084,8 +5098,9 @@ export const threadMessagesQuery = (api: ApiClient, orgId: string, channelId: st
     },
     staleTime: 30_000,
     refetchOnMount: "always",
-    // `withLocalCopies` preserves cached message references; skip recursive deep-diffing on thread refetches.
-    structuralSharing: false,
+    // Shallow reference sharing keeps `placeholderData: () => [root]` stable for `useSyncExternalStore` while
+    // avoiding recursive deep-diffing on thread refetches.
+    structuralSharing: shareMessageList,
   });
 
 export function useThreadMessages(orgId: string, channelId: string | undefined, rootId: string) {

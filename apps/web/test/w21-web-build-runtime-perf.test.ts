@@ -256,8 +256,8 @@ describe("head-order critical boot modulepreloads", () => {
   });
 });
 
-describe("message queries structuralSharing disabled", () => {
-  test("messagesQuery and threadMessagesQuery disable structuralSharing while keeping refetch results accurate", async () => {
+describe("message queries shallow structuralSharing", () => {
+  test("messagesQuery and threadMessagesQuery use shallow reference structuralSharing that keeps placeholderData stable without deep-diffing", async () => {
     const mkMsg = (i: number): Message => ({
       id: `m-${i}`,
       channelId: "c1",
@@ -269,7 +269,9 @@ describe("message queries structuralSharing disabled", () => {
       meta: {},
       createdAt: new Date(1_700_000_000_000 + i * 1000).toISOString(),
     });
-    const list = [mkMsg(1), mkMsg(2)];
+    const m1 = mkMsg(1);
+    const m2 = mkMsg(2);
+    const list = [m1, m2];
     const api = {
       chat: {
         messages: async () => list,
@@ -278,8 +280,19 @@ describe("message queries structuralSharing disabled", () => {
 
     const msgOpts = messagesQuery(api, "o1", "c1");
     const threadOpts = threadMessagesQuery(api, "o1", "c1", "m-1");
-    expect(msgOpts.structuralSharing).toBe(false);
-    expect(threadOpts.structuralSharing).toBe(false);
+    expect(typeof msgOpts.structuralSharing).toBe("function");
+    expect(typeof threadOpts.structuralSharing).toBe("function");
+    const share = msgOpts.structuralSharing as (oldData: unknown, newData: unknown) => unknown;
+    expect(threadOpts.structuralSharing).toBe(share);
+
+    // Same-element fresh array (e.g. `placeholderData: () => [root]`) preserves previous reference.
+    const prevPlaceholder = [m1];
+    expect(share(prevPlaceholder, [m1])).toBe(prevPlaceholder);
+    // Different length or changed element reference returns the new array directly without deep traversal.
+    const appended = [m1, m2];
+    expect(share(prevPlaceholder, appended)).toBe(appended);
+    const updated = [m1, { ...m2, body: "edited" }];
+    expect(share(appended, updated)).toBe(updated);
 
     const qc = new QueryClient();
     const fetched = await qc.fetchQuery(msgOpts);
