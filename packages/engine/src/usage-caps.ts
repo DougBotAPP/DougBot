@@ -14,7 +14,7 @@ import { actingFor } from "./audit-chain";
  */
 
 import type { PubSub } from "@dougbot/adapters";
-import { and, type Database, type Executor, eq, gte, inArray, isNull, lt, schema, sql } from "@dougbot/db";
+import { and, type Database, type Executor, eq, inArray, isNull, rowsOf, schema, sql } from "@dougbot/db";
 import { z } from "zod";
 import { getAgent } from "./agents";
 import { recordAudit } from "./audit";
@@ -24,10 +24,8 @@ import { notify } from "./notifications";
 import { can, requirePermission } from "./organizations";
 import { enqueue } from "./outbox";
 import { maySql } from "./permissions";
-import { monthStartUtc } from "./usage";
-import { WEB_USAGE_PROVIDER } from "./web-tools";
 
-const { agents, organizationMembers, organizationSettings, organizations, outbox, usageRecords } = schema;
+const { agents, organizationMembers, organizationSettings, organizations, outbox } = schema;
 
 /** Percentage at which a quiet amber warning bar and single structured log line fire. */
 export const USAGE_CAP_WARN_PERCENT = 80;
@@ -416,50 +414,86 @@ export async function orgUsageCaps(db: Executor, orgId: string): Promise<UsageCa
   })) as UsageCapsConfig;
 }
 
-/** Aggregates today's & this month's UTC usage across `usage_records` for the org and every agent in one query. */
-export async function orgUsageCapTotals(db: Executor, orgId: string, now = new Date()): Promise<OrgUsageCapTotals> {
-  // A read begun before midnight can already see calls recorded after the reset.
-  const today = and(
-    gte(usageRecords.createdAt, dayStartUtc(now)),
-    lt(usageRecords.createdAt, capPeriodEnd("day", now)),
-  );
-  const rows = await db
-    .select({
-      agentId: usageRecords.agentId,
-      dayNano: sql<string>`coalesce(sum(${usageRecords.costNanoUsd}) filter (where ${today}), 0)`,
-      monthNano: sql<string>`coalesce(sum(${usageRecords.costNanoUsd}), 0)`,
-      dayTokens: sql<string>`coalesce(sum(${usageRecords.inputTokens} + ${usageRecords.outputTokens}) filter (where ${today}), 0)`,
-      monthTokens: sql<string>`coalesce(sum(${usageRecords.inputTokens} + ${usageRecords.outputTokens}), 0)`,
-    })
-    .from(usageRecords)
-    .where(
-      and(
-        eq(usageRecords.orgId, orgId),
-        gte(usageRecords.createdAt, monthStartUtc(now)),
-        lt(usageRecords.createdAt, capPeriodEnd("month", now)),
-        sql`${usageRecords.provider} <> ${WEB_USAGE_PROVIDER}`,
-      ),
-    )
-    .groupBy(usageRecords.agentId);
+const NIL_AGENT_KEY = "00000000-0000-0000-0000-000000000000";
+
+/**
+ * Reads today's & this month's UTC usage for the org and every active agent from the O(1)
+ * trigger-maintained `dougbot_rollups.usage_cap_rollups` table via primary-key index probes.
+ * When `onlyAgentId` is passed (no workspace caps configured), restricts the read to that agent's 2 rows.
+ */
+export async function orgUsageCapTotals(
+  db: Executor,
+  orgId: string,
+  now = new Date(),
+  onlyAgentId?: string | null,
+): Promise<OrgUsageCapTotals> {
+  const dayStart = dayKeyUtc(now);
+  const monthStart = `${monthKeyUtc(now)}-01`;
+  const result = onlyAgentId
+    ? await db.execute(sql`
+        select
+          nullif(agent_key, ${NIL_AGENT_KEY}::uuid) as agent_id,
+          coalesce(sum(cost_nano_usd) filter (where period_kind = 'd'), 0)::bigint as day_nano,
+          coalesce(sum(cost_nano_usd) filter (where period_kind = 'm'), 0)::bigint as month_nano,
+          coalesce(sum(tokens) filter (where period_kind = 'd'), 0)::bigint as day_tokens,
+          coalesce(sum(tokens) filter (where period_kind = 'm'), 0)::bigint as month_tokens
+        from (
+          select period_kind, agent_key, cost_nano_usd, tokens
+          from dougbot_rollups.usage_cap_rollups
+          where org_id = ${orgId}::uuid and period_kind = 'd' and period_start = ${dayStart}::date
+            and agent_key = ${onlyAgentId}::uuid and row_count > 0
+          union all
+          select period_kind, agent_key, cost_nano_usd, tokens
+          from dougbot_rollups.usage_cap_rollups
+          where org_id = ${orgId}::uuid and period_kind = 'm' and period_start = ${monthStart}::date
+            and agent_key = ${onlyAgentId}::uuid and row_count > 0
+        ) r
+        group by agent_key
+      `)
+    : await db.execute(sql`
+        select
+          nullif(agent_key, ${NIL_AGENT_KEY}::uuid) as agent_id,
+          coalesce(sum(cost_nano_usd) filter (where period_kind = 'd'), 0)::bigint as day_nano,
+          coalesce(sum(cost_nano_usd) filter (where period_kind = 'm'), 0)::bigint as month_nano,
+          coalesce(sum(tokens) filter (where period_kind = 'd'), 0)::bigint as day_tokens,
+          coalesce(sum(tokens) filter (where period_kind = 'm'), 0)::bigint as month_tokens
+        from (
+          select period_kind, agent_key, cost_nano_usd, tokens
+          from dougbot_rollups.usage_cap_rollups
+          where org_id = ${orgId}::uuid and period_kind = 'd' and period_start = ${dayStart}::date and row_count > 0
+          union all
+          select period_kind, agent_key, cost_nano_usd, tokens
+          from dougbot_rollups.usage_cap_rollups
+          where org_id = ${orgId}::uuid and period_kind = 'm' and period_start = ${monthStart}::date and row_count > 0
+        ) r
+        group by agent_key
+      `);
+  const rows = rowsOf<{
+    agent_id: string | null;
+    day_nano: string | number;
+    month_nano: string | number;
+    day_tokens: string | number;
+    month_tokens: string | number;
+  }>(result);
 
   const workspace = emptyBucket();
   const agentMap = new Map<string, CapUsageBucket>();
-  const toUsd = (nanoRaw: string) => Math.round(Number(nanoRaw)) / 1e9;
-  const toTokens = (tokRaw: string) => Math.max(0, Math.round(Number(tokRaw)));
+  const toUsd = (nanoRaw: string | number) => Math.round(Number(nanoRaw)) / 1e9;
+  const toTokens = (tokRaw: string | number) => Math.max(0, Math.round(Number(tokRaw)));
 
   for (const r of rows) {
     const bucket: CapUsageBucket = {
-      dayUsd: toUsd(r.dayNano),
-      monthUsd: toUsd(r.monthNano),
-      dayTokens: toTokens(r.dayTokens),
-      monthTokens: toTokens(r.monthTokens),
+      dayUsd: toUsd(r.day_nano),
+      monthUsd: toUsd(r.month_nano),
+      dayTokens: toTokens(r.day_tokens),
+      monthTokens: toTokens(r.month_tokens),
     };
     workspace.dayUsd = Math.round((workspace.dayUsd + bucket.dayUsd) * 1e9) / 1e9;
     workspace.monthUsd = Math.round((workspace.monthUsd + bucket.monthUsd) * 1e9) / 1e9;
     workspace.dayTokens += bucket.dayTokens;
     workspace.monthTokens += bucket.monthTokens;
-    if (r.agentId) {
-      agentMap.set(r.agentId, bucket);
+    if (r.agent_id) {
+      agentMap.set(r.agent_id, bucket);
     }
   }
   return { workspace, agents: agentMap };
@@ -845,9 +879,11 @@ export async function recordUsageCapActivity(
 ) {
   try {
     const config = await orgUsageCaps(db, orgId);
-    if (!anyUsageCap(config)) return;
+    const hasWs = anyLimits(config.workspace);
+    const hasAgent = Boolean(agentId && anyLimits(config.agents[agentId]));
+    if (!hasWs && !hasAgent) return;
     const now = options.now ?? new Date();
-    const totals = await orgUsageCapTotals(db, orgId, now);
+    const totals = await orgUsageCapTotals(db, orgId, now, hasWs ? null : agentId);
     const states = evaluateUsageCaps(config, totals, now, agentId);
     await recordCapMarks(db, orgId, states, config.stops, { ...options, alertPercents: config.alertPercents });
   } catch {
@@ -875,9 +911,11 @@ export async function checkUsageCap(
   options: { agentId?: string | null; personWaiting: boolean; now?: Date; log?: UsageCapLog },
 ): Promise<UsageCapCheckResult> {
   const config = await orgUsageCaps(db, orgId);
-  if (!anyUsageCap(config)) return { stops: config.stops, states: [], blocked: null };
+  const hasWs = anyLimits(config.workspace);
+  const hasAgent = Boolean(options.agentId && anyLimits(config.agents[options.agentId]));
+  if (!hasWs && !hasAgent) return { stops: config.stops, states: [], blocked: null };
   const now = options.now ?? new Date();
-  const totals = await orgUsageCapTotals(db, orgId, now);
+  const totals = await orgUsageCapTotals(db, orgId, now, hasWs ? null : options.agentId);
   const states = evaluateUsageCaps(config, totals, now, options.agentId);
   const candidate = blockingCap(states);
   const blocked = options.personWaiting && config.stops !== "everything" ? null : candidate;
