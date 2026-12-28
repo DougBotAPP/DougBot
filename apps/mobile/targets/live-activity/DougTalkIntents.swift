@@ -10,7 +10,7 @@ import Foundation
 enum DougTalk {
   static let pressed = Notification.Name("doug.talk.pressed")
 
-  struct Agent: Codable {
+  struct Agent: Codable, Sendable {
     let place: String
     let orgId: String
     let id: String
@@ -18,7 +18,7 @@ enum DougTalk {
     let workspace: String
   }
 
-  struct Config: Codable {
+  struct Config: Codable, Sendable {
     let enabled: Bool
     let mode: String
     let agentName: String?
@@ -26,15 +26,45 @@ enum DougTalk {
   }
 
   /// `group.<the app's bundle id>`, the group the share extension already has.
-  static var defaults: UserDefaults {
+  nonisolated(unsafe) static let defaults: UserDefaults = {
     guard var id = Bundle.main.bundleIdentifier else { return .standard }
     if Bundle.main.bundlePath.hasSuffix(".appex"), let dot = id.lastIndex(of: ".") { id = String(id[..<dot]) }
     return UserDefaults(suiteName: "group.\(id)") ?? .standard
+  }()
+
+  private final class ConfigCache: @unchecked Sendable {
+    private let lock = NSLock()
+    private var cachedData: Data?
+    private var cachedConfig: Config?
+
+    func read(from data: Data?) -> Config? {
+      guard let data else {
+        lock.lock()
+        cachedData = nil
+        cachedConfig = nil
+        lock.unlock()
+        return nil
+      }
+      lock.lock()
+      if cachedData == data {
+        let hit = cachedConfig
+        lock.unlock()
+        return hit
+      }
+      lock.unlock()
+      let decoded = try? JSONDecoder().decode(Config.self, from: data)
+      lock.lock()
+      cachedData = data
+      cachedConfig = decoded
+      lock.unlock()
+      return decoded
+    }
   }
 
+  private static let configCache = ConfigCache()
+
   static var config: Config? {
-    guard let data = defaults.data(forKey: "doug.talk.config") else { return nil }
-    return try? JSONDecoder().decode(Config.self, from: data)
+    configCache.read(from: defaults.data(forKey: "doug.talk.config"))
   }
 
   /// The link a widget opens. `k` proves that it came from this phone: a site can open the link, never with it.
@@ -92,7 +122,8 @@ struct DougAgentQuery: EntityStringQuery {
   private var all: [DougAgentEntity] { (DougTalk.config?.agents ?? []).map(DougAgentEntity.init) }
 
   func entities(for identifiers: [DougAgentEntity.ID]) async throws -> [DougAgentEntity] {
-    all.filter { identifiers.contains($0.id) }
+    let wanted = Set(identifiers)
+    return all.filter { wanted.contains($0.id) }
   }
 
   func entities(matching string: String) async throws -> [DougAgentEntity] {

@@ -6,7 +6,8 @@
 //   node harness/shoot-all.mjs --render-mocks /path/to/phone.html --out mocks [--keys wslista,wssheet]
 //   node harness/shoot-all.mjs --out shots --mocks mocks                     # and the SSIM table (shots/ssim.json)
 import { spawn, spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { SCREENS, STEPS } from "./screens.mjs";
@@ -74,33 +75,58 @@ if (renderMocks) {
 }
 
 const chosen = SCREENS.filter((s) => only.length === 0 || only.includes(s.name));
-// A first visit warms the bundle, so the first real photo isn't of the splash.
-await shoot(themes[0], [`warm=${web}/`]);
-await Promise.all(
-  themes.map(async (theme) => {
-    const plain = chosen.filter((s) => !s.step && !s.drag).map((s) => `${s.name}-${theme}=${web}${s.path}`);
-    if (plain.length) await shoot(theme, plain);
-    for (const s of chosen.filter((x) => x.step)) {
-      const step = s.step === "search" ? STEPS.search(s.words ?? "") : STEPS[s.step];
-      await shoot(theme, [`${s.name}-${theme}=${web}${s.path}`], ["--eval", step]);
-    }
-    for (const s of chosen.filter((x) => x.drag))
-      await shoot(theme, [`${s.name}-${theme}=${web}${s.path}`], ["--drag", s.drag]);
-  }),
-);
+// One Chrome per theme: warm + plain + step + drag jobs all run in a single `--jobs-file` batch.
+if (chosen.length > 0) {
+  await Promise.all(
+    themes.map(async (theme, themeIdx) => {
+      const jobs = [{ name: "warm", url: `${web}/`, skipSave: themeIdx > 0 }];
+      for (const s of chosen) {
+        const job = { name: `${s.name}-${theme}`, url: `${web}${s.path}` };
+        if (s.step) job.eval = s.step === "search" ? STEPS.search(s.words ?? "") : STEPS[s.step];
+        if (s.drag) job.drag = s.drag;
+        jobs.push(job);
+      }
+      const jobsFile = join(tmpdir(), `shoot-jobs-${process.pid}-${theme}-${Date.now()}.json`);
+      writeFileSync(jobsFile, JSON.stringify(jobs));
+      try {
+        await shoot(theme, [], ["--jobs-file", jobsFile]);
+      } finally {
+        rmSync(jobsFile, { force: true });
+      }
+    }),
+  );
+}
 
 if (mocks) {
-  const table = [];
+  const entries = [];
   for (const s of chosen) {
     const against = s.mock ?? s.like;
     for (const theme of themes) {
       const shot = join(out, `${s.name}-${theme}.png`);
       const mock = join(resolve(mocks), `${against}-${theme}.png`);
       if (!existsSync(shot) || !existsSync(mock)) continue;
-      const r = spawnSync("python3", [join(here, "ssim.py"), shot, mock], { encoding: "utf8" });
-      table.push({ screen: s.name, theme, against, mocked: Boolean(s.mock), ssim: Number(r.stdout.trim()) || null });
+      entries.push({ screen: s.name, theme, against, mocked: Boolean(s.mock), shot, mock });
     }
   }
+  let scores = [];
+  if (entries.length > 0) {
+    const r = spawnSync("python3", [join(here, "ssim.py"), "--batch"], {
+      input: JSON.stringify(entries.map((e) => [e.shot, e.mock])),
+      encoding: "utf8",
+    });
+    if (r.status === 0 && r.stdout.trim()) {
+      try {
+        scores = JSON.parse(r.stdout);
+      } catch {}
+    }
+  }
+  const table = entries.map((e, i) => ({
+    screen: e.screen,
+    theme: e.theme,
+    against: e.against,
+    mocked: e.mocked,
+    ssim: typeof scores[i] === "number" ? scores[i] : null,
+  }));
   writeFileSync(join(out, "ssim.json"), `${JSON.stringify(table, null, 2)}\n`);
   for (const row of table)
     console.log(

@@ -16,7 +16,7 @@ import { SETTINGS_FIXTURES } from "./areas/settings";
 import { TABS_FIXTURES } from "./areas/tabs";
 import { TOOLS_FIXTURES } from "./areas/tools";
 import { VOICE_AUDIO, VOICE_FIXTURES, WA_PICTURES } from "./areas/voice";
-import { readDefaults } from "./defaults";
+import { createRouteMatcher, readDefaults } from "./defaults";
 import { AURORA, FIXTURES as CORE, IMAGES, IPE, imageOfArtifact, ME, REVIEWS, SESSION, VENTO } from "./fixtures";
 
 /** Each area's answers (`areas/`) before the core's, so an area may answer a route the core answers too. */
@@ -37,6 +37,17 @@ const FIXTURES = [
 const port = Number(process.argv[2] ?? 8098);
 const repoRoot = join(import.meta.dir, "../../..");
 const { routes: defaults, fill } = readDefaults(repoRoot);
+const matchDefault = createRouteMatcher(defaults);
+const EMPTY_FIXTURES: typeof FIXTURES = [];
+const fixturesByMethod = new Map<string, typeof FIXTURES>();
+for (const fixture of FIXTURES) {
+  let bucket = fixturesByMethod.get(fixture.method);
+  if (!bucket) {
+    bucket = [];
+    fixturesByMethod.set(fixture.method, bucket);
+  }
+  bucket.push(fixture);
+}
 const quiet = process.env.HARNESS_QUIET === "1";
 
 const cors = (req: Request): Record<string, string> => ({
@@ -73,8 +84,13 @@ const PORTAL_ROUTE = /^\/api\/app\/organizations\/[^/]+\/portal(?:\/|$)/;
 
 /** `HARNESS_SIGNED_OUT=1`: no session, so the app opens on Entrar (its first screen and the e-mail behind it). */
 const signedOut = process.env.HARNESS_SIGNED_OUT === "1";
-const me = () =>
-  portalElsewhere ? { ...ME, organizations: ME.organizations.map((o) => ({ ...o, portal: false })) } : ME;
+const ME_BODY = portalElsewhere ? { ...ME, organizations: ME.organizations.map((o) => ({ ...o, portal: false })) } : ME;
+const MARK_ROUTE = /^\/(connectors|brands)\/([a-z0-9-]+)\.svg$/;
+const ARTIFACT_FILE_ROUTE = /^\/api\/app\/organizations\/[^/]+\/artifacts\/([^/]+)\/(file|picture)$/;
+const REVIEW_SLIDE_ROUTE = /^\/api\/app\/organizations\/[^/]+\/video-reviews\/([^/]+)\/versions\/(\d+)\/pages\/1$/;
+const WA_FILE_ROUTE = /\/whatsapp\/accounts\/[^/]+\/messages\/([^/]+)\/(file|thumb)$/;
+const VOICE_AUDIO_FILE = join(tmpdir(), "dougbot-harness-voice.m4a");
+let voiceAudioReady = false;
 
 /**
  * The person's sidebar view (pins and their own categories, `SidebarView`), kept in memory so a category made on a
@@ -122,14 +138,14 @@ Bun.serve({
       return new Response(svg, { headers: { "content-type": "image/svg+xml", ...cors(req) } });
     }
     // The apps' marks the web serves (`/connectors/instagram.svg`, `/brands/canva.svg`), from the web's own files.
-    const mark = path.match(/^\/(connectors|brands)\/([a-z0-9-]+)\.svg$/);
+    const mark = path.match(MARK_ROUTE);
     if (mark) {
       const file = Bun.file(new URL(`../../web/public/${mark[1]}/${mark[2]}.svg`, import.meta.url));
       return new Response(file, { headers: { "content-type": "image/svg+xml", ...cors(req) } });
     }
     // A file's bytes and its picture (`…/artifacts/{id}/file`, `…/picture`): the sample picture behind it.
-    const fileOf = path.match(/^\/api\/app\/organizations\/[^/]+\/artifacts\/([^/]+)\/(file|picture)$/);
-    const slide = path.match(/^\/api\/app\/organizations\/[^/]+\/video-reviews\/([^/]+)\/versions\/(\d+)\/pages\/1$/);
+    const fileOf = path.match(ARTIFACT_FILE_ROUTE);
+    const slide = path.match(REVIEW_SLIDE_ROUTE);
     if (fileOf || slide) {
       const cover = slide && REVIEWS.find((r) => r.id === slide[1] && r.version === Number(slide[2]))?.cover;
       const svg = imageOfArtifact(fileOf?.[1] ?? cover ?? "");
@@ -145,7 +161,7 @@ Bun.serve({
       return json(req, { error: { code: "internal", message: "harness: failing on purpose" } }, 500);
     }
     // A WhatsApp photo, or a video's first frame: the sample picture behind it (`WA_PICTURES`).
-    const waFile = path.match(/\/whatsapp\/accounts\/[^/]+\/messages\/([^/]+)\/(file|thumb)$/);
+    const waFile = path.match(WA_FILE_ROUTE);
     const waPicture = waFile ? WA_PICTURES[waFile[1] ?? ""] : undefined;
     if (
       req.method === "GET" &&
@@ -156,32 +172,34 @@ Bun.serve({
     }
     // A voice message's audio (WhatsApp's and the app's): a short tone, made once by ffmpeg in the system's temp.
     if (req.method === "GET" && VOICE_AUDIO.some((p) => p.test(path))) {
-      const file = join(tmpdir(), "dougbot-harness-voice.m4a");
-      if (!existsSync(file)) {
-        Bun.spawnSync([
-          "ffmpeg",
-          "-hide_banner",
-          "-loglevel",
-          "error",
-          "-y",
-          "-f",
-          "lavfi",
-          "-i",
-          "sine=frequency=220:duration=40",
-          "-af",
-          "volume=0.2",
-          "-c:a",
-          "aac",
-          "-b:a",
-          "64k",
-          file,
-        ]);
+      if (!voiceAudioReady) {
+        if (!existsSync(VOICE_AUDIO_FILE)) {
+          Bun.spawnSync([
+            "ffmpeg",
+            "-hide_banner",
+            "-loglevel",
+            "error",
+            "-y",
+            "-f",
+            "lavfi",
+            "-i",
+            "sine=frequency=220:duration=40",
+            "-af",
+            "volume=0.2",
+            "-c:a",
+            "aac",
+            "-b:a",
+            "64k",
+            VOICE_AUDIO_FILE,
+          ]);
+        }
+        voiceAudioReady = existsSync(VOICE_AUDIO_FILE);
       }
-      return new Response(Bun.file(file), { headers: { "content-type": "audio/mp4", ...cors(req) } });
+      return new Response(Bun.file(VOICE_AUDIO_FILE), { headers: { "content-type": "audio/mp4", ...cors(req) } });
     }
     if (path === "/api/auth/get-session") return json(req, signedOut ? null : SESSION);
     if (path.startsWith("/api/auth/")) return json(req, {});
-    if (path === "/api/app/me") return json(req, me());
+    if (path === "/api/app/me") return json(req, ME_BODY);
     if (portalElsewhere && PORTAL_ROUTE.test(path))
       return json(req, { error: { code: "portal.off", message: "This server has no approval portal" } }, 404);
     if (path === "/api/health") return json(req, { ok: true });
@@ -195,23 +213,22 @@ Bun.serve({
         return json(req, { view: sidebarView });
       }
     }
-    for (const f of FIXTURES) {
-      if (f.method !== req.method) continue;
+    for (const f of fixturesByMethod.get(req.method) ?? EMPTY_FIXTURES) {
       const m = path.match(f.pattern);
       if (!m) continue;
       const given = typeof f.body === "function" ? f.body(m, url, sent) : f.body;
       // An answer of `undefined` passes the request on to the next fixture that matches.
       if (given === undefined) continue;
       // Completed from the client's own type for this route, so a fixture names only what matters.
-      const route = defaults.find((d) => d.method === req.method && d.pattern.test(path));
+      const route = matchDefault(req.method, path);
       const body = route ? fill(route.type, given) : given;
       log(`fixture ${req.method} ${path}`);
       return json(req, body);
     }
-    for (const d of defaults) {
-      if (d.method !== req.method || !d.pattern.test(path)) continue;
-      log(`empty   ${req.method} ${path}  (${d.template})`);
-      return json(req, d.body);
+    const emptyRoute = matchDefault(req.method, path);
+    if (emptyRoute) {
+      log(`empty   ${req.method} ${path}  (${emptyRoute.template})`);
+      return json(req, emptyRoute.body);
     }
     if (req.method !== "GET") {
       log(`write   ${req.method} ${path}`);

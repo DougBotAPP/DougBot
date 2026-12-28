@@ -101,64 +101,65 @@ final class WatchSessionBridge: NSObject {
 
   // MARK: - Off the main actor
 
-  /// A message now if the phone is reachable, else queued for when it is.
+  private nonisolated static let sendQueue = DispatchQueue(label: "app.dougbot.watch.bridge", qos: .userInitiated)
+
+  /// A message now if the phone is reachable, else queued for when it is. Runs on a dedicated serial queue so
+  /// WatchConnectivity XPC calls never block the watchOS main actor.
   private nonisolated static func send(_ message: [String: String]) {
-    let session = WCSession.default
-    guard session.activationState == .activated else { return }
-    guard session.isReachable else {
-      session.transferUserInfo(message)
-      return
+    sendQueue.async {
+      let session = WCSession.default
+      guard session.activationState == .activated else { return }
+      guard session.isReachable else {
+        session.transferUserInfo(message)
+        return
+      }
+      session.sendMessage(
+        message,
+        replyHandler: { @Sendable reply in
+          guard let payload = WatchSessionBridge.payload(from: reply) else { return }
+          Task { @MainActor in WatchSessionBridge.shared.deliver(payload) }
+        },
+        errorHandler: { @Sendable _ in
+          WCSession.default.transferUserInfo(message)
+        })
     }
-    session.sendMessage(
-      message,
-      replyHandler: { @Sendable reply in
-        guard let payload = WatchSessionBridge.payload(from: reply) else { return }
-        Task { @MainActor in WatchSessionBridge.shared.deliver(payload) }
-      },
-      errorHandler: { @Sendable _ in
-        WCSession.default.transferUserInfo(message)
-      })
   }
 
   /// The payload in what came: a JSON string or data under `payload`, else the dictionary itself.
   nonisolated static func payload(from dictionary: [String: Any]) -> WatchSyncPayload? {
-    let decoder = JSONDecoder()
-    if let text = dictionary["payload"] as? String, let data = text.data(using: .utf8) {
-      return try? decoder.decode(WatchSyncPayload.self, from: data)
-    }
-    if let data = dictionary["payload"] as? Data {
-      return try? decoder.decode(WatchSyncPayload.self, from: data)
-    }
+    guard !dictionary.isEmpty else { return nil }
     if let inner = dictionary["payload"] as? [String: Any] {
       return payload(from: inner)
+    }
+    if let text = dictionary["payload"] as? String, let data = text.data(using: .utf8) {
+      return try? JSONDecoder().decode(WatchSyncPayload.self, from: data)
+    }
+    if let data = dictionary["payload"] as? Data {
+      return try? JSONDecoder().decode(WatchSyncPayload.self, from: data)
     }
     var plain = dictionary
     plain.removeValue(forKey: "action")
     guard !plain.isEmpty, JSONSerialization.isValidJSONObject(plain),
       let data = try? JSONSerialization.data(withJSONObject: plain)
     else { return nil }
-    return try? decoder.decode(WatchSyncPayload.self, from: data)
+    return try? JSONDecoder().decode(WatchSyncPayload.self, from: data)
   }
 
-  /// Moves a face the phone sent to `watch-faces/<agentId>.png` in one step (a temporary file, then replaced), so a
-  /// widget never reads half of one. Runs before the delegate's method returns: WatchConnectivity deletes the file
-  /// after that.
+  /// Writes a face the phone sent to `watch-faces/<agentId>.png` atomically, skipping the disk write (and the UI's
+  /// redraw) when the bytes match what is already stored. Runs before the delegate's method returns: WatchConnectivity
+  /// deletes the incoming file after that.
   nonisolated static func storeFace(_ file: WCSessionFile) -> String? {
     guard let raw = file.metadata?["agentId"] as? String else { return nil }
     let agentId = WatchAppGroup.safeId(raw)
     guard !agentId.isEmpty, let target = WatchAppGroup.faceFile(for: agentId) else { return nil }
-    let fm = FileManager.default
-    let temporary = target.deletingLastPathComponent().appendingPathComponent(".\(agentId)-\(UUID().uuidString).png")
     do {
-      try fm.copyItem(at: file.fileURL, to: temporary)
-      if fm.fileExists(atPath: target.path) {
-        _ = try fm.replaceItemAt(target, withItemAt: temporary)
-      } else {
-        try fm.moveItem(at: temporary, to: target)
+      let incoming = try Data(contentsOf: file.fileURL)
+      if let existing = try? Data(contentsOf: target), existing == incoming {
+        return nil
       }
+      try incoming.write(to: target, options: .atomic)
       return agentId
     } catch {
-      try? fm.removeItem(at: temporary)
       return nil
     }
   }
@@ -204,8 +205,8 @@ extension WatchSessionBridge: WCSessionDelegate {
     _ session: WCSession, didReceiveMessage message: [String: Any],
     replyHandler: @escaping ([String: Any]) -> Void
   ) {
-    received(message)
     replyHandler(["ok": true])
+    received(message)
   }
 
   nonisolated func session(_ session: WCSession, didReceive file: WCSessionFile) {

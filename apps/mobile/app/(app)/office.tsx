@@ -1,1 +1,5 @@
-export { OfficeScreen as default } from "@/features/team/OfficeScreen";
+import { OfficeScreen } from "@/features/team/OfficeScreen";
+
+export default function OfficeRoute() {
+  return <OfficeScreen />;
+}

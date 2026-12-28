@@ -16,9 +16,8 @@ enum WatchAppGroup {
     return "group.\(base)"
   }()
 
-  static var defaults: UserDefaults {
+  nonisolated(unsafe) static let defaults: UserDefaults =
     groupID.flatMap { UserDefaults(suiteName: $0) } ?? .standard
-  }
 
   /// `watch-faces/` in the group's container, made the first time it is asked for.
   static let facesDirectory: URL? = {
@@ -38,7 +37,19 @@ enum WatchAppGroup {
 
   /// An agent's id as a file name: letters, digits and dashes only, lowercased.
   static func safeId(_ id: String) -> String {
-    id.filter { $0.isASCII && ($0.isLetter || $0.isNumber || $0 == "-") }.lowercased()
+    if id.utf8.allSatisfy({ ($0 >= 97 && $0 <= 122) || ($0 >= 48 && $0 <= 57) || $0 == 45 }) { return id }
+    var bytes: [UInt8] = []
+    bytes.reserveCapacity(id.utf8.count)
+    for b in id.utf8 {
+      if (b >= 97 && b <= 122) || (b >= 48 && b <= 57) || b == 45 {
+        bytes.append(b)
+      } else if b >= 65 && b <= 90 {
+        bytes.append(b + 32)
+      } else if b >= 128 {
+        return id.filter { $0.isASCII && ($0.isLetter || $0.isNumber || $0 == "-") }.lowercased()
+      }
+    }
+    return String(decoding: bytes, as: UTF8.self)
   }
 
   /// `watch-faces/<agentId>.png`, whether or not it exists yet.
@@ -72,11 +83,17 @@ struct WatchWidgetSnapshot: Codable, Sendable, Equatable {
 
   /// The same snapshot but for when it was written.
   func sameContent(as other: WatchWidgetSnapshot) -> Bool {
-    var a = self
-    var b = other
-    a.updatedAt = .distantPast
-    b.updatedAt = .distantPast
-    return a == b
+    signedIn == other.signedIn
+      && stepsDone == other.stepsDone
+      && stepsTotal == other.stepsTotal
+      && pendingApprovals == other.pendingApprovals
+      && activeRuns == other.activeRuns
+      && phase == other.phase
+      && agentId == other.agentId
+      && agentName == other.agentName
+      && agentColor == other.agentColor
+      && statusLine == other.statusLine
+      && orgName == other.orgName
   }
 
   static func read() -> WatchWidgetSnapshot? {
@@ -380,8 +397,36 @@ struct WatchCachedMetadata: Codable, Sendable {
   var approvalsOnWatch: Bool?
   var agents: [WatchAgent]?
 
+  private final class WriteCache: @unchecked Sendable {
+    private let lock = NSLock()
+    private var lastWrittenData: Data?
+
+    func shouldWrite(_ data: Data) -> Bool {
+      lock.lock()
+      defer { lock.unlock() }
+      if lastWrittenData == data { return false }
+      lastWrittenData = data
+      return true
+    }
+
+    func record(_ data: Data) {
+      lock.lock()
+      lastWrittenData = data
+      lock.unlock()
+    }
+
+    func clear() {
+      lock.lock()
+      lastWrittenData = nil
+      lock.unlock()
+    }
+  }
+
+  private static let writeCache = WriteCache()
+
   static func read() -> WatchCachedMetadata? {
     guard let data = WatchAppGroup.defaults.data(forKey: WatchAppGroup.cachedMetadataKey) else { return nil }
+    writeCache.record(data)
     return try? JSONDecoder().decode(WatchCachedMetadata.self, from: data)
   }
 
@@ -393,10 +438,12 @@ struct WatchCachedMetadata: Codable, Sendable {
       return a
     }
     guard let data = try? JSONEncoder().encode(copy) else { return }
+    guard Self.writeCache.shouldWrite(data) else { return }
     WatchAppGroup.defaults.set(data, forKey: WatchAppGroup.cachedMetadataKey)
   }
 
   static func clear() {
+    writeCache.clear()
     WatchAppGroup.defaults.removeObject(forKey: WatchAppGroup.cachedMetadataKey)
   }
 }
