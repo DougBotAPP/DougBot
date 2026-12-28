@@ -72,26 +72,9 @@ export function withCollapsedSidebar() {
   afterAll(() => choose(false));
 }
 
-const nextImmediate = () => new Promise<void>((r) => setImmediate(r));
-const nextTimer = () => new Promise<void>((r) => setTimeout(r, 0));
-
-/**
- * Lets pending promises and React updates settle.
- *
- * Uses `setImmediate` for microtask/promise/React-render waves and one real macrotask `setTimeout(0)` turn (followed by
- * a trailing `setImmediate` when `times >= 2`) so timer-scheduled effects (Radix, rAF, debounces) still flush without
- * burning `times` separate timer wheel delays.
- */
+/** Lets pending promises and React updates settle. */
 export async function settle(times = 3) {
-  if (times <= 0) return;
-  if (times === 1) {
-    await act(nextTimer);
-    return;
-  }
-  const beforeTimer = Math.max(0, times - 2);
-  for (let i = 0; i < beforeTimer; i++) await act(nextImmediate);
-  await act(nextTimer);
-  await act(nextImmediate);
+  for (let i = 0; i < times; i++) await act(() => new Promise((r) => setTimeout(r, 0)));
 }
 
 /**
