@@ -18,6 +18,19 @@ import { PlanModels, Tag, usePlanTone } from "./parts";
 import { coverOf } from "./sheet-logic";
 import { useConnectedUsage } from "./useConnectedUsage";
 
+const numberFormats = new Map<string, Intl.NumberFormat>();
+
+/** Returns a cached `Intl.NumberFormat` per locale so renders never reconstruct ICU formatters. */
+export function numberFormatOf(locale: string): Intl.NumberFormat {
+  const key = locale || "en";
+  let fmt = numberFormats.get(key);
+  if (!fmt) {
+    fmt = new Intl.NumberFormat(key);
+    numberFormats.set(key, fmt);
+  }
+  return fmt;
+}
+
 /** Closes the sheet, then opens what was asked over the screen behind it (as the settings sheet does). */
 const leave = (href: string) => {
   goBack();
@@ -74,7 +87,7 @@ export function UsageSheet() {
     org,
   );
   const text = planMeterText(t, i18n.language, new Date(now));
-  const number = new Intl.NumberFormat(i18n.language);
+  const number = numberFormatOf(i18n.language);
 
   // Opening the sheet asks the computer for fresh plan usage readings (delivered via `machine.updated`).
   useEffect(() => {

@@ -1,11 +1,13 @@
-import { useMissionList, useNotifications } from "@dougbot/client";
+import { useMissionList } from "@dougbot/client";
 import { approvalTitle } from "@dougbot/client/lib/approval-words";
 import { useMemo } from "react";
 import { useTranslation } from "react-i18next";
-import { useOrgId } from "../shared/hooks";
-import { useWaitingApprovals } from "../shared/queries";
+import { useBootSettled, useOrgId } from "../shared/hooks";
+import { MISSIONS_WAITING_QUERY, useWaitingApprovals, useWaitingNotifications } from "../shared/queries";
 import { missionsWaiting, openQuestions } from "./logic";
 import { type WaitingItem, waitingItems } from "./waiting";
+
+const EMPTY_WAITING: WaitingItem[] = [];
 
 /**
  * Everything waiting on you, in Atividade's order (requests, missions, questions): what the tab's badge counts and
@@ -15,17 +17,17 @@ import { type WaitingItem, waitingItems } from "./waiting";
 export function useWaitingItems(): { items: WaitingItem[]; refetch: () => Promise<unknown> } {
   const { t } = useTranslation();
   const orgId = useOrgId();
+  const booted = useBootSettled(orgId);
   const approvals = useWaitingApprovals();
-  const missions = useMissionList(orgId, { status: "waiting_you" });
-  const inbox = useNotifications(orgId, "waiting");
-  const items = useMemo(
-    () =>
-      waitingItems({
-        approvals: approvals.map((a) => ({ ...a, title: approvalTitle(t, a) })),
-        missions: missionsWaiting(missions.data?.missions ?? []),
-        questions: openQuestions(inbox.data?.pages.flatMap((p) => p.items) ?? []),
-      }),
-    [approvals, missions.data, inbox.data, t],
-  );
+  const missions = useMissionList(orgId, MISSIONS_WAITING_QUERY, booted);
+  const inbox = useWaitingNotifications(orgId, booted);
+  const items = useMemo(() => {
+    const next = waitingItems({
+      approvals: approvals.map((a) => ({ ...a, title: approvalTitle(t, a) })),
+      missions: missionsWaiting(missions.data?.missions ?? []),
+      questions: openQuestions(inbox.data?.pages.flatMap((p) => p.items) ?? []),
+    });
+    return next.length === 0 ? EMPTY_WAITING : next;
+  }, [approvals, missions.data, inbox.data, t]);
   return { items, refetch: () => Promise.allSettled([missions.refetch(), inbox.refetch()]) };
 }

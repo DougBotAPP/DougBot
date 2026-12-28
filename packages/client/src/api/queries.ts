@@ -287,8 +287,9 @@ export const SERVER_UPDATE_IDLE_POLL_MS = 30 * 60_000;
  * every 10 seconds while an update runs (every 3 seconds if the server is temporarily unreachable while restarting),
  * and every half hour otherwise.
  */
-export const useServerUpdate = () =>
+export const useServerUpdate = (enabled = true) =>
   useApiQuery(keys.serverUpdate, (api) => api.system.serverUpdate(), {
+    enabled,
     refetchInterval: (q) => {
       const state = q.state.data?.state;
       const active = state === "requested" || state === "updating";

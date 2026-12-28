@@ -1,13 +1,14 @@
 import {
   type AgentStatus,
   type AgentWork,
+  keys,
   type MemberPresence,
   type MemberStatus,
   type Person,
   useAgentStatuses,
   useAiStatus,
+  useApi,
   useChannels,
-  usePeople,
 } from "@dougbot/client";
 import { WORK_TICK_MS, type WorkLine, workDetail, workLine } from "@dougbot/client/lib/agent-work";
 import { lowerFirst } from "@dougbot/client/lib/format";
@@ -23,10 +24,11 @@ import {
   isOutOfOffice,
   type LIMIT_ICON,
 } from "@dougbot/client/lib/presence";
+import { useQuery } from "@tanstack/react-query";
 import type { TFunction } from "i18next";
 import { useMemo } from "react";
 import { useTranslation } from "react-i18next";
-import { useDirectory, useMeId, useNow, useOrgId } from "../shared/hooks";
+import { useBootSettled, useDirectory, useMeId, useNow, useOrgId } from "../shared/hooks";
 import { lineText, personLine } from "./logic";
 
 /**
@@ -54,7 +56,7 @@ export interface AgentShown {
 
 type PresenceInputs = [
   orgId: string,
-  people: ReturnType<typeof usePeople>["data"],
+  people: Person[] | undefined,
   agents: ReturnType<typeof useAgentStatuses>["data"],
   ai: ReturnType<typeof useAiStatus>["data"],
   t: TFunction,
@@ -94,12 +96,23 @@ export function presenceOf(...inputs: PresenceInputs): PresenceOf {
   return presence;
 }
 
+function useBootedPeople(orgId: string, booted: boolean) {
+  const api = useApi();
+  return useQuery({
+    queryKey: keys.people(orgId),
+    queryFn: () => api.orgs.people(orgId),
+    staleTime: 30_000,
+    enabled: booted && orgId.length > 0,
+  });
+}
+
 export function usePresenceOf(): PresenceOf {
   const orgId = useOrgId();
+  const booted = useBootSettled(orgId);
   const { t, i18n } = useTranslation();
-  const people = usePeople(orgId);
-  const agents = useAgentStatuses(orgId);
-  const ai = useAiStatus(orgId);
+  const people = useBootedPeople(orgId, booted);
+  const agents = useAgentStatuses(orgId, booted);
+  const ai = useAiStatus(orgId, booted);
   return useMemo(
     () => presenceOf(orgId, people.data, agents.data, ai.data, t, i18n.language),
     [orgId, people.data, agents.data, ai.data, t, i18n.language],
@@ -135,8 +148,9 @@ export function useAgentWorkLine(agentId: string | null | undefined, here?: stri
 /** Your own row in the people: your presence as you see it (hidden stays hidden) and your line. */
 export function useMyPerson(): Person | undefined {
   const orgId = useOrgId();
+  const booted = useBootSettled(orgId);
   const meId = useMeId();
-  const people = usePeople(orgId);
+  const people = useBootedPeople(orgId, booted);
   return meId ? people.data?.find((p) => p.userId === meId) : undefined;
 }
 

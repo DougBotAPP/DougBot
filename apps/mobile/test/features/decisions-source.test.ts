@@ -80,7 +80,8 @@ describe("Decisões: one source for the tab and the home's widget", () => {
     const widgets = src("features/home/WidgetBodies.tsx");
     expect(widgets).toContain("useDecisions()");
     expect(widgets).not.toContain("useWaitingItems");
-    expect(src("features/activity/useDecisions.ts")).toContain('useNotifications(orgId, "waiting")');
+    expect(src("features/activity/useDecisions.ts")).toContain("useWaitingNotifications(orgId, active)");
+    expect(src("features/shared/queries.ts")).toContain('keys.notificationList(orgId, "waiting")');
   });
 });
 

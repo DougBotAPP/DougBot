@@ -8,12 +8,26 @@ import { CENTRAL_PATH, startsInCentral } from "../doug-central/logic";
 import { useLaunched } from "../launch/launched";
 import { inConversation, startHref, withPlace } from "./logic";
 
+/** Saves the last opened conversation only when the serialized value changed, skipping no-op SecureStore writes. */
+export async function rememberPlaceIfChanged(
+  orgId: string,
+  href: string,
+  read: (key: string) => Promise<string | null> = readValue,
+  write: (key: string, value: string) => Promise<void> = writeValue,
+): Promise<boolean> {
+  const raw = await read(STORED.lastPlace);
+  const next = withPlace(raw, orgId, href);
+  if (next === raw) return false;
+  await write(STORED.lastPlace, next);
+  return true;
+}
+
 /** This conversation is where "Onde você parou" opens the next time the app starts (ADR 0108). */
 export function useRememberPlace(href: string) {
   const { orgId } = useOrg();
   useFocusEffect(
     useCallback(() => {
-      void readValue(STORED.lastPlace).then((raw) => writeValue(STORED.lastPlace, withPlace(raw, orgId, href)));
+      void rememberPlaceIfChanged(orgId, href);
     }, [orgId, href]),
   );
 }

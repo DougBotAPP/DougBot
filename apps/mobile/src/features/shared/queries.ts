@@ -1,5 +1,9 @@
 import {
+  type Approval,
+  keys,
   MISSIONS_WAITING_COUNT,
+  type MissionList,
+  useApi,
   useApprovals,
   useChannels,
   useDms,
@@ -13,13 +17,38 @@ import {
   useWorkingRuns,
 } from "@dougbot/client";
 import { whatsappUnread } from "@dougbot/client/lib/whatsapp-shown";
+import { useInfiniteQuery, useQueryClient } from "@tanstack/react-query";
 import * as Notifications from "expo-notifications";
 import { useEffect, useMemo } from "react";
 import { useOrg } from "@/providers/org";
 import { busyChannels, workingNow } from "../agents/logic";
 import { waitingApprovals } from "../approvals/logic";
 import { appBadgeCount, buildConversations, hiddenAgentIds, unreadConversationCount } from "../chats/logic";
-import { useDirectory, useNow, useOrgId } from "./hooks";
+import { useBootSettled, useDirectory, useNow, useOrgId } from "./hooks";
+
+/** Shared query filter for missions waiting on the viewer (reused by badges and waiting lists so one read serves both). */
+export const MISSIONS_WAITING_QUERY = { status: "waiting_you" } as const;
+
+const MISSIONS_WAITING_COUNT_KEY = JSON.stringify(MISSIONS_WAITING_COUNT);
+const EMPTY_APPROVALS: Approval[] = [];
+
+/**
+ * Shared `"waiting"` inbox query matching `useNotifications(orgId, "waiting")`'s cache entry while supporting an
+ * `enabled` gate (for boot deferral and collapsed sections).
+ */
+export function useWaitingNotifications(orgId: string, enabled = true) {
+  const api = useApi();
+  return useInfiniteQuery({
+    queryKey: keys.notificationList(orgId, "waiting"),
+    queryFn: ({ pageParam }) =>
+      api.notifications.list(orgId, { filter: "waiting", limit: 50, ...(pageParam ? { cursor: pageParam } : {}) }),
+    initialPageParam: "",
+    getNextPageParam: (page) => page.nextCursor ?? undefined,
+    placeholderData: (prev) => prev,
+    staleTime: 30_000,
+    enabled: enabled && orgId.length > 0,
+  });
+}
 
 /**
  * Reads several screens share: who is working, the conversation list, what
@@ -32,8 +61,9 @@ import { useDirectory, useNow, useOrgId } from "./hooks";
  */
 export function useActiveWork() {
   const orgId = useOrgId();
-  const runs = useWorkingRuns(orgId);
-  const missions = useMissionList(orgId, { status: "active" });
+  const booted = useBootSettled(orgId);
+  const runs = useWorkingRuns(orgId, booted);
+  const missions = useMissionList(orgId, { status: "active" }, booted);
   return useMemo(() => workingNow(runs.data, missions.data?.missions), [runs.data, missions.data]);
 }
 
@@ -67,9 +97,10 @@ export function useHiddenAgents() {
 /** Conversas: channels, DMs and my threads and missions, newest first (agent DMs say who is working). */
 export function useConversations() {
   const orgId = useOrgId();
+  const booted = useBootSettled(orgId);
   const channels = useChannels(orgId);
   const dms = useDms(orgId);
-  const threads = useThreadList(orgId, THREAD_LIST);
+  const threads = useThreadList(orgId, THREAD_LIST, booted);
   const work = useWorkingNow();
   const { hidden, loading: agentsLoading } = useHiddenAgents();
   const rows = useMemo(
@@ -114,12 +145,14 @@ export function useUnreadConversations() {
 /** Keeps the app icon's number on the web tab title's total (WhatsApp's unread messages too), live while the app runs; 0 once signed out. */
 export function useAppIconBadge() {
   const orgId = useOrgId();
+  const booted = useBootSettled(orgId);
   const channels = useChannels(orgId);
   const dms = useDms(orgId);
   const { hidden, loading } = useHiddenAgents();
   const hiddenTools = useOrg().org?.hiddenTools;
-  const overview = useWhatsApp(orgId).data;
-  const whatsapp = hiddenTools?.includes("whatsapp") ? 0 : whatsappUnread(overview);
+  const whatsappOn = !hiddenTools?.includes("whatsapp");
+  const overview = useWhatsApp(orgId, booted && whatsappOn).data;
+  const whatsapp = whatsappOn ? whatsappUnread(overview) : 0;
   const total =
     loading || !channels.data || !dms.data
       ? null
@@ -137,9 +170,16 @@ export function useAppIconBadge() {
  */
 export function useThreadMarks() {
   const orgId = useOrgId();
-  const marks = useThreadMarksOf(orgId).data;
-  const missions = useMissionList(orgId, MISSIONS_WAITING_COUNT).data;
-  return { waiting: (marks?.waiting ?? 0) + (missions?.counts.waitingYou ?? 0), unread: marks?.count ?? 0 };
+  const booted = useBootSettled(orgId);
+  const qc = useQueryClient();
+  const marks = useThreadMarksOf(orgId, booted).data;
+  const missions = useMissionList(orgId, MISSIONS_WAITING_QUERY, booted).data;
+  // Snapshot hydration may hold the legacy `MISSIONS_WAITING_COUNT` entry before the consolidated list settles.
+  const waitingMissions =
+    missions?.counts.waitingYou ??
+    qc.getQueryData<MissionList>(keys.missionList(orgId, MISSIONS_WAITING_COUNT_KEY))?.counts.waitingYou ??
+    0;
+  return { waiting: (marks?.waiting ?? 0) + waitingMissions, unread: marks?.count ?? 0 };
 }
 
 /** Waiting threads & missions badge for Conversas (`useTabPlaces`): unread replies alone don't raise it (`doug-0018`). */
@@ -152,12 +192,23 @@ export function useTasksUnreadMarks() {
   return useTasksUnread(useOrgId());
 }
 
+/** Whether any pending approval the viewer can decide has an expiry timestamp that requires periodic clock checks. */
+export function hasExpiringPendingApprovals(list: readonly Approval[] | undefined): boolean {
+  if (!list || list.length === 0) return false;
+  return list.some((a) => a.status === "pending" && a.canDecide && Boolean(a.expiresAt));
+}
+
 /** Requests you may decide now, the one closest to expiring first. */
 export function useWaitingApprovals() {
   const orgId = useOrgId();
   const approvals = useApprovals(orgId);
-  const now = useNow();
-  return useMemo(() => waitingApprovals(approvals.data ?? [], now), [approvals.data, now]);
+  const needsClock = hasExpiringPendingApprovals(approvals.data);
+  const now = useNow(30_000, needsClock);
+  return useMemo(() => {
+    if (!approvals.data || approvals.data.length === 0) return EMPTY_APPROVALS;
+    const waiting = waitingApprovals(approvals.data, needsClock ? now : Date.now());
+    return waiting.length === 0 ? EMPTY_APPROVALS : waiting;
+  }, [approvals.data, needsClock, now]);
 }
 
 /** The badge of Atividade: what waits on you (the inbox's own count, live through `notification.counts`). */

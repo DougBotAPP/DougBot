@@ -1,5 +1,5 @@
 import { useNavigationContainerRef } from "expo-router";
-import { type ComponentType, type ReactNode, useEffect, useMemo, useState } from "react";
+import { type ComponentType, type ReactNode, useCallback, useEffect, useLayoutEffect, useMemo, useState } from "react";
 import { Platform, StyleSheet, useWindowDimensions, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { LivePause } from "@/agent/live";
@@ -8,7 +8,7 @@ import { PAD } from "@/ui/device";
 import { openedFromColumn, setBeside, touched } from "@/ui/last-touch";
 import { setColumnPush } from "@/ui/navigation";
 import { PaneRoom } from "@/ui/pane";
-import { type Form, shellOf } from "@/ui/pane-layout";
+import { type Form, formOf, type Shell, shellOf } from "@/ui/pane-layout";
 import { Stage } from "@/ui/Stage";
 import { ChatsScreen } from "../chats/ChatsScreen";
 import { PortalScreen } from "../portal/PortalScreen";
@@ -32,58 +32,51 @@ const PAGES: Record<string, ComponentType> = {
   tools: ToolsScreen,
 };
 
+const sameShell = (a: Shell | null, b: Shell) =>
+  a !== null &&
+  a.form === b.form &&
+  a.rail === b.rail &&
+  a.column === b.column &&
+  a.page === b.page &&
+  a.listFits === b.listFits;
+
 /**
  * How the signed-in app stands on this device (`pane-layout.ts`, docs/adr/doug-0237-big-screens.md): the navigation's
  * own stack is the page, and beside it stand an iPad's rail and conversations or an iPhone Duo's left page. The page is
  * always the same view in the same place of the tree, so folding, turning or resizing never starts it again: what was
  * open, half written or half read is there in the new shape.
+ *
+ * Navigation (`useWhere`), iPad list visibility (`useListHidden`), and hardware keyboard shortcuts (`DeskKeysHost`)
+ * live inside `WideChrome` so phones never subscribe to them or re-render `WideShell` on screen navigation.
  */
 export function WideShell({ children }: { children: ReactNode }) {
   const { colors } = useTheme();
   const { width, height, fontScale } = useWindowDimensions();
   const insets = useSafeAreaInsets();
-  const container = useNavigationContainerRef();
-  const place = useWhere((w) => w.place);
-  const spread = useWhere((w) => SPREAD.has(w.top));
-  const listHidden = useListHidden();
-  const shell = shellOf({
-    os: Platform.OS,
-    pad: PAD,
-    width,
-    height,
-    left: insets.left,
-    right: insets.right,
-    fontScale,
-    chats: place === CHATS_ROUTE,
-    spread,
-    listHidden,
-  });
-  const beside = shell.column > 0;
+  const form = formOf(Platform.OS, PAD, width, height);
+  const wide = form !== "phone";
+  const [wideShell, setWideShell] = useState<Shell | null>(null);
+  const onWideShell = useCallback((next: Shell) => {
+    setWideShell((prev) => (sameShell(prev, next) ? prev : next));
+  }, []);
   useLevelBars(!PAD && width > height);
-  useDeskKeys(shell.form === "ipad", shell.listFits, listHidden);
-  useEffect(() => {
-    setBeside(beside);
-    if (!beside) return;
-    setColumnPush((href) => openedFromColumn() && openOnPage(container, href, (name) => !OVER.has(name)));
-    return () => {
-      setBeside(false);
-      setColumnPush(null);
-    };
-  }, [beside, container]);
-  const wide = shell.form !== "phone";
+  const shell: Shell =
+    wide && wideShell && wideShell.form === form
+      ? wideShell
+      : { form, rail: 0, column: 0, page: width, listFits: false };
+  const beside = shell.column > 0;
   return (
     <View style={[styles.row, { backgroundColor: colors.bg }]}>
       {wide ? (
-        <View pointerEvents="none" style={StyleSheet.absoluteFill}>
-          <Stage />
-        </View>
+        <WideChrome
+          width={width}
+          height={height}
+          left={insets.left}
+          right={insets.right}
+          fontScale={fontScale}
+          onShell={onWideShell}
+        />
       ) : null}
-      {shell.form === "ipad" ? (
-        <View onTouchStart={touched.page}>
-          <Rail width={shell.rail} listAway={shell.listFits && !beside} />
-        </View>
-      ) : null}
-      {wide ? <Column form={shell.form} place={place} width={shell.column} height={height} /> : null}
       <View
         key="page"
         onTouchStart={touched.page}
@@ -107,6 +100,73 @@ export function WideShell({ children }: { children: ReactNode }) {
       </View>
     </View>
   );
+}
+
+/** Mounted only on iPad / Duo wide layouts so phones skip navigation state, list-hidden, and keyboard subscriptions. */
+function WideChrome({
+  width,
+  height,
+  left,
+  right,
+  fontScale,
+  onShell,
+}: {
+  width: number;
+  height: number;
+  left: number;
+  right: number;
+  fontScale: number;
+  onShell: (shell: Shell) => void;
+}) {
+  const container = useNavigationContainerRef();
+  const place = useWhere((w) => w.place);
+  const spread = useWhere((w) => SPREAD.has(w.top));
+  const listHidden = useListHidden();
+  const shell = shellOf({
+    os: Platform.OS,
+    pad: PAD,
+    width,
+    height,
+    left,
+    right,
+    fontScale,
+    chats: place === CHATS_ROUTE,
+    spread,
+    listHidden,
+  });
+  const { form, rail, column, page, listFits } = shell;
+  const beside = column > 0;
+  useLayoutEffect(() => {
+    onShell({ form, rail, column, page, listFits });
+  }, [form, rail, column, page, listFits, onShell]);
+  useEffect(() => {
+    setBeside(beside);
+    if (!beside) return;
+    setColumnPush((href) => openedFromColumn() && openOnPage(container, href, (name) => !OVER.has(name)));
+    return () => {
+      setBeside(false);
+      setColumnPush(null);
+    };
+  }, [beside, container]);
+  return (
+    <>
+      {shell.form === "ipad" ? <DeskKeysHost listFits={shell.listFits} listHidden={listHidden} /> : null}
+      <View pointerEvents="none" style={StyleSheet.absoluteFill}>
+        <Stage />
+      </View>
+      {shell.form === "ipad" ? (
+        <View onTouchStart={touched.page}>
+          <Rail width={shell.rail} listAway={shell.listFits && !beside} />
+        </View>
+      ) : null}
+      <Column form={shell.form} place={place} width={shell.column} height={height} />
+    </>
+  );
+}
+
+function DeskKeysHost({ listFits, listHidden }: { listFits: boolean; listHidden: boolean }) {
+  useDeskKeys(true, listFits, listHidden);
+  return null;
 }
 
 /**

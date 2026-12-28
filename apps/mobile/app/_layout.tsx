@@ -8,7 +8,7 @@ import { type Href, ThemeProvider as NavigationThemeProvider, Stack, usePathname
 import * as SplashScreen from "expo-splash-screen";
 import { StatusBar } from "expo-status-bar";
 import * as SystemUI from "expo-system-ui";
-import { type ComponentRef, memo, useCallback, useEffect, useRef, useState } from "react";
+import { type ComponentRef, memo, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { StyleSheet, View } from "react-native";
 import { AppLockOverlay, AppLockProvider, useAppLock } from "@/features/app-lock";
 import { Entering } from "@/features/auth/Entering";
@@ -96,8 +96,8 @@ function Gate() {
     void SystemUI.setBackgroundColorAsync(colors.bg).catch(() => {});
   }, [colors.bg]);
   const navigationTheme = useNavigationTheme();
-  const pathname = usePathname();
-  const choosing = session.choosingServer && ["/sign-in", "/server", "/scan"].includes(pathname);
+  const [choosingRoute, setChoosingRoute] = useState(true);
+  const choosing = session.choosingServer && choosingRoute;
   const signedIn = session.signedIn && !choosing;
   const inApp = signedIn || session.pending;
   // The server down or out of reach (a self-hosted one, often): the splash stays and says so, never the first run.
@@ -117,11 +117,8 @@ function Gate() {
   const accountDeletion = ready && signedIn ? me.data?.user.deletion : undefined;
   // A workspace being deleted opens as ever, read-only, under its notice (ADR 0088 §7): only a suspension covers it.
   const suspended = ready && signedIn && org.state ? suspendedOf(org.state.orgs, org.state.orgId) : null;
-  // Apagar conta opened from that screen goes over it: the screen steps aside while it is open.
-  // Every screen the person opens, as its route's pattern: what a report (or the file a crashed build leaves) is read
-  // beside when its stack says nothing (ADR 0104, addendum of 2026-11-29; `lib/breadcrumbs.ts`).
-  useEffect(() => recordScreen(pathname), [pathname]);
-  const deletingAccount = pathname === "/account-delete";
+  // Apagar conta opened from a suspended workspace steps aside while it is open (watched only while suspended).
+  const [deletingAccount, setDeletingAccount] = useState(false);
   // "Criar um workspace novo" from Adicionar workspace (ADR 0154): the first run on that server once signed in there,
   // until the new workspace is chosen or they go back.
   const server = useServer();
@@ -176,16 +173,9 @@ function Gate() {
   useWatchSignedOut(!signedIn && !session.pending);
   const accepting = useAcceptPendingInvite(signedIn && !session.pending);
   const entering = enteringShown({ signedIn, launching, welcoming, ready, accepting });
-  useResumeAsk(!signedIn && !session.pending, pathname);
-  // An invitation's own screen stays in front of the first run: someone with no workspace yet may be joining one.
-  const onInvite = pathname.startsWith("/invite/");
-  const [firstRunBefore, setFirstRunBefore] = useState(false);
-  const firstRun = firstRunMounted(
-    firstRunBefore,
-    ready && signedIn && (org.none || fresh) && !accepting && !accountDeletion,
-    onInvite,
-  );
-  if (firstRun !== firstRunBefore) setFirstRunBefore(firstRun);
+  const wantsFirstRun = ready && signedIn && (org.none || fresh) && !accepting && !accountDeletion;
+  const [firstRunShown, setFirstRunShown] = useState(false);
+  const firstRun = wantsFirstRun && firstRunShown;
   const suspendedShown = suspended !== null && !deletingAccount;
   const baseCovered = suspendedShown || down !== null || (firstRun && fresh) || !!accountDeletion;
 
@@ -203,6 +193,10 @@ function Gate() {
   return (
     // The native bars (headers, back button tint, interface style) read React Navigation's theme: ours.
     <NavigationThemeProvider value={navigationTheme}>
+      <PathnameObserver />
+      {session.choosingServer ? <ChoosingServerObserver onChange={setChoosingRoute} /> : null}
+      {!signedIn && !session.pending ? <ResumeAskObserver /> : null}
+      {suspended !== null ? <DeletingAccountObserver onChange={setDeletingAccount} /> : null}
       <AppLockProvider signedIn={signedIn} ready={ready && !launching}>
         <GateContent
           launching={launching}
@@ -212,8 +206,9 @@ function Gate() {
           appViewRef={appViewRef}
           baseCovered={baseCovered}
           inApp={inApp}
+          wantsFirstRun={wantsFirstRun}
           firstRun={firstRun}
-          onInvite={onInvite}
+          onFirstRunChange={setFirstRunShown}
           fresh={fresh}
           orgName={org.state?.org?.name ?? null}
           entering={entering}
@@ -235,6 +230,71 @@ function Gate() {
   );
 }
 
+/**
+ * Every screen the person opens, as its route's pattern (ADR 0104, addendum of 2026-11-29; `lib/breadcrumbs.ts`).
+ * Isolated as a leaf sibling so screen navigations never re-render `Gate` or `AppLockProvider`.
+ */
+function PathnameObserver() {
+  const pathname = usePathname();
+  useEffect(() => recordScreen(pathname), [pathname]);
+  return null;
+}
+
+const CHOOSING_ROUTES = new Set(["/sign-in", "/server", "/scan"]);
+
+function ChoosingServerObserver({ onChange }: { onChange: (choosing: boolean) => void }) {
+  const pathname = usePathname();
+  const isChoosing = CHOOSING_ROUTES.has(pathname);
+  useLayoutEffect(() => {
+    onChange(isChoosing);
+  }, [isChoosing, onChange]);
+  useEffect(() => () => onChange(true), [onChange]);
+  return null;
+}
+
+function ResumeAskObserver() {
+  const pathname = usePathname();
+  useResumeAsk(true, pathname);
+  return null;
+}
+
+function DeletingAccountObserver({ onChange }: { onChange: (deleting: boolean) => void }) {
+  const pathname = usePathname();
+  const deleting = pathname === "/account-delete";
+  useLayoutEffect(() => {
+    onChange(deleting);
+  }, [deleting, onChange]);
+  useEffect(() => () => onChange(false), [onChange]);
+  return null;
+}
+
+/** Mounted only when the signed-in account has no workspace yet or is creating another, reading `/invite/` synchronously. */
+function FirstRunOverlay({
+  fresh,
+  orgName,
+  onFirstRunChange,
+}: {
+  fresh: boolean;
+  orgName: string | null;
+  onFirstRunChange: (mounted: boolean) => void;
+}) {
+  const pathname = usePathname();
+  const onInvite = pathname.startsWith("/invite/");
+  const [mountedBefore, setMountedBefore] = useState(false);
+  const mounted = firstRunMounted(mountedBefore, true, onInvite);
+  if (mounted !== mountedBefore) setMountedBefore(mounted);
+  useLayoutEffect(() => {
+    onFirstRunChange(mounted);
+  }, [mounted, onFirstRunChange]);
+  useEffect(() => () => onFirstRunChange(false), [onFirstRunChange]);
+  if (!mounted) return null;
+  return (
+    <View style={onInvite ? { display: "none" } : StyleSheet.absoluteFill}>
+      <OnboardingFlow another={fresh ? orgName : null} onLeave={fresh ? newWorkspaceDone : undefined} />
+    </View>
+  );
+}
+
 /** Memoized: the gate reads the address, which changes on every navigation, and nothing here does with it. */
 const GateContent = memo(function GateContent({
   launching,
@@ -244,8 +304,9 @@ const GateContent = memo(function GateContent({
   appViewRef,
   baseCovered,
   inApp,
+  wantsFirstRun,
   firstRun,
-  onInvite,
+  onFirstRunChange,
   fresh,
   orgName,
   entering,
@@ -269,8 +330,9 @@ const GateContent = memo(function GateContent({
   appViewRef: React.RefObject<ComponentRef<typeof View> | null>;
   baseCovered: boolean;
   inApp: boolean;
+  wantsFirstRun: boolean;
   firstRun: boolean;
-  onInvite: boolean;
+  onFirstRunChange: (mounted: boolean) => void;
   fresh: boolean;
   orgName: string | null;
   entering: boolean;
@@ -351,11 +413,7 @@ const GateContent = memo(function GateContent({
       ) : null}
       {/* No workspace to open yet (none, or one still being set up): the first run, over the navigator (a waiting
           invitation is accepted instead). */}
-      {firstRun ? (
-        <View style={onInvite ? { display: "none" } : StyleSheet.absoluteFill}>
-          <OnboardingFlow another={fresh ? orgName : null} onLeave={fresh ? newWorkspaceDone : undefined} />
-        </View>
-      ) : null}
+      {wantsFirstRun ? <FirstRunOverlay fresh={fresh} orgName={orgName} onFirstRunChange={onFirstRunChange} /> : null}
       {entering ? <Entering org={orgName} /> : null}
       {orgState && suspended && suspendedShown ? <SuspendedWorkspace state={orgState} suspended={suspended} /> : null}
       {accountDeletionDueAt ? <DeletingAccount dueAt={accountDeletionDueAt} /> : null}
