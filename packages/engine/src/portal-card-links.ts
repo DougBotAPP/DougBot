@@ -1,5 +1,19 @@
 import type { ApprovalPortal, PortalCard } from "@dougbot/adapters";
-import { and, type Database, desc, eq, gte, inArray, isNull, or, schema, sql } from "@dougbot/db";
+import {
+  and,
+  type Database,
+  desc,
+  eq,
+  gte,
+  inArray,
+  isNull,
+  messageCreatedAtBounds,
+  messageCreatedAtSinceId,
+  or,
+  type SQL,
+  schema,
+  sql,
+} from "@dougbot/db";
 import { cachesEnabled, hasOrgResource } from "./cache";
 import { watchedFor } from "./notices";
 import { projectManagementOn } from "./project-management";
@@ -116,26 +130,26 @@ export async function findConversationPortalCards(
       fromTrigger = extractPortalCardRefs(ctx.triggerBody).length;
     }
   } else if (ctx.triggerMessageId && UUID.test(ctx.triggerMessageId)) {
-    const [trigger] = await db
-      .select({ body: messages.body })
-      .from(messages)
-      .where(
-        and(
-          eq(messages.orgId, orgId),
-          eq(messages.channelId, ctx.channelId),
-          eq(messages.id, ctx.triggerMessageId),
-          isNull(messages.deletedAt),
-          linksSql,
-        ),
-      )
-      .limit(1);
-    if (trigger) {
+    const triggerId = ctx.triggerMessageId;
+    const loadTrigger = (bounds?: SQL) =>
+      db
+        .select({ body: messages.body, deletedAt: messages.deletedAt })
+        .from(messages)
+        .where(
+          and(eq(messages.orgId, orgId), eq(messages.channelId, ctx.channelId), eq(messages.id, triggerId), bounds),
+        )
+        .limit(1);
+    const triggerBounds = messageCreatedAtBounds(triggerId);
+    let [trigger] = await loadTrigger(triggerBounds);
+    if (!trigger && triggerBounds) [trigger] = await loadTrigger();
+    if (trigger && !trigger.deletedAt && trigger.body.includes("card=")) {
       bodies.push(trigger.body);
       fromTrigger = extractPortalCardRefs(trigger.body).length;
     }
   }
   const thread = threadOf(ctx);
   if (thread && UUID.test(thread)) {
+    const threadSince = messageCreatedAtSinceId(thread);
     const rows = await db
       .select({ body: messages.body })
       .from(messages)
@@ -144,6 +158,7 @@ export async function findConversationPortalCards(
           eq(messages.orgId, orgId),
           eq(messages.channelId, ctx.channelId),
           or(eq(messages.id, thread), eq(messages.threadId, thread)),
+          threadSince,
           isNull(messages.deletedAt),
           linksSql,
         ),
@@ -457,16 +472,38 @@ export async function sendAuthorizationForRun(
     for (const id of read) if (UUID.test(id)) ids.add(id);
   }
   if (ids.size === 0) return { explicitRequest: false, blockedTrigger: null, personId: null };
-  const rows = await db
+  const idList = [...ids];
+  const bounds = messageCreatedAtBounds(idList);
+  let found = await db
     .select({
       id: messages.id,
       authorType: messages.authorType,
       authorUserId: messages.authorUserId,
       body: messages.body,
       meta: messages.meta,
+      deletedAt: messages.deletedAt,
     })
     .from(messages)
-    .where(and(eq(messages.orgId, orgId), inArray(messages.id, [...ids]), isNull(messages.deletedAt)));
+    .where(and(eq(messages.orgId, orgId), inArray(messages.id, idList), bounds));
+  if (bounds && found.length < idList.length) {
+    const seenIds = new Set(found.map((m) => m.id));
+    const missing = idList.filter((id) => !seenIds.has(id));
+    if (missing.length) {
+      const extra = await db
+        .select({
+          id: messages.id,
+          authorType: messages.authorType,
+          authorUserId: messages.authorUserId,
+          body: messages.body,
+          meta: messages.meta,
+          deletedAt: messages.deletedAt,
+        })
+        .from(messages)
+        .where(and(eq(messages.orgId, orgId), inArray(messages.id, missing)));
+      found = [...found, ...extra];
+    }
+  }
+  const rows = found.filter((m) => !m.deletedAt);
   const asked = rows.find((m) => plainPersonMessage(m) && isExplicitClientApprovalUploadRequest(m.body));
   const trigger = rows.find((m) => m.id === ctx.triggerMessageId);
   const meta = trigger?.meta ?? {};
@@ -577,11 +614,16 @@ export async function resolveReviewCard(
   const linked = await findConversationPortalCards(db, orgId, ctx, { scope: "strict" });
   if (linked.length === 1 && linked[0]) return cardLinkOf(db, orgId, linked[0]);
   if (linked.length > 1 && ctx.triggerMessageId && UUID.test(ctx.triggerMessageId)) {
-    const [trigger] = await db
-      .select({ body: messages.body })
-      .from(messages)
-      .where(and(eq(messages.orgId, orgId), eq(messages.id, ctx.triggerMessageId)))
-      .limit(1);
+    const triggerId = ctx.triggerMessageId;
+    const loadTrigger = (bounds?: SQL) =>
+      db
+        .select({ body: messages.body })
+        .from(messages)
+        .where(and(eq(messages.orgId, orgId), eq(messages.id, triggerId), bounds))
+        .limit(1);
+    const triggerBounds = messageCreatedAtBounds(triggerId);
+    let [trigger] = await loadTrigger(triggerBounds);
+    if (!trigger && triggerBounds) [trigger] = await loadTrigger();
     const allowed = new Set(linked.map((l) => l.cardId));
     const own = extractPortalCardRefs(trigger?.body ?? "").filter((r) => allowed.has(r.cardId));
     if (own.length === 1 && own[0]) return cardLinkOf(db, orgId, own[0]);

@@ -13,10 +13,13 @@ import {
   desc,
   type Executor,
   eq,
+  gte,
   inArray,
   isNull,
+  messageCreatedAtBounds,
   or,
   rowsOf,
+  type SQL,
   schema,
   sql,
 } from "@dougbot/db";
@@ -916,6 +919,7 @@ async function viewFor(deps: MissionDeps, mission: MissionRow, userId: string, i
       and(
         eq(messages.orgId, mission.orgId),
         eq(messages.threadId, mission.threadRootId),
+        gte(messages.createdAt, new Date(mission.createdAt.getTime() - 15 * 60_000)),
         sql`${messages.meta}->'missionSuggestion'->>'status' = 'pending'`,
       ),
     );
@@ -961,6 +965,7 @@ const waitingYouSql = (userId: string) => sql`(m.owner_id = ${userId} or exists 
     or exists (select 1 from ${missionReviews} mr where mr.mission_id = m.id and mr.status = 'pending')
     or exists (select 1 from ${missionJoinRequests} mj where mj.mission_id = m.id and mj.status = 'pending')
     or exists (select 1 from ${messages} sm where sm.org_id = m.org_id and sm.thread_id = m.thread_root_id
+      and sm.created_at >= m.created_at - interval '15 minutes'
       and sm.meta->'missionSuggestion'->>'status' = 'pending')
     or ${pendingCommandsSql(sql`m.id`)} > 0)`;
 
@@ -1326,11 +1331,16 @@ export async function createMission(
   /** Someone else's thread: its author keeps a say (added as `decide`). */
   let rootAuthor: string | null = null;
   if (rootId) {
-    const [found] = await db
-      .select({ root: messages, createdBy: threads.createdBy })
-      .from(messages)
-      .leftJoin(threads, and(eq(threads.orgId, messages.orgId), eq(threads.rootMessageId, messages.id)))
-      .where(and(eq(messages.id, rootId), eq(messages.orgId, orgId)));
+    const targetRootId = rootId;
+    const loadRoot = (bounds?: SQL) =>
+      db
+        .select({ root: messages, createdBy: threads.createdBy })
+        .from(messages)
+        .leftJoin(threads, and(eq(threads.orgId, messages.orgId), eq(threads.rootMessageId, messages.id)))
+        .where(and(eq(messages.id, targetRootId), eq(messages.orgId, orgId), bounds));
+    const rootBounds = messageCreatedAtBounds(targetRootId);
+    let [found] = await loadRoot(rootBounds);
+    if (!found && rootBounds) [found] = await loadRoot();
     const root = found?.root;
     if (!root || root.threadId || root.deletedAt) throw new NotFoundError("Thread not found");
     channelId = root.channelId;
@@ -3304,26 +3314,31 @@ export async function decideSuggestion(
   requireOpen(mission);
   if (!/^[0-9a-f-]{36}$/i.test(messageId))
     throw new NotFoundError("Suggestion not found", "mission.suggestion_not_found");
-  const [row] = await deps.db
-    .update(messages)
-    .set({
-      meta: sql`jsonb_set(${messages.meta}, '{missionSuggestion}', (${messages.meta}->'missionSuggestion') || ${JSON.stringify(
-        {
-          status: outcome,
-          by: userId,
-          at: new Date().toISOString(),
-        },
-      )}::jsonb)`,
-    })
-    .where(
-      and(
-        eq(messages.id, messageId),
-        eq(messages.orgId, orgId),
-        eq(messages.threadId, mission.threadRootId),
-        sql`${messages.meta}->'missionSuggestion'->>'status' = 'pending'`,
-      ),
-    )
-    .returning();
+  const updateSuggestion = (bounds?: SQL) =>
+    deps.db
+      .update(messages)
+      .set({
+        meta: sql`jsonb_set(${messages.meta}, '{missionSuggestion}', (${messages.meta}->'missionSuggestion') || ${JSON.stringify(
+          {
+            status: outcome,
+            by: userId,
+            at: new Date().toISOString(),
+          },
+        )}::jsonb)`,
+      })
+      .where(
+        and(
+          eq(messages.id, messageId),
+          eq(messages.orgId, orgId),
+          eq(messages.threadId, mission.threadRootId),
+          bounds,
+          sql`${messages.meta}->'missionSuggestion'->>'status' = 'pending'`,
+        ),
+      )
+      .returning();
+  const suggestionBounds = messageCreatedAtBounds(messageId);
+  let [row] = await updateSuggestion(suggestionBounds);
+  if (!row && suggestionBounds) [row] = await updateSuggestion();
   if (!row) throw new NotFoundError("Suggestion not found (or already answered)", "mission.suggestion_not_found");
   await recordMissionEvent(deps.db, mission, `suggestion_${outcome}`, { messageId, by: userId });
   await recordAudit(deps.db, {
@@ -3445,10 +3460,14 @@ export async function getMissionFiles(deps: MissionDeps, userId: string, orgId: 
 /** The machine tasks of a thread (the web's live cards), for whoever reads the thread's conversation. */
 export async function listThreadMachineTasks(deps: MissionDeps, userId: string, orgId: string, threadId: string) {
   if (!/^[0-9a-f-]{36}$/i.test(threadId)) throw new NotFoundError("Thread not found");
-  const [root] = await deps.db
-    .select({ channelId: messages.channelId, threadId: messages.threadId })
-    .from(messages)
-    .where(and(eq(messages.id, threadId), eq(messages.orgId, orgId)));
+  const loadRoot = (bounds?: SQL) =>
+    deps.db
+      .select({ channelId: messages.channelId, threadId: messages.threadId })
+      .from(messages)
+      .where(and(eq(messages.id, threadId), eq(messages.orgId, orgId), bounds));
+  const rootBounds = messageCreatedAtBounds(threadId);
+  let [root] = await loadRoot(rootBounds);
+  if (!root && rootBounds) [root] = await loadRoot();
   if (!root || root.threadId) throw new NotFoundError("Thread not found");
   await requireChannelAccess(deps.db, userId, orgId, root.channelId);
   return deps.db

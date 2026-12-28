@@ -1558,7 +1558,8 @@ export async function markThreadRead(
     .values({ orgId, channelId: root.channelId, rootMessageId: root.id, userId: actorId, lastReadAt: at })
     .onConflictDoUpdate({
       target: [schema.threadReads.rootMessageId, schema.threadReads.userId],
-      set: { lastReadAt: sql`greatest(${schema.threadReads.lastReadAt}, excluded.last_read_at)` },
+      set: { lastReadAt: sql`excluded.last_read_at` },
+      setWhere: sql`${schema.threadReads.lastReadAt} < excluded.last_read_at`,
     });
   const place = { channelId: root.channelId, threadId: root.id };
   await resolveNotifications(deps, orgId, { place, userIds: [actorId], kind: "agent_reply" });

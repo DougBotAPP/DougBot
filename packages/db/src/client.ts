@@ -1,8 +1,8 @@
 import { createHash } from "node:crypto";
 import { resolve } from "node:path";
-import { sql } from "drizzle-orm";
+import { and, gte, lte, type SQL, sql } from "drizzle-orm";
 import { readMigrationFiles } from "drizzle-orm/migrator";
-import type { PgDatabase, PgDialect, PgQueryResultHKT, PgSession } from "drizzle-orm/pg-core";
+import type { AnyPgColumn, PgDatabase, PgDialect, PgQueryResultHKT, PgSession } from "drizzle-orm/pg-core";
 import { drizzle as drizzlePglite } from "drizzle-orm/pglite";
 import { drizzle } from "drizzle-orm/postgres-js";
 import postgres from "postgres";
@@ -206,39 +206,69 @@ ON CONFLICT DO NOTHING`;
 export const EXTRA_COLUMNS = [
   `DO $partition_setup$
   BEGIN
-    IF to_regprocedure('dougbot_ensure_message_partitions(integer)') IS NULL THEN
-      IF to_regprocedure('agenteschat_ensure_message_partitions(integer)') IS NOT NULL THEN
-        CREATE FUNCTION dougbot_ensure_message_partitions(months_ahead integer DEFAULT 2)
-          RETURNS integer LANGUAGE sql AS 'SELECT agenteschat_ensure_message_partitions($1)';
-      ELSE
-        CREATE FUNCTION dougbot_ensure_message_partitions(months_ahead integer DEFAULT 2)
-        RETURNS integer
-        LANGUAGE plpgsql
-        AS $$
-        DECLARE
-          first_month timestamp := date_trunc('month', now() AT TIME ZONE 'UTC');
-          month_start timestamp;
-          partition_name text;
-          created integer := 0;
-        BEGIN
-          PERFORM pg_advisory_xact_lock(hashtext('dougbot.message_partitions'));
-          FOR i IN 0..months_ahead LOOP
-            month_start := first_month + make_interval(months => i);
-            partition_name := format('messages_%s', to_char(month_start, 'YYYY_MM'));
-            IF to_regclass(partition_name) IS NULL THEN
-              EXECUTE format(
-                'CREATE TABLE %I PARTITION OF "messages" FOR VALUES FROM (%L) TO (%L)',
-                partition_name,
-                (month_start AT TIME ZONE 'UTC'),
-                ((month_start + interval '1 month') AT TIME ZONE 'UTC')
-              );
-              created := created + 1;
-            END IF;
+    IF to_regprocedure('agenteschat_ensure_message_partitions(integer)') IS NOT NULL THEN
+      CREATE OR REPLACE FUNCTION dougbot_ensure_message_partitions(months_ahead integer DEFAULT 2)
+      RETURNS integer
+      LANGUAGE plpgsql
+      AS $$
+      DECLARE
+        created integer;
+        p record;
+      BEGIN
+        created := agenteschat_ensure_message_partitions(months_ahead);
+        IF created > 0 THEN
+          FOR p IN
+            SELECT n.nspname, c.relname
+            FROM pg_inherits i
+            JOIN pg_class c ON c.oid = i.inhrelid
+            JOIN pg_namespace n ON n.oid = c.relnamespace
+            JOIN pg_class parent ON parent.oid = i.inhparent
+            JOIN pg_namespace pn ON pn.oid = parent.relnamespace
+            WHERE pn.nspname = 'public' AND parent.relname = 'messages'
+              AND c.relkind = 'r' AND c.relname ~ '^messages_[0-9]{4}_[0-9]{2}$'
+              AND (c.reloptions IS NULL OR NOT (c.reloptions @> ARRAY[
+                'autovacuum_vacuum_insert_scale_factor=0.05',
+                'autovacuum_analyze_scale_factor=0.05',
+                'autovacuum_vacuum_scale_factor=0.05'
+              ]))
+          LOOP
+            EXECUTE format(
+              'ALTER TABLE %I.%I SET (autovacuum_vacuum_insert_scale_factor = 0.05, autovacuum_analyze_scale_factor = 0.05, autovacuum_vacuum_scale_factor = 0.05)',
+              p.nspname, p.relname
+            );
           END LOOP;
-          RETURN created;
-        END;
-        $$;
-      END IF;
+        END IF;
+        RETURN created;
+      END;
+      $$;
+    ELSE
+      CREATE OR REPLACE FUNCTION dougbot_ensure_message_partitions(months_ahead integer DEFAULT 2)
+      RETURNS integer
+      LANGUAGE plpgsql
+      AS $$
+      DECLARE
+        first_month timestamp := date_trunc('month', now() AT TIME ZONE 'UTC');
+        month_start timestamp;
+        partition_name text;
+        created integer := 0;
+      BEGIN
+        PERFORM pg_advisory_xact_lock(hashtext('dougbot.message_partitions'));
+        FOR i IN 0..months_ahead LOOP
+          month_start := first_month + make_interval(months => i);
+          partition_name := format('messages_%s', to_char(month_start, 'YYYY_MM'));
+          IF to_regclass(partition_name) IS NULL THEN
+            EXECUTE format(
+              'CREATE TABLE %I PARTITION OF "messages" FOR VALUES FROM (%L) TO (%L) WITH (autovacuum_vacuum_insert_scale_factor = 0.05, autovacuum_analyze_scale_factor = 0.05, autovacuum_vacuum_scale_factor = 0.05)',
+              partition_name,
+              (month_start AT TIME ZONE 'UTC'),
+              ((month_start + interval '1 month') AT TIME ZONE 'UTC')
+            );
+            created := created + 1;
+          END IF;
+        END LOOP;
+        RETURN created;
+      END;
+      $$;
     END IF;
   END;
   $partition_setup$`,
@@ -3678,6 +3708,50 @@ export const EXTRA_COLUMNS = [
     "created_at" timestamp with time zone DEFAULT now() NOT NULL
   )`,
   `CREATE INDEX IF NOT EXISTS "google_slide_edits_org_id_presentation_id_created_at_index" ON "google_slide_edits" ("org_id", "presentation_id", "created_at")`,
+  // Store incompressible base64 blobs uncompressed in TOAST so range slices seek O(range) chunks and uploads skip wasted compression CPU.
+  `DO $blobs_storage$
+  BEGIN
+    IF EXISTS (
+      SELECT 1 FROM pg_attribute a
+      JOIN pg_class c ON c.oid = a.attrelid
+      JOIN pg_namespace n ON n.oid = c.relnamespace
+      WHERE n.nspname = 'public' AND c.relname = 'blobs' AND a.attname = 'content' AND a.attstorage <> 'e'
+    ) THEN
+      ALTER TABLE "blobs" ALTER COLUMN "content" SET STORAGE EXTERNAL;
+    END IF;
+  END;
+  $blobs_storage$`,
+  // Prefix scans (`blobs.list` via `LIKE 'prefix%'`) require `text_pattern_ops` on non-C locales.
+  `CREATE INDEX IF NOT EXISTS "blobs_key_pattern_idx" ON "blobs" ("key" text_pattern_ops)`,
+  // Expired-session sweeps and active-session expiry filters scan `sessions.expires_at`.
+  `CREATE INDEX IF NOT EXISTS "sessions_expires_at_idx" ON "sessions" ("expires_at")`,
+  // Append-heavy monthly `messages` partitions need tighter autovacuum/VM thresholds so index-only scans stay fast and stats stay fresh.
+  `DO $messages_partition_autovacuum$
+  DECLARE
+    p record;
+  BEGIN
+    FOR p IN
+      SELECT n.nspname, c.relname
+      FROM pg_inherits i
+      JOIN pg_class c ON c.oid = i.inhrelid
+      JOIN pg_namespace n ON n.oid = c.relnamespace
+      JOIN pg_class parent ON parent.oid = i.inhparent
+      JOIN pg_namespace pn ON pn.oid = parent.relnamespace
+      WHERE pn.nspname = 'public' AND parent.relname = 'messages'
+        AND c.relkind = 'r' AND c.relname ~ '^messages_[0-9]{4}_[0-9]{2}$'
+        AND (c.reloptions IS NULL OR NOT (c.reloptions @> ARRAY[
+          'autovacuum_vacuum_insert_scale_factor=0.05',
+          'autovacuum_analyze_scale_factor=0.05',
+          'autovacuum_vacuum_scale_factor=0.05'
+        ]))
+    LOOP
+      EXECUTE format(
+        'ALTER TABLE %I.%I SET (autovacuum_vacuum_insert_scale_factor = 0.05, autovacuum_analyze_scale_factor = 0.05, autovacuum_vacuum_scale_factor = 0.05)',
+        p.nspname, p.relname
+      );
+    END LOOP;
+  END;
+  $messages_partition_autovacuum$`,
 ];
 
 /** The advisory lock every process takes around its migrations (`DatabaseHandle.migrate`). */
@@ -3783,4 +3857,61 @@ export async function ensureMessagePartitions(db: Database, monthsAhead = 2): Pr
 /** Rows of a raw `db.execute` result, whatever the driver (postgres.js returns an array, PGlite `{ rows }`). */
 export function rowsOf<T>(result: unknown): T[] {
   return (Array.isArray(result) ? result : (result as { rows: T[] }).rows) as T[];
+}
+
+const UUID_V7_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+/**
+ * A message's `created_at` can precede its UUIDv7 id by up to `PLACE_KEPT_MS` (10 min), plus clock-skew slack.
+ */
+const MESSAGE_ID_BEFORE_MS = 15 * 60_000;
+const MESSAGE_ID_AFTER_MS = 5 * 60_000;
+
+/** Extracts the Unix epoch milliseconds encoded in an RFC 9562 UUIDv7, or null for non-UUIDv7 / out-of-range IDs. */
+export function uuidv7TimestampMs(id: string): number | null {
+  if (!UUID_V7_RE.test(id)) return null;
+  const ms = Number.parseInt(id.slice(0, 8) + id.slice(9, 13), 16);
+  // Plausible epoch range (2020-01-01 .. 2100-01-01) so synthetic hex IDs never prune falsely.
+  return ms >= 1_577_836_800_000 && ms <= 4_102_444_800_000 ? ms : null;
+}
+
+/**
+ * Plan-time partition-pruning `messages.created_at` bounds derived from one or more UUIDv7 message IDs.
+ * Returns `undefined` when the list is empty or any ID is not a plausible UUIDv7. Callers probing by ID
+ * pass this in `WHERE` so PostgreSQL prunes monthly `messages` partitions before planning, retrying once
+ * without the bounds on an unexpected miss (backdated tests or legacy imports).
+ */
+export function messageCreatedAtBounds(
+  ids: string | readonly string[],
+  column: AnyPgColumn = schema.messages.createdAt,
+): SQL | undefined {
+  const list = typeof ids === "string" ? [ids] : ids;
+  if (list.length === 0) return undefined;
+  let min = Number.POSITIVE_INFINITY;
+  let max = Number.NEGATIVE_INFINITY;
+  for (const id of list) {
+    const ms = uuidv7TimestampMs(id);
+    if (ms === null) return undefined;
+    if (ms < min) min = ms;
+    if (ms > max) max = ms;
+  }
+  return and(gte(column, new Date(min - MESSAGE_ID_BEFORE_MS)), lte(column, new Date(max + MESSAGE_ID_AFTER_MS)));
+}
+
+/**
+ * Lower-bound partition-pruning `messages.created_at >= min(id_ts) - slack` for thread/descendant queries
+ * where replies can arrive arbitrarily after a UUIDv7 root message (never earlier than `PLACE_KEPT_MS`).
+ */
+export function messageCreatedAtSinceId(id: string, column: AnyPgColumn = schema.messages.createdAt): SQL | undefined {
+  const ms = uuidv7TimestampMs(id);
+  if (ms === null) return undefined;
+  return gte(column, new Date(ms - MESSAGE_ID_BEFORE_MS));
+}
+
+/**
+ * Casts a text/jsonb SQL expression to `uuid` when it has valid UUID syntax, else `NULL`.
+ * Keeps the paired `uuid` column bare on the other side of `=` so PostgreSQL can use its B-tree index
+ * without failing with 22P02 when unrelated rows hold non-UUID strings (e.g. user IDs).
+ */
+export function safeUuidSql(expr: SQL | AnyPgColumn): SQL {
+  return sql`(case when (${expr}) ~ '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$' then (${expr})::uuid end)`;
 }

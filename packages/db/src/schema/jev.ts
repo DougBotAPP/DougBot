@@ -26,7 +26,9 @@ export interface JudgmentAnswerRow {
 export const jevJudgments = pgTable(
   "jev_judgments",
   {
-    id: uuid().primaryKey().defaultRandom(),
+    id: uuid()
+      .primaryKey()
+      .$defaultFn(() => Bun.randomUUIDv7()),
     orgId: uuid()
       .notNull()
       .references(() => organizations.id, { onDelete: "cascade" }),
