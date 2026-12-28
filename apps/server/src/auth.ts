@@ -4,7 +4,7 @@ import { expo } from "@better-auth/expo";
 import type { HumanAction, HumanCheck, PubSub, RateLimiter } from "@dougbot/adapters";
 import { jwtClaims, nameIsPassword } from "@dougbot/client/lib/text";
 import type { Config } from "@dougbot/config";
-import { and, type Database, eq, ne, schema } from "@dougbot/db";
+import { and, type Database, eq, gt, inArray, ne, schema } from "@dougbot/db";
 import {
   ACCOUNT_TOKEN_FIELDS,
   accountBlock,
@@ -198,7 +198,7 @@ export function createAuth(deps: {
       // Several accounts signed in on one browser (ADR 0183): every sign-in also leaves a cookie of its own, so the
       // one before it stays signed in and the browser moves between them.
       multiSession({ maximumSessions: MAX_DEVICE_ACCOUNTS }),
-      deviceAccounts,
+      deviceAccounts(db),
       phoneSignIn,
       phoneBrowserSignIn(),
       desktopSignIn(),
@@ -685,112 +685,238 @@ const deviceCookieName = (sessionCookie: string, token: string) => `${sessionCoo
  * What the multi-session plugin leaves open, for the accounts a browser holds (ADR 0183). Only in this process: both
  * paths are off over HTTP, and they take session tokens, which never leave the server.
  */
-const deviceAccounts = {
-  id: "device-accounts",
-  hooks: {
-    before: [
-      {
-        matcher: (ctx) => ctx.context.authCookies.sessionToken.name.startsWith("__Host-"),
-        handler: createAuthMiddleware(async (ctx) => {
-          const cookies = ctx.headers?.get("cookie");
-          if (!cookies?.includes("_multi-")) return;
-          const prefix = `${ctx.context.authCookies.sessionToken.name}_multi-`;
-          const allowed = cookies
-            .split(";")
-            .filter((pair) => !/^[^=]*_multi-/.test(pair) || pair.trimStart().startsWith(prefix));
-          return { context: { headers: new Headers({ cookie: allowed.join(";") }) } };
-        }),
-      },
-    ],
-    after: [
-      {
-        matcher: (ctx) => ctx.path === "/sign-out" && ctx.context.authCookies.sessionToken.name.startsWith("__Host-"),
-        handler: createAuthMiddleware(async (ctx) => {
-          const headers = ctx.context.responseHeaders;
-          if (!headers) return;
-          const cookies = headers.getSetCookie();
-          headers.delete("set-cookie");
-          for (const cookie of cookies) headers.append("set-cookie", cookie.replace(/^__host-/, "__Host-"));
-        }),
-      },
-    ],
-  },
-  endpoints: {
-    /**
-     * Every session the browser holds gets its cookie again: the one in use that has none yet (signed in before a
-     * browser kept several, or past the plugin's count) and the others, whose cookies the plugin sets once and never
-     * renews. A session not in use is never read as the request's own, so it is extended here, as Better Auth
-     * extends the one in use.
-     */
-    keepDeviceSessions: createAuthEndpoint(
-      KEEP_DEVICE_SESSIONS,
-      { method: "POST", requireHeaders: true },
-      async (ctx) => {
-        const cookie = ctx.context.authCookies.sessionToken;
-        const tokens = new Set<string>();
-        for (const name of parseCookies(ctx.headers?.get("cookie") ?? "").keys()) {
-          if (!name.includes("_multi-")) continue;
-          const token = await ctx.getSignedCookie(name, ctx.context.secret);
-          if (typeof token === "string" && token) tokens.add(token);
-        }
-        const current = await getSessionFromCtx(ctx);
-        if (current) tokens.add(current.session.token);
-        if (tokens.size === 0) return ctx.json({ status: true });
-        const now = Date.now();
-        const { expiresIn, updateAge } = ctx.context.sessionConfig;
-        const held = await ctx.context.internalAdapter.findSessions([...tokens], { onlyActiveSessions: true });
-        for (const { session } of held) {
-          const expiresAt = new Date(session.expiresAt).getTime();
-          if (expiresAt <= now) continue;
-          if (session.token !== current?.session.token && expiresAt - now < (expiresIn - updateAge) * 1000) {
-            await ctx.context.internalAdapter.updateSession(session.token, {
-              expiresAt: new Date(now + expiresIn * 1000),
-            });
+const deviceAccounts = (db: Database) =>
+  ({
+    id: "device-accounts",
+    hooks: {
+      before: [
+        {
+          matcher: (ctx) => ctx.context.authCookies.sessionToken.name.startsWith("__Host-"),
+          handler: createAuthMiddleware(async (ctx) => {
+            const cookies = ctx.headers?.get("cookie");
+            if (!cookies?.includes("_multi-")) return;
+            const prefix = `${ctx.context.authCookies.sessionToken.name}_multi-`;
+            const allowed = cookies
+              .split(";")
+              .filter((pair) => !/^[^=]*_multi-/.test(pair) || pair.trimStart().startsWith(prefix));
+            return { context: { headers: new Headers({ cookie: allowed.join(";") }) } };
+          }),
+        },
+      ],
+      after: [
+        {
+          matcher: (ctx) => ctx.path === "/sign-out" && ctx.context.authCookies.sessionToken.name.startsWith("__Host-"),
+          handler: createAuthMiddleware(async (ctx) => {
+            const headers = ctx.context.responseHeaders;
+            if (!headers) return;
+            const cookies = headers.getSetCookie();
+            headers.delete("set-cookie");
+            for (const cookie of cookies) headers.append("set-cookie", cookie.replace(/^__host-/, "__Host-"));
+          }),
+        },
+      ],
+    },
+    endpoints: {
+      /**
+       * Resolves every active account this browser holds (current session + `_multi-` device sessions) in one cookie
+       * parse, one parallel HMAC verification pass, and one `sessions INNER JOIN users` query. Extends any session
+       * past its `updateAge` threshold in parallel, renews every active `_multi-` cookie in parallel (so active
+       * sessions whose own cookie was refreshed by `getSession` never lose their `_multi-` cookie), and optionally
+       * switches the active session cookie to `switchToUserId` in the same round trip.
+       */
+      keepDeviceSessions: createAuthEndpoint(
+        KEEP_DEVICE_SESSIONS,
+        {
+          method: "POST",
+          requireHeaders: true,
+          body: z.object({ switchToUserId: z.string().optional() }).optional(),
+        },
+        async (ctx) => {
+          const cookieHeader = ctx.headers?.get("cookie");
+          if (!cookieHeader) return ctx.json({ accounts: [] as DeviceAccount[], switched: false });
+          const cookie = ctx.context.authCookies.sessionToken;
+          const dontRememberName = ctx.context.authCookies.dontRememberToken.name;
+          const parsed = parseCookies(cookieHeader);
+          const hasCurrentCookie = parsed.has(cookie.name);
+          const hasDontRememberCookie = parsed.has(dontRememberName);
+          const multiNames: string[] = [];
+          for (const name of parsed.keys()) {
+            if (name.includes("_multi-")) multiNames.push(name);
           }
-          await ctx.setSignedCookie(
-            deviceCookieName(cookie.name, session.token),
-            session.token,
-            ctx.context.secret,
-            cookie.attributes,
+          if (!hasCurrentCookie && multiNames.length === 0) {
+            return ctx.json({ accounts: [] as DeviceAccount[], switched: false });
+          }
+          const secret = ctx.context.secret;
+          const [rawCurrentToken, rawDontRemember, ...rawMultiTokens] = await Promise.all([
+            hasCurrentCookie ? ctx.getSignedCookie(cookie.name, secret) : Promise.resolve(null),
+            hasDontRememberCookie ? ctx.getSignedCookie(dontRememberName, secret) : Promise.resolve(null),
+            ...multiNames.map((name) => ctx.getSignedCookie(name, secret)),
+          ]);
+          const currentToken = typeof rawCurrentToken === "string" && rawCurrentToken ? rawCurrentToken : null;
+          const dontRememberMe = Boolean(rawDontRemember);
+          const multiTokens: string[] = [];
+          const tokens = new Set<string>();
+          if (currentToken) tokens.add(currentToken);
+          for (const token of rawMultiTokens) {
+            if (typeof token === "string" && token) {
+              multiTokens.push(token);
+              tokens.add(token);
+            }
+          }
+          if (tokens.size === 0) return ctx.json({ accounts: [] as DeviceAccount[], switched: false });
+
+          const now = Date.now();
+          const held = await db
+            .select({
+              session: {
+                id: schema.sessions.id,
+                token: schema.sessions.token,
+                expiresAt: schema.sessions.expiresAt,
+                userId: schema.sessions.userId,
+                createdAt: schema.sessions.createdAt,
+                updatedAt: schema.sessions.updatedAt,
+                ipAddress: schema.sessions.ipAddress,
+                userAgent: schema.sessions.userAgent,
+              },
+              user: {
+                id: schema.users.id,
+                name: schema.users.name,
+                email: schema.users.email,
+                image: schema.users.image,
+                emailVerified: schema.users.emailVerified,
+                createdAt: schema.users.createdAt,
+                updatedAt: schema.users.updatedAt,
+              },
+            })
+            .from(schema.sessions)
+            .innerJoin(schema.users, eq(schema.users.id, schema.sessions.userId))
+            .where(and(inArray(schema.sessions.token, [...tokens]), gt(schema.sessions.expiresAt, new Date(now))));
+          if (held.length === 0) return ctx.json({ accounts: [] as DeviceAccount[], switched: false });
+
+          const byToken = new Map(held.map((row) => [row.session.token, row]));
+          const { expiresIn, updateAge } = ctx.context.sessionConfig;
+          const refreshCutoff = (expiresIn - updateAge) * 1000;
+          const disableSessionRefresh = ctx.context.options.session?.disableSessionRefresh === true;
+
+          const renewalTasks: Promise<unknown>[] = [];
+          let renewedCurrent: (typeof held)[number] | null = null;
+          for (const row of held) {
+            const expiresAt = row.session.expiresAt.getTime();
+            const isCurrent = row.session.token === currentToken;
+            if (isCurrent) {
+              if (!dontRememberMe && !disableSessionRefresh && expiresAt - now <= refreshCutoff) {
+                renewalTasks.push(
+                  ctx.context.internalAdapter
+                    .updateSession(row.session.token, {
+                      expiresAt: new Date(now + expiresIn * 1000),
+                      updatedAt: new Date(now),
+                    })
+                    .then((updated) => {
+                      if (updated) renewedCurrent = { session: updated as typeof row.session, user: row.user };
+                    }),
+                );
+              }
+            } else if (expiresAt - now < refreshCutoff) {
+              renewalTasks.push(
+                ctx.context.internalAdapter.updateSession(row.session.token, {
+                  expiresAt: new Date(now + expiresIn * 1000),
+                }),
+              );
+            }
+          }
+          if (renewalTasks.length > 0) await Promise.all(renewalTasks);
+
+          await Promise.all(
+            held.map(({ session }) =>
+              ctx.setSignedCookie(
+                deviceCookieName(cookie.name, session.token),
+                session.token,
+                secret,
+                cookie.attributes,
+              ),
+            ),
           );
-        }
-        return ctx.json({ status: true });
-      },
-    ),
-    /**
-     * One session the browser holds ends, and only that one (Better Auth's own sign-out ends them all). When it was
-     * the one in use, the browser moves to `nextToken`'s, or to none.
-     */
-    leaveDeviceSession: createAuthEndpoint(
-      LEAVE_DEVICE_SESSION,
-      {
-        method: "POST",
-        requireHeaders: true,
-        body: z.object({ sessionToken: z.string(), nextToken: z.string().optional() }),
-      },
-      async (ctx) => {
-        const cookie = ctx.context.authCookies.sessionToken;
-        const current = await getSessionFromCtx(ctx);
-        const holds = async (token: string) =>
-          current?.session.token === token ||
-          (await ctx.getSignedCookie(deviceCookieName(cookie.name, token), ctx.context.secret)) === token;
-        const { sessionToken, nextToken } = ctx.body;
-        if (!(await holds(sessionToken))) throw new APIError("UNAUTHORIZED");
-        await ctx.context.internalAdapter.deleteSession(sessionToken);
-        expireCookie(ctx, { name: deviceCookieName(cookie.name, sessionToken), attributes: cookie.attributes });
-        if (current?.session.token !== sessionToken) return ctx.json({ signedIn: Boolean(current) });
-        const next =
-          nextToken && (await holds(nextToken)) ? await ctx.context.internalAdapter.findSession(nextToken) : null;
-        if (next && new Date(next.session.expiresAt).getTime() > Date.now()) {
-          await setSessionCookie(ctx, next);
-          return ctx.json({ signedIn: true });
-        }
-        deleteSessionCookie(ctx);
-        return ctx.json({ signedIn: false });
-      },
-    ),
-  },
-} satisfies BetterAuthPlugin;
+
+          const currentRow = currentToken ? byToken.get(currentToken) : undefined;
+          const switchToUserId = ctx.body?.switchToUserId;
+          const toSessionUser = (u: (typeof held)[number]["user"]): SessionUser => ({
+            id: u.id,
+            name: u.name,
+            email: u.email,
+            image: u.image,
+          });
+
+          const seenUserIds = new Set<string>();
+          if (currentRow) seenUserIds.add(currentRow.user.id);
+          const otherRows: (typeof held)[number][] = [];
+          for (const token of multiTokens) {
+            const row = byToken.get(token);
+            if (!row || seenUserIds.has(row.user.id)) continue;
+            seenUserIds.add(row.user.id);
+            otherRows.push(row);
+          }
+          otherRows.sort((a, b) => a.user.email.localeCompare(b.user.email));
+
+          const accounts: DeviceAccount[] = [
+            ...(currentRow
+              ? [{ user: toSessionUser(currentRow.user), current: true, token: currentRow.session.token }]
+              : []),
+            ...otherRows.map((row) => ({ user: toSessionUser(row.user), current: false, token: row.session.token })),
+          ];
+
+          let switched = false;
+          if (switchToUserId) {
+            if (currentRow?.user.id === switchToUserId) {
+              if (renewedCurrent) await setSessionCookie(ctx, renewedCurrent);
+              switched = true;
+            } else {
+              const target = otherRows.find((row) => row.user.id === switchToUserId);
+              if (target) {
+                await setSessionCookie(ctx, target);
+                switched = true;
+              }
+            }
+          } else if (renewedCurrent) {
+            await setSessionCookie(ctx, renewedCurrent);
+          }
+
+          return ctx.json({ accounts, switched });
+        },
+      ),
+      /**
+       * One session the browser holds ends, and only that one (Better Auth's own sign-out ends them all). When it was
+       * the one in use, the browser moves to `nextToken`'s, or to none.
+       */
+      leaveDeviceSession: createAuthEndpoint(
+        LEAVE_DEVICE_SESSION,
+        {
+          method: "POST",
+          requireHeaders: true,
+          body: z.object({ sessionToken: z.string(), nextToken: z.string().optional() }),
+        },
+        async (ctx) => {
+          const cookie = ctx.context.authCookies.sessionToken;
+          const current = await getSessionFromCtx(ctx);
+          const holds = async (token: string) =>
+            current?.session.token === token ||
+            (await ctx.getSignedCookie(deviceCookieName(cookie.name, token), ctx.context.secret)) === token;
+          const { sessionToken, nextToken } = ctx.body;
+          if (!(await holds(sessionToken))) throw new APIError("UNAUTHORIZED");
+          await ctx.context.internalAdapter.deleteSession(sessionToken);
+          expireCookie(ctx, { name: deviceCookieName(cookie.name, sessionToken), attributes: cookie.attributes });
+          if (current?.session.token !== sessionToken) return ctx.json({ signedIn: Boolean(current) });
+          const next =
+            nextToken && (await holds(nextToken)) ? await ctx.context.internalAdapter.findSession(nextToken) : null;
+          if (next && new Date(next.session.expiresAt).getTime() > Date.now()) {
+            await setSessionCookie(ctx, next);
+            return ctx.json({ signedIn: true });
+          }
+          deleteSessionCookie(ctx);
+          return ctx.json({ signedIn: false });
+        },
+      ),
+    },
+  }) satisfies BetterAuthPlugin;
 
 /** A person signed in on this browser, and whether the request is theirs. */
 export interface DeviceAccount {
@@ -808,21 +934,8 @@ export async function deviceAccountsOf(
   auth: Auth,
   headers: Headers,
 ): Promise<{ accounts: DeviceAccount[]; cookies: string[] }> {
-  const [current, kept, renewed] = await Promise.all([
-    sessionOf(auth, headers),
-    auth.api.listDeviceSessions({ headers }),
-    auth.api.keepDeviceSessions({ headers, returnHeaders: true }),
-  ]);
-  const cookies = renewed.headers.getSetCookie();
-  const others = kept
-    .filter((k) => k.user.id !== current?.user.id)
-    .map((k) => ({ user: k.user as SessionUser, current: false, token: k.session.token }))
-    .sort((a, b) => a.user.email.localeCompare(b.user.email));
-  if (!current) return { accounts: others, cookies };
-  return {
-    accounts: [{ user: current.user as SessionUser, current: true, token: current.session.token }, ...others],
-    cookies,
-  };
+  const res = await auth.api.keepDeviceSessions({ headers, body: {}, returnHeaders: true });
+  return { accounts: res.response.accounts, cookies: res.headers.getSetCookie() };
 }
 
 /**
@@ -830,15 +943,11 @@ export async function deviceAccountsOf(
  * in on it (their session ended meanwhile). The account it leaves keeps its own cookie, so it stays one switch away.
  */
 export async function switchDeviceAccount(auth: Auth, headers: Headers, userId: string): Promise<string[] | null> {
-  const { accounts, cookies } = await deviceAccountsOf(auth, headers);
-  const target = accounts.find((a) => a.user.id === userId);
-  if (!target) return null;
-  if (target.current) return cookies;
-  const moved = await auth.api
-    .setActiveSession({ headers, body: { sessionToken: target.token }, returnHeaders: true })
-    .catch(() => null);
-  invalidateAuthSessionCache(auth);
-  return moved ? [...cookies, ...moved.headers.getSetCookie()] : null;
+  const res = await auth.api.keepDeviceSessions({ headers, body: { switchToUserId: userId }, returnHeaders: true });
+  if (!res.response.switched) return null;
+  const alreadyCurrent = res.response.accounts.some((a) => a.current && a.user.id === userId);
+  if (!alreadyCurrent) invalidateAuthSessionCache(auth);
+  return res.headers.getSetCookie();
 }
 
 /**

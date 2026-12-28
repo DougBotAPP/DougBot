@@ -443,11 +443,9 @@ function signingKeyOf(privatePem: string): AuditSigningKey {
   };
 }
 
-/**
- * The server's own Ed25519 key for checkpoints, made once and sealed in `instance_secrets` (`audit_signing`). Two
- * processes making it at once keep the first one stored.
- */
-export async function auditSigningKey(
+const signingKeys = new WeakMap<object, Promise<AuditSigningKey>>();
+
+async function loadAuditSigningKey(
   db: Database,
   keys: { keyWrapper: KeyWrapper; keyWrappers: KeyWrapper[] },
 ): Promise<AuditSigningKey> {
@@ -469,6 +467,26 @@ export async function auditSigningKey(
     })
     .onConflictDoNothing();
   return (await read()) ?? made;
+}
+
+/**
+ * The server's own Ed25519 key for checkpoints, made once and sealed in `instance_secrets` (`audit_signing`). Two
+ * processes making it at once keep the first one stored. The resolved key is immutable and cached per database handle
+ * with singleflight coalescing; failed loads are evicted so transient errors never poison the cache.
+ */
+export async function auditSigningKey(
+  db: Database,
+  keys: { keyWrapper: KeyWrapper; keyWrappers: KeyWrapper[] },
+): Promise<AuditSigningKey> {
+  if ("rollback" in db) return loadAuditSigningKey(db, keys);
+  const existing = signingKeys.get(db);
+  if (existing) return existing;
+  const pending = loadAuditSigningKey(db, keys).catch((error) => {
+    if (signingKeys.get(db) === pending) signingKeys.delete(db);
+    throw error;
+  });
+  signingKeys.set(db, pending);
+  return pending;
 }
 
 /** The text a checkpoint signs. */
