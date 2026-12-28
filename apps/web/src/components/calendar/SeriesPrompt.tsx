@@ -1,19 +1,26 @@
 import type { SeriesScope } from "@dougbot/client";
 import { Button, Dialog, DialogBody, DialogFooter } from "@dougbot/ui";
+import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 
-/** "Só este / Este e os próximos / Todos" for an edit (or delete) of a recurring event. */
-export function SeriesPrompt({
-  open,
-  action,
-  onPick,
-  onCancel,
-}: {
+interface SeriesPromptProps {
   open: boolean;
   action: "edit" | "delete";
   onPick: (scope: SeriesScope) => void;
   onCancel: () => void;
-}) {
+}
+
+/** "Só este / Este e os próximos / Todos" for an edit (or delete) of a recurring event. */
+export function SeriesPrompt(props: SeriesPromptProps) {
+  const [everOpened, setEverOpened] = useState(false);
+  useEffect(() => {
+    if (props.open) setEverOpened(true);
+  }, [props.open]);
+  if (!everOpened && !props.open) return null;
+  return <SeriesPromptInner {...props} />;
+}
+
+function SeriesPromptInner({ open, action, onPick, onCancel }: SeriesPromptProps) {
   const { t } = useTranslation();
   return (
     <Dialog

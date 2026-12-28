@@ -31,7 +31,7 @@ import {
   SettingRow,
   Switch,
 } from "@dougbot/ui";
-import { useId, useState } from "react";
+import { useEffect, useId, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useOrg } from "@/components/org-context";
 import { useDirectory } from "@/hooks/useDirectory";
@@ -72,7 +72,8 @@ function KillSwitchCard({ overview }: { overview: GovernanceOverview }) {
   const [asking, setAsking] = useState<Scope | null>(null);
   const { pause } = overview.config;
   const heldFromOutside = !!org.standing && org.standing.state !== "active";
-  const pausedAgents = overview.agentLevels.filter((a) => pause.agentIds.includes(a.id));
+  const pausedIds = new Set(pause.agentIds);
+  const pausedAgents = overview.agentLevels.filter((a) => pausedIds.has(a.id));
   const who = pause.updatedByUserId ? dir.memberById.get(pause.updatedByUserId)?.name : undefined;
   const failed = (err: unknown) => toast.show(errorText(t, err), "error");
   const stopped = (count: number) => {
@@ -208,22 +209,26 @@ function KillSwitchCard({ overview }: { overview: GovernanceOverview }) {
   );
 }
 
-/** Pausing asks first: why (optional, for the team and the history) and whether what runs now stops too. */
-export function PauseDialog({
-  open,
-  title,
-  description,
-  saving,
-  onClose,
-  onConfirm,
-}: {
+interface PauseDialogProps {
   open: boolean;
   title: string;
   description: string;
   saving: boolean;
   onClose: () => void;
   onConfirm: (reason: string, cancelRunning: boolean) => void;
-}) {
+}
+
+/** Pausing asks first: why (optional, for the team and the history) and whether what runs now stops too. */
+export function PauseDialog(props: PauseDialogProps) {
+  const [everOpened, setEverOpened] = useState(false);
+  useEffect(() => {
+    if (props.open) setEverOpened(true);
+  }, [props.open]);
+  if (!everOpened && !props.open) return null;
+  return <PauseDialogInner {...props} />;
+}
+
+function PauseDialogInner({ open, title, description, saving, onClose, onConfirm }: PauseDialogProps) {
   const { t } = useTranslation();
   const [reason, setReason] = useState("");
   const [cancelRunning, setCancelRunning] = useState(false);

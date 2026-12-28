@@ -48,16 +48,26 @@ export function SessionRows({
 }) {
   const { t } = useTranslation();
   const [open, setOpen] = useState(defaultOpen);
-  const running = tasks.filter((x) => x.status === "running").length;
+  let running = 0;
+  let done = 0;
+  let interrupted = 0;
+  let failed = 0;
+  let queued = 0;
+  for (const task of tasks) {
+    if (task.status === "running") running += 1;
+    else if (task.status === "done") done += 1;
+    else if (task.status === "interrupted") interrupted += 1;
+    else if (task.status === "failed") failed += 1;
+    else if (task.status === "queued") queued += 1;
+  }
   const now = useNow(running > 0);
   if (tasks.length === 0) return null;
-  const count = (status: MachineTask["status"]) => tasks.filter((x) => x.status === status).length;
   const parts = [
-    count("done") ? t("missions.sessions.done", { count: count("done") }) : "",
+    done ? t("missions.sessions.done", { count: done }) : "",
     running ? t("missions.sessions.running", { count: running }) : "",
-    count("interrupted") ? t("missions.sessions.interrupted", { count: count("interrupted") }) : "",
-    count("failed") ? t("missions.sessions.failed", { count: count("failed") }) : "",
-    count("queued") ? t("missions.sessions.queued", { count: count("queued") }) : "",
+    interrupted ? t("missions.sessions.interrupted", { count: interrupted }) : "",
+    failed ? t("missions.sessions.failed", { count: failed }) : "",
+    queued ? t("missions.sessions.queued", { count: queued }) : "",
   ].filter(Boolean);
   return (
     <div className="mi-sessions">
@@ -108,9 +118,18 @@ export function SessionsDialog({
   const { org } = useOrg();
   const names = useNamesComputers(org.id);
   const [filter, setFilter] = useState<SessionFilter>("all");
-  const running = tasks.filter((x) => x.status === "running").length;
+  let running = 0;
+  const counts: Record<Exclude<SessionFilter, "all">, number> = { running: 0, done: 0, failed: 0 };
+  const shown: MachineTask[] = [];
+  for (const task of tasks) {
+    if (task.status === "running") running += 1;
+    if (task.status === "running" || task.status === "queued") counts.running += 1;
+    else if (task.status === "done") counts.done += 1;
+    else if (task.status === "failed" || task.status === "interrupted" || task.status === "canceled")
+      counts.failed += 1;
+    if (inFilter(task, filter)) shown.push(task);
+  }
   const now = useNow(running > 0);
-  const shown = tasks.filter((x) => inFilter(x, filter));
   return (
     <DetailsDialog
       open
@@ -134,7 +153,7 @@ export function SessionsDialog({
         options={FILTERS.map((f) => ({
           value: f,
           label: t(`missions.sessions.filter.${f}`),
-          count: f === "all" ? undefined : tasks.filter((x) => inFilter(x, f)).length,
+          count: f === "all" ? undefined : counts[f],
         }))}
       />
       {shown.length === 0 ? (

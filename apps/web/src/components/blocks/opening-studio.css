@@ -87,6 +87,10 @@
   -webkit-backdrop-filter: blur(8px);
   backdrop-filter: blur(8px);
 }
+html[data-desktop] .sb-opening__play .ac-icon {
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
 .sb-opening__screen[data-playing] .sb-opening__play {
   opacity: 0;
 }

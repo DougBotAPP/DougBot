@@ -1,7 +1,7 @@
 import { CLOUD_SERVER, checkServer, helpUrl, normalizeServer, serverHost } from "@dougbot/client/lib/server";
 import { DOWNLOAD_URL } from "@dougbot/i18n/docs";
 import { Button, Dialog, DialogBody, DialogFooter, Field, HostingScene, Icon, Input } from "@dougbot/ui";
-import { type FormEvent, useState } from "react";
+import { type FormEvent, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import "./hosting.css";
 
@@ -14,17 +14,23 @@ const EXAMPLE_HOST = "agentes.example.com";
  * server is neither recommended nor offered as a place to make an account: elsewhere, a quiet line goes to its sign-in
  * for who has an account there. `here`: the server this page is on; `cloud`: it is DougBot's own.
  */
-export function HostingSheet({
-  open,
-  onOpenChange,
-  here,
-  cloud,
-}: {
+interface HostingSheetProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   here: string;
   cloud: boolean;
-}) {
+}
+
+export function HostingSheet(props: HostingSheetProps) {
+  const [everOpened, setEverOpened] = useState(false);
+  useEffect(() => {
+    if (props.open) setEverOpened(true);
+  }, [props.open]);
+  if (!everOpened && !props.open) return null;
+  return <HostingSheetInner {...props} />;
+}
+
+function HostingSheetInner({ open, onOpenChange, here, cloud }: HostingSheetProps) {
   const { t, i18n } = useTranslation();
   const [address, setAddress] = useState(cloud ? "" : serverHost(here));
   const [error, setError] = useState<string | null>(null);
@@ -115,15 +121,22 @@ export function HostingSheet({
  * "Ainda não tem um?": the two ways to have a server of one's own, each with where it goes on the docs site (a
  * server for a team, always on; or the desktop app on one's own computer, no Docker).
  */
-export function GetServerDialog({
-  open,
-  onOpenChange,
-  locale,
-}: {
+interface GetServerDialogProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   locale: string;
-}) {
+}
+
+export function GetServerDialog(props: GetServerDialogProps) {
+  const [everOpened, setEverOpened] = useState(false);
+  useEffect(() => {
+    if (props.open) setEverOpened(true);
+  }, [props.open]);
+  if (!everOpened && !props.open) return null;
+  return <GetServerDialogInner {...props} />;
+}
+
+function GetServerDialogInner({ open, onOpenChange, locale }: GetServerDialogProps) {
   const { t } = useTranslation();
   return (
     <Dialog

@@ -148,18 +148,24 @@ function VersionRow({ version, current, onPick }: { version: ArtifactVersion; cu
   );
 }
 
-/** "Salvar uma versão": its name (optional), then the version is written for everyone's history. */
-export function SaveVersionDialog({
-  open,
-  busy,
-  onSave,
-  onClose,
-}: {
+interface SaveVersionDialogProps {
   open: boolean;
   busy: boolean;
   onSave: (name: string) => void;
   onClose: () => void;
-}) {
+}
+
+/** "Salvar uma versão": its name (optional), then the version is written for everyone's history. */
+export function SaveVersionDialog(props: SaveVersionDialogProps) {
+  const [everOpened, setEverOpened] = useState(false);
+  useEffect(() => {
+    if (props.open) setEverOpened(true);
+  }, [props.open]);
+  if (!everOpened && !props.open) return null;
+  return <SaveVersionDialogInner {...props} />;
+}
+
+function SaveVersionDialogInner({ open, busy, onSave, onClose }: SaveVersionDialogProps) {
   const { t } = useTranslation();
   const [name, setName] = useState("");
   const field = useRef<HTMLInputElement>(null);

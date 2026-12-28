@@ -4,7 +4,7 @@ import { agentGrammar } from "@dougbot/client/lib/grammar";
 import { matchesName } from "@dougbot/client/lib/text";
 import { Button, Dialog, DialogBody, DialogFooter, Field, Icon, Input, Locked } from "@dougbot/ui";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useApi } from "@/api/context";
 import { useOrg } from "@/components/org-context";
@@ -14,17 +14,24 @@ import { useToast } from "@/lib/toast";
  * Deleting agents for good from a removal card (ADR 0082, as from their page): who, what goes and what stays, then
  * the name typed to confirm (for several, how many). `onConfirm` decides the card's rows; the card shows a failure.
  */
-export function DeleteAgentsDialog({
-  names,
-  pending,
-  onConfirm,
-  onClose,
-}: {
+interface DeleteAgentsDialogProps {
   names: string[] | null;
   pending: boolean;
   onConfirm: () => void;
   onClose: () => void;
-}) {
+}
+
+export function DeleteAgentsDialog(props: DeleteAgentsDialogProps) {
+  const open = props.names !== null;
+  const [everOpened, setEverOpened] = useState(false);
+  useEffect(() => {
+    if (open) setEverOpened(true);
+  }, [open]);
+  if (!everOpened && !open) return null;
+  return <DeleteAgentsDialogInner {...props} />;
+}
+
+function DeleteAgentsDialogInner({ names, pending, onConfirm, onClose }: DeleteAgentsDialogProps) {
   const { t } = useTranslation();
   const [typed, setTyped] = useState("");
   const count = names?.length ?? 0;
@@ -86,15 +93,23 @@ export function DeleteAgentsDialog({
  * name typed to confirm. `onDeleted` runs after the toast,
  * before the dialog closes.
  */
-export function DeleteAgentDialog({
-  agent,
-  onClose,
-  onDeleted,
-}: {
+interface DeleteAgentDialogProps {
   agent: { id: string; name: string } | null;
   onClose: () => void;
   onDeleted?: () => void;
-}) {
+}
+
+export function DeleteAgentDialog(props: DeleteAgentDialogProps) {
+  const open = props.agent !== null;
+  const [everOpened, setEverOpened] = useState(false);
+  useEffect(() => {
+    if (open) setEverOpened(true);
+  }, [open]);
+  if (!everOpened && !open) return null;
+  return <DeleteAgentDialogInner {...props} />;
+}
+
+function DeleteAgentDialogInner({ agent, onClose, onDeleted }: DeleteAgentDialogProps) {
   const { t } = useTranslation();
   const { org } = useOrg();
   const api = useApi();

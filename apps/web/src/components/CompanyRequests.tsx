@@ -34,6 +34,9 @@ import "./company-requests.css";
 /** The team's notes' limit, the server's own (`COMPANY_NOTES_MAX`). */
 const NOTES_MAX = 4000;
 
+/** Local timezone resolved once rather than allocating an `Intl.DateTimeFormat` on every card render. */
+const LOCAL_TIMEZONE = Intl.DateTimeFormat().resolvedOptions().timeZone;
+
 /** Each step as its chip's colour: a request waits (new), is being talked to, was invited, is a client, or is set aside. */
 const STATUS_TONE: Record<CompanyRequestStatus, ChipTone | undefined> = {
   new: "waiting",
@@ -115,11 +118,9 @@ export function CompanyRequestsSection() {
 /** One request: what the person sent, the team's notes, its client's code, and the Invite. */
 function CompanyCard({ request: r }: { request: CompanyRequest }) {
   const { t } = useTranslation();
-  const toast = useToast();
   const setStatus = useSetCompanyStatus();
   const saveNotes = useSaveCompanyNotes();
   const saveCode = useSaveCompanyClientCode();
-  const remove = useDeleteCompanyRequest();
   const invite = useInviteCompany();
   const [notes, setNotes] = useState(r.notes);
   const [code, setCode] = useState(r.clientCode ?? "");
@@ -283,39 +284,81 @@ function CompanyCard({ request: r }: { request: CompanyRequest }) {
           <p className="cr-said" role="status">
             {said ??
               t("companies.list.invitedOn", {
-                date: formatShortDate(Intl.DateTimeFormat().resolvedOptions().timeZone, r.invitedAt ?? ""),
+                date: formatShortDate(LOCAL_TIMEZONE, r.invitedAt ?? ""),
               })}
           </p>
         )}
       </div>
-      <Dialog
+      <DeleteCompanyDialog
         open={deleting}
-        onOpenChange={(o) => !o && setDeleting(false)}
-        title={t("companies.list.deleteTitle", { company: r.company })}
-        description={t("companies.list.deleteText")}
-        closeLabel={t("common.close")}
-        width={460}
-      >
-        <DialogFooter>
-          <Button onClick={() => setDeleting(false)}>{t("common.cancel")}</Button>
-          <Button
-            variant="danger"
-            loading={remove.isPending}
-            disabled={remove.isPending}
-            onClick={() =>
-              remove.mutate(r.id, {
-                onSuccess: () => {
-                  setDeleting(false);
-                  toast.show(t("companies.list.deleted"));
-                },
-                onError: (e) => setSaid(errorText(t, e)),
-              })
-            }
-          >
-            {t("companies.list.delete")}
-          </Button>
-        </DialogFooter>
-      </Dialog>
+        requestId={r.id}
+        company={r.company}
+        onClose={() => setDeleting(false)}
+        onError={setSaid}
+      />
     </Card>
+  );
+}
+
+function DeleteCompanyDialog(props: {
+  open: boolean;
+  requestId: string;
+  company: string;
+  onClose: () => void;
+  onError: (msg: string) => void;
+}) {
+  const [everOpened, setEverOpened] = useState(false);
+  useEffect(() => {
+    if (props.open) setEverOpened(true);
+  }, [props.open]);
+  if (!everOpened && !props.open) return null;
+  return <DeleteCompanyDialogInner {...props} />;
+}
+
+function DeleteCompanyDialogInner({
+  open,
+  requestId,
+  company,
+  onClose,
+  onError,
+}: {
+  open: boolean;
+  requestId: string;
+  company: string;
+  onClose: () => void;
+  onError: (msg: string) => void;
+}) {
+  const { t } = useTranslation();
+  const toast = useToast();
+  const remove = useDeleteCompanyRequest();
+  return (
+    <Dialog
+      open={open}
+      onOpenChange={(o) => !o && onClose()}
+      title={t("companies.list.deleteTitle", { company })}
+      description={t("companies.list.deleteText")}
+      closeLabel={t("common.close")}
+      width={460}
+    >
+      <DialogFooter>
+        <Button onClick={onClose}>{t("common.cancel")}</Button>
+        <Button
+          variant="danger"
+          loading={remove.isPending}
+          disabled={remove.isPending}
+          onClick={() =>
+            remove.mutate(requestId, {
+              onSuccess: () => {
+                onClose();
+                toast.show(t("companies.list.deleted"));
+              },
+              onError: (e) => onError(errorText(t, e)),
+            })
+          }
+        >
+          {t("companies.list.delete")}
+        </Button>
+      </DialogFooter>
+    </Dialog>
   );
 }

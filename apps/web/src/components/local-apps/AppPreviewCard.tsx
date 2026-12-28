@@ -2,13 +2,14 @@ import { type LocalApp, useAuthConfig, useLocalApp, useLocalAppDocument } from "
 import { Button, Chip, type ChipTone, Icon, Spinner } from "@dougbot/ui";
 import { Link } from "@tanstack/react-router";
 import type { TFunction } from "i18next";
-import { useState } from "react";
+import { lazy, Suspense, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useNearScreen } from "@/components/blocks/near-screen";
-import { AppShareDialog } from "./AppShareDialog";
 import { LocalAppFrame } from "./LocalAppFrame";
 import { appLiveUrl } from "./words";
 import "./local-apps.css";
+
+const LazyAppShareDialog = lazy(() => import("./AppShareDialog").then((m) => ({ default: m.AppShareDialog })));
 
 export type AppBuildStep = "create_app" | "write_app" | "edit_app";
 
@@ -174,14 +175,16 @@ export function AppPreviewCard({
       </div>
 
       {app && shareOpen && (
-        <AppShareDialog
-          open={shareOpen}
-          orgId={orgId}
-          app={app}
-          rev={doc?.rev ?? app.activeRev}
-          manifest={doc?.manifest}
-          onClose={() => setShareOpen(false)}
-        />
+        <Suspense fallback={null}>
+          <LazyAppShareDialog
+            open={shareOpen}
+            orgId={orgId}
+            app={app}
+            rev={doc?.rev ?? app.activeRev}
+            manifest={doc?.manifest}
+            onClose={() => setShareOpen(false)}
+          />
+        </Suspense>
       )}
     </div>
   );

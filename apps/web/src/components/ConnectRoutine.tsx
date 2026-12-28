@@ -1,5 +1,5 @@
 import type { Agent } from "@dougbot/client";
-import { keys, useRoutines } from "@dougbot/client";
+import { keys, routinesQuery } from "@dougbot/client";
 import {
   type ConnectRoutine,
   connectRoutineAgents,
@@ -17,7 +17,7 @@ import { useReviewChoice } from "@dougbot/client/lib/proactivity";
 import { browserTimezone } from "@dougbot/client/lib/routines";
 import { shownName } from "@dougbot/client/lib/shown-name";
 import { Icon, Select, Skeleton, SkeletonGroup, Switch } from "@dougbot/ui";
-import { useQueryClient } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useId, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useApi } from "@/api/context";
@@ -61,7 +61,7 @@ export function useRoutineOffer(
 ): RoutineOffer {
   const { t } = useTranslation();
   const { org } = useOrg();
-  const routines = useRoutines(org.id);
+  const api = useApi();
   const toast = useToast();
   const { enabled, pending, on, setOn } = useReviewChoice(
     org.id,
@@ -70,6 +70,7 @@ export function useRoutineOffer(
     () => toast.show(t("connectFlow.routine.saveFailed"), "error"),
   );
   const found = enabled ? connectRoutineOf(app) : null;
+  const routines = useQuery({ ...routinesQuery(api, org.id), enabled: Boolean(found) });
   const loading = Boolean(found) && (pending || routines.isPending || agentsPending);
   // Shown while it loads; then only once the list says it isn't made (a routine is never offered twice). The list
   // failing to come leaves it out.

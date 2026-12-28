@@ -11,16 +11,18 @@ import {
   previewType,
 } from "@dougbot/client/lib/files";
 import { usePreviewGivesWay, VIEW_WAIT_MS } from "@dougbot/client/lib/preview-wait";
-import { Icon, Spinner, Tip, VideoPlayer, type VideoPlayerLabels } from "@dougbot/ui";
+import { Icon, Spinner, Tip, type VideoPlayerLabels } from "@dougbot/ui";
 import { lazy, type ReactNode, Suspense, useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useApi } from "@/api/context";
 import { CodeBlock } from "@/components/CodeBlock";
 import { useOrg } from "@/components/org-context";
-import { ImageZoom } from "./ImageZoom";
 import { objectUrls } from "./object-urls";
 
 export { objectUrls };
+
+const ImageZoom = lazy(() => import("./ImageZoom").then((m) => ({ default: m.ImageZoom })));
+const FileVideoPlayer = lazy(() => import("./FileVideoPlayer").then((m) => ({ default: m.FileVideoPlayer })));
 
 // The Office viewers draw on the spreadsheet and slides engines: they load when an Office file opens, not with the app.
 const OfficePreview = lazy(() =>
@@ -120,14 +122,16 @@ export function FileVideo({
   return (
     <div className="artifact-tile" data-kind="video">
       <Tip className="artifact-tile__tip" tip={tip} look="ac-msg__tip">
-        <VideoPlayer
-          src={api.artifacts.fileUrl(org.id, artifactId, { version })}
-          name={content.name}
-          labels={labels}
-          onOpen={onOpen}
-          actions={actions}
-          onFailed={() => setFailed(true)}
-        />
+        <Suspense fallback={null}>
+          <FileVideoPlayer
+            src={api.artifacts.fileUrl(org.id, artifactId, { version })}
+            name={content.name}
+            labels={labels}
+            onOpen={onOpen}
+            actions={actions}
+            onFailed={() => setFailed(true)}
+          />
+        </Suspense>
       </Tip>
     </div>
   );
@@ -188,14 +192,16 @@ export function FileView({
         {videoFailed ? (
           <p className="small muted">{t("files.previewFailed")}</p>
         ) : (
-          <VideoPlayer
-            key={`${artifactId}:${version}`}
-            variant="viewer"
-            src={api.artifacts.fileUrl(org.id, artifactId, { version })}
-            name={content.name}
-            labels={videoLabels}
-            onFailed={() => setVideoFailed(true)}
-          />
+          <Suspense fallback={null}>
+            <FileVideoPlayer
+              key={`${artifactId}:${version}`}
+              variant="viewer"
+              src={api.artifacts.fileUrl(org.id, artifactId, { version })}
+              name={content.name}
+              labels={videoLabels}
+              onFailed={() => setVideoFailed(true)}
+            />
+          </Suspense>
         )}
       </div>
     );
@@ -206,7 +212,15 @@ export function FileView({
     const picture = api.artifacts.pictureUrl(org.id, artifactId, { version, size: "view" });
     return (
       <div className="file-view file-view--image">
-        <ImageZoom key={picture} src={picture} alt={t("files.imageAlt", { title })} onSwipe={onSwipe} onPull={onPull} />
+        <Suspense fallback={null}>
+          <ImageZoom
+            key={picture}
+            src={picture}
+            alt={t("files.imageAlt", { title })}
+            onSwipe={onSwipe}
+            onPull={onPull}
+          />
+        </Suspense>
       </div>
     );
   }

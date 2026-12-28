@@ -6,7 +6,7 @@ import {
   useUpdateKanbanBoard,
 } from "@dougbot/client";
 import { Button, Dialog, DialogBody, DialogFooter, EmptyState, Input, Select } from "@dougbot/ui";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useOrg } from "@/components/org-context";
 import { useKanbanFailed } from "./parts";
@@ -20,15 +20,22 @@ const colorOf = (color: string): KanbanColor =>
  * field), its colour and a way out, then a new one. The board keeps its whole list, so each change sends it all; a
  * label taken out leaves the cards that had it.
  */
-export function KanbanLabelsDialog({
-  open,
-  board,
-  onClose,
-}: {
+interface KanbanLabelsDialogProps {
   open: boolean;
   board: KanbanBoard;
   onClose: () => void;
-}) {
+}
+
+export function KanbanLabelsDialog(props: KanbanLabelsDialogProps) {
+  const [everOpened, setEverOpened] = useState(false);
+  useEffect(() => {
+    if (props.open) setEverOpened(true);
+  }, [props.open]);
+  if (!everOpened && !props.open) return null;
+  return <KanbanLabelsDialogInner {...props} />;
+}
+
+function KanbanLabelsDialogInner({ open, board, onClose }: KanbanLabelsDialogProps) {
   const { t } = useTranslation();
   const { org } = useOrg();
   const failed = useKanbanFailed();
@@ -51,6 +58,7 @@ export function KanbanLabelsDialog({
     label: t(`kanban.labels.colors.${value}`),
     leading: <span className="kb-swatch" data-kb-color={value} aria-hidden="true" />,
   }));
+  const deletingCount = deleting ? usedCards(deleting.id) : 0;
   return (
     <Dialog
       open={open}
@@ -116,35 +124,70 @@ export function KanbanLabelsDialog({
           </Button>
         </form>
       </DialogBody>
-      <Dialog
-        open={deleting !== null}
-        onOpenChange={(o) => !o && !update.isPending && setDeleting(null)}
-        title={deleting ? t("kanban.labels.delete", { name: deleting.name }) : ""}
-        description={
-          deleting && usedCards(deleting.id) > 0 ? t("kanban.meta.cards", { count: usedCards(deleting.id) }) : undefined
-        }
-        closeLabel={t("common.close")}
-        width={420}
-      >
-        <DialogFooter>
-          <Button disabled={update.isPending} onClick={() => setDeleting(null)}>
-            {t("common.cancel")}
-          </Button>
-          <Button
-            variant="danger"
-            loading={update.isPending}
-            onClick={() => {
-              if (!deleting) return;
-              update.mutate(
-                { labels: current().filter((l) => l.id !== deleting.id) },
-                { onSuccess: () => setDeleting(null), onError: failed },
-              );
-            }}
-          >
-            {deleting ? t("kanban.labels.delete", { name: deleting.name }) : ""}
-          </Button>
-        </DialogFooter>
-      </Dialog>
+      <DeleteLabelDialog
+        deleting={deleting}
+        usedCount={deletingCount}
+        pending={update.isPending}
+        onClose={() => setDeleting(null)}
+        onConfirm={() => {
+          if (!deleting) return;
+          update.mutate(
+            { labels: current().filter((l) => l.id !== deleting.id) },
+            { onSuccess: () => setDeleting(null), onError: failed },
+          );
+        }}
+      />
+    </Dialog>
+  );
+}
+
+function DeleteLabelDialog(props: {
+  deleting: { id: string; name: string } | null;
+  usedCount: number;
+  pending: boolean;
+  onClose: () => void;
+  onConfirm: () => void;
+}) {
+  const open = props.deleting !== null;
+  const [everOpened, setEverOpened] = useState(false);
+  useEffect(() => {
+    if (open) setEverOpened(true);
+  }, [open]);
+  if (!everOpened && !open) return null;
+  return <DeleteLabelDialogInner {...props} />;
+}
+
+function DeleteLabelDialogInner({
+  deleting,
+  usedCount,
+  pending,
+  onClose,
+  onConfirm,
+}: {
+  deleting: { id: string; name: string } | null;
+  usedCount: number;
+  pending: boolean;
+  onClose: () => void;
+  onConfirm: () => void;
+}) {
+  const { t } = useTranslation();
+  return (
+    <Dialog
+      open={deleting !== null}
+      onOpenChange={(o) => !o && !pending && onClose()}
+      title={deleting ? t("kanban.labels.delete", { name: deleting.name }) : ""}
+      description={deleting && usedCount > 0 ? t("kanban.meta.cards", { count: usedCount }) : undefined}
+      closeLabel={t("common.close")}
+      width={420}
+    >
+      <DialogFooter>
+        <Button disabled={pending} onClick={onClose}>
+          {t("common.cancel")}
+        </Button>
+        <Button variant="danger" loading={pending} onClick={onConfirm}>
+          {deleting ? t("kanban.labels.delete", { name: deleting.name }) : ""}
+        </Button>
+      </DialogFooter>
     </Dialog>
   );
 }

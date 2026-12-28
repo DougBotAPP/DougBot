@@ -48,7 +48,10 @@ export const Overlay = memo(function Overlay(props: OverlayProps) {
     rectsIntersect({ x: s.x, y: s.y - LABEL_LIFT / cam.z, w: s.w, h: s.h + LABEL_LIFT / cam.z }, view, 40 / cam.z);
   // A hidden frame (the layers' eye) has no name on the plane either.
   const frames = shapes.filter((s) => s.type === "frame" && !s.hidden && onScreen(s));
+  const selectedSet = new Set(selected);
   const chosen = selected.map((id) => byId.get(id)).filter((s): s is ShapeView => !!s);
+  const hoverShape = hover && !selectedSet.has(hover) ? byId.get(hover) : undefined;
+  const namingArrow = naming?.kind === "label" ? byId.get(naming.id) : undefined;
   const single = chosen.length === 1 ? chosen[0] : null;
   const toScreenPoint = (p: Point) => toScreen(cam, p);
   return (
@@ -58,15 +61,13 @@ export const Overlay = memo(function Overlay(props: OverlayProps) {
           key={f.id}
           frame={f}
           cam={cam}
-          selected={selected.includes(f.id)}
+          selected={selectedSet.has(f.id)}
           naming={naming?.kind === "frame" && naming.id === f.id}
           readOnly={readOnly}
           onName={(value) => props.onName(f.id, "frame", value)}
         />
       ))}
-      {hover && !selected.includes(hover) && byId.get(hover) && (
-        <ShapeOutline shape={byId.get(hover) as ShapeView} byId={byId} cam={cam} className="cnv-over__hover" />
-      )}
+      {hoverShape && <ShapeOutline shape={hoverShape} byId={byId} cam={cam} className="cnv-over__hover" />}
       {chosen.map((s) => (
         <ShapeOutline key={s.id} shape={s} byId={byId} cam={cam} className="cnv-over__sel" />
       ))}
@@ -84,9 +85,9 @@ export const Overlay = memo(function Overlay(props: OverlayProps) {
       {draft?.guides?.map((g) => (
         <GuideLine key={`${g.axis}:${g.at}`} guide={g} cam={cam} />
       ))}
-      {naming?.kind === "label" && byId.get(naming.id) && (
+      {naming?.kind === "label" && namingArrow && (
         <LabelEditor
-          arrow={byId.get(naming.id) as ShapeView}
+          arrow={namingArrow}
           byId={byId}
           cam={cam}
           onDone={(value) => props.onName(naming.id, "label", value)}

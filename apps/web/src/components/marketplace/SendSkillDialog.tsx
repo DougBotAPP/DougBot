@@ -40,7 +40,8 @@ export function SendSkillDialog({
   const say = useMarketplaceError();
   const toast = useToast();
   const send = useImportMarketplaceSkill(org.id);
-  const library = useSkills(org.id);
+  const admin = permissions.canInstallTeamSkills;
+  const library = useSkills(org.id, admin && Boolean(skill.installedSkillId));
   const id = useId();
   const [query, setQuery] = useState("");
   const [picked, setPicked] = useState<ReadonlySet<string>>(new Set());
@@ -48,9 +49,9 @@ export function SendSkillDialog({
   const [touched, setTouched] = useState<boolean | null>(null);
   const isDefault = library.data?.find((s) => s.id === skill.installedSkillId)?.defaultForNewAgents ?? false;
   const byDefault = touched ?? isDefault;
-  const admin = permissions.canInstallTeamSkills;
+  const assignedAgents = new Set(skill.assignedAgentIds);
   const has = (agent: MarketplaceEditableAgent) =>
-    agent.enabledSkillSlugs.includes(skill.slug) || skill.assignedAgentIds.includes(agent.id);
+    agent.enabledSkillSlugs.includes(skill.slug) || assignedAgents.has(agent.id);
   const shown = query.trim() ? agents.filter((a) => matchesWords(`${a.name} @${a.handle} ${a.role}`, query)) : agents;
   const free = shown.filter((a) => !has(a));
   const allPicked = free.length > 0 && free.every((a) => picked.has(a.id));

@@ -29,7 +29,7 @@ import {
   List,
   SettingNote,
 } from "@dougbot/ui";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { KEY_STATE_CHIP } from "@/components/GifKeyCard";
 import { useOrg } from "@/components/org-context";
@@ -144,16 +144,24 @@ export function GitHubAppPanel({ onConnectAccount }: { onConnectAccount: () => v
   );
 }
 
-/** "Remover o app de acme?": it is uninstalled on GitHub too, and the last one of the app alone takes GitHub away. */
-function RemoveInstallationDialog({
-  installation,
-  alone,
-  onClose,
-}: {
+interface RemoveInstallationDialogProps {
   installation: GitHubAppInstallation | null;
   alone: boolean;
   onClose: () => void;
-}) {
+}
+
+/** "Remover o app de acme?": it is uninstalled on GitHub too, and the last one of the app alone takes GitHub away. */
+function RemoveInstallationDialog(props: RemoveInstallationDialogProps) {
+  const open = props.installation !== null;
+  const [everOpened, setEverOpened] = useState(false);
+  useEffect(() => {
+    if (open) setEverOpened(true);
+  }, [open]);
+  if (!everOpened && !open) return null;
+  return <RemoveInstallationDialogInner {...props} />;
+}
+
+function RemoveInstallationDialogInner({ installation, alone, onClose }: RemoveInstallationDialogProps) {
   const { t } = useTranslation();
   const { org } = useOrg();
   const toast = useToast();
@@ -210,8 +218,6 @@ export function GitHubAppServerCard() {
   const { org } = useOrg();
   const setup = useGitHubApp(org.id).data?.setup;
   const start = useStartGitHubAppManifest();
-  const remove = useRemoveGitHubAppSettings();
-  const toast = useToast();
   const [removing, setRemoving] = useState(false);
   if (!setup) return null;
   const chip = KEY_STATE_CHIP[setup.state];
@@ -298,33 +304,57 @@ export function GitHubAppServerCard() {
           </div>
         )}
       </List>
-      <Dialog
-        open={removing}
-        onOpenChange={setRemoving}
-        title={t("githubApp.server.removeTitle")}
-        description={t("githubApp.server.removeText")}
-        closeLabel={t("common.close")}
-        width={440}
-      >
-        <DialogFooter>
-          <Button onClick={() => setRemoving(false)}>{t("common.cancel")}</Button>
-          <Button
-            variant="danger"
-            disabled={remove.isPending}
-            loading={remove.isPending}
-            onClick={() =>
-              remove.mutate(undefined, {
-                onSuccess: () => {
-                  setRemoving(false);
-                  toast.show(t("githubApp.server.removed"));
-                },
-              })
-            }
-          >
-            {t("githubApp.server.remove")}
-          </Button>
-        </DialogFooter>
-      </Dialog>
+      <RemoveServerGitHubAppDialog open={removing} onOpenChange={setRemoving} />
     </Card>
+  );
+}
+
+function RemoveServerGitHubAppDialog(props: { open: boolean; onOpenChange: (open: boolean) => void }) {
+  const [everOpened, setEverOpened] = useState(false);
+  useEffect(() => {
+    if (props.open) setEverOpened(true);
+  }, [props.open]);
+  if (!everOpened && !props.open) return null;
+  return <RemoveServerGitHubAppDialogInner {...props} />;
+}
+
+function RemoveServerGitHubAppDialogInner({
+  open,
+  onOpenChange,
+}: {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+}) {
+  const { t } = useTranslation();
+  const remove = useRemoveGitHubAppSettings();
+  const toast = useToast();
+  return (
+    <Dialog
+      open={open}
+      onOpenChange={onOpenChange}
+      title={t("githubApp.server.removeTitle")}
+      description={t("githubApp.server.removeText")}
+      closeLabel={t("common.close")}
+      width={440}
+    >
+      <DialogFooter>
+        <Button onClick={() => onOpenChange(false)}>{t("common.cancel")}</Button>
+        <Button
+          variant="danger"
+          disabled={remove.isPending}
+          loading={remove.isPending}
+          onClick={() =>
+            remove.mutate(undefined, {
+              onSuccess: () => {
+                onOpenChange(false);
+                toast.show(t("githubApp.server.removed"));
+              },
+            })
+          }
+        >
+          {t("githubApp.server.remove")}
+        </Button>
+      </DialogFooter>
+    </Dialog>
   );
 }

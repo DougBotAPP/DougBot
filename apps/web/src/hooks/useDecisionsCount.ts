@@ -1,7 +1,11 @@
-import { useNotificationCount, useOverview, useSidebarItems, useWaitingOnMe } from "@dougbot/client";
+import { keys, useNotificationCount, useOverview, useSidebarItems } from "@dougbot/client";
 import { inSidebarList, sidebarPlace } from "@dougbot/client/lib/sidebar-items";
 import { isPersonal } from "@dougbot/client/lib/workspace-mode";
+import { useQuery } from "@tanstack/react-query";
+import { useApi } from "@/api/context";
 import { useOrg } from "@/components/org-context";
+
+const EMPTY_WAITING: readonly { kind: string }[] = [];
 
 /**
  * Decisões' one count (docs/adr/doug-0055-redesign-vidro.md §9), read the same way by the sidebar, the page's "Tudo",
@@ -12,9 +16,18 @@ import { useOrg } from "@/components/org-context";
  */
 export function useDecisionsCount(): number | null {
   const { org } = useOrg();
+  const api = useApi();
   const overview = useOverview(org.id).data;
   const notificationCount = useNotificationCount(org.id).data;
-  const waitingItems = useWaitingOnMe(org.id).data?.items;
+  const hasWaiting = (notificationCount?.waiting ?? 0) > 0;
+  const waitingQuery = useQuery({
+    queryKey: keys.waiting(org.id),
+    queryFn: () => api.notifications.waiting(org.id),
+    staleTime: 60_000,
+    meta: { quiet: true },
+    enabled: hasWaiting,
+  });
+  const waitingItems = notificationCount?.waiting === 0 ? EMPTY_WAITING : waitingQuery.data?.items;
   const sidebarItems = useSidebarItems(org.id).data;
   const proposalsWaiting = overview?.proposalsWaitingForMe ?? 0;
   const proposalsRow = inSidebarList(sidebarPlace(sidebarItems, "proposals", isPersonal(org)), proposalsWaiting);
