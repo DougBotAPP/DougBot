@@ -165,7 +165,7 @@ jobs:
         id: bun-profile
         run: |
           case "${{ matrix.task }}" in
-            typecheck | deploy) echo "profile=backend" >> "$GITHUB_OUTPUT" ;;
+            deploy) echo "profile=backend" >> "$GITHUB_OUTPUT" ;;
             build) echo "profile=web" >> "$GITHUB_OUTPUT" ;;
             *) echo "profile=full" >> "$GITHUB_OUTPUT" ;;
           esac
