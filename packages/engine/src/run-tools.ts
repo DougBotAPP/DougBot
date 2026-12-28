@@ -1,5 +1,5 @@
 import { MCP_TOOLS_MAX, PERMISSION_TOOL, type PubSub } from "@dougbot/adapters";
-import { and, type Database, type Executor, eq, inArray, isNotNull, isNull, type SQL, schema, sql } from "@dougbot/db";
+import { and, type Database, type Executor, eq, inArray, isNull, rowsOf, type SQL, schema, sql } from "@dougbot/db";
 import { linkRunActions, publishMessageActions } from "./agent-actions";
 import { announceAgentStatus, followWork } from "./agent-status";
 import { openApprovalCard, publishApproval, supersedeApprovals } from "./approvals";
@@ -80,6 +80,7 @@ import { appReadMenu } from "./tools/named-reads";
 import { orderFrom, type RecordSelection, selectionOf } from "./tools/record-selection";
 import { WIDGET_UP_FRONT_MAX, widgetUpFront, withWhy } from "./tools/run-policy";
 import type { ToolContext, ToolDefinition, ToolListing, ToolOutput } from "./tools/types";
+import { ensureRunBridgeCols } from "./w23-run-bridge-cols";
 import { withWikiLinks } from "./wiki-links";
 import { pauseWorkTimer, workHomeById } from "./works";
 
@@ -465,19 +466,23 @@ const hasEffects = (e: ToolSideEffects) =>
       e.strategies?.length,
   );
 
-/** The transcript key where the bridge leaves a computer-brain turn's side effects for the engine. */
+/** The legacy transcript key where pre-column bridge runs left a turn's side effects for the engine. */
 const BRIDGE_EFFECTS = "bridgeEffects";
-/** How many calls the runner made through the bridge during the turn. */
+/** Legacy transcript key for how many calls the runner made through the bridge during the turn. */
 const BRIDGE_CALLS = "bridgeCalls";
 /** A person's "ignore the limit" (`grantUsageOverride`), written on the row while the engine holds its own copy. */
 const USAGE_GRANT = "usageGrant";
+/** Tool name whose bridged execution writes `usageGrant` onto `agent_runs.transcript`. */
+const BRIDGE_IGNORE_LIMIT_TOOL = "ignore_usage_limit";
+/** Internal marker carried inside `bridge_effects` when `ignore_usage_limit` ran through the bridge. */
+const BRIDGE_USAGE_GRANT_FLAG = "__usageGrantWritten";
 
 /**
  * A bridged call's side effects (a computer brain's tool through the runner
- * bridge): kept on the run (`transcript.bridgeEffects`) until the engine ends
- * the turn and takes them (`takeBridgeResult`), exactly as the loop keeps its
- * own (`absorbToolData`): the reply carries the cards, and a `react` closes the
- * turn silently. The memory update is announced now.
+ * bridge): kept on the lightweight `bridge_calls` and `bridge_effects` columns
+ * until the engine ends the turn and takes them (`takeBridgeResult` / `countComputerTurn`),
+ * avoiding full-transcript TOAST rewrites on every bridged tool call.
+ * The memory update is announced now.
  */
 async function recordBridgeEffects(
   deps: RunToolsDeps,
@@ -492,129 +497,233 @@ async function recordBridgeEffects(
   const update = outcome.type === "result" ? absorbToolData(effects, outcome.output.data) : null;
   // Its line on the way (`say_now`, ADR 0207) and stage checkpointing (`finish_stage`, doug-0198) are not counted as work done.
   const executed = outcome.type === "result" && !isSayNow(call.name) && !isFinishStage(call.name) ? 1 : 0;
-  // A run the engine has never started has no transcript. Leave it that way.
-  const rowOfRun = and(eq(agentRuns.id, run.id), eq(agentRuns.orgId, run.orgId), isNotNull(agentRuns.transcript));
-  if (!hasEffects(effects)) {
+  const grantedUsage =
+    outcome.type === "result" &&
+    !outcome.output.isError &&
+    call.name.replace(HARNESS_PREFIX, "") === BRIDGE_IGNORE_LIMIT_TOOL;
+  if (!hasEffects(effects) && !grantedUsage) {
     if (!executed) return;
-    // Most calls leave only a count. Increment under the UPDATE's row lock, even with concurrent reads.
-    const count = sql`${agentRuns.transcript} -> ${BRIDGE_CALLS}::text`;
-    // A verified pair can travel with that count. Preserve other calls'
-    // effects under the same lock without a separate read and transaction.
+    await ensureRunBridgeCols(deps.db);
+    // Most calls leave only a count. Update scalar `bridge_calls` (and optional `fieldOrder` in `bridge_effects`)
+    // without reading or rewriting the TOASTed `transcript` column.
     const pair = order
-      ? sql`, ${BRIDGE_EFFECTS}::text, coalesce(${agentRuns.transcript} -> ${BRIDGE_EFFECTS}::text, '{}'::jsonb)
-          || jsonb_build_object('fieldOrder', ${order}::text)`
+      ? sql`, bridge_effects = coalesce(bridge_effects, '{}'::jsonb) || jsonb_build_object('fieldOrder', ${order}::text)`
       : sql``;
-    await deps.db
-      .update(agentRuns)
-      .set({
-        transcript: sql`${agentRuns.transcript} || jsonb_build_object(${BRIDGE_CALLS}::text,
-          1 + case when jsonb_typeof(${count}) = 'number' then (${count})::numeric else 0 end${pair})`,
-        updatedAt: new Date(),
-      })
-      .where(rowOfRun);
+    // A run the engine has never started has no transcript. Leave it that way.
+    await deps.db.execute(
+      sql`update agent_runs
+        set bridge_calls = bridge_calls + 1${pair}, updated_at = now()
+        where id = ${run.id}::uuid and org_id = ${run.orgId}::uuid and transcript is not null`,
+    );
     return;
   }
   if (order) effects.fieldOrder = order;
+  await ensureRunBridgeCols(deps.db);
   await deps.db.transaction(async (tx) => {
-    const [row] = await tx
-      .select({ transcript: transcriptKeys(BRIDGE_EFFECTS, BRIDGE_CALLS) })
-      .from(agentRuns)
-      .where(rowOfRun)
-      .for("update");
-    const t = row?.transcript;
-    if (!t) return;
-    const kept = { ...((t[BRIDGE_EFFECTS] ?? {}) as ToolSideEffects) };
+    const [row] = rowsOf<{ bridge_calls: number | string | null; bridge_effects: Record<string, unknown> | null }>(
+      await tx.execute(
+        sql`select bridge_calls, bridge_effects from agent_runs
+          where id = ${run.id}::uuid and org_id = ${run.orgId}::uuid and transcript is not null
+          for update`,
+      ),
+    );
+    if (!row) return;
+    const prev = row.bridge_effects ?? {};
+    const prevUsageGrant = prev[BRIDGE_USAGE_GRANT_FLAG] === true;
+    const { [BRIDGE_USAGE_GRANT_FLAG]: _prevGrant, ...prevEffects } = prev;
+    const kept = { ...(prevEffects as ToolSideEffects) };
     mergeToolEffects(kept, effects);
-    const calls = (typeof t[BRIDGE_CALLS] === "number" ? t[BRIDGE_CALLS] : 0) + executed;
-    const patch = {
-      ...(hasEffects(kept) ? { [BRIDGE_EFFECTS]: kept } : {}),
-      ...(calls > 0 ? { [BRIDGE_CALLS]: calls } : {}),
-    };
-    await tx
-      .update(agentRuns)
-      .set({ transcript: sql`${agentRuns.transcript} || ${pgSafeStringify(patch)}::jsonb`, updatedAt: new Date() })
-      .where(rowOfRun);
+    const calls = Number(row.bridge_calls ?? 0) + executed;
+    const usageFlag = prevUsageGrant || grantedUsage;
+    const nextEffects: Record<string, unknown> | null =
+      hasEffects(kept) || usageFlag ? { ...kept, ...(usageFlag ? { [BRIDGE_USAGE_GRANT_FLAG]: true } : {}) } : null;
+    await tx.execute(
+      sql`update agent_runs
+        set bridge_calls = ${calls}::int,
+            bridge_effects = ${nextEffects ? pgSafeStringify(nextEffects) : null}::jsonb,
+            updated_at = now()
+        where id = ${run.id}::uuid and org_id = ${run.orgId}::uuid and transcript is not null`,
+    );
   });
   if (update) await publishChannelEvent(deps.pubsub, { type: "memory.updated", ...where, update });
 }
 
+export interface StoredTranscriptOptions {
+  /** Preserve legacy `bridgeEffects` / `bridgeCalls` keys on the DB row's `transcript` JSONB. Default true. */
+  preserveLegacyBridge?: boolean;
+  /** Preserve `usageGrant` on the DB row's `transcript` JSONB when `ignore_usage_limit` may have written it. Default true. */
+  preserveUsageGrant?: boolean;
+}
+
 /**
- * The run's transcript to store from the engine's own copy. The bridge keeps a
- * computer brain's side effects on the row (`bridgeEffects`) while the engine
- * holds that copy, so a save never writes the key from memory: a stale copy
- * would bring files it already took back (the same file twice on the reply) or
- * drop ones kept since. The row's value stays as it is.
+ * The run's transcript to store from the engine's own copy. Strips any stale
+ * bridge keys from memory so a save never brings back receipts already taken.
+ * When bridge receipts live on dedicated columns and no concurrent `usageGrant`
+ * write occurred, callers can skip re-reading/de-TOASTing the prior `transcript`.
  */
-export function storedTranscript(t: object): SQL {
+export function storedTranscript(t: object, options?: StoredTranscriptOptions): SQL {
   const { [BRIDGE_EFFECTS]: _kept, [BRIDGE_CALLS]: _calls, ...rest } = t as Record<string, unknown>;
-  return sql`(${pgSafeStringify(rest)}::jsonb || jsonb_strip_nulls(jsonb_build_object(
-    ${BRIDGE_EFFECTS}::text, ${agentRuns.transcript} -> ${BRIDGE_EFFECTS}::text,
-    ${BRIDGE_CALLS}::text, ${agentRuns.transcript} -> ${BRIDGE_CALLS}::text,
-    ${USAGE_GRANT}::text, ${agentRuns.transcript} -> ${USAGE_GRANT}::text
-  )))`;
+  const payload = pgSafeStringify(rest);
+  const preserveLegacyBridge = options?.preserveLegacyBridge ?? true;
+  const preserveUsageGrant = options?.preserveUsageGrant ?? true;
+  if (!preserveLegacyBridge && !preserveUsageGrant) {
+    return sql`${payload}::jsonb`;
+  }
+  const keptPairs: SQL[] = [];
+  if (preserveLegacyBridge) {
+    keptPairs.push(
+      sql`${BRIDGE_EFFECTS}::text, ${agentRuns.transcript} -> ${BRIDGE_EFFECTS}::text`,
+      sql`${BRIDGE_CALLS}::text, ${agentRuns.transcript} -> ${BRIDGE_CALLS}::text`,
+    );
+  }
+  if (preserveUsageGrant) {
+    keptPairs.push(sql`${USAGE_GRANT}::text, ${agentRuns.transcript} -> ${USAGE_GRANT}::text`);
+  }
+  return sql`(case when ${agentRuns.transcript} is null then ${payload}::jsonb else (${payload}::jsonb || jsonb_strip_nulls(jsonb_build_object(${sql.join(keptPairs, sql`, `)}))) end)`;
 }
 
 /** What the bridge kept on a run while the engine held its own copy. */
 export interface BridgeResult {
   effects: ToolSideEffects | null;
   calls: number;
+  /** Set when `ignore_usage_limit` succeeded through the bridge during the turn. */
+  usageGrantWritten?: true;
 }
 
-function bridgeResult(t: Record<string, unknown> | null | undefined): BridgeResult {
+function bridgeResult(
+  legacy: Record<string, unknown> | null | undefined,
+  colCallsRaw?: number | string | null,
+  colEffectsRaw?: Record<string, unknown> | null,
+): BridgeResult {
+  const legacyEffects = (legacy?.[BRIDGE_EFFECTS] as ToolSideEffects | undefined) ?? null;
+  const legacyCalls = typeof legacy?.[BRIDGE_CALLS] === "number" ? legacy[BRIDGE_CALLS] : 0;
+  const colCalls = Number(colCallsRaw ?? 0);
+  const usageGrantWritten = colEffectsRaw?.[BRIDGE_USAGE_GRANT_FLAG] === true;
+  let colEffects: ToolSideEffects | null = null;
+  if (colEffectsRaw) {
+    const { [BRIDGE_USAGE_GRANT_FLAG]: _flag, ...rest } = colEffectsRaw;
+    const candidate = rest as ToolSideEffects;
+    if (hasEffects(candidate)) colEffects = candidate;
+  }
+  let effects: ToolSideEffects | null;
+  if (!legacyEffects) {
+    effects = colEffects;
+  } else if (!colEffects) {
+    effects = legacyEffects;
+  } else {
+    const merged: ToolSideEffects = {};
+    mergeToolEffects(merged, legacyEffects);
+    mergeToolEffects(merged, colEffects);
+    effects = hasEffects(merged) ? merged : null;
+  }
   return {
-    effects: (t?.[BRIDGE_EFFECTS] as ToolSideEffects | undefined) ?? null,
-    calls: typeof t?.[BRIDGE_CALLS] === "number" ? t[BRIDGE_CALLS] : 0,
+    effects,
+    calls: legacyCalls + colCalls,
+    ...(usageGrantWritten ? { usageGrantWritten: true as const } : {}),
   };
 }
 
-/** Lock before reading, so two consumers cannot both collect the same receipt.
- * The outer update counts a successful computer turn even if it used no tools.
- * In particular, keep the existing transcript (including SQL null) in that case. */
-function bridgeSnapshot(db: Executor, runId: string) {
-  return db
-    .select({
-      key: sql<string>`${agentRuns.id}`.as("locked_id"),
-      receipt: transcriptKeys(BRIDGE_EFFECTS, BRIDGE_CALLS).as("receipt"),
-    })
-    .from(agentRuns)
-    .where(eq(agentRuns.id, runId))
-    .for("update")
-    .as("locked_turn");
+let cachedRunStateMeta: {
+  entries: [string, (typeof runStateColumns)[keyof typeof runStateColumns]][];
+  returning: SQL;
+} | null = null;
+
+function runStateMeta() {
+  if (!cachedRunStateMeta) {
+    const entries = Object.entries(runStateColumns) as [
+      string,
+      (typeof runStateColumns)[keyof typeof runStateColumns],
+    ][];
+    const returning = sql.join(
+      entries.map(([key, col]) => sql`${col} as ${sql.identifier(key)}`),
+      sql`, `,
+    );
+    cachedRunStateMeta = { entries, returning };
+  }
+  return cachedRunStateMeta;
+}
+
+function decodeRunState(row: Record<string, unknown>): Omit<AgentRun, "transcript"> {
+  const state: Record<string, unknown> = {};
+  for (const [key, col] of runStateMeta().entries) {
+    const raw = row[key];
+    state[key] = raw === null || raw === undefined ? null : col.mapFromDriverValue(raw as never);
+  }
+  return state as Omit<AgentRun, "transcript">;
 }
 
 // Test the locked projection. A predicate on the outer row could discard an
 // in-flight receipt before waiting for its writer to release the lock.
-const hasReceipt = sql`("locked_turn"."receipt" ->> ${BRIDGE_EFFECTS}::text is not null or
+const hasLegacyReceipt = sql`("locked_turn"."receipt" ->> ${BRIDGE_EFFECTS}::text is not null or
   "locked_turn"."receipt" ->> ${BRIDGE_CALLS}::text is not null)`;
+const hasColReceipt = sql`("locked_turn"."bridge_calls" > 0 or "locked_turn"."bridge_effects" is not null)`;
+const hasReceipt = sql`(${hasColReceipt} or ${hasLegacyReceipt})`;
 const withoutReceipt = sql`${agentRuns.transcript} - ${BRIDGE_EFFECTS}::text - ${BRIDGE_CALLS}::text`;
 
 export async function countComputerTurn(db: Executor, runId: string) {
-  const before = bridgeSnapshot(db, runId);
-  const [row] = await db
-    .update(agentRuns)
-    .set({
-      turns: sql`${agentRuns.turns}+1`,
-      transcript: sql`case when ${hasReceipt} then ${withoutReceipt} else ${agentRuns.transcript} end`,
-      updatedAt: sql`case when ${hasReceipt} then now() else ${agentRuns.updatedAt} end`,
-    })
-    .from(before)
-    .where(eq(agentRuns.id, before.key))
-    .returning({ ...runStateColumns, receipt: before.receipt });
+  await ensureRunBridgeCols(db);
+  const [row] = rowsOf<
+    Record<string, unknown> & {
+      __bridge_calls: number | string | null;
+      __bridge_effects: Record<string, unknown> | null;
+      __receipt: Record<string, unknown> | null;
+    }
+  >(
+    await db.execute(sql`update ${agentRuns} set "turns" = ${agentRuns.turns} + 1,
+        "bridge_calls" = 0,
+        "bridge_effects" = null,
+        "transcript" = case when ${hasLegacyReceipt} then ${withoutReceipt} else ${agentRuns.transcript} end,
+        "updated_at" = case when ${hasReceipt} then now() else ${agentRuns.updatedAt} end
+      from (
+        select ${agentRuns.id} as locked_id,
+          "agent_runs"."bridge_calls" as bridge_calls,
+          "agent_runs"."bridge_effects" as bridge_effects,
+          ${transcriptKeys(BRIDGE_EFFECTS, BRIDGE_CALLS)} as receipt
+        from ${agentRuns}
+        where ${agentRuns.id} = ${runId}::uuid
+        for update
+      ) as locked_turn
+      where ${agentRuns.id} = locked_turn.locked_id
+      returning ${runStateMeta().returning},
+        locked_turn.bridge_calls as "__bridge_calls",
+        locked_turn.bridge_effects as "__bridge_effects",
+        locked_turn.receipt as "__receipt"`),
+  );
   if (!row) return;
-  const { receipt, ...state } = row;
-  return { state, bridge: bridgeResult(receipt) };
+  return {
+    state: decodeRunState(row),
+    bridge: bridgeResult(row.__receipt, row.__bridge_calls, row.__bridge_effects),
+  };
 }
 
 /** Interrupted turns still collect pending receipts without counting a completed turn. */
 export async function takeBridgeResult(db: Database, runId: string): Promise<BridgeResult> {
-  const before = bridgeSnapshot(db, runId);
-  const [row] = await db
-    .update(agentRuns)
-    .set({ transcript: withoutReceipt, updatedAt: new Date() })
-    .from(before)
-    .where(and(eq(agentRuns.id, before.key), hasReceipt))
-    .returning({ receipt: before.receipt });
-  return bridgeResult(row?.receipt);
+  await ensureRunBridgeCols(db);
+  const [row] = rowsOf<{
+    bridge_calls: number | string | null;
+    bridge_effects: Record<string, unknown> | null;
+    receipt: Record<string, unknown> | null;
+  }>(
+    await db.execute(sql`with locked_turn as (
+        select ${agentRuns.id} as locked_id,
+          "agent_runs"."bridge_calls" as bridge_calls,
+          "agent_runs"."bridge_effects" as bridge_effects,
+          ${transcriptKeys(BRIDGE_EFFECTS, BRIDGE_CALLS)} as receipt
+        from ${agentRuns}
+        where ${agentRuns.id} = ${runId}::uuid
+        for update
+      )
+      update ${agentRuns}
+      set bridge_calls = 0,
+        bridge_effects = null,
+        transcript = case when ${hasLegacyReceipt} then ${withoutReceipt} else ${agentRuns.transcript} end,
+        updated_at = now()
+      from locked_turn
+      where ${agentRuns.id} = locked_turn.locked_id and ${hasReceipt}
+      returning locked_turn.bridge_calls, locked_turn.bridge_effects, locked_turn.receipt`),
+  );
+  if (!row) return { effects: null, calls: 0 };
+  return bridgeResult(row.receipt, row.bridge_calls, row.bridge_effects);
 }
 
 // ── Calls ────────────────────────────────────────────────────────────────────

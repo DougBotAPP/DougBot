@@ -504,6 +504,30 @@ const LOOKS_ONLY = new Set([
   "query_app_data",
 ]);
 
+/**
+ * Pure read-only stateless inspection tools safe to run concurrently within one model turn, including
+ * tools kept in `LOOKS_ONLY` rather than `READS` (preserving routine and widget authorization rules).
+ * Stateful screen/browser tools (`browser_*`, `desktop_*`) and mutating tools stay strictly serial.
+ */
+export const PARALLEL_SAFE_LOOKS_ONLY: ReadonlySet<string> = new Set([
+  "team_status",
+  "inspect_ai",
+  "apps_list",
+  "apps_read",
+  "t3_status",
+  "t3_capabilities",
+  "t3_read_thread",
+  "read_app",
+  "query_app_data",
+]);
+
+/** Whether a non-sensitive tool may execute in parallel alongside other read-only calls in the same turn. */
+export function isParallelSafeReadTool(tool: PolicyTool): boolean {
+  if (tool.sensitive) return false;
+  if (!tool.connectionId && PARALLEL_SAFE_LOOKS_ONLY.has(tool.name)) return true;
+  return toolKind(tool).kind === "read";
+}
+
 /** Internal changes outside their scope's own area, by name. */
 const INTERNAL_BY_NAME: Readonly<Record<string, InternalArea>> = {
   git_clone: "code",
