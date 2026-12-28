@@ -16,7 +16,17 @@ import { atThisServer, parseFileLink, parseMessageLink } from "@dougbot/client/l
 import { FactContext, type FactReader, factParts } from "@dougbot/client/lib/origins";
 import type { AnswerDirective } from "@dougbot/ui/answer/cards";
 import { Link, useRouter } from "@tanstack/react-router";
-import { type CSSProperties, Fragment, lazy, memo, type ReactNode, Suspense, useContext, useMemo } from "react";
+import {
+  type CSSProperties,
+  Fragment,
+  lazy,
+  memo,
+  type ReactNode,
+  Suspense,
+  useCallback,
+  useContext,
+  useMemo,
+} from "react";
 import { FileRef } from "@/chat/FileRef";
 import { LinkPill } from "@/chat/LinkPill";
 import { MessageRef } from "@/chat/MessageRef";
@@ -382,6 +392,70 @@ const STREAM_FENCE_CLOSE = /^\s*```\s*$/;
 const STREAM_TILDE_OPEN = /^\s*~~~/;
 const STREAM_TILDE_CLOSE = /^\s*~~~\s*$/;
 
+/** Index of the first non-whitespace character in `source[pos..end)`, or `-1` if the line is blank. */
+function firstNonWs(source: string, pos: number, end: number): number {
+  let i = pos;
+  while (i < end) {
+    const ch = source.charCodeAt(i);
+    if (ch !== 32 && ch !== 9 && ch !== 11 && ch !== 12 && ch !== 13 && ch !== 160) return i;
+    i++;
+  }
+  return -1;
+}
+
+/**
+ * Single-pass streaming boundary scanner: splits `source` into completed top-level chunks (each separated by a blank
+ * line outside any open code fence or `<details>` block) plus the active trailing chunk. Fast-paths ordinary prose
+ * lines via first non-whitespace charCode so long streaming documents avoid per-line slicing and regex scans.
+ */
+function splitStreamingDocument(source: string): { prefixChunks: string[] | null; tail: string } {
+  if (!source.includes("\n\n") && !source.includes("\r\n\r\n")) return { prefixChunks: null, tail: source };
+  const chunks: string[] = [];
+  let inBacktickFence = false;
+  let inTildeFence = false;
+  let detailsDepth = 0;
+  let chunkStart = 0;
+  let lastTailStart = -1;
+  let pos = 0;
+  while (pos < source.length) {
+    const nl = source.indexOf("\n", pos);
+    const rawEnd = nl === -1 ? source.length : nl;
+    const lineEnd = rawEnd > pos && source.charCodeAt(rawEnd - 1) === 13 ? rawEnd - 1 : rawEnd;
+    const first = firstNonWs(source, pos, lineEnd);
+    const firstChar = first === -1 ? -1 : source.charCodeAt(first);
+    if (inBacktickFence) {
+      if (firstChar === 96 && STREAM_FENCE_CLOSE.test(source.slice(first, lineEnd))) inBacktickFence = false;
+    } else if (inTildeFence) {
+      if (firstChar === 126 && STREAM_TILDE_CLOSE.test(source.slice(first, lineEnd))) inTildeFence = false;
+    } else if (firstChar === 96 && STREAM_FENCE_OPEN.test(source.slice(first, lineEnd))) {
+      inBacktickFence = true;
+    } else if (firstChar === 126 && STREAM_TILDE_OPEN.test(source.slice(first, lineEnd))) {
+      inTildeFence = true;
+    } else if (detailsDepth > 0 || firstChar === 60) {
+      if (first !== -1) {
+        const line = source.slice(first, lineEnd);
+        const opens = DETAILS_OPEN.test(line);
+        const closes = DETAILS_CLOSE.test(line);
+        if (opens && !closes) detailsDepth++;
+        else if (!opens && closes && detailsDepth > 0) detailsDepth--;
+      }
+    } else if (first === -1 && pos > 0 && nl !== -1) {
+      let cut = pos;
+      if (source.charCodeAt(cut - 1) === 10) cut--;
+      if (cut > 0 && source.charCodeAt(cut - 1) === 13) cut--;
+      if (cut > chunkStart) chunks.push(source.slice(chunkStart, cut));
+      chunkStart = nl + 1;
+      lastTailStart = nl + 1;
+    }
+    if (nl === -1) break;
+    pos = nl + 1;
+  }
+  if (chunks.length === 0 || lastTailStart < 0 || lastTailStart >= source.length) {
+    return { prefixChunks: null, tail: source };
+  }
+  return { prefixChunks: chunks, tail: source.slice(lastTailStart) };
+}
+
 /**
  * Splits a streaming Markdown document at the last blank-line boundary outside any open code fence or
  * `<details>` block so completed prefix blocks stay memoized across incoming chunks.
@@ -398,21 +472,25 @@ export function splitStreamingMarkdown(source: string): [stablePrefix: string, a
     const nl = source.indexOf("\n", pos);
     const rawEnd = nl === -1 ? source.length : nl;
     const lineEnd = rawEnd > pos && source.charCodeAt(rawEnd - 1) === 13 ? rawEnd - 1 : rawEnd;
-    const line = source.slice(pos, lineEnd);
+    const first = firstNonWs(source, pos, lineEnd);
+    const firstChar = first === -1 ? -1 : source.charCodeAt(first);
     if (inBacktickFence) {
-      if (STREAM_FENCE_CLOSE.test(line)) inBacktickFence = false;
+      if (firstChar === 96 && STREAM_FENCE_CLOSE.test(source.slice(first, lineEnd))) inBacktickFence = false;
     } else if (inTildeFence) {
-      if (STREAM_TILDE_CLOSE.test(line)) inTildeFence = false;
-    } else if (STREAM_FENCE_OPEN.test(line)) {
+      if (firstChar === 126 && STREAM_TILDE_CLOSE.test(source.slice(first, lineEnd))) inTildeFence = false;
+    } else if (firstChar === 96 && STREAM_FENCE_OPEN.test(source.slice(first, lineEnd))) {
       inBacktickFence = true;
-    } else if (STREAM_TILDE_OPEN.test(line)) {
+    } else if (firstChar === 126 && STREAM_TILDE_OPEN.test(source.slice(first, lineEnd))) {
       inTildeFence = true;
-    } else if (detailsDepth > 0 || DETAILS_OPEN.test(line)) {
-      const opens = DETAILS_OPEN.test(line);
-      const closes = DETAILS_CLOSE.test(line);
-      if (opens && !closes) detailsDepth++;
-      else if (!opens && closes && detailsDepth > 0) detailsDepth--;
-    } else if (!line.trim() && pos > 0 && nl !== -1) {
+    } else if (detailsDepth > 0 || firstChar === 60) {
+      if (first !== -1) {
+        const line = source.slice(first, lineEnd);
+        const opens = DETAILS_OPEN.test(line);
+        const closes = DETAILS_CLOSE.test(line);
+        if (opens && !closes) detailsDepth++;
+        else if (!opens && closes && detailsDepth > 0) detailsDepth--;
+      }
+    } else if (first === -1 && pos > 0 && nl !== -1) {
       let cut = pos;
       if (source.charCodeAt(cut - 1) === 10) cut--;
       if (cut > 0 && source.charCodeAt(cut - 1) === 13) cut--;
@@ -466,8 +544,10 @@ const MarkdownBlocks = memo(function MarkdownBlocks({
   noCache,
 }: MarkdownBlocksProps) {
   const reader = useContext(FactContext);
-  const inline = (text: string, k: string) =>
-    renderInline(text, k, mention, wikiLink, embed, channel, undefined, idRef, reader);
+  const inline = useCallback(
+    (text: string, k: string) => renderInline(text, k, mention, wikiLink, embed, channel, undefined, idRef, reader),
+    [mention, wikiLink, embed, channel, idRef, reader],
+  );
   // Parsed once per source and kept (`parseMarkdownCached`): a conversation opened again draws from the blocks already
   // read; never mutated. Streaming drafts skip the cache so partial prefixes do not evict real messages.
   const answers = Boolean(answer);
@@ -506,14 +586,14 @@ const MarkdownBlocks = memo(function MarkdownBlocks({
             return <p key={k}>{inline(b.text, k)}</p>;
           case "code": {
             const lang = b.lang.toLowerCase();
-            if (lang === "chart") {
+            if (lang === "chart" && !streaming) {
               return (
                 <Suspense key={k} fallback={<CodeBlock lang={b.lang} text={b.text} />}>
                   <LazyChartOrCode text={b.text} />
                 </Suspense>
               );
             }
-            if (lang === "mermaid" && !excerpt) {
+            if (lang === "mermaid" && !excerpt && !streaming) {
               return (
                 <Suspense key={k} fallback={<CodeBlock lang={b.lang} text={b.text} />}>
                   <LazyMermaidOrCode text={b.text} />
@@ -598,7 +678,15 @@ const MarkdownBlocks = memo(function MarkdownBlocks({
             );
           case "table":
             return (
-              <TableCard key={k} header={b.header} rows={b.rows} align={b.align} inline={inline} preview={message} />
+              <TableCard
+                key={k}
+                header={b.header}
+                rows={b.rows}
+                align={b.align}
+                inline={inline}
+                preview={message}
+                streaming={streaming}
+              />
             );
         }
         return null;
@@ -606,51 +694,6 @@ const MarkdownBlocks = memo(function MarkdownBlocks({
     </>
   );
 });
-
-/**
- * Splits a streaming Markdown prefix into independent top-level chunks (separated by blank lines outside
- * code fences and `<details>`) so completed paragraphs never re-parse when later paragraphs arrive.
- */
-function splitStreamingChunks(prefix: string): string[] {
-  if (!prefix) return [];
-  if (!prefix.includes("\n\n") && !prefix.includes("\r\n\r\n")) return [prefix];
-  const chunks: string[] = [];
-  let inBacktickFence = false;
-  let inTildeFence = false;
-  let detailsDepth = 0;
-  let chunkStart = 0;
-  let pos = 0;
-  while (pos < prefix.length) {
-    const nl = prefix.indexOf("\n", pos);
-    const rawEnd = nl === -1 ? prefix.length : nl;
-    const lineEnd = rawEnd > pos && prefix.charCodeAt(rawEnd - 1) === 13 ? rawEnd - 1 : rawEnd;
-    const line = prefix.slice(pos, lineEnd);
-    if (inBacktickFence) {
-      if (STREAM_FENCE_CLOSE.test(line)) inBacktickFence = false;
-    } else if (inTildeFence) {
-      if (STREAM_TILDE_CLOSE.test(line)) inTildeFence = false;
-    } else if (STREAM_FENCE_OPEN.test(line)) {
-      inBacktickFence = true;
-    } else if (STREAM_TILDE_OPEN.test(line)) {
-      inTildeFence = true;
-    } else if (detailsDepth > 0 || DETAILS_OPEN.test(line)) {
-      const opens = DETAILS_OPEN.test(line);
-      const closes = DETAILS_CLOSE.test(line);
-      if (opens && !closes) detailsDepth++;
-      else if (!opens && closes && detailsDepth > 0) detailsDepth--;
-    } else if (!line.trim() && pos > chunkStart && nl !== -1) {
-      let cut = pos;
-      if (prefix.charCodeAt(cut - 1) === 10) cut--;
-      if (cut > chunkStart && prefix.charCodeAt(cut - 1) === 13) cut--;
-      if (cut > chunkStart) chunks.push(prefix.slice(chunkStart, cut));
-      chunkStart = nl + 1;
-    }
-    if (nl === -1) break;
-    pos = nl + 1;
-  }
-  if (chunkStart < prefix.length) chunks.push(prefix.slice(chunkStart));
-  return chunks;
-}
 
 export const Markdown = memo(function Markdown({
   source,
@@ -668,11 +711,12 @@ export const Markdown = memo(function Markdown({
   streaming,
 }: MarkdownProps) {
   const message = variant === "message";
-  const [prefix, tail] = useMemo(
-    () => (streaming && !bare ? splitStreamingMarkdown(source) : (["", source] as [string, string])),
-    [source, streaming, bare],
+  // Split streaming content even inside `bare` blocks (such as `<details>` bodies) so long streaming sections stay O(1)
+  // per chunk instead of re-parsing and reconciling from byte 0 on every token.
+  const { prefixChunks, tail } = useMemo(
+    () => (streaming ? splitStreamingDocument(source) : { prefixChunks: null, tail: source }),
+    [source, streaming],
   );
-  const prefixChunks = useMemo(() => (prefix ? splitStreamingChunks(prefix) : null), [prefix]);
   const content = prefixChunks ? (
     <>
       {prefixChunks.map((chunk, idx) => (
@@ -727,9 +771,14 @@ export const Markdown = memo(function Markdown({
   );
   if (bare) return content;
   const extra = className ? ` ${className}` : "";
+  const streamAttr = streaming || undefined;
   return message ? (
-    <div className={`md md--message${extra}`}>{content}</div>
+    <div className={`md md--message${extra}`} data-streaming={streamAttr}>
+      {content}
+    </div>
   ) : (
-    <div className={`md${extra}`}>{content}</div>
+    <div className={`md${extra}`} data-streaming={streamAttr}>
+      {content}
+    </div>
   );
 });

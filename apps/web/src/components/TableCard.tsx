@@ -12,10 +12,9 @@ import {
   tableTsv,
 } from "@dougbot/client/lib/table";
 import { Button, cx, Dialog, DialogBody, Icon, useScrollSides } from "@dougbot/ui";
-import { type ReactNode, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { memo, type ReactNode, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { SiteIcon } from "@/components/browser/SiteIcon";
-import { CopyCode } from "@/components/CodeBlock";
 import { besideClick } from "@/lib/extension";
 import { useGrowFrom } from "@/lib/grow";
 // The site's icon tile in a link cell (`.brw-site-icon`), in a document too, where no browser card loads it.
@@ -23,6 +22,48 @@ import "./browser/browser.css";
 
 /** How a cell's Markdown shows as words (the message's or the document's own inline renderer). */
 type TableInline = (text: string, key: string) => ReactNode;
+
+/** Pure fingerprint of the first `TABLE_PREVIEW_ROWS` rows so streaming rows past the preview never re-classify columns. */
+function streamingSampleKey(rows: string[][], cols: number): string {
+  return JSON.stringify([cols, rows.slice(0, TABLE_PREVIEW_ROWS)]);
+}
+
+/**
+ * Copy button for tables: computes TSV lazily on click so large and streaming tables never run `plainInline` across
+ * every cell on render or token append.
+ */
+function CopyTable({ getText }: { getText: () => string }) {
+  const { t } = useTranslation();
+  const [done, setDone] = useState(false);
+  const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
+  useEffect(() => () => clearTimeout(timer.current), []);
+  const copy = () => {
+    navigator.clipboard.writeText(getText()).then(
+      () => {
+        setDone(true);
+        clearTimeout(timer.current);
+        timer.current = setTimeout(() => setDone(false), 1400);
+      },
+      () => {},
+    );
+  };
+  return (
+    <Button
+      variant="ghost"
+      size="sm"
+      icon={done ? "check" : "copy"}
+      className="code-card__copy"
+      data-done={done}
+      aria-label={done ? t("common.copied") : t("common.copy")}
+      title={t("common.copy")}
+      onClick={copy}
+    >
+      <span className="code-card__copied" aria-hidden="true">
+        {t("common.copied")}
+      </span>
+    </Button>
+  );
+}
 
 /**
  * A Markdown table in a message or a document, in the code card's frame: "Table · N rows" on top with Copy (the cells
@@ -38,30 +79,46 @@ type TableInline = (text: string, key: string) => ReactNode;
  * the wiki editor reads a pasted one back as a table. Its own look is under `.table-card`, so the other tables that
  * use `md__table` (a chart's table view, the wiki editor's) stay as they are.
  */
-export function TableCard({
+export const TableCard = memo(function TableCard({
   header,
   rows,
   align,
   inline,
   preview = false,
+  streaming = false,
 }: {
   header: string[];
   rows: string[][];
   align: TableAlign[];
   inline: TableInline;
   preview?: boolean;
+  streaming?: boolean;
 }) {
   const { t } = useTranslation();
-  // From every row, the hidden ones too: the card and its full screen lay the columns out the same way.
-  const kinds = useMemo(
+  // While streaming, classify columns only from the visible preview prefix (recomputing only while those first rows
+  // change) so appending rows 9..500 costs O(1) instead of rescanning the entire table on every token. Once settled,
+  // classify from every row (hidden ones too) so the card and full-screen view align columns identically.
+  const sampleKey = streaming ? streamingSampleKey(rows, header.length) : null;
+  const streamingKinds = useMemo(() => {
+    if (sampleKey === null) return null;
+    const [cols, sample] = JSON.parse(sampleKey) as [number, string[][]];
+    return tableColumnKinds(
+      sample.map((r) => r.map(tableCellRead)),
+      cols,
+    );
+  }, [sampleKey]);
+  const settledKinds = useMemo(
     () =>
-      tableColumnKinds(
-        rows.map((r) => r.map(tableCellRead)),
-        header.length,
-      ),
-    [rows, header.length],
+      streaming
+        ? null
+        : tableColumnKinds(
+            rows.map((r) => r.map(tableCellRead)),
+            header.length,
+          ),
+    [streaming, rows, header.length],
   );
-  const tsv = useMemo(
+  const kinds = streamingKinds ?? settledKinds ?? [];
+  const getTsv = useCallback(
     () =>
       tableTsv(
         header.map(copiedCell),
@@ -71,12 +128,15 @@ export function TableCard({
   );
   const cut = preview && tablePreviewed(rows.length);
   const [open, setOpen] = useState(false);
+  const [dialogMounted, setDialogMounted] = useState(false);
+  if (open && !dialogMounted) setDialogMounted(true);
   const card = useRef<HTMLDivElement>(null);
   const remember = useGrowFrom(open, card, ".table-viewer");
   const expand = () => {
     remember();
     setOpen(true);
   };
+  const visibleRows = useMemo(() => (cut ? rows.slice(0, TABLE_PREVIEW_ROWS) : rows), [cut, rows]);
   const grid = { header, align, kinds, inline };
 
   return (
@@ -84,7 +144,7 @@ export function TableCard({
       <div className="table-card__top ac-actline">
         <span className="table-card__label">{t("common.tableRows", { count: rows.length })}</span>
         <span className="ac-acts">
-          <CopyCode text={tsv} />
+          <CopyTable getText={getTsv} />
           <Button
             variant="ghost"
             size="sm"
@@ -96,30 +156,32 @@ export function TableCard({
           />
         </span>
       </div>
-      <TableScroll {...grid} rows={cut ? rows.slice(0, TABLE_PREVIEW_ROWS) : rows} />
+      <TableScroll {...grid} rows={visibleRows} />
       {cut && (
         <button type="button" className="table-card__more" onClick={expand}>
           {t("common.tableSeeAll", { count: rows.length })}
           <Icon name="chevronRight" size={16} inline />
         </button>
       )}
-      <Dialog
-        open={open}
-        onOpenChange={setOpen}
-        title={t("common.table")}
-        subtitle={t("common.tableRowCount", { count: rows.length })}
-        closeLabel={t("common.close")}
-        width={1100}
-        className="table-viewer"
-        actions={<CopyCode text={tsv} />}
-      >
-        <DialogBody className="table-viewer__body">
-          <TableScroll {...grid} rows={rows} />
-        </DialogBody>
-      </Dialog>
+      {dialogMounted && (
+        <Dialog
+          open={open}
+          onOpenChange={setOpen}
+          title={t("common.table")}
+          subtitle={t("common.tableRowCount", { count: rows.length })}
+          closeLabel={t("common.close")}
+          width={1100}
+          className="table-viewer"
+          actions={<CopyTable getText={getTsv} />}
+        >
+          <DialogBody className="table-viewer__body">
+            <TableScroll {...grid} rows={rows} />
+          </DialogBody>
+        </Dialog>
+      )}
     </div>
   );
-}
+});
 
 /**
  * The table inside its box, in the card and in full screen alike: it scrolls sideways under its standing columns

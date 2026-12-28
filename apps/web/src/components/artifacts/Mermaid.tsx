@@ -33,16 +33,22 @@ export function setMermaidRenderer(next: MermaidRenderer | null, apart = true) {
  * theme is being drawn, the block keeps what it showed last. Where mermaid would draw on the page's own thread
  * (`mermaidRunsApart`) a diagram waits for the viewer: `asked`, or `draw` while it's set.
  */
-function useMermaid(source: string, asked = false): { drawing: Drawing | null | undefined; draw?: () => void } {
+function useMermaid(
+  source: string,
+  asked = false,
+  streaming = false,
+): { drawing: Drawing | null | undefined; draw?: () => void } {
   const dark = useDarkTheme();
   const key = `${dark ? "dark" : "light"}\n${source}`;
-  const drawable = mermaidDrawable(source);
+  const drawable = !streaming && mermaidDrawable(source);
   const [last, setLast] = useState<Drawing | null | undefined>(() => drawn.get(key));
   const [pressed, setPressed] = useState(false);
   const wanted = asked || pressed;
   const [held, setHeld] = useState(false);
   const typed = useRef<string | undefined>(undefined);
   useEffect(() => {
+    // Do not invoke Mermaid or pollute the `drawn` cache with partial unclosed fences while a draft is streaming.
+    if (streaming) return;
     // A source being edited (the wiki's side-by-side preview) is drawn once the typing stops. Noted before the early
     // returns: a block that mounts with its drawing already made still waits on the first edit.
     const wait = typed.current === undefined || typed.current === key ? 0 : 300;
@@ -86,7 +92,8 @@ function useMermaid(source: string, asked = false): { drawing: Drawing | null | 
       live = false;
       clearTimeout(timer);
     };
-  }, [key, source, dark, drawable, wanted]);
+  }, [key, source, dark, drawable, wanted, streaming]);
+  if (streaming) return { drawing: drawn.get(key) };
   if (!drawable) return { drawing: null };
   if (held && !wanted) return { drawing: undefined, draw: () => setPressed(true) };
   return { drawing: drawn.has(key) ? drawn.get(key) : last };
@@ -97,9 +104,19 @@ function useMermaid(source: string, asked = false): { drawing: Drawing | null | 
  * run. If drawing fails, the source is shown as code. Opened on its own it's drawn; a thumbnail (`compact`) shows its
  * code while it waits for the viewer (`mermaidRunsApart`), who opens it to see it drawn.
  */
-export function MermaidDiagram({ source, label, compact }: { source: string; label: string; compact?: boolean }) {
+export function MermaidDiagram({
+  source,
+  label,
+  compact,
+  streaming = false,
+}: {
+  source: string;
+  label: string;
+  compact?: boolean;
+  streaming?: boolean;
+}) {
   const { t } = useTranslation();
-  const { drawing, draw } = useMermaid(source, !compact);
+  const { drawing, draw } = useMermaid(source, !compact, streaming);
   if (drawing === null || draw) {
     return (
       <div className="artifact-diagram artifact-diagram--failed">
@@ -128,9 +145,9 @@ export function MermaidDiagram({ source, label, compact }: { source: string; lab
  * always there). Until it's drawn, or when it can't be, the card shows the code like any other block, and "Ver
  * diagrama" while the drawing waits for the viewer (`mermaidRunsApart`).
  */
-export function MermaidOrCode({ text }: { text: string }) {
+export function MermaidOrCode({ text, streaming = false }: { text: string; streaming?: boolean }) {
   const { t } = useTranslation();
-  const { drawing, draw } = useMermaid(text);
+  const { drawing, draw } = useMermaid(text, false, streaming);
   return (
     <CodeBlock
       lang="mermaid"

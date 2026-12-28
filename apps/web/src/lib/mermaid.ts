@@ -170,6 +170,57 @@ export function mermaidFrameDocument(scripts: string[]): string {
   return `${head}<iframe sandbox="${SANDBOX}" width="1280" height="900" srcdoc="${escapeHtml(drawing)}"></iframe>`;
 }
 
+/**
+ * Same double-sandboxed frame as `mermaidFrameDocument`, carrying scripts fetched once by the parent origin under a
+ * per-frame CSP nonce so Chrome's same-origin HTTP cache and Service Worker serve `mermaid.min.js` instead of
+ * bypassing cache on every opaque-origin iframe load.
+ */
+export function mermaidInlineFrameDocument(sources: string[], nonce: string): string {
+  const policy = `<!doctype html><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'nonce-${nonce}'; style-src 'unsafe-inline'; img-src data:">`;
+  const innerDoc = policy + sources.map((code) => `<script nonce="${nonce}">${code}</script>`).join("");
+  return `${policy}<iframe sandbox="${SANDBOX}" width="1280" height="900" srcdoc="${escapeHtml(innerDoc)}"></iframe>`;
+}
+
+const cachedScriptSources = new Map<string, Promise<string | null>>();
+
+function frameNonce(): string {
+  const bytes = new Uint8Array(16);
+  crypto.getRandomValues(bytes);
+  let bin = "";
+  for (const b of bytes) bin += String.fromCharCode(b);
+  return btoa(bin).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+}
+
+function fetchCachedScript(absUrl: string): Promise<string | null> {
+  let pending = cachedScriptSources.get(absUrl);
+  if (!pending) {
+    pending = (async () => {
+      try {
+        if (typeof fetch !== "function" || typeof window === "undefined") return null;
+        const parsed = new URL(absUrl);
+        if (parsed.origin !== window.location.origin) return null;
+        if (parsed.protocol !== "http:" && parsed.protocol !== "https:") return null;
+        const res = await fetch(absUrl, { cache: "force-cache", credentials: "same-origin" });
+        if (!res.ok) return null;
+        const contentType = res.headers.get("content-type") ?? "";
+        if (!/(?:javascript|ecmascript)/i.test(contentType)) return null;
+        const text = await res.text();
+        if (!text || /<\/script/i.test(text)) return null;
+        return text;
+      } catch {
+        return null;
+      }
+    })();
+    cachedScriptSources.set(absUrl, pending);
+    void pending.then((text) => {
+      if (text === null && cachedScriptSources.get(absUrl) === pending) {
+        cachedScriptSources.delete(absUrl);
+      }
+    });
+  }
+  return pending;
+}
+
 /** A frame that runs `scripts` (relative to the page, as the build names them). */
 function sandboxFrame(scripts: string[]): MermaidFrame {
   const el = document.createElement("iframe");
@@ -178,11 +229,18 @@ function sandboxFrame(scripts: string[]): MermaidFrame {
   el.tabIndex = -1;
   // Off screen but laid out (not display: none): mermaid measures its text.
   el.style.cssText = "position:fixed;left:-10000px;top:0;width:1280px;height:900px;border:0";
-  // The price of the opaque origin: Chrome never takes such a frame's scripts from its cache, so each frame (one per
-  // page load, a fresh one after a timeout) downloads mermaid's bundle again. Safari and Firefox take it from theirs.
-  el.srcdoc = mermaidFrameDocument(scripts.map((url) => new URL(url, document.baseURI).href));
-  const loaded = new Promise((resolve) => el.addEventListener("load", resolve, { once: true }));
-  document.body.append(el);
+  let removed = false;
+  const absUrls = scripts.map((url) => new URL(url, document.baseURI).href);
+  const loaded = new Promise<void>((resolve) => el.addEventListener("load", () => resolve(), { once: true }));
+  // Fetch scripts via the parent origin so Chrome's HTTP cache and Service Worker reuse `mermaid.min.js`; fall back to
+  // URL-based `srcdoc` if parent fetch fails (e.g., cross-origin asset host or test DOM without a server).
+  void Promise.all(absUrls.map(fetchCachedScript)).then((sources) => {
+    if (removed) return;
+    el.srcdoc = sources.every((s): s is string => typeof s === "string")
+      ? mermaidInlineFrameDocument(sources, frameNonce())
+      : mermaidFrameDocument(absUrls);
+    document.body.append(el);
+  });
   const inner = () => {
     // Until the outer frame has parsed the inner one, reading its first child is a cross-origin access, which throws.
     try {
@@ -191,7 +249,14 @@ function sandboxFrame(scripts: string[]): MermaidFrame {
       return undefined;
     }
   };
-  return { window: inner, loaded, remove: () => el.remove() };
+  return {
+    window: inner,
+    loaded,
+    remove: () => {
+      removed = true;
+      el.remove();
+    },
+  };
 }
 
 let makeFrame = sandboxFrame;
@@ -216,7 +281,9 @@ export function mermaidRunsApart(): Promise<boolean> {
   apart ??= new Promise((resolve) => {
     const ask = () => {
       const host = makeFrame([frameScript]);
-      let busy: [number, number] | undefined;
+      const ticks: number[] = [];
+      let windowStart: number | undefined;
+      let windowEnd: number | undefined;
       let spell: ReturnType<typeof setTimeout> | undefined;
       const done = (value: boolean) => {
         window.removeEventListener("message", listen);
@@ -226,23 +293,38 @@ export function mermaidRunsApart(): Promise<boolean> {
         resolve(value);
       };
       const question = () => {
+        const sentAt = Date.now();
+        windowStart = sentAt;
+        windowEnd = sentAt + 65;
         host.window()?.postMessage({ probe: true }, "*");
-        // In a task after this one: Chrome sends a message to another process once the task that posted it is over.
-        spell = setTimeout(() => {
-          const from = Date.now();
-          while (Date.now() - from < 60) {
-            // Busy.
+        // Non-blocking async heartbeat across the 60 ms observation window (zero main-thread freeze): mermaid-frame.js
+        // spins for 25 ms before posting `{ at }`, so a frame sharing our thread prevents any parent tick inside
+        // `(at - 23, at - 2)`, whereas a frame in its own process lets parent ticks keep firing during its spin.
+        let step = 0;
+        const pulse = () => {
+          const now = Date.now();
+          ticks.push(now);
+          step++;
+          if (step < 8) {
+            spell = setTimeout(pulse, 8);
+          } else {
+            windowEnd = Math.max(windowEnd ?? now, now);
           }
-          busy = [from, Date.now()];
-        }, 5);
+        };
+        spell = setTimeout(pulse, 8);
       };
       const listen = ({ source, data }: MessageEvent) => {
         if (source !== host.window()) return;
         if (data?.ready === true) {
           if (typeof requestIdleCallback === "function") requestIdleCallback(question, { timeout: 1000 });
           else setTimeout(question);
-        } else if (typeof data?.at === "number")
-          done(busy !== undefined && busy[0] + 5 < data.at && data.at < busy[1] - 5);
+        } else if (typeof data?.at === "number") {
+          const at = data.at;
+          const inWindow =
+            windowStart !== undefined && windowEnd !== undefined && windowStart + 5 < at && at < windowEnd - 5;
+          const parentTickedDuringSpin = ticks.some((t) => t > at - 23 && t < at - 2);
+          done(inWindow && parentTickedDuringSpin);
+        }
       };
       // A frame that doesn't answer couldn't draw either.
       const timer = setTimeout(() => done(false), timeLimit);
@@ -313,6 +395,7 @@ export function setMermaidFrame(next: ((scripts: string[]) => MermaidFrame) | nu
   frame?.host.remove();
   frame = null;
   apart = undefined;
+  cachedScriptSources.clear();
   makeFrame = next ?? sandboxFrame;
   timeLimit = limit;
 }

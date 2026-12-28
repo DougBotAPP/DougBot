@@ -5,8 +5,10 @@ import { formatTime } from "@dougbot/client/lib/format";
 import { Button, Field, Icon, Input, Segmented, Switch, Textarea, widgetTones } from "@dougbot/ui";
 import {
   type BlockOpen,
+  type BlockSpec,
   type BlockViewPart,
   type BlockWords,
+  classifyContentBlock,
   compileBlock,
   copyStudioWords,
   inputValue,
@@ -23,7 +25,10 @@ import { useNavigate } from "@tanstack/react-router";
 import {
   type CSSProperties,
   createContext,
+  lazy,
   type ReactNode,
+  type RefObject,
+  Suspense,
   useContext,
   useEffect,
   useId,
@@ -41,25 +46,68 @@ import { useReveal } from "@/hooks/useReveal";
 import { copyText } from "@/lib/context-menu";
 import { useDarkTheme } from "@/lib/grow";
 import { useToast } from "@/lib/toast";
-import { BlockPipeline, useBlockPipeline } from "./BlockPipeline";
-import { BrandSwapPart, CommentProofPart, OuttakesPart, PanoramaPart } from "./CreativeReview";
-import { ArtXrayPart, ImpactReviewPart, VersionRestorePart } from "./ImpactParts";
-import { OpeningStudio } from "./OpeningStudio";
 import { SourceMark } from "./SourceMark";
-import {
-  AdPreviewPart,
-  ArtReviewPart,
-  ChangeNote,
-  ChannelDraftPart,
-  ChecklistPart,
-  ComparePart,
-  MeetingActionsPart,
-  ReferencesPart,
-  ScheduleGridPart,
-  ScopeBuilderPart,
-  VoterStack,
-} from "./StudioParts";
 import "./spec-block.css";
+
+type PipelineApproveFn = (label: string, say: string | null, key: string) => Promise<void>;
+
+const LazyPipelineHost = lazy(() =>
+  import("./BlockPipeline").then(({ BlockPipeline, useBlockPipeline }) => ({
+    default: function PipelineHost({
+      orgId,
+      id,
+      version,
+      spec,
+      state,
+      title,
+      rev,
+      open,
+      approveRef,
+    }: {
+      orgId: string;
+      id: string;
+      version: number;
+      spec: BlockSpec | null;
+      state: Record<string, unknown>;
+      title?: string;
+      rev: number;
+      open: (to: BlockOpen) => void;
+      approveRef: RefObject<PipelineApproveFn | null>;
+    }) {
+      const pipe = useBlockPipeline(orgId, id, version, spec, state, { title, rev });
+      useLayoutEffect(() => {
+        approveRef.current = pipe.applicable ? pipe.approve : null;
+        return () => {
+          approveRef.current = null;
+        };
+      }, [approveRef, pipe.applicable, pipe.approve]);
+      return <BlockPipeline pipe={pipe} open={open} />;
+    },
+  })),
+);
+
+const LazyBrandSwapPart = lazy(() => import("./CreativeReview").then((m) => ({ default: m.BrandSwapPart })));
+const LazyCommentProofPart = lazy(() => import("./CreativeReview").then((m) => ({ default: m.CommentProofPart })));
+const LazyOuttakesPart = lazy(() => import("./CreativeReview").then((m) => ({ default: m.OuttakesPart })));
+const LazyPanoramaPart = lazy(() => import("./CreativeReview").then((m) => ({ default: m.PanoramaPart })));
+
+const LazyArtXrayPart = lazy(() => import("./ImpactParts").then((m) => ({ default: m.ArtXrayPart })));
+const LazyImpactReviewPart = lazy(() => import("./ImpactParts").then((m) => ({ default: m.ImpactReviewPart })));
+const LazyVersionRestorePart = lazy(() => import("./ImpactParts").then((m) => ({ default: m.VersionRestorePart })));
+
+const LazyOpeningStudio = lazy(() => import("./OpeningStudio").then((m) => ({ default: m.OpeningStudio })));
+
+const LazyAdPreviewPart = lazy(() => import("./StudioParts").then((m) => ({ default: m.AdPreviewPart })));
+const LazyArtReviewPart = lazy(() => import("./StudioParts").then((m) => ({ default: m.ArtReviewPart })));
+const LazyChangeNote = lazy(() => import("./StudioParts").then((m) => ({ default: m.ChangeNote })));
+const LazyChannelDraftPart = lazy(() => import("./StudioParts").then((m) => ({ default: m.ChannelDraftPart })));
+const LazyChecklistPart = lazy(() => import("./StudioParts").then((m) => ({ default: m.ChecklistPart })));
+const LazyComparePart = lazy(() => import("./StudioParts").then((m) => ({ default: m.ComparePart })));
+const LazyMeetingActionsPart = lazy(() => import("./StudioParts").then((m) => ({ default: m.MeetingActionsPart })));
+const LazyReferencesPart = lazy(() => import("./StudioParts").then((m) => ({ default: m.ReferencesPart })));
+const LazyScheduleGridPart = lazy(() => import("./StudioParts").then((m) => ({ default: m.ScheduleGridPart })));
+const LazyScopeBuilderPart = lazy(() => import("./StudioParts").then((m) => ({ default: m.ScopeBuilderPart })));
+const LazyVoterStack = lazy(() => import("./StudioParts").then((m) => ({ default: m.VoterStack })));
 
 /**
  * A button's message to the agent (`say`), sent at once, and which of the block's buttons already sent theirs. A
@@ -153,10 +201,11 @@ export function SpecBlock({
     [compiled, values.state, words],
   );
   const firstCopy = useMemo(() => (view ? (findCopyPart(view.parts)?.text ?? "") : ""), [view]);
-  const pipe = useBlockPipeline(org.id, id, version, compiled?.spec ?? null, values.state, {
-    title,
-    rev: values.rev,
-  });
+  const pipelineApplicable = useMemo(
+    () => (compiled ? classifyContentBlock(compiled.spec, title).applicable === true : false),
+    [compiled, title],
+  );
+  const pipelineApproveRef = useRef<PipelineApproveFn | null>(null);
   // A press on its way (the approval first, then the message): a second press in between does nothing.
   const saying = useRef(false);
   const [sent, setSent] = useState<Sent | null>(keptOf(blockKey).sent ?? null);
@@ -220,8 +269,8 @@ export function SpecBlock({
     try {
       // An approval is kept first (the next step opens at once for whoever pressed), so the agent's run that the
       // message starts already reads that the panel has the next step. The message goes either way.
-      if (pipe.applicable && (approves ?? isApprovalAction(label ?? "", text)))
-        await pipe.approve(label ?? "", text, key);
+      if (pipelineApplicable && (approves ?? isApprovalAction(label ?? "", text)))
+        await pipelineApproveRef.current?.(label ?? "", text, key);
     } finally {
       saying.current = false;
     }
@@ -315,7 +364,21 @@ export function SpecBlock({
           )}
         </div>
       )}
-      <BlockPipeline pipe={pipe} open={openPlace} />
+      {pipelineApplicable && (
+        <Suspense fallback={null}>
+          <LazyPipelineHost
+            orgId={org.id}
+            id={id}
+            version={version}
+            spec={compiled.spec}
+            state={values.state}
+            title={title}
+            rev={values.rev}
+            open={openPlace}
+            approveRef={pipelineApproveRef}
+          />
+        </Suspense>
+      )}
       {view.send &&
         (same ? (
           <div className="live-block__foot">
@@ -759,39 +822,103 @@ export function Part({ part: p, values }: { part: BlockViewPart; values: Values 
     case "timeline":
       return <Timeline part={p} values={values} />;
     case "schedule_grid":
-      return <ScheduleGridPart part={p} values={values} speak={approving(speak, `${p.key}.commit`, p.commitLabel)} />;
+      return (
+        <Suspense fallback={null}>
+          <LazyScheduleGridPart part={p} values={values} speak={approving(speak, `${p.key}.commit`, p.commitLabel)} />
+        </Suspense>
+      );
     case "art_review":
-      return <ArtReviewPart part={p} values={values} speak={approving(speak, `${p.key}.approve`, p.approveLabel)} />;
+      return (
+        <Suspense fallback={null}>
+          <LazyArtReviewPart part={p} values={values} speak={approving(speak, `${p.key}.approve`, p.approveLabel)} />
+        </Suspense>
+      );
     case "ad_preview":
-      return <AdPreviewPart part={p} />;
+      return (
+        <Suspense fallback={null}>
+          <LazyAdPreviewPart part={p} />
+        </Suspense>
+      );
     case "channel_draft":
-      return <ChannelDraftPart part={p} values={values} speak={approving(speak, `${p.key}.send`, p.approveLabel)} />;
+      return (
+        <Suspense fallback={null}>
+          <LazyChannelDraftPart part={p} values={values} speak={approving(speak, `${p.key}.send`, p.approveLabel)} />
+        </Suspense>
+      );
     case "meeting_actions":
-      return <MeetingActionsPart part={p} values={values} speak={speak} />;
+      return (
+        <Suspense fallback={null}>
+          <LazyMeetingActionsPart part={p} values={values} speak={speak} />
+        </Suspense>
+      );
     case "scope_builder":
-      return <ScopeBuilderPart part={p} values={values} />;
+      return (
+        <Suspense fallback={null}>
+          <LazyScopeBuilderPart part={p} values={values} />
+        </Suspense>
+      );
     case "compare":
-      return <ComparePart part={p} values={values} speak={speak} />;
+      return (
+        <Suspense fallback={null}>
+          <LazyComparePart part={p} values={values} speak={speak} />
+        </Suspense>
+      );
     case "checklist":
-      return <ChecklistPart part={p} values={values} speak={speak} />;
+      return (
+        <Suspense fallback={null}>
+          <LazyChecklistPart part={p} values={values} speak={speak} />
+        </Suspense>
+      );
     case "references":
-      return <ReferencesPart part={p} values={values} speak={speak} />;
+      return (
+        <Suspense fallback={null}>
+          <LazyReferencesPart part={p} values={values} speak={speak} />
+        </Suspense>
+      );
     case "impact_review":
-      return <ImpactReviewPart part={p} values={values} speak={speak} />;
+      return (
+        <Suspense fallback={null}>
+          <LazyImpactReviewPart part={p} values={values} speak={speak} />
+        </Suspense>
+      );
     case "art_xray":
-      return <ArtXrayPart part={p} values={values} speak={speak} />;
+      return (
+        <Suspense fallback={null}>
+          <LazyArtXrayPart part={p} values={values} speak={speak} />
+        </Suspense>
+      );
     case "version_restore":
-      return <VersionRestorePart part={p} values={values} speak={speak} />;
+      return (
+        <Suspense fallback={null}>
+          <LazyVersionRestorePart part={p} values={values} speak={speak} />
+        </Suspense>
+      );
     case "video_templates":
       return <VideoTemplates part={p} />;
     case "comment_proof":
-      return <CommentProofPart part={p} values={values} speak={speak} />;
+      return (
+        <Suspense fallback={null}>
+          <LazyCommentProofPart part={p} values={values} speak={speak} />
+        </Suspense>
+      );
     case "brand_swap":
-      return <BrandSwapPart part={p} values={values} speak={speak} />;
+      return (
+        <Suspense fallback={null}>
+          <LazyBrandSwapPart part={p} values={values} speak={speak} />
+        </Suspense>
+      );
     case "outtakes":
-      return <OuttakesPart part={p} values={values} speak={speak} />;
+      return (
+        <Suspense fallback={null}>
+          <LazyOuttakesPart part={p} values={values} speak={speak} />
+        </Suspense>
+      );
     case "panorama":
-      return <PanoramaPart part={p} values={values} blockId={block.id} version={block.version} />;
+      return (
+        <Suspense fallback={null}>
+          <LazyPanoramaPart part={p} values={values} blockId={block.id} version={block.version} />
+        </Suspense>
+      );
   }
 }
 
@@ -963,7 +1090,11 @@ function IdeasDeck({ part: p, values }: { part: Extract<BlockViewPart, { kind: "
                 {item.funnel && <span className="spec-block__idea-funnel">{item.funnel}</span>}
               </div>
               <div className="spec-block__idea-right">
-                {p.collaborative && <VoterStack voters={item.voters} />}
+                {p.collaborative && item.voters.length > 0 && (
+                  <Suspense fallback={null}>
+                    <LazyVoterStack voters={item.voters} />
+                  </Suspense>
+                )}
                 <span className="spec-block__idea-check" aria-hidden="true">
                   {item.selected && <Icon name="check" size={14} />}
                 </span>
@@ -1028,17 +1159,19 @@ function HookPicker({ part: p, values }: { part: Extract<BlockViewPart, { kind: 
   };
   if (p.items[0]?.cuts) {
     return (
-      <OpeningStudio
-        part={p}
-        busy={speak.busy}
-        said={speak.said}
-        onUse={(key, text, index) => {
-          const item = p.items[index];
-          if (!item) return;
-          pickHook(item.text);
-          speak.say(key, text, undefined, false, index);
-        }}
-      />
+      <Suspense fallback={null}>
+        <LazyOpeningStudio
+          part={p}
+          busy={speak.busy}
+          said={speak.said}
+          onUse={(key, text, index) => {
+            const item = p.items[index];
+            if (!item) return;
+            pickHook(item.text);
+            speak.say(key, text, undefined, false, index);
+          }}
+        />
+      </Suspense>
     );
   }
   return (
@@ -1047,7 +1180,11 @@ function HookPicker({ part: p, values }: { part: Extract<BlockViewPart, { kind: 
         {p.label ? <div className="spec-block__eyebrow">{p.label}</div> : <span />}
         <div className="sb-hook-meta">
           {p.collaborative && p.majorityLabel && <span className="sb-pill">{p.majorityLabel}</span>}
-          <ChangeNote change={values.changes[p.name]} />
+          {values.changes[p.name]?.name && (
+            <Suspense fallback={null}>
+              <LazyChangeNote change={values.changes[p.name]} />
+            </Suspense>
+          )}
           <span className="spec-block__hooks-count">{p.words.anglesCount}</span>
         </div>
       </div>
@@ -1070,7 +1207,9 @@ function HookPicker({ part: p, values }: { part: Extract<BlockViewPart, { kind: 
               </span>
               {p.collaborative && item.voters.length > 0 && (
                 <div className="sb-hook-voters">
-                  <VoterStack voters={item.voters} />
+                  <Suspense fallback={null}>
+                    <LazyVoterStack voters={item.voters} />
+                  </Suspense>
                   <span className="sb-vote-num">{p.words.voteCount(item.voters.length)}</span>
                 </div>
               )}

@@ -17,7 +17,7 @@ const FETCHES_AT_ONCE = 4;
 const NEW_BUILD_MESSAGE = "dougbot.page.new";
 /** A build's files not asked again for this long are from versions nobody opens any more. */
 const ASSET_KEPT_MS = 30 * 24 * 60 * 60 * 1000;
-const IMMUTABLE_ASSET = /^\/assets\/.+-[A-Za-z0-9_-]{6,}\.(js|css|woff2|woff|svg|png|webp)$/;
+const IMMUTABLE_ASSET = /^\/assets\/.+-[A-Za-z0-9_-]{6,}\.(js|css|woff2|woff|svg|png|webp|wasm|gz|mp3)$/;
 
 // A new version takes over at once and clears superseded asset caches.
 self.addEventListener("install", () => {
@@ -60,12 +60,51 @@ async function fetchAssets(files) {
   await Promise.all(Array.from({ length: FETCHES_AT_ONCE }, next));
 }
 
-/** The new build's copies of the files this browser had used of the ones before. */
+/**
+ * The new build's copies of the files this browser had used of the ones before.
+ *
+ * Multiple distinct chunks can share the same hash-stripped `plainName` (e.g. several `queries-*.js` or
+ * `org._orgId-*.css` route sheets). Match exact unchanged paths first, match 1-to-1 unambiguous basenames, and only
+ * prefetch from a colliding basename group when exactly one new candidate replaces a superseded cached file — never
+ * download every unrelated chunk in a collision group.
+ */
 async function sameFilesOf(entry) {
-  const used = new Set((await (await caches.open(ASSETS_CACHE)).keys()).map((r) => plainName(new URL(r.url).pathname)));
-  const list = (await (await fetch(FILES, { cache: "no-store" })).json()).map((name) => `/assets/${name}`);
+  const cachedPaths = new Set((await (await caches.open(ASSETS_CACHE)).keys()).map((r) => new URL(r.url).pathname));
+  const raw = await (await fetch(FILES, { cache: "no-store" })).json();
+  const names = Array.isArray(raw) ? raw : raw && typeof raw === "object" ? Object.values(raw) : [];
+  const list = names.filter((name) => typeof name === "string").map((name) => `/assets/${name}`);
   if (!list.includes(entry)) throw new Error("the list is another build's");
-  return list.filter((file) => used.has(plainName(file)));
+  const listSet = new Set(list);
+  const usedByPlain = new Map();
+  for (const path of cachedPaths) {
+    const key = plainName(path);
+    const group = usedByPlain.get(key);
+    if (group) group.push(path);
+    else usedByPlain.set(key, [path]);
+  }
+  const byPlain = new Map();
+  for (const file of list) {
+    const key = plainName(file);
+    const group = byPlain.get(key);
+    if (group) group.push(file);
+    else byPlain.set(key, [file]);
+  }
+  const next = [];
+  for (const [key, candidates] of byPlain) {
+    const usedPaths = usedByPlain.get(key);
+    if (!usedPaths) continue;
+    const missing = candidates.filter((file) => !cachedPaths.has(file));
+    if (missing.length === 0) continue;
+    if (candidates.length === 1) {
+      next.push(missing[0]);
+      continue;
+    }
+    // Colliding basename group: only prefetch when a single missing candidate unambiguously replaces a stale cached file.
+    if (missing.length === 1 && usedPaths.some((path) => !listSet.has(path))) {
+      next.push(missing[0]);
+    }
+  }
+  return next;
 }
 
 /** Built files of versions long gone leave, so the cache doesn't grow with every deploy. */

@@ -515,7 +515,7 @@ export function splitCriticalCss(css: string): { critical: string; deferred: str
 
       const h = node.header;
       if (h.startsWith("@font-face")) {
-        if (!top || /Inter Variable/i.test(node.body)) crit.push(node.raw);
+        if (!top || /(?:Inter|Manrope) Variable/i.test(node.body)) crit.push(node.raw);
         else fontsDef.push(node.raw);
       } else if (h.startsWith("@property")) {
         crit.push(node.raw);
