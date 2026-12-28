@@ -17,24 +17,35 @@ export const useDevices = (orgId: string, pollMs: number | false = false) => {
     // No workspace yet (the onboarding's first steps): nothing to ask for, never `GET /devices` on an empty id.
     enabled: orgId !== "",
     retry: false,
+    staleTime: 15_000,
     refetchInterval: pollMs,
     meta: { quiet: true },
   });
 };
 
-function useDevicesMutation<I, O>(orgId: string, run: (input: I) => Promise<O>) {
+function useDevicesMutation<I, O>(orgId: string, run: (input: I) => Promise<O>, touchesMachines = false) {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: run,
     meta: { silent: true },
-    onSuccess: () => void qc.invalidateQueries({ queryKey: keys.machines(orgId) }),
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: keys.devices(orgId), exact: true });
+      if (touchesMachines) {
+        void qc.invalidateQueries({ queryKey: keys.machines(orgId), exact: true });
+        void qc.invalidateQueries({ queryKey: keys.brainMachines(orgId), exact: true });
+        void qc.invalidateQueries({ queryKey: keys.machineOutages(orgId), exact: true });
+        void qc.invalidateQueries({ queryKey: keys.hostComputer(orgId), exact: true });
+      }
+    },
   });
 }
 
 export function useUpdateComputer(orgId: string) {
   const api = useApi();
-  return useDevicesMutation(orgId, ({ id, ...input }: ComputerDeviceInput & { id: string }) =>
-    api.devices.updateComputer(orgId, id, input),
+  return useDevicesMutation(
+    orgId,
+    ({ id, ...input }: ComputerDeviceInput & { id: string }) => api.devices.updateComputer(orgId, id, input),
+    true,
   );
 }
 
@@ -47,7 +58,7 @@ export function useUpdatePhone(orgId: string) {
 
 export function useRemoveComputer(orgId: string) {
   const api = useApi();
-  return useDevicesMutation(orgId, (id: string) => api.devices.removeComputer(orgId, id));
+  return useDevicesMutation(orgId, (id: string) => api.devices.removeComputer(orgId, id), true);
 }
 
 export function useForgetPhone(orgId: string) {
@@ -62,8 +73,11 @@ export function useStopPhone(orgId: string) {
 
 export function useApproveRequest(orgId: string) {
   const api = useApi();
-  return useDevicesMutation(orgId, ({ id, ...input }: { id: string; name?: string; audience?: DeviceAudience }) =>
-    api.devices.approveRequest(orgId, id, input),
+  return useDevicesMutation(
+    orgId,
+    ({ id, ...input }: { id: string; name?: string; audience?: DeviceAudience }) =>
+      api.devices.approveRequest(orgId, id, input),
+    true,
   );
 }
 

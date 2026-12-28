@@ -13,11 +13,11 @@ export function useMeetingProgress(sessionId: string, live = false, enabled = tr
   const progress = useApi().meetings?.progress;
   const { org, me } = useOrg();
   return useQuery({
-    queryKey: ["meetings", org.id, "progress", me.user.id, sessionId, live],
+    queryKey: ["meetings", org.id, "progress", me.user.id, sessionId],
     queryFn: () => progress?.(org.id, sessionId) ?? Promise.resolve([]),
     enabled: enabled && Boolean(progress),
     refetchInterval: live ? 30_000 : false,
-    staleTime: 0,
+    staleTime: live ? 15_000 : 30_000,
     retry: false,
   });
 }

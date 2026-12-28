@@ -29,7 +29,7 @@ import {
   RadioGroup,
   RoleMark,
 } from "@dougbot/ui";
-import { useId } from "react";
+import { useId, useMemo } from "react";
 import { useTranslation } from "react-i18next";
 import { AgentAvatar, PersonAvatar } from "@/components/AgentAvatar";
 import { useOrg } from "@/components/org-context";
@@ -46,10 +46,20 @@ export interface BoardAudience {
 /** A `roles` audience needs at least one role (the server's `dashboard.roles_required`). */
 export const audienceReady = (a: BoardAudience) => a.audience !== "roles" || a.roleIds.length > 0;
 
-/** The workspace's own roles (not `everyone`), in their order. */
+const customRolesCache = new WeakMap<readonly OrgRole[], OrgRole[]>();
+
+/** The workspace's own roles (not `everyone`), in their order; cached per `roles` array reference to avoid per-card sorts. */
 export function useCustomRoles(orgId: string): OrgRole[] {
-  const roles = useRoles(orgId);
-  return sortRoles((roles.data?.roles ?? []).filter((r) => !isEveryone(r)));
+  const raw = useRoles(orgId).data?.roles;
+  return useMemo(() => {
+    if (!raw || raw.length === 0) return [];
+    let cached = customRolesCache.get(raw);
+    if (!cached) {
+      cached = sortRoles(raw.filter((r) => !isEveryone(r)));
+      customRolesCache.set(raw, cached);
+    }
+    return cached;
+  }, [raw]);
 }
 
 /** Whether a member is an admin: the workspace's owner, or holding a role with `administrator` (ADR 0085). */
@@ -67,11 +77,51 @@ export function roleNames(roles: readonly OrgRole[], ids: readonly string[]): st
     .join(", ");
 }
 
-/** "Whole workspace", "Only you" or the roles (each with its mark): a board's audience in its meta line. */
-export function VisibilityChip({ board }: { board: Pick<DashboardSummary, "audience" | "roleIds"> }) {
+function RoleVisibilityChips({ roles, roleIds }: { roles: readonly OrgRole[]; roleIds: readonly string[] }) {
   const { t } = useTranslation();
+  const matched = useMemo(() => {
+    if (roleIds.length === 0 || roles.length === 0) return [];
+    const wanted = new Set(roleIds);
+    return roles.filter((r) => wanted.has(r.id));
+  }, [roles, roleIds]);
+  // A `roles` board whose roles are all gone is its owner's alone until shared again (ADR 0135 §8).
+  if (matched.length === 0) {
+    return (
+      <span className="db-vis">
+        <Icon name="lock" size={14} />
+        {t("dashboards.audience.private")}
+      </span>
+    );
+  }
+  return (
+    <span className="db-vis">
+      <Icon name="lock" size={14} />
+      {matched.map((r) => (
+        <span key={r.id} className="db-vis__role">
+          <RoleMark color={r.color} icon={r.icon} size={14} />
+          {r.name}
+        </span>
+      ))}
+    </span>
+  );
+}
+
+function OrgRoleVisibilityChips({ roleIds }: { roleIds: readonly string[] }) {
   const { org } = useOrg();
-  const roles = useCustomRoles(org.id).filter((r) => board.roleIds.includes(r.id));
+  const roles = useCustomRoles(org.id);
+  return <RoleVisibilityChips roles={roles} roleIds={roleIds} />;
+}
+
+/** "Whole workspace", "Only you" or the roles (each with its mark): a board's audience in its meta line. */
+export function VisibilityChip({
+  board,
+  roles,
+}: {
+  board: Pick<DashboardSummary, "audience" | "roleIds">;
+  /** Optional hoisted custom roles list so card grids avoid mounting a `useRoles` observer per card. */
+  roles?: readonly OrgRole[];
+}) {
+  const { t } = useTranslation();
   if (board.audience === "workspace")
     return (
       <span className="db-vis">
@@ -79,24 +129,17 @@ export function VisibilityChip({ board }: { board: Pick<DashboardSummary, "audie
         {t("dashboards.audience.workspace")}
       </span>
     );
-  // A `roles` board whose roles are all gone is its owner's alone until shared again (ADR 0135 §8).
-  if (board.audience === "private" || roles.length === 0)
+  if (board.audience === "private" || board.roleIds.length === 0)
     return (
       <span className="db-vis">
         <Icon name="lock" size={14} />
         {t("dashboards.audience.private")}
       </span>
     );
-  return (
-    <span className="db-vis">
-      <Icon name="lock" size={14} />
-      {roles.map((r) => (
-        <span key={r.id} className="db-vis__role">
-          <RoleMark color={r.color} icon={r.icon} size={14} />
-          {r.name}
-        </span>
-      ))}
-    </span>
+  return roles ? (
+    <RoleVisibilityChips roles={roles} roleIds={board.roleIds} />
+  ) : (
+    <OrgRoleVisibilityChips roleIds={board.roleIds} />
   );
 }
 

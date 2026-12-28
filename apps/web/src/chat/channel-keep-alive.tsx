@@ -1,5 +1,6 @@
-import type { Channel, DirectMessage } from "@dougbot/client";
+import type { Channel, DirectMessage, Me, Message } from "@dougbot/client";
 import { keys } from "@dougbot/client/boot";
+import { firstUnreadId, openAtOf } from "@dougbot/client/lib/chat-look";
 import { type QueryClient, QueryClientContext } from "@tanstack/react-query";
 import { useRouterState } from "@tanstack/react-router";
 import {
@@ -10,6 +11,7 @@ import {
   memo,
   type ReactNode,
   Suspense,
+  useCallback,
   useContext,
   useLayoutEffect,
   useMemo,
@@ -135,15 +137,39 @@ function channelOfKey(key: string): { open: KeptChannel; plain: boolean } | null
   };
 }
 
-/** Something unread or a mention in the conversation, as the cached lists say. */
-function unreadIn(queryClient: QueryClient | undefined, orgId: string, open: KeptChannel): boolean {
+/**
+ * Whether returning to a kept conversation requires a fresh mount to place the "Novas" divider (`openAt === "read"`).
+ * Conversations with `openAt === "latest"`, mention-only badges (`unreadCount === 0`), inactive DM session tabs, or a
+ * fresh message cache with no unread timeline message after `lastReadAt` stay warm in the pool without remounting.
+ */
+export function needsUnreadRemount(queryClient: QueryClient | undefined, orgId: string, open: KeptChannel): boolean {
+  if (!queryClient) return false;
+  const me = queryClient.getQueryData<Me | null>(keys.me);
+  const prefs = me?.organizations.find((o) => o.id === orgId)?.chatPrefs;
+  if (openAtOf(prefs) !== "read") return false;
+
+  let channelId: string;
+  let lastReadAt: string | null | undefined;
   if (open.dm) {
-    const dms = queryClient?.getQueryData<DirectMessage[]>(keys.dms(orgId));
+    const dms = queryClient.getQueryData<DirectMessage[]>(keys.dms(orgId));
     const dm = dms?.find((x) => x.with.type === open.dm && x.with.id === open.id);
-    return Boolean(dm && (dm.unread > 0 || dm.tabs?.some((t) => t.unread > 0)));
+    if (!dm || dm.unread <= 0) return false;
+    channelId = dm.channelId;
+    lastReadAt = dm.lastReadAt;
+  } else {
+    const c = queryClient.getQueryData<Channel[]>(keys.channels(orgId))?.find((x) => x.id === open.id);
+    if (!c || (c.unreadCount ?? 0) <= 0) return false;
+    channelId = c.id;
+    lastReadAt = c.lastReadAt;
   }
-  const c = queryClient?.getQueryData<Channel[]>(keys.channels(orgId))?.find((x) => x.id === open.id);
-  return Boolean(c && ((c.unreadCount ?? 0) > 0 || (c.mentionCount ?? 0) > 0));
+
+  const msgKey = keys.messages(orgId, channelId);
+  const state = queryClient.getQueryState<Message[]>(msgKey);
+  if (state && !state.isInvalidated && state.fetchStatus === "idle" && Array.isArray(state.data)) {
+    // Messages are already fresh in cache: only remount if an unread message actually lands in this timeline.
+    return firstUnreadId(state.data, lastReadAt, me?.user.id ?? null) !== null;
+  }
+  return true;
 }
 
 const KeptContext = createContext(false);
@@ -222,19 +248,25 @@ export function KeptChannels({
   let pool = same ? kept.pool : [];
   const shown = open?.id ?? null;
   if (arrival && open) {
-    // Arriving (it wasn't the one on screen): warm only on a plain return to nothing unread.
+    // Arriving (it wasn't the one on screen): keep warm unless the URL targets a message/thread or "Novas" requires mount.
     const arriving = (same ? kept.shown : null) !== open.id;
-    const hasUnread = unread ? unread(open.id) : unreadIn(queryClient, orgId, open);
+    const hasUnread = unread ? unread(open.id) : needsUnreadRemount(queryClient, orgId, open);
     pool = keepChannel(pool, open, limit, arriving && (!arrival.plain || hasUnread));
   }
   // Settled in this render, before anything is drawn: the conversation opened shows in the same commit.
   if (!same || kept.pool !== pool || kept.shown !== shown) setKept({ orgId, pool, shown });
   const [all] = useState(() => new Set<KeptConversation>());
-  const placed = pool
-    .map((c) => ({ c, key: `${orgId}:${c.id}:${c.gen ?? 0}` }))
-    .sort((a, b) => (a.key < b.key ? -1 : a.key > b.key ? 1 : 0));
-  const letGo = (id: string) =>
-    setKept((now) => ({ ...now, pool: now.pool.filter((c) => c.id !== id || c.id === now.shown) }));
+  const placed = useMemo(
+    () =>
+      pool
+        .map((c) => ({ c, key: `${orgId}:${c.id}:${c.gen ?? 0}` }))
+        .sort((a, b) => (a.key < b.key ? -1 : a.key > b.key ? 1 : 0)),
+    [orgId, pool],
+  );
+  const letGo = useCallback(
+    (id: string) => setKept((now) => ({ ...now, pool: now.pool.filter((c) => c.id !== id || c.id === now.shown) })),
+    [],
+  );
   return (
     <KeptContext.Provider value={true}>
       <Settle all={all} shown={shown} />
@@ -266,14 +298,16 @@ const keepsLayout = () => typeof CSS !== "undefined" && CSS.supports?.("content-
  * after the switch: taken off again at once, before the browser makes any style, or the layout it keeps would go.
  */
 let hiddenAgain: MutationObserver | null = null;
+const observedLayout = new WeakSet<HTMLElement>();
 const stayLaidOut = (node: HTMLElement) => {
   if (node.style.display === "none") node.style.removeProperty("display");
-  if (typeof MutationObserver === "undefined") return;
+  if (typeof MutationObserver === "undefined" || observedLayout.has(node)) return;
   hiddenAgain ??= new MutationObserver((changes) => {
     for (const { target } of changes)
       if (target instanceof HTMLElement && target.matches(KEPT_AWAY) && target.style.display === "none")
         target.style.removeProperty("display");
   });
+  observedLayout.add(node);
   hiddenAgain.observe(node, { attributes: true, attributeFilter: ["style"] });
 };
 
