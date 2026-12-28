@@ -852,9 +852,7 @@
     "ask": {
       "title": "Tanya agen",
       "placeholder": "Tanyakan sesuatu ke {{name}}",
-      "placeholder_female": "Tanyakan sesuatu ke {{name}}",
       "label": "Pesan untuk {{name}}",
-      "label_female": "Pesan untuk {{name}}",
       "agent": "Agen",
       "send": "Kirim"
     },
@@ -1168,7 +1166,6 @@
     },
     "composer": {
       "agent": "Bicara dengan {{name}}",
-      "agent_female": "Bicara dengan {{name}}",
       "person": "Bicara dengan {{name}}",
       "channel": "Bicara dengan {{name}}",
       "group": "Bicara dengan grup"
@@ -2683,8 +2680,7 @@
       "codex": "Codex",
       "codexText": "Codex menulis kode di komputer.",
       "agent": "{{name}} (agen itu sendiri)",
-      "agentText": "{{name}} menulis kode langsung di komputer, dengan alatnya sendiri.",
-      "agentText_female": "{{name}} menulis kode langsung di komputer, dengan alatnya sendiri."
+      "agentText": "{{name}} menulis kode langsung di komputer, dengan alatnya sendiri."
     },
     "readOnlyNote": "Kamu bisa ikut membaca. Untuk meminta sesuatu, minta ikut serta.",
     "items_other": "{{done}} dari {{count}} item",
@@ -2756,16 +2752,12 @@
     },
     "plan": {
       "cap": "Rencana {{executor}}",
-      "cap_female": "Rencana {{executor}}",
       "label": "Rencana",
       "drafting": "{{executor}} sedang membaca folder di {{computer}} dan menyusun rencana",
-      "drafting_female": "{{executor}} sedang membaca folder di {{computer}} dan menyusun rencana",
       "draftingNoComputer": "{{executor}} sedang membaca folder dan menyusun rencana",
-      "draftingNoComputer_female": "{{executor}} sedang membaca folder dan menyusun rencana",
       "empty": "Belum ada item. Kamu tetap bisa mulai atau minta rencana lewat “Ubah sesuatu”.",
       "waitPlan": "Terbuka saat rencana tiba",
       "adjusts": "{{executor}} terus menyesuaikan daftar sambil berjalan",
-      "adjusts_female": "{{executor}} terus menyesuaikan daftar sambil berjalan",
       "switched": "Sekarang {{executor}} yang menulis kode. Rencana dimulai dari awal.",
       "more_other": "+{{count}} item",
       "on": "Di {{computer}} · {{state}}",
@@ -3023,7 +3015,6 @@
       "missionSub": "Rencana dan aturan · diperbarui oleh DougBot",
       "decisionsSub": "Keputusan yang disetujui",
       "notesSub": "Catatan {{executor}}",
-      "notesSub_female": "Catatan {{executor}}",
       "synced": "disinkronkan {{when}}",
       "editedKept": "Diedit di komputer. Kami mempertahankan versi yang disetujui.",
       "showDiff": "Lihat perbedaannya",
@@ -3035,7 +3026,6 @@
       "empty": "Masih kosong.",
       "foot": "Yang disetujui di chat yang berlaku. Untuk mengubahnya, minta di utas.",
       "notesFoot": "{{executor}} menyimpan catatan di sini: apa yang dipelajari dan langkah berikutnya.",
-      "notesFoot_female": "{{executor}} menyimpan catatan di sini: apa yang dipelajari dan langkah berikutnya.",
       "open": "Buka file",
       "check": {
         "doing": "berlangsung",
@@ -3082,7 +3072,6 @@
       "noEligibleTitle": "Belum ada agen yang bisa menjalankan misi untukmu",
       "noEligibleText": "Hubungkan komputer ke agen untuk membuat misi. Pekerjaannya berjalan di sana, dengan Claude Code.",
       "connectComputer": "Hubungkan komputer ke {{name}}",
-      "connectComputer_female": "Hubungkan komputer ke {{name}}",
       "connect": "Hubungkan komputer",
       "blockedLabel": "Agen yang belum bisa menjalankan misi",
       "reason": {
@@ -3106,7 +3095,6 @@
       "pickChannel": "Pilih kanal",
       "dmWith": "DM dengan {{name}}",
       "homeHint": "Misi mendapat utas: di sanalah {{name}} berbicara, meminta keputusan, dan menunjukkan hasil kerjanya.",
-      "homeHint_female": "Misi mendapat utas: di sanalah {{name}} berbicara, meminta keputusan, dan menunjukkan hasil kerjanya.",
       "offline": "{{name}} sedang offline. Rencana dimulai saat ia kembali.",
       "commandHint": "Kamu juga bisa memulainya dengan mengetik di kolom pesan percakapan mana pun:",
       "approvals": "Secara default, merge, deploy, dan rollback meminta persetujuan",
@@ -3166,18 +3154,14 @@
       },
       "defaults": {
         "title": "Misi berikutnya untuk {{name}}",
-        "title_female": "Misi berikutnya untuk {{name}}",
         "startWith": "Mulai dengan “{{value}}”",
         "isDefault": "Ini sudah jadi bawaan {{name}}.",
-        "isDefault_female": "Ini sudah jadi bawaan {{name}}.",
         "today": "Hari ini misi dimulai dengan “{{value}}”. Misi yang sedang berjalan tidak berubah.",
         "use": "Jadikan bawaan",
         "chip": "Bawaan",
         "updated": "Bawaan {{name}} diperbarui",
-        "updated_female": "Bawaan {{name}} diperbarui",
         "updatedDetail": "Misi berikutnya: {{value}}",
-        "cannot": "Hanya pengurus {{name}} atau admin yang bisa mengubah bawaan.",
-        "cannot_female": "Hanya pengurus {{name}} atau admin yang bisa mengubah bawaan."
+        "cannot": "Hanya pengurus {{name}} atau admin yang bisa mengubah bawaan."
       },
       "more": {
         "title": "Opsi lainnya",
@@ -3190,7 +3174,6 @@
         "codex": "Codex",
         "codexText": "Mengerjakannya di komputer.",
         "agentText": "{{name}} yang mengerjakannya, dengan alatnya sendiri.",
-        "agentText_female": "{{name}} yang mengerjakannya, dengan alatnya sendiri.",
         "locked": "Tidak bisa diubah setelah misi dimulai.",
         "open": "Bisa diubah sampai misi dimulai.",
         "saved": "Siapa yang mengerjakan: {{name}}",
@@ -3268,7 +3251,6 @@
       "done": "Selesai",
       "handTitle": "Serahkan misi ke {{name}}?",
       "handText": "Komputernya tidak berpindah tangan. Jika kamu meminjamkan komputermu, {{executor}} tetap bekerja di sana. Jika tidak, {{name}} memilih komputernya sendiri.",
-      "handText_female": "Komputernya tidak berpindah tangan. Jika kamu meminjamkan komputermu, {{executor}} tetap bekerja di sana. Jika tidak, {{name}} memilih komputernya sendiri.",
       "lend": "Tetap pakai {{computer}}",
       "lendText": "Mulai sekarang {{name}} yang memutuskan semuanya. Pekerjaan berlanjut di komputer agen.",
       "handNote": "Kamu tetap ada di misi dan masih bisa memutuskan.",
@@ -3727,25 +3709,17 @@
     "action": "Hubungkan",
     "receipt": "Tidak ada yang akan menjawab: belum ada AI yang terhubung",
     "agent": "{{name}} tidak akan membalas karena belum terhubung ke AI.",
-    "agent_female": "{{name}} tidak akan membalas karena belum terhubung ke AI.",
     "cliMissing": "{{name}} tidak akan menjawab: program AI-nya tidak terpasang di komputer.",
     "noComputer": "{{name}} tidak akan menjawab: AI-nya butuh komputer dan tidak ada satu pun.",
     "signedOut": "{{name}} tidak akan membalas karena AI-nya keluar dari akun.",
-    "signedOut_female": "{{name}} tidak akan membalas karena AI-nya keluar dari akun.",
     "notSignedIn": {
       "claude_code": "Claude Code belum masuk di komputer ini. Hubungkan akun Claude di halaman {{name}}.",
-      "claude_code_female": "Claude Code belum masuk di komputer ini. Hubungkan akun Claude di halaman {{name}}.",
       "codex": "Codex belum masuk di komputer ini. Hubungkan akun ChatGPT di halaman {{name}}.",
-      "codex_female": "Codex belum masuk di komputer ini. Hubungkan akun ChatGPT di halaman {{name}}.",
       "cursor": "Cursor belum masuk di komputer ini. Hubungkan akun Cursor di halaman {{name}}.",
-      "cursor_female": "Cursor belum masuk di komputer ini. Hubungkan akun Cursor di halaman {{name}}.",
       "grok": "Grok belum masuk di komputer ini. Hubungkan akun Grok di halaman {{name}}.",
-      "grok_female": "Grok belum masuk di komputer ini. Hubungkan akun Grok di halaman {{name}}.",
       "antigravity": "Gemini belum masuk di komputer ini. Hubungkan akun Gemini di halaman {{name}}.",
-      "antigravity_female": "Gemini belum masuk di komputer ini. Hubungkan akun Gemini di halaman {{name}}.",
       "devin": "Devin belum masuk di komputer ini. Hubungkan akun Devin di halaman {{name}}.",
-      "opencode": "OpenCode tidak bisa berpikir di komputer ini. Hubungkan kunci OpenCode di halaman {{name}}.",
-      "opencode_female": "OpenCode tidak bisa berpikir di komputer ini. Hubungkan kunci OpenCode di halaman {{name}}."
+      "opencode": "OpenCode tidak bisa berpikir di komputer ini. Hubungkan kunci OpenCode di halaman {{name}}."
     },
     "card": {
       "connected": "Beres: {{name}} sekarang punya AI.",
@@ -3979,7 +3953,6 @@
     "giphy": "GIPHY",
     "gifTitled": "GIF: {{title}}",
     "stickerOf": "Stiker {{name}}: {{mood}}",
-    "stickerOf_female": "Stiker {{name}}: {{mood}}",
     "moods": {
       "celebrate": "merayakan",
       "love": "suka banget",
@@ -4167,8 +4140,7 @@
         "send": "mengirim pesan ke luar",
         "draft": "menyimpan draf"
       },
-      "resolved": "{{name}} menerima jawabanmu dan kembali bekerja",
-      "resolved_female": "{{name}} menerima jawabanmu dan kembali bekerja"
+      "resolved": "{{name}} menerima jawabanmu dan kembali bekerja"
     },
     "what": {
       "mention": "<b>{{name}}</b> menyebutmu",
@@ -4310,7 +4282,6 @@
     "openTip": "Buka · ↵",
     "composer": {
       "replyTo": "Balas ke {{name}}",
-      "replyTo_female": "Balas ke {{name}}",
       "thread": "Balas di utas",
       "channel": "Balas di #{{channel}}",
       "issue": "Komentari #{{number}}",
@@ -5078,91 +5049,58 @@
     "lines": {
       "reserving": {
         "atlas": "{{name}} sedang menyisihkan satu untuk kita",
-        "atlas_female": "{{name}} sedang menyisihkan satu untuk kita",
         "theo": "{{name}} sudah menulis nama kita di sana",
-        "theo_female": "{{name}} sudah menulis nama kita di sana",
-        "lia": "{{name}} sedang memastikan semuanya milik kita",
-        "lia_female": "{{name}} sedang memastikan semuanya milik kita"
+        "lia": "{{name}} sedang memastikan semuanya milik kita"
       },
       "ordering": {
         "ada": "{{name}} meminta memori {{gb}} GB",
-        "ada_female": "{{name}} meminta memori {{gb}} GB",
         "atlas": "{{name}} memesan yang baru gres",
-        "atlas_female": "{{name}} memesan yang baru gres",
-        "theo": "{{name}} sedang memantau pesanannya",
-        "theo_female": "{{name}} sedang memantau pesanannya"
+        "theo": "{{name}} sedang memantau pesanannya"
       },
       "wiping": {
         "ada": "{{name}} sedang menggosoknya sampai bersih",
-        "ada_female": "{{name}} sedang menggosoknya sampai bersih",
         "atlas": "{{name}} sedang membuang sampah",
-        "atlas_female": "{{name}} sedang membuang sampah",
-        "lia": "{{name}} sedang memastikan tidak ada sisa yang lama",
-        "lia_female": "{{name}} sedang memastikan tidak ada sisa yang lama"
+        "lia": "{{name}} sedang memastikan tidak ada sisa yang lama"
       },
       "starting": {
         "atlas": "{{name}} sedang membantunya berdiri",
-        "atlas_female": "{{name}} sedang membantunya berdiri",
         "ada": "{{name}} sedang memanaskan mesin",
-        "ada_female": "{{name}} sedang memanaskan mesin",
-        "theo": "{{name}} mengibarkan bendera start",
-        "theo_female": "{{name}} mengibarkan bendera start"
+        "theo": "{{name}} mengibarkan bendera start"
       },
       "booting": {
         "ada": "{{name}} sedang menghitung semua {{gb}} GB memori",
-        "ada_female": "{{name}} sedang menghitung semua {{gb}} GB memori",
         "atlas": "{{name}} sedang memastikan semua bagiannya lengkap",
-        "atlas_female": "{{name}} sedang memastikan semua bagiannya lengkap",
-        "theo": "{{name}} membiarkannya memuat dengan tenang",
-        "theo_female": "{{name}} membiarkannya memuat dengan tenang"
+        "theo": "{{name}} membiarkannya memuat dengan tenang"
       },
       "updating": {
         "lia": "{{name}} sedang mengambil pembaruan terbaru",
-        "lia_female": "{{name}} sedang mengambil pembaruan terbaru",
         "ada": "{{name}} sedang mengencangkan setiap baut",
-        "ada_female": "{{name}} sedang mengencangkan setiap baut",
-        "theo": "{{name}} sedang mencentang setiap pembaruan",
-        "theo_female": "{{name}} sedang mencentang setiap pembaruan"
+        "theo": "{{name}} sedang mencentang setiap pembaruan"
       },
       "restarting": {
         "ada": "Kata {{name}}, mulai ulang ini normal",
-        "ada_female": "Kata {{name}}, mulai ulang ini normal",
         "atlas": "{{name}} sedang memastikan pembaruannya menempel",
-        "atlas_female": "{{name}} sedang memastikan pembaruannya menempel",
-        "theo": "{{name}} sedang menghitung sampai sepuluh",
-        "theo_female": "{{name}} sedang menghitung sampai sepuluh"
+        "theo": "{{name}} sedang menghitung sampai sepuluh"
       },
       "network": {
         "lia": "{{name}} sedang memasang kabel",
-        "lia_female": "{{name}} sedang memasang kabel",
         "atlas": "{{name}} sedang memastikan ia bisa menemukan kita",
-        "atlas_female": "{{name}} sedang memastikan ia bisa menemukan kita",
-        "theo": "{{name}} sedang menggambarkan peta untuknya",
-        "theo_female": "{{name}} sedang menggambarkan peta untuknya"
+        "theo": "{{name}} sedang menggambarkan peta untuknya"
       },
       "firewall": {
         "atlas": "{{name}} sedang mengunci setiap pintu",
-        "atlas_female": "{{name}} sedang mengunci setiap pintu",
         "lia": "{{name}} menaruh penjaga di depan",
-        "lia_female": "{{name}} menaruh penjaga di depan",
-        "theo": "{{name}} sedang menulis daftar tamu",
-        "theo_female": "{{name}} sedang menulis daftar tamu"
+        "theo": "{{name}} sedang menulis daftar tamu"
       },
       "installing": {
         "theo": "{{name}} sedang mencari aplikasinya",
-        "theo_female": "{{name}} sedang mencari aplikasinya",
         "lia": "{{name}} sedang membongkar aplikasinya",
-        "lia_female": "{{name}} sedang membongkar aplikasinya",
-        "ada": "{{name}} sedang menata peralatannya",
-        "ada_female": "{{name}} sedang menata peralatannya"
+        "ada": "{{name}} sedang menata peralatannya"
       },
       "connecting": {
         "ada": "{{name}} sedang menunggu sapaan pertamanya",
-        "ada_female": "{{name}} sedang menunggu sapaan pertamanya",
         "atlas": "{{name}} sedang menyerahkan kuncinya",
-        "atlas_female": "{{name}} sedang menyerahkan kuncinya",
-        "lia": "{{name}} sedang memperkenalkannya ke tim",
-        "lia_female": "{{name}} sedang memperkenalkannya ke tim"
+        "lia": "{{name}} sedang memperkenalkannya ke tim"
       }
     },
     "status": {
@@ -5180,7 +5118,6 @@
       "hide": "Sembunyikan"
     },
     "agentWaiting": "{{name}} mulai memakainya begitu siap.",
-    "agentWaiting_female": "{{name}} mulai memakainya begitu siap.",
     "managedHint": "Komputer milik ruang kerja: selalu menyala, dengan pengguna sendiri untuk tiap agen.",
     "continue": "Sambil menunggu, kamu bisa lanjut.",
     "eta": {
@@ -5204,9 +5141,7 @@
     },
     "sub": {
       "control": "Kamu yang mengendalikan · {{name}} menunggu",
-      "control_female": "Kamu yang mengendalikan · {{name}} menunggu",
       "controlAsked": "Kamu yang mengendalikan · {{name}} yang meminta",
-      "controlAsked_female": "Kamu yang mengendalikan · {{name}} yang meminta",
       "hidden": "{{person}} sedang mengendalikan"
     },
     "state": {
@@ -5221,34 +5156,24 @@
     "returning": "Mengembalikan ke {{name}}…",
     "clipboard": {
       "got": "Disalin di komputer {{name}}:",
-      "got_female": "Disalin di komputer {{name}}:",
       "copy": "Salin",
       "copied": "Disalin dari komputer {{name}}.",
-      "copied_female": "Disalin dari komputer {{name}}.",
       "tooLong": "Terlalu panjang untuk ditempel di komputer {{name}}. Maksimal 256 KB.",
-      "tooLong_female": "Terlalu panjang untuk ditempel di komputer {{name}}. Maksimal 256 KB.",
-      "textOnly": "Hanya teks yang bisa ditempel di komputer {{name}}.",
-      "textOnly_female": "Hanya teks yang bisa ditempel di komputer {{name}}."
+      "textOnly": "Hanya teks yang bisa ditempel di komputer {{name}}."
     },
     "keyboard": {
       "label": "Papan ketik",
-      "field": "Ketik di komputer {{name}}",
-      "field_female": "Ketik di komputer {{name}}"
+      "field": "Ketik di komputer {{name}}"
     },
     "seeWhole": "Lihat seluruh layar",
     "card": {
       "group": "Permintaan bantuan {{name}} di komputer",
-      "group_female": "Permintaan bantuan {{name}} di komputer",
       "where": "Di layar {{name}}",
-      "where_female": "Di layar {{name}}",
       "doneBy": "Diselesaikan oleh {{name}} pukul {{time}}. {{agent}} melihat layar lagi lalu melanjutkan.",
-      "doneBy_female": "Diselesaikan oleh {{name}} pukul {{time}}. {{agent}} melihat layar lagi lalu melanjutkan.",
-      "doneByYou": "Kamu selesaikan pukul {{time}}. {{agent}} melihat layar lagi lalu melanjutkan.",
-      "doneByYou_female": "Kamu selesaikan pukul {{time}}. {{agent}} melihat layar lagi lalu melanjutkan."
+      "doneByYou": "Kamu selesaikan pukul {{time}}. {{agent}} melihat layar lagi lalu melanjutkan."
     },
     "control": {
-      "notice": "Program di komputer {{name}} bisa melihat layar dan apa yang kamu ketik atau tempel.",
-      "notice_female": "Program di komputer {{name}} bisa melihat layar dan apa yang kamu ketik atau tempel."
+      "notice": "Program di komputer {{name}} bisa melihat layar dan apa yang kamu ketik atau tempel."
     },
     "session": {
       "check": "Pemeriksaan keamanan",
@@ -5259,12 +5184,10 @@
       "noSite": "Sebelum membuka aplikasi"
     },
     "inCard": {
-      "group": "Layar {{name}}",
-      "group_female": "Layar {{name}}"
+      "group": "Layar {{name}}"
     },
     "watch": {
       "notice": "Program di komputer {{name}} bisa melihat layar dan apa pun yang diketik atau ditempel di sana.",
-      "notice_female": "Program di komputer {{name}} bisa melihat layar dan apa pun yang diketik atau ditempel di sana.",
       "step": {
         "desktop_open": "Membuka {{detail}}",
         "desktop_open_plain": "Membuka aplikasi",
@@ -5296,8 +5219,7 @@
       "offHelp": "Aktifkan layar dan perintah di komputer ini:",
       "offOne": "Komputer ini perlu layar dan perintah menyala.",
       "linuxOnly": "Agen hanya bisa memakai aplikasi di layarnya sendiri pada komputer Linux.",
-      "agent": "{{name}} belum bisa memakai aplikasi di layarnya di {{computer}}.",
-      "agent_female": "{{name}} belum bisa memakai aplikasi di layarnya di {{computer}}."
+      "agent": "{{name}} belum bisa memakai aplikasi di layarnya di {{computer}}."
     },
     "browserOnly": {
       "title": "Kamu di browser, bukan di seluruh komputer",
@@ -5655,13 +5577,9 @@
     "picking": "Memilih siapa yang menjawab",
     "by": {
       "reply": "Balasan untuk {{name}}",
-      "reply_female": "Balasan untuk {{name}}",
       "only_agent": "Hanya {{name}} yang menjawab di sini tanpa disebut",
-      "only_agent_female": "Hanya {{name}} yang menjawab di sini tanpa disebut",
       "follow_up": "Melanjutkan obrolan dengan {{name}}",
-      "follow_up_female": "Melanjutkan obrolan dengan {{name}}",
       "default": "Tidak ada yang dipanggil, jadi {{name}} yang menjawab",
-      "default_female": "Tidak ada yang dipanggil, jadi {{name}} yang menjawab",
       "lead": "{{name}} memimpin respons di sini"
     }
   },
@@ -6009,20 +5927,15 @@
     "removeTitle": "Hapus {{name}} dari #{{channel}}?",
     "removePersonBody": "Mereka tidak lagi melihat kanal ini dan menerima pesannya. Kamu bisa menambahkannya lagi nanti.",
     "removeAgentBody": "Dia berhenti membaca dan menjawab di kanal ini. Kamu bisa menambahkannya lagi nanti.",
-    "removeAgentBody_female": "Dia berhenti membaca dan menjawab di kanal ini. Kamu bisa menambahkannya lagi nanti.",
     "removeConfirm": "Hapus dari kanal",
     "replyHeading": "Kapan dia menjawab",
-    "replyHeading_female": "Kapan dia menjawab",
     "replyAlone": "Atas inisiatif sendiri",
-    "replyAlone_female": "Atas inisiatif sendiri",
     "replyAloneHelp": "Menjawab saat topiknya membutuhkan, tanpa perlu @",
     "replyAloneRules": "Juga menjawab balasan dan tindak lanjut",
     "replyAloneOff": "Untuk saat ini dia hanya menjawab saat disebut",
-    "replyAloneOff_female": "Untuk saat ini dia hanya menjawab saat disebut",
     "replyMention": "Saat disebut",
     "replyMentionHelp": "Hanya menjawab saat ada yang menulis @{{handle}}",
     "aloneLine": "Ikut percakapan atas inisiatif sendiri",
-    "aloneLine_female": "Ikut percakapan atas inisiatif sendiri",
     "mentionLine": "Menunggu seseorang menulis @{{handle}}",
     "readOnly": "Hanya pembuat kanal dan admin yang bisa mengubah anggota.",
     "people": "Orang",
@@ -7419,7 +7332,6 @@
       "opening": "Membuka DougBot…",
       "changeBusiness": "Ketuk untuk mengubah",
       "hello": "Halo, saya {{name}}.",
-      "hello_female": "Halo, saya {{name}}.",
       "solo": "Mulai hanya dengan Doug",
       "chooseTeam": "Pilih tim saya",
       "week": "Rencanakan minggu saya",
@@ -8799,11 +8711,9 @@
       "asked": "Permintaan terkirim. {{name}} mendapat tombol untuk memasangnya."
     },
     "titleFor": "Hubungkan AI untuk {{name}}",
-    "titleFor_female": "Hubungkan AI untuk {{name}}",
     "have": {
       "title": "Sudah terhubung",
       "titleFor": "Sudah terhubung, untuk {{name}}",
-      "titleFor_female": "Sudah terhubung, untuk {{name}}",
       "other": "Atau hubungkan yang lain",
       "manageKeys": "Kelola atau hapus kunci"
     },
@@ -8952,7 +8862,6 @@
       "free": "Model gratis OpenCode",
       "freeLower": "model gratis OpenCode",
       "one": "Akun khusus untuk {{name}}",
-      "one_female": "Akun khusus untuk {{name}}",
       "each": "Akun khusus untuk mereka"
     },
     "popup": {
@@ -8990,7 +8899,6 @@
       "signedOut": "{{label}} sudah keluar di sini. Masuk lagi dan agennya tetap memakainya."
     },
     "signInFor": "Masuk untuk {{name}}",
-    "signInFor_female": "Masuk untuk {{name}}",
     "doneAll": "{{names}} sekarang berpikir dengan {{label}}.",
     "otherAccount": {
       "claude_code": "Claude masuk sebagai {{email}}, bukan {{account}}. Keluar di halaman Claude lalu coba lagi.",
@@ -9420,27 +9328,19 @@
     "chip": "Memori diperbarui",
     "was": "Sebelumnya: {{text}}",
     "open": "Yang diketahui {{name}}",
-    "open_female": "Yang diketahui {{name}}",
     "group": "Memori diperbarui oleh {{name}}"
   },
   "reach": {
     "group": "Yang tidak dipanggil langsung oleh pesan ini",
     "handed": "Diserahkan ke <b>{{name}}</b> lewat pesan langsung, dia tidak ada {{place}}",
-    "handed_female": "Diserahkan ke <b>{{name}}</b> lewat pesan langsung, dia tidak ada {{place}}",
     "consulted": "Bertanya ke <b>{{name}}</b> secara pribadi: dia menjawab ke aku, bukan langsung di sini",
-    "consulted_female": "Bertanya ke <b>{{name}}</b> secara pribadi: dia menjawab ke aku, bukan langsung di sini",
     "private": "Tidak meneruskan ini ke <b>{{name}}</b>: dia tidak ada {{place}}, dan yang dibicarakan di sini tetap di sini",
-    "private_female": "Tidak meneruskan ini ke <b>{{name}}</b>: dia tidak ada {{place}}, dan yang dibicarakan di sini tetap di sini",
     "noAi": "Tidak bisa menyerahkan ini ke <b>{{name}}</b>: dia tidak ada {{place}} dan belum terhubung ke AI",
-    "noAi_female": "Tidak bisa menyerahkan ini ke <b>{{name}}</b>: dia tidak ada {{place}} dan belum terhubung ke AI",
     "inChannel": "di #{{name}}",
     "inHere": "di percakapan ini",
     "blocked": "Tidak bisa memanggil <b>{{name}}</b>",
-    "blocked_female": "Tidak bisa memanggil <b>{{name}}</b>",
     "routineRead": "Tidak bisa memanggil <b>{{name}}</b>: rutinitas ini hanya melihat dan memberi tahu",
-    "routineRead_female": "Tidak bisa memanggil <b>{{name}}</b>: rutinitas ini hanya melihat dan memberi tahu",
     "routinePost": "Tidak memanggil <b>{{name}}</b>: rutinitas yang hanya melihat dan memberi tahu tidak membangunkan siapa pun",
-    "routinePost_female": "Tidak memanggil <b>{{name}}</b>: rutinitas yang hanya melihat dan memberi tahu tidak membangunkan siapa pun",
     "outside": "Tidak ada {{place}}",
     "routine": "Rutinitas {{name}}",
     "add": "Tambahkan ke kanal",
@@ -10641,7 +10541,6 @@
     "closed": "Ditutup tanpa jawaban.",
     "failed": "Jawaban tidak bisa dikirim. Coba lagi.",
     "withdrawn": "{{name}} tidak butuh jawaban lagi.",
-    "withdrawn_female": "{{name}} tidak butuh jawaban lagi.",
     "keysHint": "Tekan 1–{{count}} untuk menjawab",
     "skip": "Lewati",
     "skipFailed": "Tidak dapat melewati pertanyaan. Coba lagi.",
@@ -11628,7 +11527,6 @@
       "sentenceMachine": "Berpikir dengan <brain/> di <computer/> dan <browser/><end>.</end>",
       "cell": {
         "label": "Cara kerjanya",
-        "label_female": "Cara kerjanya",
         "computer": "Bekerja di",
         "brain": "Berpikir dengan",
         "brainWith": "Berpikir dengan {{plan}}",
@@ -11645,7 +11543,6 @@
       "open": {
         "brain": "Ganti siapa yang berpikir",
         "computer": "Ganti tempatnya bekerja",
-        "computer_female": "Ganti tempatnya bekerja",
         "browser": "Ganti browser"
       },
       "saved": {
@@ -11906,7 +11803,6 @@
       "computer": {
         "title": "Di mana {{name}} bekerja?",
         "sub": "Tempatnya menjalankan program dan menyimpan file.",
-        "sub_female": "Tempatnya menjalankan program dan menyimpan file.",
         "online": "Menyala",
         "paused": "Sedang dijeda",
         "offline": "Sedang offline",
@@ -12066,7 +11962,6 @@
       "approvalsWait": "Menunggu pemilik atau admin",
       "seeApprovals": "Lihat permintaan",
       "proposes": "{{name}} mengusulkan perubahan pada instruksinya",
-      "proposes_female": "{{name}} mengusulkan perubahan pada instruksinya",
       "review": "Tinjau",
       "does": "Yang dikerjakan {{name}}",
       "readAll": "Baca semua",
@@ -12081,10 +11976,8 @@
       "noConnectors": "Tidak ada konektor yang diizinkan.",
       "andMore": "dan {{count}} lainnya",
       "who": "Siapa penanggung jawabnya",
-      "who_female": "Siapa penanggung jawabnya",
       "ownerRole": "Pemilik · menerima persetujuan dan peringatan anggaran",
       "where": "Tempatnya bekerja",
-      "where_female": "Tempatnya bekerja",
       "noChannels": "Tanpa kanal: panggil @{{handle}} atau kirim pesan langsung.",
       "routines": "Tugas berulang",
       "nextRun": "berikutnya: {{when}}",
@@ -12269,9 +12162,7 @@
       "unavailable": "Server ini belum punya komputer untuk agen.",
       "folders": "Folder di komputer",
       "foldersOwn": "Hanya memakai foldernya sendiri.",
-      "foldersOwn_female": "Hanya memakai foldernya sendiri.",
       "foldersMore": "Selain foldernya sendiri, dia memakai yang ini:",
-      "foldersMore_female": "Selain foldernya sendiri, dia memakai yang ini:",
       "foldersUnknown": "{{machine}} belum melaporkan folder yang diizinkan.",
       "foldersHidden": "Hanya admin dan orang yang menghubungkan {{machine}} yang melihat folder yang diizinkan.",
       "foldersHint": "Mengizinkan folder lain dilakukan di komputer itu sendiri, oleh orang yang menghubungkannya."
@@ -12365,9 +12256,7 @@
     "fromCorrection": "Seseorang mengoreksi: {{text}}",
     "back": "{{name}}",
     "title": "Yang diketahui {{name}}",
-    "title_female": "Yang diketahui {{name}}",
     "subtitle": "Yang dipelajari {{name}} dari percakapan dan koreksi tim.",
-    "subtitle_female": "Yang dipelajari {{name}} dari percakapan dan koreksi tim.",
     "subtitlePersonal": "Yang dipelajari {{name}} dari percakapan dan koreksimu.",
     "proposals_other": "{{count}} usulan perbaikan",
     "tabsLabel": "Jenis",
@@ -12378,7 +12267,6 @@
     },
     "search": "Cari",
     "searchPlaceholder": "Cari yang diketahui {{name}}",
-    "searchPlaceholder_female": "Cari yang diketahui {{name}}",
     "kinds": {
       "decision": "Keputusan",
       "fact": "Fakta",
@@ -12454,15 +12342,11 @@
     "memoryBy": "Diusulkan oleh {{name}}",
     "memoryAuthor": "Anggota tim",
     "targetInstructions": "instruksi {{name}}",
-    "targetInstructions_female": "instruksi {{name}}",
     "targetRole": "peran {{name}}",
-    "targetRole_female": "peran {{name}}",
     "targetSettings": "pengaturan {{name}}",
     "targetAccess": "akses {{name}}",
-    "targetAccess_female": "akses {{name}}",
     "targetSkill": "skill {{skill}}",
     "targetChanges": "perubahan untuk {{name}}",
-    "targetChanges_female": "perubahan untuk {{name}}",
     "targetContext": "konteks {{org}}",
     "targetContextPersonal": "apa yang diketahui agen-agenmu tentangmu",
     "roleLine": "Peran: {{from}} → {{to}}",
@@ -12507,18 +12391,14 @@
     "acceptEdited": "Terima dengan editan",
     "refuse": "Tolak",
     "refuseNote": "Menolak mengajari {{name}} agar tidak mengusulkan ini lagi.",
-    "refuseNote_female": "Menolak mengajari {{name}} agar tidak mengusulkan ini lagi.",
     "added": "Ditambahkan: ",
     "removed": "Dihapus: ",
     "sameLines_other": "{{count}} baris tidak berubah",
     "empty": "Saat seseorang meminta perubahan ke agen, atau suatu pelajaran berulang, usulannya muncul di sini.",
     "emptyTitle": "Tidak ada yang perlu ditinjau",
     "titleInstructions": "Perbarui instruksi {{name}}",
-    "titleInstructions_female": "Perbarui instruksi {{name}}",
     "titleRole": "Ubah peran {{name}}",
-    "titleRole_female": "Ubah peran {{name}}",
     "titleAccess": "Ubah akses {{name}}",
-    "titleAccess_female": "Ubah akses {{name}}",
     "titleSettings": "Ubah pengaturan {{name}}",
     "titleSkill": "Perbaiki skill {{skill}}",
     "titleContext": "Perbarui konteks {{org}}",
@@ -12533,16 +12413,12 @@
   },
   "agentSetup": {
     "greeting": "Hai, {{person}}. Aku {{name}}.",
-    "greeting_female": "Hai, {{person}}. Aku {{name}}.",
     "greetingRole": "Hai, {{person}}. Aku {{name}}, agen {{role}} yang baru.",
-    "greetingRole_female": "Hai, {{person}}. Aku {{name}}, agen {{role}} yang baru.",
     "asked": "Kamu memintaku: “{{what}}”.",
     "lead": "Untuk memulai, bantu aku dengan beberapa hal cepat:",
     "title": "Untuk memulai",
     "ready": "Aku siap.",
-    "ready_female": "Aku siap.",
     "titleProfile": "Agar {{name}} bisa mulai",
-    "titleProfile_female": "Agar {{name}} bisa mulai",
     "count": "{{done}} dari {{total}}",
     "change": "Ubah",
     "switch": "Ganti",
@@ -12565,7 +12441,6 @@
       "done": "Aku memakai {{apps}}",
       "doneNone": "Belum ada aplikasi",
       "title": "Yang bisa dipakai {{name}}",
-      "title_female": "Yang bisa dipakai {{name}}",
       "desc": "Membaca tidak mengubah apa pun. Mengirim, menghapus, dan membayar meminta persetujuanmu.",
       "ok_other": "Izinkan {{count}} aplikasi",
       "okNone": "Lanjut tanpa aplikasi",
@@ -12581,7 +12456,6 @@
       "done": "Aku ada di {{channels}}",
       "doneNone": "Aku tetap di chat langsung kita",
       "title": "Tempat {{name}} bekerja",
-      "title_female": "Tempat {{name}} bekerja",
       "desc": "Dia menjawab kalau ada yang memanggilnya di sana. Chat langsung selalu berlaku.",
       "okNone": "Hanya chat langsung",
       "okOne": "Gabung ke {{channel}}",
@@ -12593,13 +12467,11 @@
       "todoDescBlank": "Aku mulai dari yang kamu tulis.",
       "done": "Aku bekerja dengan caramu",
       "title": "Cara kerja {{name}}",
-      "title_female": "Cara kerja {{name}}",
       "desc": "Tulis seperti untuk orang baru di tim.",
       "descPersonal": "Tulis seperti untuk orang yang baru pertama kali membantumu.",
       "instructions": "Cara kerja",
       "budget": "Batas bulanan",
       "budgetHelp": "Kami kabari di 80%. Saat mencapai batas, dia berhenti sementara dan memberi tahumu.",
-      "budgetHelp_female": "Kami kabari di 80%. Saat mencapai batas, dia berhenti sementara dan memberi tahumu.",
       "more": "Opsi lainnya",
       "model": "Model"
     },
@@ -12725,22 +12597,18 @@
       "instructions": {
         "name": "Cara kerja",
         "title": "Apa yang dikerjakan {{name}}",
-        "title_female": "Apa yang dikerjakan {{name}}",
         "lead": "Tulis seperti untuk rekan kerja baru: apa yang dikerjakan, apa yang dihindari, kepada siapa minta bantuan."
       },
       "tools": {
         "name": "Alat dan akses",
         "title": "Alat dan akses",
         "lead": "Pilih seberapa jauh {{name}} bisa bertindak di tiap aplikasi.",
-        "lead_female": "Pilih seberapa jauh {{name}} bisa bertindak di tiap aplikasi.",
-        "leadNoAccess": "{{name}} mulai tanpa akses ke aplikasi ruang kerja.",
-        "leadNoAccess_female": "{{name}} mulai tanpa akses ke aplikasi ruang kerja."
+        "leadNoAccess": "{{name}} mulai tanpa akses ke aplikasi ruang kerja."
       },
       "where": {
         "name": "Di mana dan dengan siapa",
         "title": "Di mana ia bekerja dan dengan siapa",
         "lead": "{{name}} bergabung ke kanal yang kamu centang dan punya pemilik di tim.",
-        "lead_female": "{{name}} bergabung ke kanal yang kamu centang dan punya pemilik di tim.",
         "leadPersonal": "{{name}} bicara denganmu di chat-nya sendiri dan bergabung ke percakapan grup yang kamu centang."
       },
       "model": {
@@ -12750,8 +12618,7 @@
       },
       "review": {
         "name": "Tinjau dan buat",
-        "title": "Semua beres dengan {{name}}?",
-        "title_female": "Semua beres dengan {{name}}?"
+        "title": "Semua beres dengan {{name}}?"
       }
     },
     "roles": {
@@ -12952,7 +12819,6 @@
       }
     },
     "noInstructions": "Tanpa instruksi, {{name}} hanya mengikuti konteks ruang kerja.",
-    "noInstructions_female": "Tanpa instruksi, {{name}} hanya mengikuti konteks ruang kerja.",
     "connectedCount_other": "{{count}} terhubung oleh ruang kerja",
     "all": "Semua:",
     "connectorsLabel": "Konektor dan level",
@@ -12962,7 +12828,6 @@
     "approverAdmins": "Admin yang menyetujui.",
     "skillsTitle": "Skill ruang kerja",
     "skillsHelp": "Panduan yang dibuka {{name}} saat dibutuhkan.",
-    "skillsHelp_female": "Panduan yang dibuka {{name}} saat dibutuhkan.",
     "importCard": "Dari aplikasi lain",
     "importCardLine": "Bawa agen yang sudah kamu punya di aplikasi lain.",
     "channels": "Kanal",
@@ -12994,9 +12859,7 @@
     "plans": "Dengan paket, di komputer",
     "plansHelp": "Claude Code atau Codex dengan langganan orang yang menghubungkan komputer. Tidak perlu kunci.",
     "partly": "{{name}} sudah siap, tapi sebagian pilihanmu tidak tersimpan. {{reason}}",
-    "partly_female": "{{name}} sudah siap, tapi sebagian pilihanmu tidak tersimpan. {{reason}}",
     "planNotSaved": "{{name}} sudah siap, tapi {{brain}} tidak bisa disiapkan sekarang. Pilih lagi di Siapa yang berpikir, di halaman {{name}}.",
-    "planNotSaved_female": "{{name}} sudah siap, tapi {{brain}} tidak bisa disiapkan sekarang. Pilih lagi di Siapa yang berpikir, di halaman {{name}}.",
     "lastSetup": "Mulai dengan pilihan terakhir: {{setup}}.",
     "lastAutonomy": "{{value}}, seperti pilihan terakhir. Jika mati, mulai dengan {{fallback}}.",
     "autoCost": "Biaya mengikuti tiap tugas",
@@ -13017,7 +12880,6 @@
     "budgetTitle": "Anggaran bulanan",
     "budget": "Anggaran bulanan (US$)",
     "budgetHelp": "Saat mencapai batas, {{name}} berhenti dan memberi tahu.",
-    "budgetHelp_female": "Saat mencapai batas, {{name}} berhenti dan memberi tahu.",
     "budgetInvalid": "Pakai nilai lebih dari nol.",
     "budgetCapped": "Memakai default ruang kerja. Hanya admin yang bisa menaikkannya.",
     "budgetCappedAmount": "Memakai default ruang kerja ({{amount}}). Hanya admin yang bisa menaikkannya.",
@@ -14088,15 +13950,10 @@
     },
     "work": {
       "label": "Pekerjaan {{name}}",
-      "label_female": "Pekerjaan {{name}}",
       "runningTitle": "{{name}} sedang mengerjakannya",
-      "runningTitle_female": "{{name}} sedang mengerjakannya",
       "waitingTitle": "{{name}} sedang menunggumu",
-      "waitingTitle_female": "{{name}} sedang menunggumu",
       "stalledTitle": "{{name}} berhenti {{when}}",
-      "stalledTitle_female": "{{name}} berhenti {{when}}",
       "stalledText": "Tugas ini masih dipegang {{name}}, tapi tidak ada proses yang berjalan.",
-      "stalledText_female": "Tugas ini masih dipegang {{name}}, tapi tidak ada proses yang berjalan.",
       "started": "dimulai {{when}}",
       "starting": "Memulai…",
       "stalled": "Macet {{when}}",
@@ -14106,7 +13963,6 @@
       "stop": "Hentikan",
       "continue": "Minta lanjutkan",
       "resumed": "Sudah diminta. {{name}} melanjutkan dari tempat terakhirnya.",
-      "resumed_female": "Sudah diminta. {{name}} melanjutkan dari tempat terakhirnya.",
       "reason": {
         "failed": "Proses terakhir gagal.",
         "canceled": "Seseorang menghentikan prosesnya.",
@@ -14169,7 +14025,6 @@
       "intro": "Siapa pun yang mengambilnya, orang atau agen, tampil di papan beserta progresnya.",
       "criteriaFound_other": "{{count}} kriteria penerimaan",
       "agentStarts": "{{name}} langsung mulai begitu tugas dibuat. Apa pun yang sensitif akan meminta persetujuanmu.",
-      "agentStarts_female": "{{name}} langsung mulai begitu tugas dibuat. Apa pun yang sensitif akan meminta persetujuanmu.",
       "agentStartsAll": "{{name}} langsung mulai begitu tugas dibuat, dengan deskripsi, kriteria, dan lampirannya. Apa pun yang sensitif akan meminta persetujuanmu.",
       "titleShort": "Judul tugas",
       "quickPlaceholder": "Jelaskan apa yang dibutuhkan. Tempel tangkapan layar, seret file. Baris yang diawali “-” menjadi kriteria penerimaan.",
@@ -14205,15 +14060,11 @@
       "hint": "Tersimpan saat kamu keluar dari kolom atau menekan Esc."
     },
     "askTitle": "Minta {{name}} mengerjakan tugas ini",
-    "askTitle_female": "Minta {{name}} mengerjakan tugas ini",
     "askText": "{{name}} membaca apa yang dibutuhkannya, menulis rencananya di sini, lalu mengerjakannya. Apa pun yang sensitif, seperti publikasi, akan meminta persetujuanmu.",
-    "askText_female": "{{name}} membaca apa yang dibutuhkannya, menulis rencananya di sini, lalu mengerjakannya. Apa pun yang sensitif, seperti publikasi, akan meminta persetujuanmu.",
     "askFirst": "Bantu aku membuat tugas pertama tim.",
     "askButton": "Minta {{name}}",
-    "askButton_female": "Minta {{name}}",
     "askSection": "Minta ke agen",
     "asked": "Permintaan terkirim. {{name}} bekerja di percakapan tugas, yang diikuti semua orang yang melihat tugas ini.",
-    "asked_female": "Permintaan terkirim. {{name}} bekerja di percakapan tugas, yang diikuti semua orang yang melihat tugas ini.",
     "notStarted": "{{name}} belum mulai.",
     "activity": "Aktivitas",
     "noActivity": "Belum ada apa-apa.",
@@ -14901,7 +14752,6 @@
     "doneToggle": "Selesai ({{count}})",
     "deliversIn": "{{agent}} · {{place}}",
     "inDm": "di DM dengan {{name}}",
-    "inDm_female": "di DM dengan {{name}}",
     "inChannel": "di #{{channel}}",
     "inThread": "di #{{channel}} (utas)",
     "inConversation": "di sebuah percakapan",
@@ -15014,12 +14864,10 @@
       "close": "Tutup detail",
       "pause": "Jeda",
       "what": "Yang dilakukan {{name}}",
-      "what_female": "Yang dilakukan {{name}}",
       "when": "Kapan",
       "where": "Dikirim ke mana",
       "runs": "Riwayat proses",
       "runningBy": "{{name}} sedang mengerjakannya",
-      "runningBy_female": "{{name}} sedang mengerjakannya",
       "firstRun": "Yang pertama {{when}}.",
       "eventEvery": "Berjalan setiap kali peristiwanya datang.",
       "state": {
@@ -16399,7 +16247,6 @@
   "code": {
     "ranSummary_other": "Menjalankan {{count}} baris {{language}} · output {{size}}",
     "show": "Lihat kode {{name}}",
-    "show_female": "Lihat kode {{name}}",
     "hide": "Sembunyikan kode",
     "running": "{{name}} sedang menjalankan",
     "source": "Kode ({{language}})",
@@ -16757,7 +16604,6 @@
   },
   "computer": {
     "title": "PC {{name}}",
-    "title_female": "PC {{name}}",
     "machineHint": "Orang yang menghubungkan komputer ini yang menyalakan, mematikan, dan menjedanya langsung dari komputer itu.",
     "machineOffline": "Sedang offline. Minta orang yang menghubungkannya untuk memastikan komputernya menyala dan terhubung.",
     "target": {
@@ -16899,8 +16745,7 @@
     "areaText": {
       "context": {
         "read": "Mencari pesan, ringkasan, dan fakta di kanal.",
-        "write": "Mencari konteks dan menyimpan catatannya sendiri.",
-        "write_female": "Mencari konteks dan menyimpan catatannya sendiri."
+        "write": "Mencari konteks dan menyimpan catatannya sendiri."
       },
       "drive": {
         "read": "Membaca file Drive.",
@@ -16928,15 +16773,13 @@
         "write": "Menjalankan kode di komputer agen."
       },
       "browser": {
-        "write": "Menjelajah situs web dengan browsernya sendiri, di komputernya. Login disimpan per agen.",
-        "write_female": "Menjelajah situs web dengan browsernya sendiri, di komputernya. Login disimpan per agen."
+        "write": "Menjelajah situs web dengan browsernya sendiri, di komputernya. Login disimpan per agen."
       },
       "setup": {
         "write": "Menawarkan untuk menghubungkan AI dan membuat kanal untuk siapa pun yang meminta."
       },
       "desktop": {
-        "write": "Memakai aplikasi apa pun di desktopnya sendiri di komputernya, sementara orang menonton atau mengambil alih. Juga butuh Jalankan kode.",
-        "write_female": "Memakai aplikasi apa pun di desktopnya sendiri di komputernya, sementara orang menonton atau mengambil alih. Juga butuh Jalankan kode."
+        "write": "Memakai aplikasi apa pun di desktopnya sendiri di komputernya, sementara orang menonton atau mengambil alih. Juga butuh Jalankan kode."
       },
       "vault": {
         "read": "Melihat dan menggunakan apa yang dibagikan Vault kepadanya, tanpa melihat kata sandi atau kunci.",
@@ -17481,7 +17324,6 @@
     "choose": "Pilih",
     "change": "Ubah",
     "allHelp": "{{name}} memakai apa pun yang kamu sebut di chat.",
-    "allHelp_female": "{{name}} memakai apa pun yang kamu sebut di chat.",
     "startsHere": "Mulai di sini",
     "startsAt": "Mulai di {{repo}} kalau tidak ada yang menyebut repositorinya.",
     "makeFirst": "Mulai di sini",
@@ -17492,13 +17334,11 @@
     "goneHelp": "Repositori ini sudah tidak ada atau keluar dari GitHub yang terhubung",
     "emptyError": "Pilih setidaknya satu repositori atau kembali ke Semua.",
     "dialogTitle": "Repositori {{name}}",
-    "dialogTitle_female": "Repositori {{name}}",
     "search": "Cari repositori",
     "noMatch": "Tidak ada repositori dengan “{{q}}”",
     "noMatchHelp": "Hanya repositori dari akun yang terhubung ke GitHub yang muncul. Kalau ada di akun lain, pasang aplikasi GitHub di sana.",
     "installOther": "Pasang di akun lain",
     "dialogDesc": "Tempat {{name}} bisa menarik kode, push, dan membuka PR.",
-    "dialogDesc_female": "Tempat {{name}} bisa menarik kode, push, dan membuka PR.",
     "allRowHelp": "Termasuk yang ditambahkan nanti ke GitHub {{org}}",
     "allFoot_other": "{{count}} saat ini, dan yang ditambahkan nanti",
     "useAll": "Pakai semua",
@@ -17511,10 +17351,8 @@
     "truncated": "Beberapa akun punya terlalu banyak repositori untuk ditampilkan di sini: cari berdasarkan nama.",
     "realTitle": "Daftar repositori ini benar-benar diberlakukan.",
     "realText": "Di luar daftar ini, {{name}} tidak mengunduh atau mengirim kode, juga tidak membuka PR. Dia akan bilang di chat dan menunjukkan siapa yang bisa mengizinkannya.",
-    "realText_female": "Di luar daftar ini, {{name}} tidak mengunduh atau mengirim kode, juga tidak membuka PR. Dia akan bilang di chat dan menunjukkan siapa yang bisa mengizinkannya.",
     "allow": "Izinkan {{repo}}",
     "deniedRun": "{{repo}} bukan salah satu repositori {{name}}.",
-    "deniedRun_female": "{{repo}} bukan salah satu repositori {{name}}.",
     "added": "{{repo}} masuk ke daftar saat kamu menyimpan."
   },
   "carry": {
@@ -20743,9 +20581,7 @@
       "readOnlyNobody": "Hanya admin yang bisa mengubah apa yang diizinkan komputer ini.",
       "agents": "Agen yang memakai komputer ini",
       "agentFolders": "Memakai {{folders}} dan foldernya sendiri",
-      "agentFolders_female": "Memakai {{folders}} dan foldernya sendiri",
-      "agentOwnFolder": "Hanya foldernya sendiri",
-      "agentOwnFolder_female": "Hanya foldernya sendiri"
+      "agentOwnFolder": "Hanya foldernya sendiri"
     },
     "shared": {
       "title": "Folder bersama",
@@ -22488,11 +22324,8 @@
     },
     "agent": {
       "title": "Pemakaian {{name}}",
-      "title_female": "Pemakaian {{name}}",
       "empty": "{{name}} belum memakai apa pun di {{month}}.",
-      "empty_female": "{{name}} belum memakai apa pun di {{month}}.",
       "sentence": "Di {{month}}, {{name}} memakai {{tokens}} token: {{parts}}.",
-      "sentence_female": "Di {{month}}, {{name}} memakai {{tokens}} token: {{parts}}.",
       "accountPart": "{{percent}} di akun {{account}}",
       "computerPart": "{{percent}} di akun milik {{computer}} sendiri",
       "sharedPart": "{{percent}} di akun yang dipakai bersama agen-agenmu",
@@ -22504,16 +22337,13 @@
       "now": "Sekarang",
       "sharedWith": "dipakai bersama {{names}}",
       "part": "Bagian {{name}}: ≈ {{percent}}",
-      "part_female": "Bagian {{name}}: ≈ {{percent}}",
       "estimate": "Bagian {{name}} adalah ruas yang lebih tegas di tiap batang. {{brand}} hanya memberi tahu pemakaian seluruh akun, jadi bagian tiap agen adalah perkiraan dari pemakaiannya.",
-      "estimate_female": "Bagian {{name}} adalah ruas yang lebih tegas di tiap batang. {{brand}} hanya memberi tahu pemakaian seluruh akun, jadi bagian tiap agen adalah perkiraan dari pemakaiannya.",
       "estimateShort": "Perkiraan.",
       "byAccount": "Per akun, bulan ini",
       "until": "sampai {{date}}",
       "nowTag": "sekarang",
       "api": "API",
       "apiMain": "{{name}} berpikir lewat API",
-      "apiMain_female": "{{name}} berpikir lewat API",
       "apiFallback": "Di luar paket: keputusan cepat",
       "removed": "Akun yang dihapus",
       "removedSub": "Sudah tidak ada di komputer mana pun",
@@ -22992,8 +22822,7 @@
       "removeSite": "Hapus {{site}}",
       "badSite": "Itu sepertinya bukan situs. Gunakan example.com atau *.example.com.",
       "saveFailed": "Tidak bisa menyimpan. Coba lagi.",
-      "signedIn": "{{name}} tetap masuk di situs yang dimasukinya, di komputer ini.",
-      "signedIn_female": "{{name}} tetap masuk di situs yang dimasukinya, di komputer ini."
+      "signedIn": "{{name}} tetap masuk di situs yang dimasukinya, di komputer ini."
     },
     "profiles": {
       "title": "Profil browser",
@@ -23033,7 +22862,6 @@
       "agentChoice": "Profil browser mana yang dipakai {{name}}?",
       "own": "Profil {{name}}",
       "ownText": "Hanya miliknya, dengan login yang dibuatnya",
-      "ownText_female": "Hanya miliknya, dengan login yang dibuatnya",
       "default": "Bawaan",
       "askMore": "Minta profil lain",
       "askHelp": "Admin yang memutuskan profil mana yang bisa dipakai {{name}}.",
@@ -23041,7 +22869,6 @@
       "waiting": "<who/> sedang memakai {{profile}}",
       "waitingPerson": "{{person}} sedang memakai {{profile}}",
       "waitingNext": "<who/> lanjut sendiri setelah {{holder}} selesai",
-      "waitingNext_female": "<who/> lanjut sendiri setelah {{holder}} selesai",
       "controlSub": "Profil browser · kamu yang mengendalikan · agen menunggu",
       "controlSubOn": "Di {{machine}} · kamu yang mengendalikan · agen menunggu",
       "loginTitle": "Masuk ke profil {{name}}",
@@ -23075,7 +22902,6 @@
       "see": "Lihat",
       "stop": "Hentikan",
       "stopConfirm": "Tutup browser {{name}} sekarang? Apa yang sedang dikerjakannya berhenti di sini.",
-      "stopConfirm_female": "Tutup browser {{name}} sekarang? Apa yang sedang dikerjakannya berhenti di sini.",
       "stopped": "Browser {{name}} ditutup.",
       "who": "Siapa yang bisa memakainya",
       "whoHelp": "Nyalakan per agen, di halaman masing-masing agen.",
@@ -25017,7 +24843,6 @@
       "aboutLine": "Tampilkan {{what}} ({{where}}) di file",
       "untitled": "File tanpa judul",
       "ask": "Tanya {{name}}",
-      "ask_female": "Tanya {{name}}",
       "comment": {
         "button": "Komentar",
         "placeholder": "Minta perubahan di sini",
@@ -25916,9 +25741,7 @@
     "noCommentsClosed": "Tidak ada komentar di versi ini.",
     "you": "Kamu",
     "resolvedBy": "diselesaikan oleh {{name}} ✓",
-    "resolvedBy_female": "diselesaikan oleh {{name}} ✓",
     "sentTo": "dikirim ke {{name}}",
-    "sentTo_female": "dikirim ke {{name}}",
     "slide": "Salindia {{n}}",
     "comment": "Komentari video",
     "commentAt": "Komentar di {{time}}",
@@ -27547,7 +27370,6 @@
     "stopping": "Menghentikan…",
     "stopHint": "Hentikan tugas",
     "confirmTitle": "Hentikan tugas {{name}}?",
-    "confirmTitle_female": "Hentikan tugas {{name}}?",
     "kept": "Yang sudah dikerjakan tetap disimpan.",
     "continue": "Lanjutkan saja",
     "confirmHint": "Enter untuk menghentikan · Esc dua kali untuk langsung berhenti",
@@ -27564,7 +27386,6 @@
     "elapsedSeconds": "{{n}} dtk",
     "elapsedMinutes": "{{m}} mnt {{s}} dtk",
     "stopAgent": "Hentikan {{name}}",
-    "stopAgent_female": "Hentikan {{name}}",
     "stopped": "Berhenti di sini",
     "continueRun": "Lanjutkan",
     "stepLimit": "Mencapai batas langkah",
@@ -27872,14 +27693,12 @@
     },
     "joined": {
       "label": "ikut bergabung",
-      "tip": "Tidak ada yang memanggil {{name}}. Dia bergabung untuk membantu.",
-      "tip_female": "Tidak ada yang memanggil {{name}}. Dia bergabung untuk membantu."
+      "tip": "Tidak ada yang memanggil {{name}}. Dia bergabung untuk membantu."
     },
     "work": {
       "steps_other": "{{count}} langkah",
       "failed": "Tidak bisa memuat langkah-langkahnya.",
       "block": "Yang dilakukannya",
-      "block_female": "Yang dilakukannya",
       "details": "Lihat detail",
       "hideDetails": "Sembunyikan detail",
       "line": {
@@ -28931,7 +28750,6 @@
     "subtitle": "{{role}} · milik {{owner}}",
     "subtitleNoOwner": "{{role}} · tanpa pemilik",
     "emptyAgent": "Minta dia mengingat, melupakan, atau bekerja dengan cara lain.",
-    "emptyAgent_female": "Minta dia mengingat, melupakan, atau bekerja dengan cara lain.",
     "opening": "Membuka percakapan…",
     "title": "Pesan langsung dengan {{name}}"
   },
@@ -29012,7 +28830,6 @@
     "noOwnerLine": "Tanpa pemilik",
     "ownKey": "kuncinya sendiri",
     "noInstructions": "{{name}} belum punya instruksi. Jelaskan bagaimana dia harus bekerja.",
-    "noInstructions_female": "{{name}} belum punya instruksi. Jelaskan bagaimana dia harus bekerja.",
     "houseInstructions": "Memakai instruksi tim Doug, yang tetap terlindungi. Yang kamu tulis di sini ditambahkan ke sana.",
     "savedToast": "Perubahan {{name}} tersimpan.",
     "builtinName": "DougBot",
@@ -29112,13 +28929,11 @@
     "commands": "Perintah",
     "report": "/laporan",
     "reportText": "{{name}} menyusun dokumen",
-    "reportText_female": "{{name}} menyusun dokumen",
     "reportInsert": "tulis laporan tentang ",
     "routine": "/rutinitas",
     "routineText": "ulangi setiap minggu",
     "pc": "/pc",
     "pcText": "jalankan di PC {{name}}",
-    "pcText_female": "jalankan di PC {{name}}",
     "pcInsert": "jalankan ini di PC-mu: ",
     "format": {
       "toolbar": "Format",

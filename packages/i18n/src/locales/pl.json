@@ -848,11 +848,9 @@
     "correctTitle_female": "Popraw odpowiedź agentki {{name}}",
     "correctLabel": "Jak powinno być",
     "correctHelp": "To stanie się lekcją dla {{name}}. Bądź konkretny: co było źle i co zrobić.",
-    "correctHelp_female": "To stanie się lekcją dla {{name}}. Bądź konkretny: co było źle i co zrobić.",
     "correctPlaceholder": "Np. Token wygasa po 15 minutach, nie po 1 godzinie.",
     "sendCorrection": "Wyślij poprawkę",
     "correctionSent": "Wysłano poprawkę. {{name}} się na niej nauczy.",
-    "correctionSent_female": "Wysłano poprawkę. {{name}} się na niej nauczy.",
     "sending": "wysyłanie…",
     "notSentWhy": "Nie wysłano. {{why}}",
     "notSentUnknown": "Coś poszło nie tak.",
@@ -1265,7 +1263,6 @@
     },
     "composer": {
       "agent": "Napisz do: {{name}}",
-      "agent_female": "Napisz do: {{name}}",
       "person": "Napisz do: {{name}}",
       "channel": "Napisz do: {{name}}",
       "group": "Napisz do grupy"
@@ -2946,8 +2943,7 @@
       "codex": "Codex",
       "codexText": "Codex programuje na komputerze.",
       "agent": "{{name}} (sam agent)",
-      "agentText": "{{name}} programuje bezpośrednio na komputerze, własnymi narzędziami.",
-      "agentText_female": "{{name}} programuje bezpośrednio na komputerze, własnymi narzędziami."
+      "agentText": "{{name}} programuje bezpośrednio na komputerze, własnymi narzędziami."
     },
     "readOnlyNote": "Możesz czytać na bieżąco. Aby o coś poprosić, poproś o udział.",
     "items_one": "{{done}} z {{count}} punktu",
@@ -3494,7 +3490,6 @@
       "pickChannel": "Wybierz kanał",
       "dmWith": "Wiadomość bezpośrednia z {{name}}",
       "homeHint": "Misja dostaje wątek: tam {{name}} rozmawia, prosi o decyzje i pokazuje swoją pracę.",
-      "homeHint_female": "Misja dostaje wątek: tam {{name}} rozmawia, prosi o decyzje i pokazuje swoją pracę.",
       "offline": "{{name}} jest offline. Plan ruszy, gdy wróci.",
       "commandHint": "Możesz też rozpocząć misję, pisząc w polu wiadomości dowolnej rozmowy:",
       "approvals": "Domyślnie merge, wdrożenie i rollback wymagają zatwierdzenia",
@@ -3574,7 +3569,6 @@
         "codex": "Codex",
         "codexText": "Wykonuje na komputerze.",
         "agentText": "Wykonuje {{name}}, własnymi narzędziami.",
-        "agentText_female": "Wykonuje {{name}}, własnymi narzędziami.",
         "locked": "Nie można tego zmienić po rozpoczęciu misji.",
         "open": "Można to zmienić do rozpoczęcia misji.",
         "saved": "Kto wykonuje pracę: {{name}}",
@@ -4254,7 +4248,6 @@
     "action": "Podłącz",
     "receipt": "Nikt nie odpowie: brak podłączonego AI",
     "agent": "{{name}} nie odpowie, bo nie ma podłączonego AI.",
-    "agent_female": "{{name}} nie odpowie, bo nie ma podłączonego AI.",
     "cliMissing": "{{name}} nie odpowie: program AI nie jest zainstalowany na komputerze.",
     "noComputer": "{{name}} nie odpowie: AI potrzebuje komputera, a nie ma żadnego.",
     "signedOut": "{{name}} nie odpowie, bo jego AI jest wylogowane.",
@@ -5893,8 +5886,7 @@
       "offHelp": "Włącz ekrany i polecenia na tym komputerze:",
       "offOne": "Ten komputer potrzebuje włączonego ekranu i poleceń.",
       "linuxOnly": "Agenci korzystają z aplikacji na własnych ekranach tylko na komputerach z Linuksem.",
-      "agent": "{{name}} nie może jeszcze korzystać z aplikacji na swoim ekranie na {{computer}}.",
-      "agent_female": "{{name}} nie może jeszcze korzystać z aplikacji na swoim ekranie na {{computer}}."
+      "agent": "{{name}} nie może jeszcze korzystać z aplikacji na swoim ekranie na {{computer}}."
     },
     "browserOnly": {
       "title": "Jesteś w przeglądarce, a nie na całym komputerze",
@@ -6758,9 +6750,7 @@
     "removeAgentBody_female": "Przestanie czytać ten kanał i w nim odpowiadać. Możesz ją później dodać ponownie.",
     "removeConfirm": "Usuń z kanału",
     "replyHeading": "Kiedy odpowiada",
-    "replyHeading_female": "Kiedy odpowiada",
     "replyAlone": "Samodzielnie",
-    "replyAlone_female": "Samodzielnie",
     "replyAloneHelp": "Odpowiada, gdy temat tego wymaga, bez @",
     "replyAloneRules": "Odpowiada też na odpowiedzi i dalsze pytania",
     "replyAloneOff": "Na razie odpowiada tylko, gdy ktoś go wspomni",
@@ -8252,7 +8242,6 @@
       "opening": "Otwieranie DougBota…",
       "changeBusiness": "Dotknij, aby zmienić",
       "hello": "Cześć, tu {{name}}.",
-      "hello_female": "Cześć, tu {{name}}.",
       "solo": "Zacznij tylko z Dougiem",
       "chooseTeam": "Wybierz mój zespół",
       "week": "Zaplanuj mój tydzień",
@@ -10471,7 +10460,6 @@
     "handed": "Przekazane do <b>{{name}}</b> wiadomością bezpośrednią, bo nie ma go {{place}}",
     "handed_female": "Przekazane do <b>{{name}}</b> wiadomością bezpośrednią, bo nie ma jej {{place}}",
     "consulted": "Zapytanie prywatne do <b>{{name}}</b>: odpowie mi, nie bezpośrednio tutaj",
-    "consulted_female": "Zapytanie prywatne do <b>{{name}}</b>: odpowie mi, nie bezpośrednio tutaj",
     "private": "Nie przekazano do <b>{{name}}</b>: nie ma go {{place}}, a to, co mówi się tutaj, zostaje tutaj",
     "private_female": "Nie przekazano do <b>{{name}}</b>: nie ma jej {{place}}, a to, co mówi się tutaj, zostaje tutaj",
     "noAi": "Nie udało się przekazać do <b>{{name}}</b>: nie ma go {{place}} i nie ma jeszcze podłączonej AI",
@@ -10479,7 +10467,6 @@
     "inChannel": "na #{{name}}",
     "inHere": "w tej rozmowie",
     "blocked": "Nie udało się wywołać <b>{{name}}</b>",
-    "blocked_female": "Nie udało się wywołać <b>{{name}}</b>",
     "routineRead": "Nie udało się wywołać <b>{{name}}</b>: ta rutyna tylko sprawdza i informuje",
     "routinePost": "Nie wywołano <b>{{name}}</b>: rutyna, która tylko sprawdza i informuje, nikogo nie budzi",
     "outside": "Nie {{place}}",
@@ -12350,7 +12337,6 @@
     "clickNoteAhead": "Zatwierdzenie teraz obejmuje {{when}}.",
     "details": "Szczegóły",
     "running": "Zatwierdzono. {{name}} to wykonuje",
-    "running_female": "Zatwierdzono. {{name}} to wykonuje",
     "refuseLabel": "Dlaczego nie?",
     "refusePlaceholder": "Opcjonalnie",
     "refuseLearn": "Stanie się lekcją w pamięci agenta {{name}}",
@@ -12430,7 +12416,6 @@
       "viewChannel": "Zobacz rozmowę na #{{channel}}",
       "openPr": "Otwórz PR na GitHub",
       "runningLine": "{{name}} wykonuje dokładnie poniższą akcję.",
-      "runningLine_female": "{{name}} wykonuje dokładnie poniższą akcję.",
       "done": "Gotowe",
       "failed": "Akcja się nie powiodła",
       "failedLine": "Nie zostało ukończone. Poproś {{name}} o sprawdzenie, co się stało, i ponowną próbę.",
@@ -12813,7 +12798,6 @@
       "sentenceMachine": "Myśli z <brain/> na <computer/> i <browser/><end>.</end>",
       "cell": {
         "label": "Jak pracuje",
-        "label_female": "Jak pracuje",
         "computer": "Pracuje na",
         "brain": "Myśli z",
         "brainWith": "Myśli z {{plan}}",
@@ -12827,29 +12811,20 @@
         "only": "przegląda niektóre strony"
       },
       "offline": "{{computer}} jest offline. {{name}} odpowie znowu, gdy komputer wróci.",
-      "offline_female": "{{computer}} jest offline. {{name}} odpowie znowu, gdy komputer wróci.",
       "open": {
         "brain": "Zmień, kto myśli",
         "computer": "Zmień, gdzie pracuje",
-        "computer_female": "Zmień, gdzie pracuje",
         "browser": "Zmień przeglądarkę"
       },
       "saved": {
         "brain": "{{name}} myśli teraz z {{brain}}.",
-        "brain_female": "{{name}} myśli teraz z {{brain}}.",
         "brainMoved": "{{name}} pracuje teraz na komputerze {{computer}} i myśli z {{brain}}.",
-        "brainMoved_female": "{{name}} pracuje teraz na komputerze {{computer}} i myśli z {{brain}}.",
         "account": "{{name}} używa teraz konta {{account}}.",
-        "account_female": "{{name}} używa teraz konta {{account}}.",
         "computer": "{{name}} pracuje teraz na komputerze {{computer}}.",
-        "computer_female": "{{name}} pracuje teraz na komputerze {{computer}}.",
         "none": "{{name}} nie ma teraz komputera.",
-        "none_female": "{{name}} nie ma teraz komputera.",
         "browserOn": "{{name}} może teraz przeglądać strony.",
-        "browserOn_female": "{{name}} może teraz przeglądać strony.",
         "browserWaiting": "Został jeden krok na komputerze {{computer}}. Jest tuż pod zdaniem.",
         "browserOff": "{{name}} już nie przegląda stron.",
-        "browserOff_female": "{{name}} już nie przegląda stron.",
         "sites": "Zaktualizowano strony."
       },
       "failed": "Nie udało się zapisać. Spróbuj ponownie.",
@@ -13120,9 +13095,7 @@
       },
       "computer": {
         "title": "Gdzie pracuje {{name}}?",
-        "title_female": "Gdzie pracuje {{name}}?",
         "sub": "Tam uruchamia programy i trzyma swoje pliki.",
-        "sub_female": "Tam uruchamia programy i trzyma swoje pliki.",
         "online": "Włączony",
         "paused": "Wstrzymany teraz",
         "offline": "Teraz offline",
@@ -13131,13 +13104,11 @@
         "onlyModel": "Tylko przez API",
         "alsoBrain": "Wraca do myślenia przez API ({{brain}} nie ma tam)",
         "alsoOffline": "Jest offline: dopóki nie wróci, {{name}} czeka",
-        "alsoOffline_female": "Jest offline: dopóki nie wróci, {{name}} czeka",
         "connect": "Połącz inny komputer",
         "useMachine": "Użyj komputera {{computer}}"
       },
       "browserDialog": {
         "title": "Czy {{name}} może przeglądać strony?",
-        "title_female": "Czy {{name}} może przeglądać strony?",
         "sub": "Żeby szukać, otwierać strony i wypełniać formularze.",
         "any": "Dowolna strona",
         "anyText": "Dobre do researchu",
@@ -13146,7 +13117,6 @@
         "off": "Bez przeglądania",
         "offText": "Pracuje bez otwierania stron",
         "moves": "{{name}} przechodzi na komputer {{computer}}, który ma przeglądarkę.",
-        "moves_female": "{{name}} przechodzi na komputer {{computer}}, który ma przeglądarkę.",
         "noComputer": "Przeglądarka działa na połączonym komputerze. Połącz jakiś, żeby jej używać.",
         "admins": "Włączać i wyłączać mogą tylko administratorzy. Ty zmieniasz strony.",
         "noComputerCloud": "Przeglądarka jest na komputerze {{computer}}, gotowa, gdy tylko on będzie gotowy."
@@ -13165,8 +13135,7 @@
         "tools": "Narzędzia",
         "commands": "Polecenia"
       },
-      "offlineCloud": "{{computer}} nie odpowiada. Zajmujemy się tym. {{name}} odpowie znowu, gdy komputer wróci.",
-      "offlineCloud_female": "{{computer}} nie odpowiada. Zajmujemy się tym. {{name}} odpowie znowu, gdy komputer wróci."
+      "offlineCloud": "{{computer}} nie odpowiada. Zajmujemy się tym. {{name}} odpowie znowu, gdy komputer wróci."
     },
     "tabsLabel": "Sekcje agenta {{name}}",
     "tabsLabel_female": "Sekcje agentki {{name}}",
@@ -13256,11 +13225,9 @@
     },
     "readOnly": {
       "member": "Widzisz, jak pracuje {{name}}. Edytują tylko administratorzy.",
-      "member_female": "Widzisz, jak pracuje {{name}}. Edytują tylko administratorzy.",
       "memberKeeper": "Widzisz, jak pracuje {{name}}. Edytuje tylko {{keeper}}.",
       "memberPersonal": "Widzisz, jak pracuje {{name}}. Edytują tylko osoby, które zarządzają tą przestrzenią.",
       "memberOwner": "Widzisz, jak pracuje {{name}}. Kto edytuje: administratorzy i {{owner}} (właściciel).",
-      "memberOwner_female": "Widzisz, jak pracuje {{name}}. Kto edytuje: administratorzy i {{owner}} (właściciel).",
       "memberOwnerPersonal": "Widzisz, jak pracuje {{name}}. Kto edytuje: {{owner}} (właściciel) i osoby, które zarządzają tą przestrzenią.",
       "owner": "Jesteś właścicielem agenta {{name}}: zmieniasz instrukcje, rolę, umiejętności, wygląd, kto może edytować, kanały i komputer. Resztę zmieniają tylko administratorzy.",
       "owner_female": "Jesteś właścicielem agentki {{name}}: zmieniasz instrukcje, rolę, umiejętności, wygląd, kto może edytować, kanały i komputer. Resztę zmieniają tylko administratorzy.",
@@ -13322,10 +13289,8 @@
       "approvalsWait": "Czeka na właściciela lub administratora",
       "seeApprovals": "Zobacz prośby",
       "proposes": "{{name}} proponuje zmianę swoich instrukcji",
-      "proposes_female": "{{name}} proponuje zmianę swoich instrukcji",
       "review": "Przejrzyj",
       "does": "Co robi {{name}}",
-      "does_female": "Co robi {{name}}",
       "readAll": "Czytaj całość",
       "recent": "Ostatnia praca",
       "seeAll": "Zobacz wszystko",
@@ -13341,7 +13306,6 @@
       "who_female": "Kto za nią odpowiada",
       "ownerRole": "Właściciel · dostaje prośby o zatwierdzenie i alerty budżetowe",
       "where": "Gdzie pracuje",
-      "where_female": "Gdzie pracuje",
       "noChannels": "Brak kanałów: zawołaj @{{handle}} albo wyślij wiadomość bezpośrednią.",
       "routines": "Zadania cykliczne",
       "nextRun": "następna: {{when}}",
@@ -13433,7 +13397,6 @@
       "removeRule": "Usuń",
       "ruleRemoved": "Zasada usunięta. Jest w Archiwum, jeśli zechcesz ją przywrócić.",
       "playbook": "Jak pracuje {{name}}",
-      "playbook_female": "Jak pracuje {{name}}",
       "playbookNote": "Sposoby pracy, które zachowuje dla siebie. Nie pojawiają się na czacie. To, co przejął z zewnątrz i nigdy więcej nie użył, znika samo i zostaje w Zarchiwizowanych.",
       "details": "Szczegóły techniczne",
       "skills": "Utworzone umiejętności",
@@ -13549,9 +13512,7 @@
       "unavailable": "Ten serwer nie ma jeszcze komputerów dla agentów.",
       "folders": "Foldery na komputerze",
       "foldersOwn": "Używa tylko własnego folderu.",
-      "foldersOwn_female": "Używa tylko własnego folderu.",
       "foldersMore": "Oprócz własnego folderu używa tych:",
-      "foldersMore_female": "Oprócz własnego folderu używa tych:",
       "foldersUnknown": "{{machine}} nie zgłosił jeszcze dozwolonych folderów.",
       "foldersHidden": "Dozwolone foldery komputera {{machine}} widzą tylko administratorzy i osoba, która go połączyła.",
       "foldersHint": "Kolejny folder dodaje się na samym komputerze, robi to osoba, która go połączyła."
@@ -13587,7 +13548,6 @@
       "title": "Zarchiwizować agenta {{name}}?",
       "title_female": "Zarchiwizować agentkę {{name}}?",
       "text": "{{name}} znika z listy agentów i z kanałów, a rutyny się zatrzymują. Rozmowy, pamięć i historia zostają.",
-      "text_female": "{{name}} znika z listy agentów i z kanałów, a rutyny się zatrzymują. Rozmowy, pamięć i historia zostają.",
       "done": "{{name}} został zarchiwizowany.",
       "done_female": "{{name}} została zarchiwizowana."
     },
@@ -13843,7 +13803,6 @@
   },
   "agentSetup": {
     "greeting": "Cześć, {{person}}. Jestem {{name}}.",
-    "greeting_female": "Cześć, {{person}}. Jestem {{name}}.",
     "greetingRole": "Cześć, {{person}}. Jestem {{name}}, nowy agent w roli: {{role}}.",
     "greetingRole_female": "Cześć, {{person}}. Jestem {{name}}, nowa agentka w roli: {{role}}.",
     "asked": "Twoja prośba: „{{what}}”.",
@@ -13875,7 +13834,6 @@
       "done": "Używam: {{apps}}",
       "doneNone": "Na razie bez aplikacji",
       "title": "Z czego może korzystać {{name}}",
-      "title_female": "Z czego może korzystać {{name}}",
       "desc": "Czytanie niczego nie zmienia. Wysyłanie, usuwanie i płacenie wymagają twojej zgody.",
       "ok_one": "Zezwól na {{count}} aplikację",
       "ok_few": "Zezwól na {{count}} aplikacje",
@@ -13894,7 +13852,6 @@
       "done": "Jestem w: {{channels}}",
       "doneNone": "Zostaję w naszym czacie bezpośrednim",
       "title": "Gdzie pracuje {{name}}",
-      "title_female": "Gdzie pracuje {{name}}",
       "desc": "Odpowiada tam na wezwanie. Czat bezpośredni zawsze się liczy.",
       "okNone": "Tylko czat bezpośredni",
       "okOne": "Dołącz do {{channel}}",
@@ -13909,13 +13866,11 @@
       "todoDescBlank": "Zaczynam od twojego opisu.",
       "done": "Pracuję po twojemu",
       "title": "Jak pracuje {{name}}",
-      "title_female": "Jak pracuje {{name}}",
       "desc": "Pisz tak, jak do kogoś nowego w zespole.",
       "descPersonal": "Pisz tak, jak do kogoś, kto pierwszy raz ci pomaga.",
       "instructions": "Sposób pracy",
       "budget": "Limit miesięczny",
       "budgetHelp": "Damy znać przy 80%. Po osiągnięciu limitu wstrzymuje pracę i da ci znać.",
-      "budgetHelp_female": "Damy znać przy 80%. Po osiągnięciu limitu wstrzymuje pracę i da ci znać.",
       "more": "Więcej opcji",
       "model": "Model"
     },
@@ -15649,7 +15604,6 @@
     },
     "askTitle": "Poproś o wykonanie tego zadania: {{name}}",
     "askText": "{{name}} przeczyta, co potrzebne, opisze tu plan w komentarzu i go wykona. Wszystko, co wrażliwe, np. publikacja, poprosi o twoje zatwierdzenie.",
-    "askText_female": "{{name}} przeczyta, co potrzebne, opisze tu plan w komentarzu i go wykona. Wszystko, co wrażliwe, np. publikacja, poprosi o twoje zatwierdzenie.",
     "askFirst": "Pomóż mi utworzyć pierwsze zadania zespołu.",
     "askButton": "Poproś: {{name}}",
     "askSection": "Poproś agenta",
@@ -17894,7 +17848,6 @@
   "editors": {
     "section": "Kto może edytować",
     "title": "Kto może edytować {{name}}",
-    "title_female": "Kto może edytować {{name}}",
     "mode": {
       "owner": "Tylko opiekun agenta {{name}}",
       "owner_female": "Tylko opiekun agentki {{name}}",
@@ -17902,11 +17855,8 @@
     },
     "modeText": {
       "owner": "{{owner}} (właściciel), administratorzy i każdy, kto edytuje agentów i rozmawia z {{name}}.",
-      "owner_female": "{{owner}} (właściciel), administratorzy i każdy, kto edytuje agentów i rozmawia z {{name}}.",
       "noOwner": "Administratorzy i każdy, kto edytuje agentów i rozmawia z {{name}}.",
-      "noOwner_female": "Administratorzy i każdy, kto edytuje agentów i rozmawia z {{name}}.",
-      "people": "Wybierz, kto jeszcze może zmieniać to, jak pracuje {{name}}.",
-      "people_female": "Wybierz, kto jeszcze może zmieniać to, jak pracuje {{name}}."
+      "people": "Wybierz, kto jeszcze może zmieniać to, jak pracuje {{name}}."
     },
     "rolesHint": "Może edytować każdy z tą rolą, także ten, kto dostanie ją później.",
     "note": "Edytowanie to zmiana instrukcji, roli, umiejętności i rutyn agenta {{name}}. Aplikacje, budżet i właściciel zostają w rękach tych, którzy edytują agentów.",
@@ -18519,8 +18469,7 @@
     "areaText": {
       "context": {
         "read": "Przeszukuje wiadomości, podsumowania i fakty w kanałach.",
-        "write": "Przeszukuje kontekst i prowadzi własne notatki.",
-        "write_female": "Przeszukuje kontekst i prowadzi własne notatki."
+        "write": "Przeszukuje kontekst i prowadzi własne notatki."
       },
       "drive": {
         "read": "Czyta pliki z Drive.",
@@ -18548,15 +18497,13 @@
         "write": "Uruchamia kod na komputerze agenta."
       },
       "browser": {
-        "write": "Przegląda strony we własnej przeglądarce, na swoim komputerze. Logowania są zapisywane osobno dla każdego agenta.",
-        "write_female": "Przegląda strony we własnej przeglądarce, na swoim komputerze. Logowania są zapisywane osobno dla każdego agenta."
+        "write": "Przegląda strony we własnej przeglądarce, na swoim komputerze. Logowania są zapisywane osobno dla każdego agenta."
       },
       "setup": {
         "write": "Proponuje połączenie AI i tworzy kanały dla osoby, która prosiła."
       },
       "desktop": {
-        "write": "Używa dowolnej aplikacji na własnym pulpicie swojego komputera, a ludzie mogą patrzeć lub przejąć kontrolę. Wymaga też Uruchamiania kodu.",
-        "write_female": "Używa dowolnej aplikacji na własnym pulpicie swojego komputera, a ludzie mogą patrzeć lub przejąć kontrolę. Wymaga też Uruchamiania kodu."
+        "write": "Używa dowolnej aplikacji na własnym pulpicie swojego komputera, a ludzie mogą patrzeć lub przejąć kontrolę. Wymaga też Uruchamiania kodu."
       },
       "vault": {
         "read": "Widzi i używa tego, co Vault mu udostępnia, bez wglądu w hasła i klucze.",
@@ -19176,7 +19123,6 @@
     "truncated": "Niektóre konta mają za dużo repozytoriów, by je tu pokazać: szukaj po nazwie.",
     "realTitle": "Lista repozytoriów jest egzekwowana.",
     "realText": "Poza listą {{name}} nie pobiera ani nie wysyła kodu i nie otwiera PR. Mówi o tym na czacie i pokazuje, kto może na to pozwolić.",
-    "realText_female": "Poza listą {{name}} nie pobiera ani nie wysyła kodu i nie otwiera PR. Mówi o tym na czacie i pokazuje, kto może na to pozwolić.",
     "allow": "Zezwól na {{repo}}",
     "deniedRun": "{{repo}} nie należy do repozytoriów: {{name}}.",
     "added": "{{repo}} trafi na listę po zapisaniu."
@@ -22527,9 +22473,7 @@
       "readOnlyNobody": "Tylko administratorzy zmieniają, na co pozwala ten komputer.",
       "agents": "Agenci, którzy używają tego komputera",
       "agentFolders": "Używa {{folders}} i własnego folderu",
-      "agentFolders_female": "Używa {{folders}} i własnego folderu",
-      "agentOwnFolder": "Tylko własny folder",
-      "agentOwnFolder_female": "Tylko własny folder"
+      "agentOwnFolder": "Tylko własny folder"
     },
     "shared": {
       "title": "Folder współdzielony",
@@ -24813,12 +24757,10 @@
       "description_female": "Przeglądarka tylko dla agentki {{name}}, na tym komputerze. Otwiera strony, czyta je i wypełnia formularze.",
       "use": "Może używać przeglądarki",
       "useHelp": "Gdy potrzebuje pomocy z logowaniem na stronie, {{name}} pyta cię na czacie.",
-      "useHelp_female": "Gdy potrzebuje pomocy z logowaniem na stronie, {{name}} pyta cię na czacie.",
       "useUnavailable": "Teraz niedostępne na tym komputerze.",
       "useAdmins": "Włączać i wyłączać mogą tylko administratorzy.",
       "sites": "Strony",
       "sitesHelp": "Gdzie {{name}} może przeglądać.",
-      "sitesHelp_female": "Gdzie {{name}} może przeglądać.",
       "any": "Dowolna strona",
       "anyHelp": "Dobre do researchu i testów.",
       "only": "Tylko te strony",
@@ -24873,7 +24815,6 @@
       "busy": "Ktoś inny używa teraz tego profilu.",
       "failed": "Nie udało się. Spróbuj ponownie.",
       "agentChoice": "Którego profilu przeglądarki używa {{name}}?",
-      "agentChoice_female": "Którego profilu przeglądarki używa {{name}}?",
       "own": "Profil agenta {{name}}",
       "own_female": "Profil agentki {{name}}",
       "ownText": "Tylko jego, z logowaniami, które sam wykona",
@@ -24881,7 +24822,6 @@
       "default": "Domyślny",
       "askMore": "Poproś o kolejny profil",
       "askHelp": "O tym, których profili może używać {{name}}, decyduje administrator.",
-      "askHelp_female": "O tym, których profili może używać {{name}}, decyduje administrator.",
       "asked": "Prośba wysłana do administratorów.",
       "waiting": "<who/> używa profilu {{profile}}",
       "waitingPerson": "{{person}} używa profilu {{profile}}",
@@ -24955,7 +24895,6 @@
       "expired_female": "Nikt nie otworzył tego na czas. {{name}} przerwała i dała o tym znać.",
       "cancelled": "Prośba anulowana.",
       "withdrawn": "{{name}} już tego nie potrzebuje.",
-      "withdrawn_female": "{{name}} już tego nie potrzebuje.",
       "busy": "Ktoś inny już pomaga.",
       "openFailed": "Nie udało się teraz otworzyć. Spróbuj ponownie."
     },
@@ -24971,18 +24910,15 @@
       "watchOnly": "Na żywo",
       "takeover": "Przejmij",
       "takeoverHelp": "{{name}} czeka, gdy z niej korzystasz.",
-      "takeoverHelp_female": "{{name}} czeka, gdy z niej korzystasz.",
       "done": "Gotowe",
       "handBack": "Oddaj",
       "couldnt": "Nie udało mi się",
       "close": "Zamknij",
       "reconnecting": "Ponowne łączenie…",
       "graceHint": "Jeśli wyjdziesz, {{name}} poczeka 2 min",
-      "graceHint_female": "Jeśli wyjdziesz, {{name}} poczeka 2 min",
       "offline": "Komputer agenta {{name}} jest wyłączony lub offline.",
       "offline_female": "Komputer agentki {{name}} jest wyłączony lub offline.",
       "noComputer": "{{name}} nie ma połączonego komputera.",
-      "noComputer_female": "{{name}} nie ma połączonego komputera.",
       "unavailable": "Nie można teraz pokazać przeglądarki.",
       "forbidden": "Nie możesz zobaczyć tej przeglądarki.",
       "ended": "Przeglądarka agenta {{name}} zamknięta.",
@@ -25016,11 +24952,9 @@
       },
       "doneTitle": "Gotowe.",
       "doneText": "{{name}} sprawdzi, czy zadziałało, i będzie kontynuować. Możesz zamknąć ten ekran.",
-      "doneText_female": "{{name}} sprawdzi, czy zadziałało, i będzie kontynuować. Możesz zamknąć ten ekran.",
       "backToChat": "Wróć do czatu",
       "failTitle": "Co się stało?",
       "failHelp": "Opcjonalnie. {{name}} przeczyta to, żeby zdecydować, co dalej.",
-      "failHelp_female": "Opcjonalnie. {{name}} przeczyta to, żeby zdecydować, co dalej.",
       "failPlaceholder": "Opisz to własnymi słowami",
       "failReasons": {
         "code": "Poprosiła o kod na cudzym telefonie",
@@ -25028,7 +24962,6 @@
         "blocked": "Strona zablokowała dostęp"
       },
       "failSend": "Wyślij do {{name}}",
-      "failSend_female": "Wyślij do {{name}}",
       "back": "Wstecz",
       "actionFailed": "Nie udało się. Spróbuj ponownie.",
       "notInControl": "Ktoś inny ma teraz kontrolę.",
@@ -25082,16 +25015,11 @@
       "subWorking": "{{name}} · {{now}}",
       "subStarting": "{{name}} otwiera przeglądarkę",
       "subControl": "Masz kontrolę · {{site}} · prośba od: {{name}}",
-      "subControl_female": "Masz kontrolę · {{site}} · prośba od: {{name}}",
       "subControlAsked": "Masz kontrolę · prośba od: {{name}}",
-      "subControlAsked_female": "Masz kontrolę · prośba od: {{name}}",
       "subTakeover": "Masz kontrolę · {{name}} czeka",
-      "subTakeover_female": "Masz kontrolę · {{name}} czeka",
       "subOther": "{{person}} ma kontrolę · obserwujesz",
       "subReconnect": "Ponowne łączenie… {{name}} czeka 2 min",
-      "subReconnect_female": "Ponowne łączenie… {{name}} czeka 2 min",
       "reconnectHelp": "Jeśli wyjdziesz, {{name}} poczeka 2 min.",
-      "reconnectHelp_female": "Jeśli wyjdziesz, {{name}} poczeka 2 min.",
       "collapse": "Zwiń",
       "takeover": "Przejmij",
       "stop": "Zatrzymaj",
@@ -25101,7 +25029,6 @@
       "giveUp": "Zrezygnuj",
       "otherHelp": "{{person}} ma kontrolę. Obserwujesz.",
       "doneLine": "Gotowe. {{name}} ponownie przeczyta stronę i będzie kontynuować.",
-      "doneLine_female": "Gotowe. {{name}} ponownie przeczyta stronę i będzie kontynuować.",
       "openHere": "Otwórz tutaj",
       "openHereHint": "Otwiera się w tej karcie, bez wychodzenia z czatu.",
       "offline": "Komputer agenta {{name}} jest wyłączony lub offline.",
@@ -25109,7 +25036,6 @@
       "offlineCloud": "Komputer agenta {{name}} teraz nie odpowiada.",
       "offlineCloud_female": "Komputer agentki {{name}} teraz nie odpowiada.",
       "noComputer": "{{name}} nie ma połączonego komputera.",
-      "noComputer_female": "{{name}} nie ma połączonego komputera.",
       "noComputerCloud": "Komputer agenta {{name}} jest w przygotowaniu.",
       "noComputerCloud_female": "Komputer agentki {{name}} jest w przygotowaniu.",
       "forbidden": "Nie możesz zobaczyć tej przeglądarki.",
@@ -25141,13 +25067,11 @@
       "go": "Otwórz",
       "goOpening": "Otwieranie {{site}}…",
       "goNotAllowed": "To jest poza stronami, które {{name}} może otwierać.",
-      "goNotAllowed_female": "To jest poza stronami, które {{name}} może otwierać.",
       "goBadAddress": "To nie wygląda na adres. Spróbuj example.com.",
       "goFailed": "Strona się nie otworzyła. Sprawdź adres.",
       "backTitle": "Oddaj agentowi {{name}}",
       "backTitle_female": "Oddaj agentce {{name}}",
       "backLabel": "Notatka dla {{name}}",
-      "backLabel_female": "Notatka dla {{name}}",
       "backPlaceholder": "Opcjonalnie: czy {{name}} powinien coś wiedzieć?",
       "backPlaceholder_female": "Opcjonalnie: czy {{name}} powinna coś wiedzieć?",
       "addNote": "Zostaw notatkę"
@@ -25360,7 +25284,6 @@
   },
   "agentComputer": {
     "title": "Komputer agenta {{name}}",
-    "title_female": "Komputer agenta {{name}}",
     "open": "Otwórz",
     "openOf": "Otwórz komputer agenta {{name}}",
     "help": "Pomóż",
@@ -25393,23 +25316,19 @@
       "browserOff": "Przeglądarka jest wyłączona na komputerze {{computer}}"
     },
     "screen": "Ekran agenta {{name}} na żywo",
-    "screen_female": "Ekran agenta {{name}} na żywo",
     "sub": {
       "watching": "Na żywo · oglądasz",
       "working": "Na żywo · {{name}} pracuje",
-      "working_female": "Na żywo · {{name}} pracuje",
       "notAnswering": "Nie odpowiada",
       "offline": "Offline od {{time}}"
     },
     "ask": {
       "banner": "{{name}} potrzebuje ciebie: „{{ask}}”",
-      "banner_female": "{{name}} potrzebuje ciebie: „{{ask}}”",
       "bannerOther": "{{name}} zapytał {{person}}: „{{ask}}”",
       "bannerOther_female": "{{name}} zapytała {{person}}: „{{ask}}”"
     },
     "state": {
       "opening": "Otwieranie komputera agenta {{name}}…",
-      "opening_female": "Otwieranie komputera agenta {{name}}…",
       "ready": "Gotowy",
       "held": "{{name}} jest na razie wstrzymany",
       "held_female": "{{name}} jest na razie wstrzymana",
@@ -25419,7 +25338,6 @@
       "notAnsweringHelp": "Zwykle wraca w ciągu kilku minut. Zajmujemy się tym.",
       "offline": "{{computer}} jest offline",
       "offlineHelpPlain": "{{name}} czeka, aż komputer wróci.",
-      "offlineHelpPlain_female": "{{name}} czeka, aż komputer wróci.",
       "noRoom": "{{computer}} pokazuje już tyle ekranów, ile może. Spróbuj ponownie za chwilę.",
       "unavailable": "Nie można teraz pokazać ekranu agenta {{name}}",
       "unavailable_female": "Nie można teraz pokazać ekranu agentki {{name}}",
@@ -25430,7 +25348,6 @@
       "outdated": "Zaktualizuj DougBot na komputerze {{computer}}, żeby zobaczyć ekran agenta {{name}}.",
       "outdated_female": "Zaktualizuj DougBot na komputerze {{computer}}, żeby zobaczyć ekran agentki {{name}}.",
       "noScreen": "{{name}} nie ma tu ekranu do pokazania",
-      "noScreen_female": "{{name}} nie ma tu ekranu do pokazania",
       "noScreenHelp": "Zezwól na ekran lub przeglądarkę w sekcji Narzędzia i dostęp.",
       "noComputer": "Wybierz komputer dla agenta {{name}}.",
       "noComputer_female": "Wybierz komputer dla agentki {{name}}.",
@@ -25440,7 +25357,6 @@
       "noRole": "Twoja rola nie daje dostępu do komputerów agentów."
     },
     "closeAsk": "{{name}} czeka 2 min na twój powrót.",
-    "closeAsk_female": "{{name}} czeka 2 min na twój powrót.",
     "openAccess": "Otwórz Narzędzia i dostęp",
     "kept": {
       "title": "Utrzymywane w działaniu",
@@ -27024,7 +26940,6 @@
       "aboutLine": "Pokaż w pliku: {{what}} ({{where}})",
       "untitled": "Plik bez nazwy",
       "ask": "Poproś: {{name}}",
-      "ask_female": "Poproś: {{name}}",
       "comment": {
         "button": "Skomentuj",
         "placeholder": "Poproś tu o zmianę",
@@ -27982,7 +27897,6 @@
     "resolvedBy": "rozwiązał {{name}} ✓",
     "resolvedBy_female": "rozwiązała {{name}} ✓",
     "sentTo": "wysłano do: {{name}}",
-    "sentTo_female": "wysłano do: {{name}}",
     "slide": "Slajd {{n}}",
     "comment": "Skomentuj film",
     "commentAt": "Komentarz w {{time}}",
@@ -29947,11 +29861,8 @@
       "progress": "{{done}} z {{total}}",
       "working": "{{name}} pracuje",
       "waitingApproval": "{{name}} czeka na zatwierdzenie",
-      "waitingApproval_female": "{{name}} czeka na zatwierdzenie",
       "waitingInput": "{{name}} czeka na odpowiedź",
-      "waitingInput_female": "{{name}} czeka na odpowiedź",
       "waitingComputer": "{{name}} czeka na komputer",
-      "waitingComputer_female": "{{name}} czeka na komputer",
       "waitingProvider": "{{name}}: dostawca AI nie działa · ponowi próbę sam",
       "waitingAgents": "{{name}} przekazał część dalej i czeka na odpowiedź",
       "waitingAgents_female": "{{name}} przekazała część dalej i czeka na odpowiedź",
@@ -29990,9 +29901,7 @@
       "originNoteDm": "Praca od {{from}} dla {{to}} · {{time}}",
       "readOnly": "Tylko do odczytu.",
       "steer": "Aby zmienić kierunek, porozmawiaj z {{name}}.",
-      "steer_female": "Aby zmienić kierunek, porozmawiaj z {{name}}.",
       "talk": "Porozmawiaj z {{name}}",
-      "talk_female": "Porozmawiaj z {{name}}",
       "missing": "Tej rozmowy już tu nie ma.",
       "helping": "pomaga agentowi {{name}}",
       "helping_female": "pomaga agentce {{name}}",
@@ -30446,7 +30355,6 @@
     },
     "tokens": "{{value}} tokenów",
     "sayHiAgent": "Przywitaj się z {{name}}",
-    "sayHiAgent_female": "Przywitaj się z {{name}}",
     "sayHiPerson": "Przywitaj się z {{name}}",
     "sayHiChannel": "Przywitaj się na #{{channel}}",
     "sayHiText": "Wspomnij agenta przez @, a dołączy do rozmowy.",
@@ -31242,10 +31150,8 @@
     "noOwnerLine": "Brak właściciela",
     "ownKey": "własny klucz",
     "noInstructions": "{{name}} nie ma jeszcze instrukcji. Napisz, jak ma pracować.",
-    "noInstructions_female": "{{name}} nie ma jeszcze instrukcji. Napisz, jak ma pracować.",
     "houseInstructions": "Działa według instrukcji zespołu Doug, które pozostają chronione. To, co tu napiszesz, zostanie do nich dodane.",
     "savedToast": "Zapisano zmiany agenta {{name}}.",
-    "savedToast_female": "Zapisano zmiany agenta {{name}}.",
     "builtinName": "DougBot",
     "builtinNote": "wbudowane uprawnienia",
     "connectHint": "Połącz usługi",
@@ -31257,9 +31163,7 @@
     "saved": "Zapisano",
     "instructions": "Sposób pracy",
     "howWorks": "Jak pracuje {{name}}",
-    "howWorks_female": "Jak pracuje {{name}}",
     "instructionsHelp": "Kontekst {{org}} (czym zajmuje się firma, zasady domu) trafia przed te instrukcje w każdej rozmowie: wpisz tu tylko to, co dotyczy agenta {{name}}.",
-    "instructionsHelp_female": "Kontekst {{org}} (czym zajmuje się firma, zasady domu) trafia przed te instrukcje w każdej rozmowie: wpisz tu tylko to, co dotyczy agenta {{name}}.",
     "instructionsHelpPersonal": "To, co piszesz o sobie, trafia przed te instrukcje w każdej rozmowie: wpisz tu tylko to, co dotyczy agenta {{name}}.",
     "budgetUsed": "Wykorzystany budżet",
     "runsCount_one": "{{count}} uruchomienie",
@@ -31283,7 +31187,6 @@
     "runTokens": "{{input}} wej. · {{cached}} z cache · {{output}} wyj.",
     "runTokensTip": "{{input}} nowych tokenów wejściowych, {{cached}} odczytanych z cache (taniej), {{output}} wyjściowych",
     "budgetHelp": "Po osiągnięciu limitu {{name}} przerywa pracę i informuje o tym na kanale. {{ownerNote}}",
-    "budgetHelp_female": "Po osiągnięciu limitu {{name}} przerywa pracę i informuje o tym na kanale. {{ownerNote}}",
     "budgetDefaultChoice": "Domyślny dla przestrzeni roboczej ({{amount}})",
     "budgetOther": "Inna kwota",
     "budgetDefaultHelp": "Puste: domyślny dla przestrzeni roboczej.",
