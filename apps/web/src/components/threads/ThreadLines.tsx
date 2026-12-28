@@ -179,17 +179,6 @@ export function ChannelThreadsProvider({ value, children }: { value: ChannelThre
   return <ChannelThreadsStoreContext.Provider value={store}>{children}</ChannelThreadsStoreContext.Provider>;
 }
 
-export function useChannelThreadsView(): ChannelThreadsView | null {
-  const store = useContext(ChannelThreadsStoreContext);
-  const fallback = useContext(ChannelThreadsContext);
-  const fromStore = useSyncExternalStore(
-    store ? store.subscribe : NOOP_SUBSCRIBE,
-    () => (store ? store.get() : null),
-    () => (store ? store.get() : null),
-  );
-  return store ? fromStore : fallback;
-}
-
 /** Narrow map selector for `Timeline`: unaffected when only `open` changes. */
 export function useChannelThreadsById(): Map<string, ThreadInfo> | null {
   const store = useContext(ChannelThreadsStoreContext);

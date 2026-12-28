@@ -18,7 +18,6 @@ export interface HeaderSearch extends WorkspaceSearch, HeaderSearchRefs {}
 /** Static refs shared across workspace conversations without subscribing to reactive search state. */
 export const HeaderSearchRefsContext = createContext<HeaderSearchRefs | null>(null);
 export const HeaderSearchContext = createContext<HeaderSearch | null>(null);
-export const HeaderSearchStateContext = HeaderSearchContext;
 
 const DEMAND_EVENT = "dougbot:header-search-needed";
 let requested = false;
