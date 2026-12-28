@@ -78,6 +78,7 @@ interface StyleInfo {
 class DocxReader {
   private readonly styles = new Map<string, StyleInfo>();
   private readonly numbering = new Map<string, Map<number, boolean>>();
+  private readonly pictureByPath = new Map<string, { src: string; bytes: Uint8Array; type: string } | null>();
   private pictureBytes = 0;
 
   constructor(
@@ -172,19 +173,33 @@ class DocxReader {
   private picture(rId: string | null, alt: string): Inline | null {
     if (!this.pictures) return null;
     const path = this.pkg.target(this.part, rId);
-    const size = path ? this.pkg.sizeOf(path) : null;
-    if (!path || size === null) return null;
-    if (this.pictureBytes + size > OFFICE_LIMITS.inlineImageBytes) return null;
-    const bytes = this.pkg.bytes(path);
-    const type = bytes ? imageTypeOf(bytes) : null;
-    if (!bytes || !type || !PICTURE_TYPES.has(type)) return null;
-    this.pictureBytes += bytes.byteLength;
+    if (!path) return null;
+    const key = path.toLowerCase();
+    let cached = this.pictureByPath.get(key);
+    if (cached === undefined) {
+      cached = null;
+      const size = this.pkg.sizeOf(path);
+      if (size !== null && this.pictureBytes + size <= OFFICE_LIMITS.inlineImageBytes) {
+        const bytes = this.pkg.bytes(path);
+        const type = bytes ? imageTypeOf(bytes) : null;
+        if (bytes && type && PICTURE_TYPES.has(type)) {
+          this.pictureBytes += bytes.byteLength;
+          cached = {
+            src: `data:${type};base64,${Buffer.from(bytes).toString("base64")}`,
+            bytes,
+            type,
+          };
+        }
+      }
+      this.pictureByPath.set(key, cached);
+    }
+    if (!cached) return null;
     return {
       kind: "img",
-      src: `data:${type};base64,${Buffer.from(bytes).toString("base64")}`,
+      src: cached.src,
       alt: alt.slice(0, 500),
-      bytes,
-      type,
+      bytes: cached.bytes,
+      type: cached.type,
     };
   }
 

@@ -121,7 +121,7 @@ export interface LiveReadOptions {
   /** The kind, when the caller knows it (else the document's own `meta.kind`). */
   kind?: LiveKind;
   /** A spreadsheet's engine, when the caller has one running (else one is made for this read and dropped). */
-  engine?: SheetEngine;
+  engine?: SheetEngine | null;
   /** How a spreadsheet's values are shown: a locale or its tag (default "en-US"). */
   locale?: SheetLocale | string;
 }
@@ -131,7 +131,7 @@ function localeOf(locale: SheetLocale | string | undefined): SheetLocale {
   return sheetLocale(typeof locale === "string" && locale ? locale : "en-US");
 }
 
-function withEngine<T>(doc: Y.Doc, engine: SheetEngine | undefined, read: (engine: SheetEngine) => T): T {
+function withEngine<T>(doc: Y.Doc, engine: SheetEngine | null | undefined, read: (engine: SheetEngine) => T): T {
   if (engine) return read(engine);
   const own = new SheetEngine(doc);
   try {

@@ -2909,9 +2909,32 @@ export const ARTIFACT_PAGE_MAX = 200;
 /** The order of `sort: "kind"`, as the apps list the kinds (mirror of `ARTIFACT_KINDS` in `@dougbot/client`). */
 const KIND_ORDER = ["document", "spreadsheet", "slides", "canvas", "table", "diff", "diagram", "html", "file"];
 
+/** Channels in `orgId` whose name matches a Drive search query, pre-resolved once per listing. */
+async function matchingSearchChannelIds(
+  db: Database,
+  orgId: string,
+  pattern: string,
+  channelId?: string,
+): Promise<string[]> {
+  const rows = await db
+    .select({ id: channels.id })
+    .from(channels)
+    .where(
+      and(
+        eq(channels.orgId, orgId),
+        channelId ? eq(channels.id, channelId) : undefined,
+        eq(channels.kind, "channel"),
+        sql`${channels.name} ilike ${pattern}`,
+      ),
+    );
+  return rows.map((row) => row.id);
+}
+
 /** The files the actor can see that pass `filters` (all but the kinds), as SQL, and what an agent's DM reads. */
 async function artifactScope(db: Database, actor: ArtifactActor, orgId: string, filters: ArtifactFilters) {
   await requireMember(db, actor, orgId);
+  const q = filters.q?.trim();
+  const qPattern = q ? `%${q}%` : null;
   let visible: string[];
   let dm: AgentsDmReads | null = null;
   let ownRoom: SQL | undefined;
@@ -2925,6 +2948,7 @@ async function artifactScope(db: Database, actor: ArtifactActor, orgId: string, 
     conversations: new Set<string>(),
   };
   let knownReadableChannelId: string | undefined;
+  let matchingChannelIds: string[] = [];
 
   if (actor.type === "agent") {
     widened = runSharedSql(filters.requesterUserId ?? null, actor.channelId);
@@ -2945,7 +2969,10 @@ async function artifactScope(db: Database, actor: ArtifactActor, orgId: string, 
         (await readsWhereItLives(db, filters.requesterUserId, orgId, actor.channelId));
       visible = [...new Set([...visible, ...shared, ...(here ? [actor.channelId] : [])])];
     }
-    teamWork = await teamWorkScope(db, orgId);
+    [teamWork, matchingChannelIds] = await Promise.all([
+      teamWorkScope(db, orgId),
+      qPattern ? matchingSearchChannelIds(db, orgId, qPattern, filters.channelId) : Promise.resolve([]),
+    ]);
     visibilityClause = or(
       and(isNull(artifacts.channelId), drive),
       visible.length > 0 ? inArray(artifacts.channelId, visible) : undefined,
@@ -2956,7 +2983,12 @@ async function artifactScope(db: Database, actor: ArtifactActor, orgId: string, 
   } else if (filters.channelId) {
     // Single-channel listing (a chat's files): check whether the person reads this channel directly. When they do,
     // every file in it is already visible — skipping the org-wide channel scan and 9-table `teamWorkScope`.
-    if (await readsWhereItLives(db, actor.userId, orgId, filters.channelId)) {
+    let readable: boolean;
+    [readable, matchingChannelIds] = await Promise.all([
+      readsWhereItLives(db, actor.userId, orgId, filters.channelId),
+      qPattern ? matchingSearchChannelIds(db, orgId, qPattern, filters.channelId) : Promise.resolve([]),
+    ]);
+    if (readable) {
       visible = [filters.channelId];
       knownReadableChannelId = filters.channelId;
       visibilityClause = undefined;
@@ -2967,9 +2999,10 @@ async function artifactScope(db: Database, actor: ArtifactActor, orgId: string, 
       visibilityClause = or(widened, teamWorkAttachmentSql(teamWork));
     }
   } else {
-    [visible, teamWork] = await Promise.all([
+    [visible, teamWork, matchingChannelIds] = await Promise.all([
       personReadableChannels(db, actor.userId, orgId),
       teamWorkScope(db, orgId),
+      qPattern ? matchingSearchChannelIds(db, orgId, qPattern) : Promise.resolve([]),
     ]);
     widened = fileSharedSql(sql`${actor.userId}::text`);
     drive = driveKeeperSql(sql`${actor.userId}::text`);
@@ -2980,7 +3013,6 @@ async function artifactScope(db: Database, actor: ArtifactActor, orgId: string, 
       teamWorkAttachmentSql(teamWork),
     );
   }
-  const q = filters.q?.trim();
   const madeBy = (a: ArtifactAuthor) => and(eq(artifacts.createdByType, a.type), eq(artifacts.createdById, a.id));
   const where = and(
     eq(artifacts.orgId, orgId),
@@ -3005,8 +3037,14 @@ async function artifactScope(db: Database, actor: ArtifactActor, orgId: string, 
     filters.who ? eq(artifacts.createdByType, filters.who === "agents" ? "agent" : "person") : undefined,
     folderSql(orgId, filters.folder),
     filters.drafts ? isNotNull(artifacts.expiresAt) : undefined,
-    q
-      ? sql`(${artifacts.title} ilike ${`%${q}%`} or ${artifacts.excerpt} ilike ${`%${q}%`} or exists (select 1 from ${channels} where ${channels.id} = ${artifacts.channelId} and ${channels.kind} = 'channel' and ${channels.name} ilike ${`%${q}%`}))`
+    qPattern
+      ? matchingChannelIds.length > 0
+        ? or(
+            sql`${artifacts.title} ilike ${qPattern}`,
+            sql`${artifacts.excerpt} ilike ${qPattern}`,
+            inArray(artifacts.channelId, matchingChannelIds),
+          )
+        : or(sql`${artifacts.title} ilike ${qPattern}`, sql`${artifacts.excerpt} ilike ${qPattern}`)
       : undefined,
   );
   return { where, dm, visible, teamWork, knownReadableChannelId };

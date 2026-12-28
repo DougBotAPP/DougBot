@@ -1,4 +1,4 @@
-import { and, desc, eq, gte, isNotNull, isNull, like, schema } from "@dougbot/db";
+import { and, desc, eq, gte, isNotNull, isNull, like, lte, schema } from "@dougbot/db";
 import {
   chartBlocksOf,
   chartBlockToWidgetSpec,
@@ -28,6 +28,20 @@ const { messages, channels, channelMembers } = schema;
 /** "Pin" a chart an agent sent in chat (ADR 0135 §3). */
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const UUIDV7 = /^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+/** Half-width around a UUIDv7's embedded timestamp to prune monthly `messages` partitions (ADR 0009). */
+const UUIDV7_WINDOW_MS = 5 * 60_000;
+
+/** Time bounds derived from a UUIDv7 message id so Postgres prunes monthly partitions; skipped for non-v7 ids. */
+function messagePartitionWindow(messageId: string) {
+  if (!UUIDV7.test(messageId)) return undefined;
+  const ms = Number.parseInt(messageId.slice(0, 8) + messageId.slice(9, 13), 16);
+  if (!Number.isFinite(ms) || ms < 1_577_836_800_000 || ms > 4_102_444_800_000) return undefined;
+  return and(
+    gte(messages.createdAt, new Date(ms - UUIDV7_WINDOW_MS)),
+    lte(messages.createdAt, new Date(ms + UUIDV7_WINDOW_MS)),
+  );
+}
 /** How far back "Pin from chat" looks. */
 const PINNABLE_DAYS = 30;
 /** Messages read for "Pin from chat" before their charts are picked out. */
@@ -89,7 +103,14 @@ export async function pinMessageAsWidget(
   const [message] = await deps.db
     .select()
     .from(messages)
-    .where(and(eq(messages.orgId, orgId), eq(messages.id, input.messageId), isNull(messages.deletedAt)));
+    .where(
+      and(
+        eq(messages.orgId, orgId),
+        eq(messages.id, input.messageId),
+        messagePartitionWindow(input.messageId),
+        isNull(messages.deletedAt),
+      ),
+    );
   if (!message) throw blockNotFound();
   // Only someone who reads the conversation pins from it: the same check as reading its messages.
   try {

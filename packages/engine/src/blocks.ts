@@ -1,5 +1,18 @@
 import { type PubSub, StorageError } from "@dougbot/adapters";
-import { and, count, type Database, type Executor, eq, inArray, isNotNull, isNull, lt, schema } from "@dougbot/db";
+import {
+  and,
+  count,
+  type Database,
+  type Executor,
+  eq,
+  gte,
+  inArray,
+  isNotNull,
+  isNull,
+  lt,
+  lte,
+  schema,
+} from "@dougbot/db";
 import type * as AppApi from "@dougbot/ui/app-api";
 import { type BlockSpec, type OpeningPick, parseBlockSpec, specActs, videoHooks } from "@dougbot/ui/blocks/spec";
 import { type ApprovalView, listApprovals } from "./approvals";
@@ -366,12 +379,27 @@ const unposted = (artifactId: string) =>
     lt(choiceAnswers.createdAt, new Date(Date.now() - UNPOSTED_CLAIM_MS)),
   );
 
+const UUIDV7 = /^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+/** Half-width around a UUIDv7's embedded timestamp to prune monthly `messages` partitions (ADR 0009). */
+const UUIDV7_WINDOW_MS = 5 * 60_000;
+
+/** Time bounds derived from a UUIDv7 message id so Postgres prunes monthly partitions; skipped for non-v7 ids. */
+function messagePartitionWindow(messageId: string) {
+  if (!UUIDV7.test(messageId)) return undefined;
+  const ms = Number.parseInt(messageId.slice(0, 8) + messageId.slice(9, 13), 16);
+  if (!Number.isFinite(ms) || ms < 1_577_836_800_000 || ms > 4_102_444_800_000) return undefined;
+  return and(
+    gte(messages.createdAt, new Date(ms - UUIDV7_WINDOW_MS)),
+    lte(messages.createdAt, new Date(ms + UUIDV7_WINDOW_MS)),
+  );
+}
+
 /** The written answers a reply carries (`meta.choiceReply.others`), the person's message being where they live. */
 async function writtenAnswers(db: Database, orgId: string, messageId: string) {
   const [row] = await db
     .select({ meta: messages.meta })
     .from(messages)
-    .where(and(eq(messages.orgId, orgId), eq(messages.id, messageId)))
+    .where(and(eq(messages.orgId, orgId), eq(messages.id, messageId), messagePartitionWindow(messageId)))
     .limit(1);
   const others = (row?.meta.choiceReply as { others?: unknown } | undefined)?.others;
   return Array.isArray(others) && others.every((o) => o === null || typeof o === "string")
