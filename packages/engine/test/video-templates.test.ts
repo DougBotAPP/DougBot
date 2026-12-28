@@ -4,12 +4,14 @@ import { join } from "node:path";
 import { eq, schema } from "@dougbot/db";
 import { compileBlock, parseBlockSpec, VIDEO_TEMPLATE_PREVIEW, viewBlock } from "@dougbot/ui/blocks/spec";
 import { getArtifact } from "../src/artifacts";
-import type { ToolContext } from "../src/tools/types";
+import { isCore } from "../src/tools/directory";
+import type { ToolContext, ToolDefinition } from "../src/tools/types";
 import {
   CAMERA_SCALE_CEILING,
   createVideoTemplateToolSource,
   listVideoTemplates,
   PRESENT_VIDEO_TEMPLATES_TOOL,
+  SCENE_LETTERING_SCALE_CEILING,
   VIDEO_TEMPLATES,
   videoTemplatesSpec,
 } from "../src/video-templates";
@@ -19,6 +21,7 @@ const PUBLIC = join(import.meta.dir, "..", "..", "..", "apps", "web", "public");
 
 const IDS = [
   "edit-falando-premium",
+  "lettering-gigante",
   "corte-live-viral",
   "edicao-3d-cinema",
   "tela-dividida-motion",
@@ -29,10 +32,10 @@ const IDS = [
 ];
 
 describe("the editing styles", () => {
-  test("are the eight styles, each with both languages, a 5 s preview and its skill", () => {
+  test("are the nine styles, each with both languages, an 8 s preview and its skill", () => {
     expect(VIDEO_TEMPLATES.map((t) => t.id)).toEqual(IDS);
     const skills = VIDEO_TEMPLATES.map((t) => t.skillSlug);
-    expect(new Set(skills).size).toBe(8);
+    expect(new Set(skills).size).toBe(9);
     for (const t of VIDEO_TEMPLATES) {
       for (const lang of [t.pt, t.en]) {
         expect(lang.name.length).toBeGreaterThan(0);
@@ -41,7 +44,7 @@ describe("the editing styles", () => {
         // What a person reads has no semicolon and no em dash.
         expect(`${lang.name} ${lang.summary} ${lang.bestFor}`).not.toMatch(/[;—]/);
       }
-      expect(t.durationPreviewSec).toBe(5);
+      expect(t.durationPreviewSec).toBe(8);
       expect(["9:16", "16:9"]).toContain(t.aspect);
       expect(t.previewUrl).toBe(`/video-templates/${t.id}.webp`);
       expect(VIDEO_TEMPLATE_PREVIEW.test(t.previewUrl)).toBe(true);
@@ -58,7 +61,15 @@ describe("the editing styles", () => {
   test("each style's camera has bounds: no zoom by default on a person, never two scales alternating", () => {
     const policy = (id: string) => VIDEO_TEMPLATES.find((t) => t.id === id)?.cameraPolicy;
     expect(CAMERA_SCALE_CEILING).toBe(1.3);
-    for (const t of VIDEO_TEMPLATES) {
+    // The one style whose letterings live in the shot travels between the open frame and the face, as its reference does.
+    expect(policy("lettering-gigante")).toMatchObject({
+      zoomByDefault: true,
+      allowAlternatingZoom: true,
+      maxPunchesPerMin: 28,
+      minPunchSpacingMs: 1200,
+      maxScale: SCENE_LETTERING_SCALE_CEILING,
+    });
+    for (const t of VIDEO_TEMPLATES.filter((x) => x.id !== "lettering-gigante")) {
       const c = t.cameraPolicy;
       expect({ id: t.id, alternating: c.allowAlternatingZoom }).toEqual({ id: t.id, alternating: false });
       expect(c.maxScale).toBeGreaterThanOrEqual(1);
@@ -75,8 +86,9 @@ describe("the editing styles", () => {
         expect(c.minPunchSpacingMs).toBeGreaterThanOrEqual(4000);
       }
     }
-    // Only kinetic type, with nobody on screen, zooms by itself.
+    // Only kinetic type, with nobody on screen, and the letterings in the scene zoom by themselves.
     expect(VIDEO_TEMPLATES.filter((t) => t.cameraPolicy.zoomByDefault).map((t) => t.id)).toEqual([
+      "lettering-gigante",
       "motion-kinetic-type",
     ]);
     // Someone talking to the camera stays at 1.16 or less.
@@ -100,26 +112,31 @@ describe("the editing styles", () => {
       const path = join(PUBLIC, t.previewUrl);
       const size = statSync(path).size;
       expect(size).toBeGreaterThan(10_000);
-      expect(size).toBeLessThan(600_000);
+      expect(size).toBeLessThan(1_000_000);
       const bytes = readFileSync(path);
       expect(bytes.subarray(0, 4).toString("latin1")).toBe("RIFF");
       expect(bytes.subarray(8, 12).toString("latin1")).toBe("WEBP");
       // Animated: an ANIM chunk and more than thirty ANMF frame chunks in the file.
       expect(bytes.includes(Buffer.from("ANIM", "latin1"))).toBe(true);
       let frames = 0;
+      let ms = 0;
       for (let i = bytes.indexOf("ANMF", 0, "latin1"); i >= 0; i = bytes.indexOf("ANMF", i + 4, "latin1")) {
         frames++;
+        // A frame's own time: three bytes after its place and size (12 bytes past the chunk's header).
+        ms += bytes.readUIntLE(i + 8 + 12, 3);
       }
-      expect(frames).toBeGreaterThan(30);
+      expect(frames).toBeGreaterThan(60);
+      // As long as the catalog says it is.
+      expect(Math.round(ms / 1000)).toBe(t.durationPreviewSec);
     }
   });
 
   test("list in Portuguese by default and in English when asked", () => {
     const pt = listVideoTemplates();
-    expect(pt).toHaveLength(8);
+    expect(pt).toHaveLength(9);
     expect(pt[0]).toMatchObject({ id: "edit-falando-premium", name: "Edit Falando Premium", aspect: "9:16" });
     expect(listVideoTemplates("en-US")[0]?.name).toBe("Premium Talking Head");
-    expect(listVideoTemplates("pt-BR")[1]?.name).toBe("Cortes de Live e Podcast");
+    expect(listVideoTemplates("pt-BR")[1]?.name).toBe("Lettering Gigante");
   });
 
   test("make a block the apps draw, and refuse a style that isn't one", () => {
@@ -133,7 +150,7 @@ describe("the editing styles", () => {
     if (part?.kind !== "video_templates") throw new Error("not a card of styles");
     expect(part.items.map((x) => x.id)).toEqual(["edit-falando-premium", "promo-lancamento"]);
     expect(part.items[0]?.name).toBe("Premium Talking Head");
-    expect(part.prompt).toBe("Pick a style for your video.");
+    expect(part.prompt).toBe("Which kind of edit fits your video? I can choose for you.");
     expect(() => videoTemplatesSpec({ templateIds: ["nope"] })).toThrow(/unknown template_ids/);
     expect(() => videoTemplatesSpec({ templateIds: ["corte-live-viral"], recommended: "promo-lancamento" })).toThrow(
       /recommended/,
@@ -205,6 +222,21 @@ describe(PRESENT_VIDEO_TEMPLATES_TOOL, () => {
     expect(await createVideoTemplateToolSource(null).tools(ctx)).toEqual([]);
   });
 
+  test("is in the house editor's hands from the first round, and one search away for anyone else", async () => {
+    f = await setup();
+    const ctx = ctxOf();
+    const source = createVideoTemplateToolSource(f.artifactDeps);
+    const [other] = await source.tools(ctx);
+    expect(other?.upFront).toBeUndefined();
+    expect(isCore(other as ToolDefinition)).toBe(false);
+    await f.db.update(schema.agents).set({ houseTemplate: "sony" }).where(eq(schema.agents.id, f.agent.id));
+    const [sony] = await source.tools(ctx);
+    expect(sony?.upFront).toBe(true);
+    expect(isCore(sony as ToolDefinition)).toBe(true);
+    // The same words for both: only where it is listed changes.
+    expect(sony?.description).toBe(other?.description as string);
+  });
+
   test("speaks English when asked", async () => {
     f = await setup();
     const ctx = ctxOf();
@@ -214,7 +246,7 @@ describe(PRESENT_VIDEO_TEMPLATES_TOOL, () => {
     expect(link.title).toBe("Editing styles");
     const part = (await specOf(link.id)).parts[0];
     if (part?.type !== "video_templates") throw new Error("not a card of styles");
-    expect(part.items).toHaveLength(8);
+    expect(part.items).toHaveLength(9);
     expect(part.allowReference).toBe(false);
     expect(part.items[0]?.name).toBe("Premium Talking Head");
   });

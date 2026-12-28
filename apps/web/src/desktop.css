@@ -640,7 +640,7 @@ html[data-desktop][data-theme]
   ),
 html[data-desktop] .portal-pipeline .portal-card[data-client-color],
 html[data-desktop] .portal-pipeline .portal-card[data-client-color]:hover,
-html[data-desktop] :is(.gen-card__arrow, .gen-card__count, .gen-card__dots, .sb-vt__aspect),
+html[data-desktop] :is(.gen-card__arrow, .gen-card__count, .gen-card__dots),
 html[data-desktop][data-theme] .ac-composer__plus,
 html[data-desktop][data-theme] .channel__head-text,
 html[data-desktop][data-theme] .channel__acts,

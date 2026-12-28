@@ -2916,14 +2916,14 @@ export type BlockViewPart = { key: string } & (
       prompt: string;
       allowReference: boolean;
       items: BlockViewVideoTemplate[];
-      /** The card's own words in the reader's language, and what its reference button sends. */
-      words: VideoTemplateWords & { referenceSay: string };
+      /** The card's own words in the reader's language, and what the buttons under it send. */
+      words: VideoTemplateWords & { referenceSay: string; chooseSay: string };
     }
   | CreativeReviewView
   | ImpactReviewView
 );
 
-/** One style as a card draws it: the recommended one first, at most three tags, and what its button sends. */
+/** One style as a card draws it: the recommended one first and its shape beside it, at most three tags, and what its button sends. */
 export interface BlockViewVideoTemplate {
   id: string;
   name: string;
@@ -2940,6 +2940,8 @@ export interface VideoTemplateWords {
   use: string;
   recommended: string;
   reference: string;
+  /** Leaving the choice to the agent: picking a style is never required. */
+  choose: string;
 }
 
 /**
@@ -2952,6 +2954,10 @@ export function videoTemplateWords(locale: string) {
     use: pt ? "Usar estilo" : "Use style",
     recommended: pt ? "Recomendado" : "Recommended",
     reference: pt ? "Enviar vídeo de referência" : "Send a reference video",
+    choose: pt ? "Escolher por mim" : "Choose for me",
+    chooseSay: pt
+      ? "Pode escolher o estilo por mim e seguir com a edição."
+      : "Choose the style for me and go ahead with the edit.",
     referenceSay: pt
       ? "Vou enviar uma referência para você estudar o estilo."
       : "I'll send a reference for you to study the style.",
@@ -4209,7 +4215,12 @@ export function viewBlock(compiled: CompiledBlock, state: Record<string, unknown
         return viewImpactPart(p, key, values);
       case "video_templates": {
         const w = videoTemplateWords(words.locale);
-        const items = p.items.map((x) => ({
+        // Same shapes together, so a row of cards is one height: the recommended style's first.
+        const lead = (p.items.find((x) => x.id === p.recommended) ?? p.items[0])?.aspect;
+        const rank = (x: { id: string; aspect: VideoTemplateAspect }) =>
+          x.id === p.recommended ? 0 : x.aspect === lead ? 1 : 2;
+        const sorted = [...p.items].sort((a, b) => rank(a) - rank(b));
+        const items = sorted.map((x) => ({
           id: x.id,
           name: x.name,
           summary: x.summary ?? "",
@@ -4225,8 +4236,15 @@ export function viewBlock(compiled: CompiledBlock, state: Record<string, unknown
           label: p.label ?? "",
           prompt: p.prompt ?? "",
           allowReference: p.allowReference !== false,
-          items: [...items.filter((x) => x.recommended), ...items.filter((x) => !x.recommended)],
-          words: { use: w.use, recommended: w.recommended, reference: w.reference, referenceSay: w.referenceSay },
+          items,
+          words: {
+            use: w.use,
+            recommended: w.recommended,
+            reference: w.reference,
+            referenceSay: w.referenceSay,
+            choose: w.choose,
+            chooseSay: w.chooseSay,
+          },
         };
       }
     }

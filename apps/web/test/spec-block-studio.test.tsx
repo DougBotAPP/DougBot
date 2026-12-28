@@ -431,4 +431,28 @@ describe("CHESS creative studio UI in Web SpecBlock", () => {
     await settle(4);
     expect(scope.getByRole("button", { name: "Liberar publicação" })).toBeTruthy();
   });
+
+  test("the editing styles are optional: the agent can be asked to choose, once, before any card", async () => {
+    const { block, replies } = await renderSpecBlock("Estilos de edição", {
+      parts: [
+        {
+          type: "video_templates",
+          recommended: "b",
+          items: [
+            { id: "a", name: "Papel", aspect: "9:16", previewUrl: "/video-templates/editorial-papel.webp" },
+            { id: "b", name: "Lettering", aspect: "9:16", previewUrl: "/video-templates/lettering-gigante.webp" },
+          ],
+        },
+      ],
+    });
+    const buttons = within(block).getAllByRole("button");
+    const choose = within(block).getByRole("button", { name: "Escolher por mim" });
+    const use = within(block).getAllByRole("button", { name: "Usar estilo" });
+    expect(use).toHaveLength(2);
+    expect(buttons.indexOf(choose)).toBeLessThan(buttons.indexOf(use[0] as HTMLElement));
+    fireEvent.click(choose);
+    await settle(4);
+    expect(replies).toEqual(["Pode escolher o estilo por mim e seguir com a edição."]);
+    expect(choose.hasAttribute("disabled")).toBe(true);
+  });
 });

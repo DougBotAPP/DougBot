@@ -897,11 +897,12 @@ html:not([data-pointer]) .spec-block__card:focus-visible {
 }
 
 /*
- * Editing styles to pick from (`video_templates`): two cards a row, one on a phone, each a moving preview over a
- * blurred copy of itself, so a 9:16 and a 16:9 style share one frame. The badges sit on the picture, which looks the
+ * Editing styles to pick from (`video_templates`): three cards a row, two where the block is narrow, each with its
+ * moving preview in its own shape, whole. The same shapes come together, so a row is one height. The badges sit on the picture, which looks the
  * same in both themes, so their ground is a fixed dark glass.
  */
 .sb-vt {
+  container-type: inline-size;
   display: flex;
   flex-direction: column;
   gap: var(--space-3);
@@ -913,7 +914,7 @@ html:not([data-pointer]) .spec-block__card:focus-visible {
 }
 .sb-vt__grid {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: var(--space-3);
   margin: 0;
   padding: 0;
@@ -931,23 +932,15 @@ html:not([data-pointer]) .spec-block__card:focus-visible {
 .sb-vt__card[data-recommended] {
   box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--block-accent) 75%, transparent);
 }
-/* Square beside another card, 4:3 alone on a phone: a 9:16 style and a 16:9 one fit whole in either. */
 .sb-vt__media {
   position: relative;
   flex-shrink: 0;
-  aspect-ratio: 1 / 1;
+  aspect-ratio: 9 / 16;
   overflow: hidden;
   background: #0b0b0a;
 }
-.sb-vt__backdrop {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-  opacity: 0.5;
-  filter: blur(18px) saturate(1.2);
-  transform: scale(1.2);
+.sb-vt__card[data-aspect="16:9"] .sb-vt__media {
+  aspect-ratio: 16 / 9;
 }
 .sb-vt__gif {
   position: absolute;
@@ -955,29 +948,18 @@ html:not([data-pointer]) .spec-block__card:focus-visible {
   display: block;
   width: 100%;
   height: 100%;
-  object-fit: contain;
+  object-fit: cover;
 }
-.sb-vt__aspect,
+/* At the foot, where a video keeps its words off for the app it plays in: at the top it covered the headline. */
 .sb-vt__pill {
   position: absolute;
-  top: var(--space-2);
+  right: var(--space-2);
+  bottom: var(--space-2);
   padding: 2px var(--space-2);
   border-radius: var(--radius-full);
   font-size: 11px;
   line-height: 16px;
   font-weight: 650;
-  font-variant-numeric: tabular-nums;
-}
-.sb-vt__aspect {
-  left: var(--space-2);
-  color: #fafaf7;
-  background: rgba(11, 11, 10, 0.72);
-  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.16);
-  -webkit-backdrop-filter: blur(8px);
-  backdrop-filter: blur(8px);
-}
-.sb-vt__pill {
-  right: var(--space-2);
   color: #0b0b0a;
   background: var(--block-accent);
 }
@@ -1025,16 +1007,26 @@ html:not([data-pointer]) .spec-block__card:focus-visible {
 .sb-vt__use {
   width: 100%;
 }
-.sb-vt__reference {
+.sb-vt__others {
   display: flex;
-  justify-content: flex-start;
+  flex-wrap: wrap;
+  gap: var(--space-2);
 }
-@media (max-width: 639px) {
-  .sb-vt__grid {
-    grid-template-columns: minmax(0, 1fr);
+/* Beside the members' list the block is narrow: the tags go, so the nine styles stay a short scroll. */
+@container (max-width: 559px) {
+  .sb-vt__tags {
+    display: none;
   }
-  .sb-vt__media {
-    aspect-ratio: 4 / 3;
+  .sb-vt__body {
+    padding: var(--space-3);
+  }
+}
+@container (max-width: 439px) {
+  .sb-vt__grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .sb-vt__card[data-aspect="16:9"] {
+    grid-column: 1 / -1;
   }
 }
 

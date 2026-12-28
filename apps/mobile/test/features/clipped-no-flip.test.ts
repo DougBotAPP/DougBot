@@ -122,12 +122,14 @@ describe("a live block with one long text never flips between cut and whole", ()
   test("the block keeps what the rule decides, its cap past the card and no cap once opened", () => {
     const spec = src("features/blocks/SpecBlock.tsx");
     expect(spec).toContain("const capped = !screen && !open && (tall || height === 0);");
-    expect(spec).toContain("<View style={capped ? (tall ? styles.cut : styles.unmeasured) : undefined}>");
     expect(spec).toContain(
-      "const next = keptHeightAfter(height, Math.ceil(e.nativeEvent.layout.height), capped, INLINE_HEIGHT);",
+      "<View style={capped ? [styles.cut, tall ? { height: most } : { maxHeight: most + PAST_RULE }] : undefined}>",
     );
-    expect(spec).toContain('cut: { height: INLINE_HEIGHT, overflow: "hidden" },');
-    expect(spec).toContain('unmeasured: { maxHeight: INLINE_HEIGHT + PAST_RULE, overflow: "hidden" },');
+    expect(spec).toContain(
+      "const next = keptHeightAfter(height, Math.ceil(e.nativeEvent.layout.height), capped, most);",
+    );
+    expect(spec).toContain('cut: { overflow: "hidden" },');
+    expect(spec).toContain("? STYLES_HEIGHT : INLINE_HEIGHT;");
   });
 });
 

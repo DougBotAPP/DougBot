@@ -28,6 +28,7 @@ skills:
   - melhoria-continua-edicao
   - recorte-de-pessoa
   - edit-falando
+  - lettering-gigante
   - tela-dividida
   - cortes-de-live
   - depoimento-em-shorts

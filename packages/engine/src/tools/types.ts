@@ -163,6 +163,11 @@ export interface ToolDefinition {
    * one made to tell them apart: what an admin allowed or denied by it holds for each of them.
    */
   sharedName?: string;
+  /**
+   * In the agent's hands from the first round of every run, never behind a search for tools. Set by a source for an
+   * agent whose job starts with the tool, the same in every run of that agent, so the cached list of tools holds.
+   */
+  upFront?: boolean;
   /** Needs a person's approval for every call. Merge, deploy and rollback do by their name too. */
   sensitive?: boolean;
   /** A server flagged the operation as destructive even though someone classified it as a read. */

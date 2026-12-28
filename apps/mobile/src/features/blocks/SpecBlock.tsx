@@ -77,7 +77,7 @@ import { tapHaptic } from "../shared/parts";
 import { BlockPipeline } from "./BlockPipeline";
 import { BrandSwapPart, CommentProofPart, OuttakesPart, PanoramaPart } from "./CreativeReview";
 import { ArtXrayPart, ImpactReviewPart, VersionRestorePart } from "./ImpactParts";
-import { INLINE_HEIGHT } from "./logic";
+import { INLINE_HEIGHT, STYLES_HEIGHT } from "./logic";
 import { OpeningStudio } from "./OpeningStudio";
 import { PieceViewer } from "./PieceViewer";
 import { AgendaPart, SourcePart } from "./SectorParts";
@@ -276,7 +276,8 @@ export function SpecBlock({
     );
   }
 
-  const tall = !screen && height > INLINE_HEIGHT;
+  const most = view.parts.some((p) => p.kind === "video_templates") ? STYLES_HEIGHT : INLINE_HEIGHT;
+  const tall = !screen && height > most;
   const { next, reset } = view.scenarios ?? {};
   const applyScenario = (patch: Record<string, number>) => {
     tapHaptic();
@@ -388,12 +389,12 @@ export function SpecBlock({
 
   return (
     <View>
-      <View style={capped ? (tall ? styles.cut : styles.unmeasured) : undefined}>
+      <View style={capped ? [styles.cut, tall ? { height: most } : { maxHeight: most + PAST_RULE }] : undefined}>
         <View
           style={[styles.body, view.scenarios && styles.simulator]}
           onLayout={(e: LayoutChangeEvent) => {
             // Under the cut a clamped text fills its room, so a reading below the cut is the parts' whole height.
-            const next = keptHeightAfter(height, Math.ceil(e.nativeEvent.layout.height), capped, INLINE_HEIGHT);
+            const next = keptHeightAfter(height, Math.ceil(e.nativeEvent.layout.height), capped, most);
             if (next === null) return;
             keepSize(sizeKey, next);
             setSized((now) => (now.key === sizeKey ? { key: sizeKey, height: next } : now));
@@ -1945,14 +1946,19 @@ function HookPicker({ part: p, values }: { part: Extract<BlockViewPart, { kind: 
   );
 }
 
-/** Editing styles side by side, each with its moving preview: tapping one sends the person's pick to the agent. */
+/**
+ * Editing styles side by side, each with its moving preview in its own shape: tapping one sends the person's pick to
+ * the agent. Picking is optional: the row under them leaves it to the agent or offers a reference video.
+ */
 function VideoTemplates({ part: p }: { part: Extract<BlockViewPart, { kind: "video_templates" }> }) {
   const { t } = useTranslation();
   const c = useColors();
   const copy = useContext(Copy);
   const base = serverUrl().replace(/\/+$/, "");
-  const referenceKey = `${p.key}.reference`;
-  const referenceSaid = copy.said.has(referenceKey);
+  const others = [
+    { key: `${p.key}.choose`, label: p.words.choose, say: p.words.chooseSay },
+    ...(p.allowReference ? [{ key: `${p.key}.reference`, label: p.words.reference, say: p.words.referenceSay }] : []),
+  ];
   return (
     <View style={styles.vtWrap}>
       {p.label ? <Eyebrow text={p.label} /> : null}
@@ -1961,6 +1967,22 @@ function VideoTemplates({ part: p }: { part: Extract<BlockViewPart, { kind: "vid
           {p.prompt}
         </Text>
       ) : null}
+      <View style={styles.vtOthers}>
+        {others.map((o) => {
+          const said = copy.said.has(o.key);
+          return (
+            <Button
+              key={o.key}
+              variant="secondary"
+              size="sm"
+              label={said ? t("blocks.said") : o.label}
+              icon={said ? "check" : undefined}
+              disabled={said || copy.busy}
+              onPress={() => copy.say(o.key, o.say)}
+            />
+          );
+        })}
+      </View>
       <ScrollView
         horizontal
         showsHorizontalScrollIndicator={false}
@@ -1976,53 +1998,36 @@ function VideoTemplates({ part: p }: { part: Extract<BlockViewPart, { kind: "vid
               key={item.id}
               style={[
                 styles.vtCard,
+                item.aspect === "16:9" && styles.vtCardWide,
                 {
                   backgroundColor: c.sunken,
                   borderColor: item.recommended ? alpha(copy.accent, 0.7) : c.line2,
                 },
               ]}
             >
-              <View style={styles.vtMedia}>
+              <View style={[styles.vtMedia, item.aspect === "16:9" && styles.vtMediaWide]}>
                 <Image
                   source={{ uri }}
                   style={StyleSheet.absoluteFill}
                   contentFit="cover"
                   accessibilityLabel={item.name}
                 />
-                <View style={styles.vtBadges}>
-                  <View style={styles.vtAspectBadge}>
-                    <Text variant="caption" style={[styles.bold, { color: "#ffffff" }]}>
-                      {item.aspect}
+                {item.recommended ? (
+                  <View style={[styles.vtBadge, { backgroundColor: copy.accent }]}>
+                    <Text variant="caption" style={[styles.bold, { color: "#0b0b0b" }]}>
+                      {p.words.recommended}
                     </Text>
                   </View>
-                  {item.recommended ? (
-                    <View style={[styles.vtBadge, { backgroundColor: copy.accent }]}>
-                      <Text variant="caption" style={[styles.bold, { color: "#0b0b0b" }]}>
-                        {p.words.recommended}
-                      </Text>
-                    </View>
-                  ) : null}
-                </View>
+                ) : null}
               </View>
               <View style={styles.vtBody}>
                 <Text variant="subhead" style={styles.bold}>
                   {item.name}
                 </Text>
                 {item.summary ? (
-                  <Text variant="caption" tone="muted" numberOfLines={3}>
+                  <Text variant="caption" tone="muted" numberOfLines={4}>
                     {item.summary}
                   </Text>
-                ) : null}
-                {item.tags.length > 0 ? (
-                  <View style={styles.tags}>
-                    {item.tags.map((tag) => (
-                      <View key={tag} style={[styles.tag, { backgroundColor: c.raised, borderColor: c.line2 }]}>
-                        <Text variant="caption" tone="ink2" style={styles.semi}>
-                          {tag}
-                        </Text>
-                      </View>
-                    ))}
-                  </View>
                 ) : null}
                 <View style={styles.vtFoot}>
                   <Button
@@ -2040,18 +2045,6 @@ function VideoTemplates({ part: p }: { part: Extract<BlockViewPart, { kind: "vid
           );
         })}
       </ScrollView>
-      {p.allowReference ? (
-        <View style={styles.vtRef}>
-          <Button
-            variant="ghost"
-            size="sm"
-            label={referenceSaid ? t("blocks.said") : p.words.reference}
-            icon={referenceSaid ? "check" : undefined}
-            disabled={referenceSaid || copy.busy}
-            onPress={() => copy.say(referenceKey, p.words.referenceSay)}
-          />
-        </View>
-      ) : null}
     </View>
   );
 }
@@ -2405,8 +2398,7 @@ const styles = StyleSheet.create({
   simulator: { gap: 8 },
   scenarios: { flexDirection: "row", alignItems: "center", gap: 8 },
   nextScenario: { flex: 1, minWidth: 0 },
-  cut: { height: INLINE_HEIGHT, overflow: "hidden" },
-  unmeasured: { maxHeight: INLINE_HEIGHT + PAST_RULE, overflow: "hidden" },
+  cut: { overflow: "hidden" },
   fade: { position: "absolute", left: 0, right: 0, bottom: 0, height: 56 },
   more: { alignItems: "center", paddingBottom: 8 },
   foot: { gap: 8, padding: 12, borderTopWidth: StyleSheet.hairlineWidth },
@@ -2564,36 +2556,30 @@ const styles = StyleSheet.create({
   },
   vtWrap: { gap: 8 },
   vtCard: {
-    width: 216,
+    width: 196,
     borderRadius: 14,
     borderWidth: 1,
     overflow: "hidden",
   },
+  vtCardWide: { width: 288 },
   vtMedia: {
-    height: 156,
+    aspectRatio: 9 / 16,
     backgroundColor: "#0b0b0b",
     overflow: "hidden",
   },
-  vtBadges: {
-    flexDirection: "row",
-    justifyContent: "space-between",
-    alignItems: "center",
-    padding: 8,
-  },
-  vtAspectBadge: {
-    paddingHorizontal: 8,
-    paddingVertical: 2,
-    borderRadius: 999,
-    backgroundColor: "rgba(11,11,11,0.72)",
-  },
+  vtMediaWide: { aspectRatio: 16 / 9 },
+  // At the foot of the video: at the top it covered the headline.
   vtBadge: {
+    position: "absolute",
+    right: 8,
+    bottom: 8,
     paddingHorizontal: 8,
     paddingVertical: 2,
     borderRadius: 999,
   },
   vtBody: { flex: 1, padding: 10, gap: 6 },
   vtFoot: { marginTop: "auto", paddingTop: 4 },
-  vtRef: { alignSelf: "flex-start" },
+  vtOthers: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
   slidesHead: { gap: 8 },
   slideHead: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 4 },
   slideEditedPill: { paddingHorizontal: 6, paddingVertical: 1, borderRadius: 999 },
