@@ -409,7 +409,10 @@ export const restatesReaction = (text: string) => {
 };
 
 type ActionRow = {
-  data: unknown;
+  tool_name: string | null;
+  is_error: boolean;
+  outside: boolean;
+  content_preview: string | null;
   created_at: string | Date;
   handle: string | null;
   elsewhere: boolean;
@@ -1352,7 +1355,8 @@ export async function buildRunContext(
         });
         if (!hasToolSteps) return { rows: [] };
       }
-      return db.execute(sql`with here_readers as materialized ${channelReadersOfKindSql(sql`${run.orgId}::uuid`, sql`${run.channelId}::uuid`, channel.kind)}
+      return db.execute(sql`with here_readers as materialized ${channelReadersOfKindSql(sql`${run.orgId}::uuid`, sql`${run.channelId}::uuid`, channel.kind)},
+      picked as (
       (select s.data, s.created_at, a.handle, false as elsewhere, c.kind, c.name, r.id as run_id
         from agent_run_steps s
         join agent_runs r on r.id = s.run_id
@@ -1399,7 +1403,24 @@ export async function buildRunContext(
           -- their two rules alone (memberConversationReaderSql), as here this conversation's kind's alone.
           and ((c.kind = 'channel' and c.visibility = 'public') or not exists (
             select 1 from here_readers h where not ${memberConversationReaderSql("c", sql`h.user_id`)}))
-        order by s.created_at desc limit 30)`);
+        order by s.created_at desc limit 30)
+      )
+      select
+        d.name #>> '{}' as tool_name,
+        coalesce(d."isError" = 'true'::jsonb, false) as is_error,
+        coalesce(d.data->'outside' = 'true'::jsonb, false) as outside,
+        case
+          when d.data->'outside' = 'true'::jsonb then null
+          else split_part(left(coalesce(d.content #>> '{}', ''), 512), E'\n', 1)
+        end as content_preview,
+        p.created_at,
+        p.handle,
+        p.elsewhere,
+        p.kind,
+        p.name,
+        p.run_id
+      from picked p
+      left join lateral jsonb_to_record(p.data) as d(name jsonb, content jsonb, "isError" jsonb, data jsonb) on true`);
     })(),
     workedFor && !options.routine && !background
       ? handedToYou(db, { orgId: run.orgId, agentId: agent.id, runId: run.id, personId: workedFor }).catch(() => [])
@@ -1429,12 +1450,12 @@ export async function buildRunContext(
   const told = workingsOpen ? agent : withoutWorkings(agent);
   const actionRows = rowsOf<ActionRow>(actionRowsResult);
   // A result read from outside never shows here (ADR 0117): only that the tool read it.
-  const firstLine = (d: { content?: unknown; data?: { outside?: unknown } }) =>
-    d.data?.outside === true
+  const firstLine = (a: Pick<ActionRow, "outside" | "content_preview">) =>
+    a.outside
       ? "(read outside text, not shown)"
       : neutralizeUntrusted(
           cutText(
-            String(d.content ?? "")
+            String(a.content_preview ?? "")
               .split("\n")[0]
               ?.replace(/\s+/g, " ") ?? "",
             140,
@@ -1448,8 +1469,7 @@ export async function buildRunContext(
       // In the agents' DM, only what was done for the same person.
       .filter((r) => !r.elsewhere && (!samePerson || samePerson.runIds.has(r.run_id)))
       .map((a) => {
-        const d = a.data as { name?: string; content?: string; isError?: boolean; data?: { outside?: unknown } };
-        const line = `- @${a.handle} ${d.name ?? "?"} → ${firstLine(d)} (${d.isError ? "error" : "ok"})`;
+        const line = `- @${a.handle} ${a.tool_name ?? "?"} → ${firstLine(a)} (${a.is_error ? "error" : "ok"})`;
         return { key: line, line };
       }),
     RECENT_ACTIONS_MAX,
@@ -1471,13 +1491,12 @@ export async function buildRunContext(
     actionRows
       .filter((r) => r.elsewhere)
       .map((a) => {
-        const d = a.data as { name?: string; content?: string; data?: { outside?: unknown } };
         const where =
           a.kind === "dm" ? `DM with ${requester ? requesterName : (behindName ?? requesterName)}` : `#${a.name}`;
         // Keyed without the time: the same call repeated shows once, with its latest time.
         return {
-          key: `${where}|${d.name}|${firstLine(d)}`,
-          line: `- ${where}, ${ago(new Date(a.created_at))}: ${d.name ?? "?"} → ${firstLine(d)}`,
+          key: `${where}|${a.tool_name ?? undefined}|${firstLine(a)}`,
+          line: `- ${where}, ${ago(new Date(a.created_at))}: ${a.tool_name ?? "?"} → ${firstLine(a)}`,
         };
       }),
     WORK_ELSEWHERE_MAX,
