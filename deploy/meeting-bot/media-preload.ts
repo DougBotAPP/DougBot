@@ -336,13 +336,42 @@ function installMedia() {
     fps: number;
     audio: ReturnType<typeof bus> | null;
     stream: MediaStream | null;
+    video: CanvasCaptureMediaStreamTrack | null;
     timer: number;
+    settleTimer: number | null;
   };
   let share: Share | null = null;
+  function requestScreenFrame(target: Share) {
+    try {
+      target.video?.requestFrame?.();
+    } catch {}
+  }
+  function touchAndRequestFrame(target: Share) {
+    if (share !== target || !target.stream) return;
+    // 1x1 pixel (4 B) self-blit marks the canvas dirty without copying 3.68 MB, then emits one frame.
+    target.draw.drawImage(target.canvas, 0, 0, 1, 1, 0, 0, 1, 1);
+    requestScreenFrame(target);
+  }
+  function scheduleSettleRefresh(target: Share) {
+    if (target.settleTimer !== null) {
+      clearTimeout(target.settleTimer);
+      target.settleTimer = null;
+    }
+    // Debounced 300 ms 1x1-pixel refresh lets Chromium's WebRTC FrameDropper converge to sharp text after updates.
+    target.settleTimer = window.setTimeout(() => {
+      target.settleTimer = null;
+      checkTracks();
+      touchAndRequestFrame(target);
+    }, 300);
+  }
   function stopScreen(id: string) {
     const current = share;
     if (!current || current.id !== id) return false;
     share = null;
+    if (current.settleTimer !== null) {
+      clearTimeout(current.settleTimer);
+      current.settleTimer = null;
+    }
     clearInterval(current.timer);
     current.audio?.dispose();
     current.draw.fillStyle = "#000";
@@ -366,9 +395,13 @@ function installMedia() {
   devices.getDisplayMedia = async () => {
     const current = share;
     if (!current || current.stream) throw new DOMException("Presentation not armed", "NotAllowedError");
-    const stream = current.canvas.captureStream(Math.max(30, current.fps));
+    // On-demand captureStream(0): frames are emitted via requestFrame() only when content changes or keepalive fires,
+    // eliminating continuous 30 Hz polling and 1 Hz 3.68 MB full-canvas self-blits on low-vCPU containers.
+    const stream = current.canvas.captureStream(0);
     current.stream = stream;
-    const video = stream.getVideoTracks()[0]!;
+    const video = stream.getVideoTracks()[0] as CanvasCaptureMediaStreamTrack | undefined;
+    if (!video) throw new DOMException("No video track", "NotReadableError");
+    current.video = video;
     video.contentHint = "detail";
     // Real Google Meet inspects `displaySurface` and calls `applyConstraints({ frameRate: { min: 30 } })`,
     // which throws OverconstrainedError on a lower-FPS canvas track unless handled here.
@@ -388,10 +421,14 @@ function installMedia() {
     }
     for (const track of stream.getTracks())
       track.addEventListener("ended", () => stopScreen(current.id), { once: true });
+    // Push the initial armed frame and schedule a 300 ms settle refresh for WebRTC receiver convergence.
+    touchAndRequestFrame(current);
+    scheduleSettleRefresh(current);
+    // Sparse 5 s idle keepalive keeps the WebRTC video track alive with a 4 B 1x1 touch instead of 1 Hz full-frame copies.
     current.timer = window.setInterval(() => {
       checkTracks();
-      if (share === current) current.draw.drawImage(current.canvas, 0, 0);
-    }, 1000);
+      touchAndRequestFrame(current);
+    }, 5000);
     return stream;
   };
   const api = {
@@ -443,7 +480,7 @@ function installMedia() {
         if (audio) busObj.open();
         else busObj.stop();
       }
-      share = { id, canvas, draw, fps, audio: busObj, stream: null, timer: 0 };
+      share = { id, canvas, draw, fps, audio: busObj, stream: null, video: null, timer: 0, settleTimer: null };
       return true;
     },
     /** Seamlessly switches what is shown inside the SAME active presentation stream (zero stop/restart flicker). */
@@ -464,6 +501,8 @@ function installMedia() {
       // Blank previous content immediately so a sensitive frame never lingers while the replacement loads.
       current.draw.fillStyle = "#101216";
       current.draw.fillRect(0, 0, current.canvas.width, current.canvas.height);
+      requestScreenFrame(current);
+      scheduleSettleRefresh(current);
       return true;
     },
     async pushScreenFrame(id: string, base64: string) {
@@ -483,6 +522,8 @@ function installMedia() {
         const dw = Math.max(1, Math.round(bitmap.width * scale));
         const dh = Math.max(1, Math.round(bitmap.height * scale));
         current.draw.drawImage(bitmap, Math.floor((cw - dw) / 2), Math.floor((ch - dh) / 2), dw, dh);
+        requestScreenFrame(current);
+        scheduleSettleRefresh(current);
         return true;
       } finally {
         bitmap.close();
