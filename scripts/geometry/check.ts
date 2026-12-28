@@ -264,10 +264,25 @@ export async function openTab(send: Send, url: string) {
   for (let i = 0; i < 200 && !(await run<boolean>("document.readyState === 'complete' && !!window.geometry")); i++) {
     await Bun.sleep(50);
   }
+  let lastWidth = -1;
+  let lastHeight = -1;
+  let lastTouch: boolean | null = null;
   const resize = async (width: number, height = HEIGHT) => {
-    await send("Emulation.setDeviceMetricsOverride", { width, height, deviceScaleFactor: 1, mobile: false }, sessionId);
+    if (width !== lastWidth || height !== lastHeight) {
+      await send(
+        "Emulation.setDeviceMetricsOverride",
+        { width, height, deviceScaleFactor: 1, mobile: false },
+        sessionId,
+      );
+      lastWidth = width;
+      lastHeight = height;
+    }
     // Below the desktop width a screen is on a phone, whose touch sizes the kit grows controls to.
-    await send("Emulation.setTouchEmulationEnabled", { enabled: width < 640, maxTouchPoints: 1 }, sessionId);
+    const touch = width < 640;
+    if (touch !== lastTouch) {
+      await send("Emulation.setTouchEmulationEnabled", { enabled: touch, maxTouchPoints: 1 }, sessionId);
+      lastTouch = touch;
+    }
   };
   return { run, resize, send: (method: string, params: object = {}) => send(method, params, sessionId) };
 }

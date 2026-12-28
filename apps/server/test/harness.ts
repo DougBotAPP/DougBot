@@ -1,3 +1,4 @@
+import { AsyncLocalStorage } from "node:async_hooks";
 import {
   type Adapters,
   type ApprovalPortal,
@@ -35,6 +36,7 @@ import { testConfig } from "@dougbot/config";
 import { eq, isNotNull, like, rowsOf, schema, sql, tracingLogger } from "@dougbot/db";
 import { createTestDatabase } from "@dougbot/db/testing";
 import {
+  cachesEnabled,
   createEmbeddedApprovalPortal,
   createFakeJudge,
   createFakeScheduleReader,
@@ -58,7 +60,7 @@ import type { ClientOverrides } from "@dougbot/modules";
 import { PROVIDER_IDS } from "@dougbot/providers";
 import { createFakeEmbeddings, createFakeProvider } from "@dougbot/providers/testing";
 import { createApp } from "../src/app";
-import { type AppleTokenRevoker, createAuth } from "../src/auth";
+import { type AppleTokenRevoker, createAuth, invalidateAuthSessionCache } from "../src/auth";
 import { buildEngine } from "../src/engine";
 import { createHumanCheck } from "../src/http/human-check";
 import { createLogger } from "../src/logger";
@@ -80,6 +82,174 @@ export const TEST_SCHEDULES: FakeScheduleAnswers = {
     rule: { freq: "weekly", interval: 2, byWeekday: ["MO", "WE"], times: ["09:00"] },
   },
 };
+
+interface SharedAppContext {
+  services: NonNullable<Parameters<typeof createApp>[0]["services"]>;
+  log: ReturnType<typeof createLogger>;
+}
+
+const activeAppContext = new AsyncLocalStorage<SharedAppContext>();
+let bootstrapAppContext: SharedAppContext | null = null;
+
+function currentAppContext(): SharedAppContext {
+  const ctx = activeAppContext.getStore() ?? bootstrapAppContext;
+  if (!ctx) throw new Error("Shared test router accessed outside active server context");
+  return ctx;
+}
+
+function alsProxy<T extends object>(getTarget: () => T, isCallable = false): T {
+  const base = isCallable ? () => {} : {};
+  return new Proxy(base as T, {
+    get(_target, prop) {
+      const real = getTarget();
+      const val = Reflect.get(real, prop, real);
+      return typeof val === "function" ? val.bind(real) : val;
+    },
+    set(_target, prop, value) {
+      return Reflect.set(getTarget(), prop, value);
+    },
+    has(_target, prop) {
+      return Reflect.has(getTarget(), prop);
+    },
+    ownKeys() {
+      return Reflect.ownKeys(getTarget());
+    },
+    getOwnPropertyDescriptor(_target, prop) {
+      const desc = Reflect.getOwnPropertyDescriptor(getTarget(), prop);
+      return desc ? { ...desc, configurable: true } : undefined;
+    },
+    getPrototypeOf() {
+      return Reflect.getPrototypeOf(getTarget());
+    },
+    apply(_target, thisArg, argArray) {
+      return Reflect.apply(getTarget() as unknown as (...args: unknown[]) => unknown, thisArg, argArray);
+    },
+  });
+}
+
+/**
+ * Proxies a service container (`adapters` or `extras`) so properties destructured during `createApp()` route
+ * registration (e.g. `deps.extras.gitProxy`, `deps.adapters.pubsub`) still resolve dynamically per request.
+ */
+function alsContainerProxy<T extends object>(getContainer: () => T): T {
+  const nested = new Map<PropertyKey, unknown>();
+  return new Proxy({} as T, {
+    get(_target, prop) {
+      const real = getContainer();
+      const val = Reflect.get(real, prop, real);
+      if (val === null || val === undefined || Array.isArray(val)) return val;
+      if (typeof val !== "object" && typeof val !== "function") return val;
+      let cached = nested.get(prop);
+      if (!cached) {
+        cached = alsProxy(() => Reflect.get(getContainer(), prop) as object, typeof val === "function");
+        nested.set(prop, cached);
+      }
+      return cached;
+    },
+    set(_target, prop, value) {
+      return Reflect.set(getContainer(), prop, value);
+    },
+    has(_target, prop) {
+      return Reflect.has(getContainer(), prop);
+    },
+    ownKeys() {
+      return Reflect.ownKeys(getContainer());
+    },
+    getOwnPropertyDescriptor(_target, prop) {
+      const desc = Reflect.getOwnPropertyDescriptor(getContainer(), prop);
+      return desc ? { ...desc, configurable: true } : undefined;
+    },
+  });
+}
+
+interface SharedCompiledApp {
+  app: ReturnType<typeof createApp>;
+  authProxy: SharedAppContext["services"]["auth"];
+}
+
+let sharedCompiledApp: SharedCompiledApp | null = null;
+
+function canReuseCompiledApp(options: Parameters<typeof createTestServer>[0]): boolean {
+  if (!options) return true;
+  if (options.env && Object.keys(options.env).length > 0) return false;
+  if (
+    options.client ||
+    options.publicTunnelStatus ||
+    options.personalComputer ||
+    options.firecrawlLocal ||
+    options.workers ||
+    options.appsFetchDocument ||
+    options.desktopFetch ||
+    options.updateFetch ||
+    options.marketplaceFeedFetch ||
+    options.jevRelayFetch ||
+    options.pushFetch ||
+    options.googleSignIn ||
+    options.walletRelay ||
+    options.walletRelayTransport ||
+    options.approvalPortalEmbedded ||
+    options.approvalPortal ||
+    options.http ||
+    options.github ||
+    options.mcpConnect ||
+    options.resolveHost ||
+    options.mail ||
+    options.databases ||
+    options.whatsapp ||
+    options.meeting ||
+    options.zimMedia ||
+    options.humanCheck ||
+    options.liveActivities ||
+    options.errors ||
+    options.gifs !== undefined ||
+    options.giphyFetch !== undefined ||
+    options.webPush !== undefined
+  ) {
+    return false;
+  }
+  return !cachesEnabled();
+}
+
+function getSharedCompiledApp(
+  ctx: SharedAppContext,
+  appsFetchDocument: NonNullable<Parameters<typeof createApp>[0]["appsFetchDocument"]>,
+): SharedCompiledApp {
+  if (sharedCompiledApp) return sharedCompiledApp;
+  const dbProxy = alsProxy(() => currentAppContext().services.db);
+  const authProxy = alsProxy(() => currentAppContext().services.auth);
+  const adaptersProxy = alsContainerProxy(() => currentAppContext().services.adapters);
+  const extrasProxy = alsContainerProxy(() => currentAppContext().services.extras ?? {});
+  const logProxy = alsProxy(() => currentAppContext().log);
+  const defaultConfig = ctx.services.config;
+
+  bootstrapAppContext = ctx;
+  try {
+    const compiled = activeAppContext.run(ctx, () =>
+      createApp({
+        edition: "selfhost",
+        version: "test",
+        modules: [],
+        client: null,
+        pingDatabase: async () => {},
+        appsFetchDocument,
+        services: {
+          db: dbProxy,
+          auth: authProxy,
+          config: defaultConfig,
+          adapters: adaptersProxy,
+          firecrawlLocal: null,
+          personalComputer: false,
+          extras: extrasProxy as SharedAppContext["services"]["extras"],
+        },
+        log: logProxy,
+      }),
+    );
+    sharedCompiledApp = { app: compiled, authProxy };
+    return sharedCompiledApp;
+  } finally {
+    bootstrapAppContext = null;
+  }
+}
 
 /**
  * The whole server wired like `start.ts`, but on PGlite, in-memory adapters
@@ -322,73 +492,115 @@ export async function createTestServer(
     pubsub: adapters.pubsub,
     http: options.googleRelayFetch,
   });
-  const app = createApp({
-    edition: "selfhost",
-    version: "test",
-    modules: [],
-    client: options.client ?? null,
-    pingDatabase: async () => {},
-    appsFetchDocument:
-      options.appsFetchDocument ??
-      (async () => {
-        throw new Error("no network in tests");
-      }),
-    services: {
-      db,
-      auth,
-      config,
-      adapters,
-      firecrawlLocal: options.firecrawlLocal ?? null,
-      personalComputer: options.personalComputer ?? false,
-      publicTunnelStatus: options.publicTunnelStatus,
-      ...(options.workers
-        ? {
-            wakeWorkers: typeof options.workers === "function" ? options.workers : () => void drainOutbox(db, handlers),
-          }
-        : {}),
-      extras: {
-        pushRelaySender: phones?.pushRelaySender,
-        http: options.http,
-        mcpConnect: options.mcpConnect,
-        resolveHost: options.resolveHost,
-        embed: engine.gateway.embed,
-        storage: engine.storage,
-        artifacts: engine.artifacts,
-        context: engine.context,
-        sandbox: engine.sandbox,
-        gitProxy: engine.gitProxy,
-        desktopFetch: options.desktopFetch,
-        updateFetch: options.updateFetch,
-        marketplaceFeedFetch: options.marketplaceFeedFetch,
-        browserLive: engine.browserLive,
-        router: engine.router,
-        streams: engine.streams,
-        jevKey: engine.jevKey,
-        jevRelayFetch: options.jevRelayFetch,
-        gifKey,
-        githubApp: engine.githubApp,
-        speech: engine.speech,
-        voice: engine.voice,
-        house: engine.house,
-        wallet: engine.wallet,
-        // As `start.ts` hands them: the wallet relay's service routers (Jev, the voices, the AI, speech, the web,
-        // the phone line, GIFs, the audio bank) get what each needs, so a relay here serves what DougBot's does.
-        walletRelayServices: engine.walletRelayServices,
-        ...(options.walletRelayTransport ? { walletRelayTransport: options.walletRelayTransport } : {}),
-        fixedIp: engine.fixedIp,
-        videoReviews: engine.videoReviews,
-        whatsappAgent: engine.whatsappAgent,
-        live: engine.live,
-        liveDeps: engine.liveDeps,
-        liveVoice: engine.liveVoice,
-        phone: engine.phone,
-        meetings: engine.meetings,
-        meetingsHub: engine.meetingsHub,
-        ...(options.googleSignIn ? { googleSignIn: options.googleSignIn } : {}),
-      },
+  const appsFetchDocument =
+    options.appsFetchDocument ??
+    (async () => {
+      throw new Error("no network in tests");
+    });
+  const appServices: NonNullable<Parameters<typeof createApp>[0]["services"]> = {
+    db,
+    auth,
+    config,
+    adapters,
+    firecrawlLocal: options.firecrawlLocal ?? null,
+    personalComputer: options.personalComputer ?? false,
+    publicTunnelStatus: options.publicTunnelStatus,
+    ...(options.workers
+      ? {
+          wakeWorkers: typeof options.workers === "function" ? options.workers : () => void drainOutbox(db, handlers),
+        }
+      : {}),
+    extras: {
+      pushRelaySender: phones?.pushRelaySender,
+      http: options.http,
+      mcpConnect: options.mcpConnect,
+      resolveHost: options.resolveHost,
+      embed: engine.gateway.embed,
+      storage: engine.storage,
+      artifacts: engine.artifacts,
+      context: engine.context,
+      sandbox: engine.sandbox,
+      gitProxy: engine.gitProxy,
+      desktopFetch: options.desktopFetch,
+      updateFetch: options.updateFetch,
+      marketplaceFeedFetch: options.marketplaceFeedFetch,
+      browserLive: engine.browserLive,
+      router: engine.router,
+      streams: engine.streams,
+      jevKey: engine.jevKey,
+      jevRelayFetch: options.jevRelayFetch,
+      gifKey,
+      githubApp: engine.githubApp,
+      speech: engine.speech,
+      voice: engine.voice,
+      house: engine.house,
+      wallet: engine.wallet,
+      // As `start.ts` hands them: the wallet relay's service routers (Jev, the voices, the AI, speech, the web,
+      // the phone line, GIFs, the audio bank) get what each needs, so a relay here serves what DougBot's does.
+      walletRelayServices: engine.walletRelayServices,
+      ...(options.walletRelayTransport ? { walletRelayTransport: options.walletRelayTransport } : {}),
+      fixedIp: engine.fixedIp,
+      videoReviews: engine.videoReviews,
+      whatsappAgent: engine.whatsappAgent,
+      live: engine.live,
+      liveDeps: engine.liveDeps,
+      liveVoice: engine.liveVoice,
+      phone: engine.phone,
+      meetings: engine.meetings,
+      meetingsHub: engine.meetingsHub,
+      ...(options.googleSignIn ? { googleSignIn: options.googleSignIn } : {}),
     },
-    log,
-  });
+  };
+  const buildFreshApp = () =>
+    createApp({
+      edition: "selfhost",
+      version: "test",
+      modules: [],
+      client: options.client ?? null,
+      pingDatabase: async () => {},
+      appsFetchDocument,
+      services: appServices,
+      log,
+    });
+  const sharedContext: SharedAppContext = { services: appServices, log };
+  let sharedAuthProxy: SharedAppContext["services"]["auth"] | null = null;
+  let app: ReturnType<typeof createApp>;
+  if (canReuseCompiledApp(options)) {
+    const shared = getSharedCompiledApp(sharedContext, appsFetchDocument);
+    sharedAuthProxy = shared.authProxy;
+    let dedicatedApp: ReturnType<typeof createApp> | null = null;
+    const resolveApp = () => {
+      // If a test turns process-wide caches on mid-test, isolate its readCache/sessionCache on a fresh app instance.
+      if (cachesEnabled()) {
+        dedicatedApp ??= buildFreshApp();
+        return dedicatedApp;
+      }
+      return shared.app;
+    };
+    app = new Proxy(shared.app, {
+      get(_target, prop) {
+        if (prop === "request") {
+          return (...args: Parameters<typeof shared.app.request>) => {
+            const target = resolveApp();
+            if (target === dedicatedApp) return target.request(...args);
+            return activeAppContext.run(sharedContext, () => target.request(...args));
+          };
+        }
+        if (prop === "fetch") {
+          return (...args: Parameters<typeof shared.app.fetch>) => {
+            const target = resolveApp();
+            if (target === dedicatedApp) return target.fetch(...args);
+            return activeAppContext.run(sharedContext, () => target.fetch(...args));
+          };
+        }
+        const target = resolveApp();
+        const val = Reflect.get(target, prop, target);
+        return typeof val === "function" ? val.bind(target) : val;
+      },
+    });
+  } else {
+    app = buildFreshApp();
+  }
   const live = createLiveSockets({
     db,
     auth,
@@ -420,6 +632,7 @@ export async function createTestServer(
   const server = {
     db,
     close: async () => {
+      if (sharedAuthProxy) invalidateAuthSessionCache(sharedAuthProxy);
       await engine.machineHub.stop();
       engine.streams.stop();
       live.stop();
@@ -430,7 +643,7 @@ export async function createTestServer(
       // variable keeps is empty.
       setTimeout(() => {
         for (const key of Object.keys(server)) delete (server as Record<string, unknown>)[key];
-      }, 0);
+      }, 0).unref?.();
     },
     config,
     adapters,

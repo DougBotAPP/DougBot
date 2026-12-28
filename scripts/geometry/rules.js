@@ -73,7 +73,17 @@
     return undefined;
   };
   const words = (el) => (el.textContent ?? "").trim().replace(/\s+/g, " ").slice(0, 60);
-  const style = (el) => getComputedStyle(el);
+  let styleCache = null;
+  let visibleTextCache = null;
+  const style = (el) => {
+    if (!styleCache) return getComputedStyle(el);
+    let s = styleCache.get(el);
+    if (!s) {
+      s = getComputedStyle(el);
+      styleCache.set(el, s);
+    }
+    return s;
+  };
   const painted = (color) => color !== "transparent" && !/rgba\(.*,\s*0\)$/.test(color);
   const hasSurface = (s) =>
     painted(s.backgroundColor) ||
@@ -221,12 +231,21 @@
       .filter((v) => v > 0);
   /** Words the eye reads: a text node laid out wider than a pixel (a visually hidden label is one pixel wide). */
   const visibleText = (el) => {
+    if (visibleTextCache) {
+      const hit = visibleTextCache.get(el);
+      if (hit !== undefined) return hit;
+    }
     const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+    let found = false;
     for (let n = walker.nextNode(); n; n = walker.nextNode()) {
       if (!n.textContent.trim() || !seen(n.parentElement)) continue;
-      if ([...textRange(n).getClientRects()].some((r) => r.width > 1 && r.height > 1)) return true;
+      if ([...textRange(n).getClientRects()].some((r) => r.width > 1 && r.height > 1)) {
+        found = true;
+        break;
+      }
     }
-    return false;
+    if (visibleTextCache) visibleTextCache.set(el, found);
+    return found;
   };
   /** Words a button has, shown or hidden at this width, but not a label only a screen reader reads (one pixel, clipped). */
   const hasWords = (el) => {
@@ -380,14 +399,56 @@
     return { base: r.bottom, mid: r.bottom - r.height / 2, top: r.top };
   };
   /**
-   * The baseline and the capitals' middle of the line a text node starts on, by a probe right after its first letter: a
-   * box of no width never moves to another line. A text node laid out straight in a flex or grid box is wrapped for
-   * the moment, so the probe joins its line instead of becoming an item of its own. With `end`, the line it ends on,
-   * by a probe before its last letter.
+   * Font capital metrics cached per font tuple via an offscreen 2D canvas, avoiding live-DOM `<geo-probe>` insertions
+   * (and the full-page Blink reflows they trigger) whenever `font-size-adjust` is inactive.
+   */
+  const capCanvas = document.createElement("canvas");
+  const capCtx = capCanvas.getContext("2d");
+  const capFontCache = new Map();
+  const fontMetricsOf = (el) => {
+    if (!capCtx || !el) return null;
+    const s = style(el);
+    if (s.fontSizeAdjust && s.fontSizeAdjust !== "none") return null;
+    const key = `${s.fontStyle}|${s.fontWeight}|${s.fontSize}|${s.fontFamily}`;
+    let m = capFontCache.get(key);
+    if (!m) {
+      capCtx.font = `${s.fontStyle} ${s.fontWeight} ${s.fontSize} ${s.fontFamily}`;
+      const hm = capCtx.measureText("H");
+      const asc = hm.fontBoundingBoxAscent;
+      const desc = hm.fontBoundingBoxDescent;
+      const capH = hm.actualBoundingBoxAscent;
+      m =
+        Number.isFinite(asc) && Number.isFinite(desc) && asc + desc > 0 && capH > 0
+          ? { asc, capH, boxH: asc + desc }
+          : null;
+      capFontCache.set(key, m);
+    }
+    return m;
+  };
+  const capsFromRange = (text, idx, also) => {
+    const m = fontMetricsOf(text.parentElement);
+    if (!m) return null;
+    const range = document.createRange();
+    range.setStart(text, idx);
+    range.setEnd(text, idx + 1);
+    const r = range.getClientRects()[0];
+    if (!r || r.height <= 0) return null;
+    const scale = r.height / m.boxH;
+    const base = r.top + m.asc * scale;
+    const capH = m.capH * scale;
+    const beside = also?.();
+    return { base, mid: base - capH / 2, top: base - capH, beside };
+  };
+  /**
+   * The baseline and the capitals' middle of the line a text node starts on (or ends on with `end`), measured via
+   * Range client rects + cached canvas font metrics without mutating the DOM; falls back to `<geo-probe>` only when
+   * `font-size-adjust` or unavailable canvas metrics require live DOM measurement.
    */
   const capsAt = (text, also, end = false) => {
     const at = text.data.search(end ? /\S\s*$/ : /\S/);
     if (at < 0) return null;
+    const fast = capsFromRange(text, at, also);
+    if (fast) return fast;
     const host = layoutParent(text);
     const wrap = host && /flex|grid/.test(style(host).display) ? document.createElement("geo-probe") : null;
     if (wrap) {
@@ -410,8 +471,27 @@
     }
     return caps;
   };
-  /** The capitals' middle of the line an inline box sits on, by a probe right after it, in its parent's type. */
+  /** The capitals' middle of the line an inline box sits on, preferring zero-DOM-mutation same-line Range metrics. */
   const capsAfter = (el) => {
+    const box = el.getBoundingClientRect();
+    let line = el.parentElement;
+    while (line && style(line).display === "inline") line = line.parentElement;
+    if (line) {
+      const walker = document.createTreeWalker(line, NodeFilter.SHOW_TEXT);
+      for (let n = walker.nextNode(); n; n = walker.nextNode()) {
+        if (!n.textContent.trim() || el.contains(n) || !seen(n.parentElement)) continue;
+        const m = fontMetricsOf(n.parentElement);
+        if (!m) break;
+        for (const r of textRange(n).getClientRects()) {
+          if (r.width > 1 && r.height > 1 && sameLine(r, box)) {
+            const scale = r.height / m.boxH;
+            const base = r.top + m.asc * scale;
+            const capH = m.capH * scale;
+            return { base, mid: base - capH / 2, top: base - capH };
+          }
+        }
+      }
+    }
     const probe = capProbe();
     el.after(probe);
     return capsOf(probe);
@@ -1580,13 +1660,20 @@
         if (Math.abs(px) > 1) push(lead, "lead", px, row);
       }
       const glyphs = `svg,${MARKS}`;
-      for (const svg of document.body.querySelectorAll(glyphs)) {
-        if (!seen(svg) || leads.has(svg) || svg.parentElement?.closest("svg,.ac-avatar,.ac-rolemark")) continue;
+      const allSeenGlyphs = [...document.body.querySelectorAll(glyphs)].filter(seen);
+      const glyphCount = new Map();
+      for (const g of allSeenGlyphs) {
+        for (let p = g.parentElement; p && p !== document.body; p = p.parentElement) {
+          glyphCount.set(p, (glyphCount.get(p) ?? 0) + 1);
+        }
+      }
+      for (const svg of allSeenGlyphs) {
+        if (leads.has(svg) || svg.parentElement?.closest("svg,.ac-avatar,.ac-rolemark")) continue;
         let glyph = svg;
         for (let p = svg.parentElement; p && p !== document.body; p = p.parentElement) {
           const ps = style(p);
           if (ps.display === "contents") continue;
-          if (visibleText(p) || hasSurface(ps) || [...p.querySelectorAll(glyphs)].filter(seen).length !== 1) break;
+          if (visibleText(p) || hasSurface(ps) || (glyphCount.get(p) ?? 0) !== 1) break;
           if (p.matches("button,a,[role=button]") && !p.matches(".ac-hint")) break;
           if (style(glyph).display.startsWith("inline") && !ps.display.startsWith("inline")) break;
           glyph = p;
@@ -2993,9 +3080,16 @@
       stackToolbars();
       seenOf = new Map();
       srHiddenOf = new Map();
+      styleCache = new Map();
+      visibleTextCache = new Map();
       const out = [];
-      for (const rule of Object.values(rules)) rule(out);
-      return out.map(({ node, ...f }) => (kitOnly(f.el) && kitOnly(f.box) && node ? { ...f, at: placeOf(node) } : f));
+      try {
+        for (const rule of Object.values(rules)) rule(out);
+        return out.map(({ node, ...f }) => (kitOnly(f.el) && kitOnly(f.box) && node ? { ...f, at: placeOf(node) } : f));
+      } finally {
+        styleCache = null;
+        visibleTextCache = null;
+      }
     },
     /**
      * `cascadeorder`: one hash per element over what a tie between two sheets can change, for `check.ts` to compare
