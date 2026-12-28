@@ -1,7 +1,13 @@
 import type { MarketplaceOperationGuide } from "@dougbot/tokens/marketplace";
 import type { AgentAppearance } from "../appearance";
-import { OPERATIONS_PACK } from "./operations-seeds";
+import type { OperationPack } from "./operation-types";
 import type { MarketplaceBundledSkill, MarketplaceCategory, MarketplaceKnowledgeItem } from "./types";
+
+let operationsPack: OperationPack | null = null;
+function loadOperationsPack(): OperationPack {
+  operationsPack ??= (require("./operations-seeds") as typeof import("./operations-seeds")).OPERATIONS_PACK;
+  return operationsPack;
+}
 
 /**
  * Curated built-in catalog for the Marketplace of Bots and Skills (docs/adr/doug-0114-marketplace-bots-skills.md).
@@ -1675,8 +1681,9 @@ export function catalogForLocale(locale?: string | null): {
   operations: BuiltinOperationEntry[];
 } {
   const lang = normalizeCatalogLocale(locale);
+  const operationsPack = loadOperationsPack();
   // An operation's bots and skills are curated entries like any (doug-0114, addendum 2026-12-07).
-  const skills: BuiltinSkillEntry[] = [...SKILL_SEEDS, ...OPERATIONS_PACK.skills].map((s) => ({
+  const skills: BuiltinSkillEntry[] = [...SKILL_SEEDS, ...operationsPack.skills].map((s) => ({
     id: builtinSkillId(s.slug),
     slug: s.slug,
     name: s.name[lang],
@@ -1688,7 +1695,7 @@ export function catalogForLocale(locale?: string | null): {
     authorName: AUTHOR_NAME,
   }));
   const bySlug = new Map(skills.map((s) => [s.slug, s]));
-  const bots: BuiltinBotEntry[] = [...BOT_SEEDS, ...OPERATIONS_PACK.bots].map((b) => ({
+  const bots: BuiltinBotEntry[] = [...BOT_SEEDS, ...operationsPack.bots].map((b) => ({
     id: builtinBotId(b.slug),
     slug: b.slug,
     name: b.name[lang],
@@ -1721,7 +1728,7 @@ export function catalogForLocale(locale?: string | null): {
     }),
     authorName: AUTHOR_NAME,
   }));
-  const operations: BuiltinOperationEntry[] = OPERATIONS_PACK.operations.map((o) => ({
+  const operations: BuiltinOperationEntry[] = operationsPack.operations.map((o) => ({
     id: builtinOperationId(o.slug),
     ...(o.guide
       ? {

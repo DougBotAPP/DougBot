@@ -1,4 +1,3 @@
-import { ACTIVITY_LINES } from "./tables.gen";
 import { plain } from "./text";
 
 /**
@@ -150,6 +149,7 @@ const stems = (text: string): string[] =>
 let loaded: { all: Entry[]; byCode: Map<number, Entry>; rarity: Map<string, number> } | null = null;
 function load() {
   if (loaded) return loaded;
+  const { ACTIVITY_LINES } = require("./tables.gen") as typeof import("./tables.gen");
   const all: Entry[] = ACTIVITY_LINES.split("\n").map((line) => {
     const [code = "", companies = "", name = "", words = ""] = line.split("|");
     return {

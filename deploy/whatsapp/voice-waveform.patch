@@ -1,5 +1,5 @@
 diff --git a/pkg/sendMessage/service/send_service.go b/pkg/sendMessage/service/send_service.go
-index 5e65fc9..f701e61 100644
+index 5e65fc9..1c3147c 100644
 --- a/pkg/sendMessage/service/send_service.go
 +++ b/pkg/sendMessage/service/send_service.go
 @@ -954,6 +954,7 @@ func (s *sendService) sendMediaFileWithRetry(data *MediaStruct, fileData []byte,
@@ -10,14 +10,23 @@ index 5e65fc9..f701e61 100644
  
  		switch data.Type {
  		case "image":
-@@ -992,6 +993,7 @@ func (s *sendService) sendMediaFileWithRetry(data *MediaStruct, fileData []byte,
+@@ -978,7 +979,7 @@ func (s *sendService) sendMediaFileWithRetry(data *MediaStruct, fileData []byte,
+ 			var err error
+ 			if converterApiUrl == "" {
+ 
+-				convertedData, duration, err = convertAudioToOpusWithDuration(fileData)
++				convertedData, duration, waveform, err = convertAudioToOpusWithDurationAndWaveform(fileData)
+ 				if err != nil {
+ 					return nil, err
+ 				}
+@@ -987,6 +988,7 @@ func (s *sendService) sendMediaFileWithRetry(data *MediaStruct, fileData []byte,
+ 				if err != nil {
+ 					return nil, err
+ 				}
++				waveform = voiceWaveform(convertedData)
+ 			}
+ 
  			fileData = convertedData
- 			mimeType = "audio/ogg; codecs=opus"
- 			uploadType = whatsmeow.MediaAudio
-+			waveform = voiceWaveform(fileData)
- 		case "document":
- 			uploadType = whatsmeow.MediaDocument
- 		default:
 @@ -1107,6 +1109,7 @@ func (s *sendService) sendMediaFileWithRetry(data *MediaStruct, fileData []byte,
  					FileSHA256: uploaded.FileSHA256,
  					FileLength: &uploaded.FileLength,
@@ -42,15 +51,22 @@ index 5e65fc9..f701e61 100644
  
  		processingStart := time.Now()
  		switch data.Type {
-@@ -1275,6 +1280,7 @@ func (s *sendService) sendMediaUrlWithRetry(data *MediaStruct, instance *instanc
- 			fileData = convertedData
- 			mimeType = "audio/ogg; codecs=opus"
- 			uploadType = whatsmeow.MediaAudio
-+			waveform = voiceWaveform(fileData)
- 			s.loggerWrapper.GetLogger(instance.Id).LogInfo("[%s] Conversão de áudio concluída em %v", instance.Id, time.Since(processingStart))
- 		case "document":
- 			uploadType = whatsmeow.MediaDocument
-@@ -1384,29 +1390,27 @@ func (s *sendService) sendMediaUrlWithRetry(data *MediaStruct, instance *instanc
+@@ -1264,10 +1269,13 @@ func (s *sendService) sendMediaUrlWithRetry(data *MediaStruct, instance *instanc
+ 			var err error
+ 			if converterApiUrl == "" {
+ 				s.loggerWrapper.GetLogger(instance.Id).LogInfo("[%s] Usando conversão local...", instance.Id)
+-				convertedData, duration, err = convertAudioToOpusWithDuration(fileData)
++				convertedData, duration, waveform, err = convertAudioToOpusWithDurationAndWaveform(fileData)
+ 			} else {
+ 				s.loggerWrapper.GetLogger(instance.Id).LogInfo("[%s] Usando API de conversão...", instance.Id)
+ 				convertedData, duration, err = convertAudioWithApi(converterApiUrl, converterApiKey, ConvertAudio{Base64: base64.StdEncoding.EncodeToString(fileData)})
++				if err == nil {
++					waveform = voiceWaveform(convertedData)
++				}
+ 			}
+ 			if err != nil {
+ 				return nil, err
+@@ -1384,29 +1392,27 @@ func (s *sendService) sendMediaUrlWithRetry(data *MediaStruct, instance *instanc
  		case "audio":
  			if isNewsletter {
  				media = &waE2E.Message{AudioMessage: &waE2E.AudioMessage{
@@ -100,22 +116,257 @@ index 5e65fc9..f701e61 100644
  			mediaType = "AudioMessage"
 diff --git a/pkg/sendMessage/service/voice_waveform.go b/pkg/sendMessage/service/voice_waveform.go
 new file mode 100644
-index 0000000..85d8053
+index 0000000..c0bf995
 --- /dev/null
 +++ b/pkg/sendMessage/service/voice_waveform.go
-@@ -0,0 +1,59 @@
+@@ -0,0 +1,278 @@
 +package send_service
 +
 +import (
 +	"bytes"
 +	"context"
++	"errors"
++	"fmt"
++	"io"
 +	"math"
++	"os"
 +	"os/exec"
++	"regexp"
++	"strconv"
++	"strings"
 +	"time"
 +)
 +
 +// voiceWaveformBars is how many loudness bars WhatsApp's own apps send with a voice note.
 +const voiceWaveformBars = 64
++
++// waveformMaxBins bounds streaming PCM state to ~16 KB (1024 bins * 16 B) regardless of voice note length:
++// a 60-minute note stays O(1) instead of buffering 57.6 MB of 8 kHz s16le PCM in heap (max bar diff <= 1/100).
++const waveformMaxBins = 1024
++
++var waveformDurationRe = regexp.MustCompile(`(\d+):(\d+):(\d+\.\d+)`)
++
++type waveformBin struct {
++	sumSq float64
++	count int
++}
++
++type waveformAccumulator struct {
++	bins     [waveformMaxBins]waveformBin
++	binSize  int
++	cur      int
++	total    int
++	carry    byte
++	hasCarry bool
++}
++
++func newWaveformAccumulator() *waveformAccumulator {
++	return &waveformAccumulator{binSize: 1}
++}
++
++func (a *waveformAccumulator) addSample(sample int16) {
++	if a.cur >= waveformMaxBins {
++		half := waveformMaxBins / 2
++		for i := 0; i < half; i++ {
++			a.bins[i] = waveformBin{
++				sumSq: a.bins[2*i].sumSq + a.bins[2*i+1].sumSq,
++				count: a.bins[2*i].count + a.bins[2*i+1].count,
++			}
++		}
++		for i := half; i < waveformMaxBins; i++ {
++			a.bins[i] = waveformBin{}
++		}
++		a.cur = half
++		a.binSize *= 2
++	}
++	v := float64(sample) / 32768.0
++	a.bins[a.cur].sumSq += v * v
++	a.bins[a.cur].count++
++	a.total++
++	if a.bins[a.cur].count >= a.binSize {
++		a.cur++
++	}
++}
++
++func (a *waveformAccumulator) writeBytes(p []byte) {
++	i := 0
++	if a.hasCarry && len(p) > 0 {
++		s := int16(uint16(a.carry) | uint16(p[0])<<8)
++		a.addSample(s)
++		a.hasCarry = false
++		i = 1
++	}
++	for ; i+1 < len(p); i += 2 {
++		s := int16(uint16(p[i]) | uint16(p[i+1])<<8)
++		a.addSample(s)
++	}
++	if i < len(p) {
++		a.carry = p[i]
++		a.hasCarry = true
++	}
++}
++
++func (a *waveformAccumulator) waveform(bars int) []byte {
++	if a.total == 0 || bars <= 0 {
++		return nil
++	}
++	numBins := a.cur
++	if numBins < waveformMaxBins && a.bins[numBins].count > 0 {
++		numBins++
++	}
++	barSum := make([]float64, bars)
++	barCount := make([]float64, bars)
++	pos := 0
++	for b := 0; b < numBins; b++ {
++		bin := a.bins[b]
++		if bin.count == 0 {
++			continue
++		}
++		bStart := pos
++		bEnd := pos + bin.count
++		pos = bEnd
++		meanSq := bin.sumSq / float64(bin.count)
++		firstBar := min(bars-1, bStart*bars/a.total)
++		lastBar := min(bars-1, (bEnd-1)*bars/a.total)
++		for bar := firstBar; bar <= lastBar; bar++ {
++			segStart := min(a.total-1, bar*a.total/bars)
++			segEnd := max(segStart+1, min(a.total, (bar+1)*a.total/bars))
++			ovStart := max(bStart, segStart)
++			ovEnd := min(bEnd, segEnd)
++			if ovEnd > ovStart {
++				ov := float64(ovEnd - ovStart)
++				barSum[bar] += meanSq * ov
++				barCount[bar] += ov
++			}
++		}
++	}
++	if a.total < bars {
++		for bar := 0; bar < bars; bar++ {
++			if barCount[bar] > 0 {
++				continue
++			}
++			idx := min(a.total-1, bar*a.total/bars)
++			if idx < numBins && a.bins[idx].count > 0 {
++				barSum[bar] = a.bins[idx].sumSq
++				barCount[bar] = float64(a.bins[idx].count)
++			}
++		}
++	}
++	rms := make([]float64, bars)
++	peak := 0.0
++	for bar := 0; bar < bars; bar++ {
++		if barCount[bar] > 0 {
++			rms[bar] = math.Sqrt(barSum[bar] / barCount[bar])
++			peak = max(peak, rms[bar])
++		}
++	}
++	wave := make([]byte, bars)
++	if peak < 1e-4 {
++		return wave
++	}
++	for i, level := range rms {
++		wave[i] = byte(min(100, max(0, math.Round(math.Pow(level/peak, 0.75)*100))))
++	}
++	return wave
++}
++
++func readWaveformPCM(r io.Reader, bars int) []byte {
++	acc := newWaveformAccumulator()
++	var buf [4096]byte
++	for {
++		n, err := r.Read(buf[:])
++		if n > 0 {
++			acc.writeBytes(buf[:n])
++		}
++		if err != nil {
++			break
++		}
++	}
++	return acc.waveform(bars)
++}
++
++// convertAudioToOpusWithDurationAndWaveform converts audio to OGG/Opus and computes its 64-bar waveform in one
++// ffmpeg pass while streaming 8 kHz mono s16le PCM through O(1) memory (~12 KB total).
++func convertAudioToOpusWithDurationAndWaveform(inputData []byte) ([]byte, int, []byte, error) {
++	pcmR, pcmW, err := os.Pipe()
++	if err != nil {
++		converted, dur, convErr := convertAudioToOpusWithDuration(inputData)
++		if convErr != nil {
++			return nil, 0, nil, convErr
++		}
++		return converted, dur, voiceWaveform(converted), nil
++	}
++
++	cmd := exec.Command("ffmpeg", "-i", "pipe:0",
++		"-map", "0:a:0",
++		"-f", "ogg",
++		"-vn",
++		"-c:a", "libopus",
++		"-avoid_negative_ts", "make_zero",
++		"-b:a", "128k",
++		"-ar", "48000",
++		"-ac", "1",
++		"-write_xing", "0",
++		"-compression_level", "10",
++		"-application", "voip",
++		"-fflags", "+bitexact",
++		"-flags", "+bitexact",
++		"-id3v2_version", "0",
++		"-map_metadata", "-1",
++		"-map_chapters", "-1",
++		"-write_bext", "0",
++		"pipe:1",
++		"-map", "0:a:0",
++		"-vn",
++		"-ac", "1",
++		"-ar", "8000",
++		"-f", "s16le",
++		"pipe:3",
++	)
++
++	var outBuffer bytes.Buffer
++	var errBuffer bytes.Buffer
++	cmd.Stdin = bytes.NewReader(inputData)
++	cmd.Stdout = &outBuffer
++	cmd.Stderr = &errBuffer
++	cmd.ExtraFiles = []*os.File{pcmW}
++
++	if err := cmd.Start(); err != nil {
++		pcmR.Close()
++		pcmW.Close()
++		return nil, 0, nil, fmt.Errorf("error during conversion: %v", err)
++	}
++	pcmW.Close()
++
++	waveCh := make(chan []byte, 1)
++	go func() {
++		defer pcmR.Close()
++		waveCh <- readWaveformPCM(pcmR, voiceWaveformBars)
++	}()
++
++	waitErr := cmd.Wait()
++	waveform := <-waveCh
++	if waitErr != nil {
++		return nil, 0, nil, fmt.Errorf("error during conversion: %v, details: %s", waitErr, errBuffer.String())
++	}
++
++	outputText := errBuffer.String()
++	splitTime := strings.Split(outputText, "time=")
++	if len(splitTime) < 2 {
++		return nil, 0, nil, errors.New("duração não encontrada")
++	}
++	timeString := splitTime[len(splitTime)-1]
++	matches := waveformDurationRe.FindStringSubmatch(timeString)
++	if len(matches) != 4 {
++		return nil, 0, nil, errors.New("formato de duração não encontrado")
++	}
++	hours, _ := strconv.ParseFloat(matches[1], 64)
++	minutes, _ := strconv.ParseFloat(matches[2], 64)
++	seconds, _ := strconv.ParseFloat(matches[3], 64)
++	duration := int(hours*3600 + minutes*60 + seconds)
++
++	return outBuffer.Bytes(), duration, waveform, nil
++}
 +
 +// voiceWaveform measures a voice note the way WhatsApp's apps do before sending it: 64 bars, each 0 to 100, from
 +// the recording's loudness. Without it a voice note arrives with no bars to draw. DougBot draws the same bars from
@@ -126,40 +377,24 @@ index 0000000..85d8053
 +	defer cancel()
 +	cmd := exec.CommandContext(ctx, "ffmpeg", "-v", "error", "-i", "pipe:0", "-vn", "-ac", "1", "-ar", "8000", "-f", "s16le", "pipe:1")
 +	cmd.Stdin = bytes.NewReader(audio)
-+	var out bytes.Buffer
-+	cmd.Stdout = &out
-+	if err := cmd.Run(); err != nil {
++	stdout, err := cmd.StdoutPipe()
++	if err != nil {
 +		return nil
 +	}
-+	return waveformFromPCM(out.Bytes(), voiceWaveformBars)
++	if err := cmd.Start(); err != nil {
++		return nil
++	}
++	wave := readWaveformPCM(stdout, voiceWaveformBars)
++	if err := cmd.Wait(); err != nil {
++		return nil
++	}
++	return wave
 +}
 +
 +// waveformFromPCM turns mono signed 16-bit little-endian samples into `bars` loudness values (0 to 100): each bar's
 +// RMS over the loudest bar's, raised to 0.75 so quiet speech still shows.
 +func waveformFromPCM(pcm []byte, bars int) []byte {
-+	samples := len(pcm) / 2
-+	if samples == 0 || bars <= 0 {
-+		return nil
-+	}
-+	rms := make([]float64, bars)
-+	peak := 0.0
-+	for bar := 0; bar < bars; bar++ {
-+		start := min(samples-1, bar*samples/bars)
-+		end := max(start+1, min(samples, (bar+1)*samples/bars))
-+		sum := 0.0
-+		for i := start; i < end; i++ {
-+			sample := float64(int16(uint16(pcm[2*i])|uint16(pcm[2*i+1])<<8)) / 32768
-+			sum += sample * sample
-+		}
-+		rms[bar] = math.Sqrt(sum / float64(end-start))
-+		peak = max(peak, rms[bar])
-+	}
-+	wave := make([]byte, bars)
-+	if peak < 1e-4 {
-+		return wave
-+	}
-+	for i, level := range rms {
-+		wave[i] = byte(min(100, max(0, math.Round(math.Pow(level/peak, 0.75)*100))))
-+	}
-+	return wave
++	acc := newWaveformAccumulator()
++	acc.writeBytes(pcm)
++	return acc.waveform(bars)
 +}

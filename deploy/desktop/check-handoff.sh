@@ -7,9 +7,11 @@ base="https://github.com/${GITHUB_REPOSITORY:?}/releases/download/dougbot-deskto
 mkdir -p "$directory"
 checksum=(sha256sum)
 if ! command -v sha256sum >/dev/null; then checksum=(shasum -a 256); fi
+names=()
+files=()
+digests=()
 for suffix in "$@"; do
   name="DougBot_${version}_$suffix"
-  file="$directory/$name"
   case "$suffix" in
     amd64.AppImage) digest=3fe93ff1d914114e512983ca9b5284bad199ddf37d5f10951f4eed2a083241c1 ;;
     arm64.AppImage) digest=626857a82531800c477980949bc0dca6055d6af4e30713021f14cb7c23d106a3 ;;
@@ -19,8 +21,29 @@ for suffix in "$@"; do
     x64.app.tar.gz) digest=377bc7c142ac93ac0ade9e8f3712c648781c1d64bacd18cdf4d36c1c04f6ee7e ;;
     *) exit 1 ;;
   esac
-  curl -fsSL --retry 3 --retry-all-errors --max-time 240 "$base/$name" -o "$file"
-  curl -fsSL --retry 3 --retry-all-errors --max-time 30 "$base/$name.sig" -o "$file.sig"
-  (cd "$directory" && printf '%s  %s\n' "$digest" "$name" | "${checksum[@]}" -c -)
-  bun apps/desktop/scripts/bridge-sig.ts verify "$file"
+  names+=("$name")
+  files+=("$directory/$name")
+  digests+=("$digest")
 done
+((${#names[@]} > 0)) || exit 0
+
+# Download every artifact and signature in parallel, then batch checksum and minisign verification.
+pids=()
+for i in "${!names[@]}"; do
+  curl -fsSL --retry 3 --retry-all-errors --max-time 240 "$base/${names[$i]}" -o "${files[$i]}" &
+  pids+=("$!")
+  curl -fsSL --retry 3 --retry-all-errors --max-time 30 "$base/${names[$i]}.sig" -o "${files[$i]}.sig" &
+  pids+=("$!")
+done
+rc=0
+for pid in "${pids[@]}"; do
+  wait "$pid" || rc=1
+done
+((rc == 0)) || exit 1
+
+manifest=""
+for i in "${!names[@]}"; do
+  manifest+="${digests[$i]}  ${names[$i]}"$'\n'
+done
+(cd "$directory" && printf '%s' "$manifest" | "${checksum[@]}" -c -)
+bun apps/desktop/scripts/bridge-sig.ts verify "${files[@]}"

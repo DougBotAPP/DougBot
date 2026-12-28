@@ -1,4 +1,3 @@
-import { CITY_LINES } from "./tables.gen";
 import { plain } from "./text";
 
 /** A Brazilian city: its IBGE code, its name as written and its state. */
@@ -91,6 +90,7 @@ const CAPITALS = new Set([
 let byName: Map<string, City[]> | null = null;
 function cities(): Map<string, City[]> {
   if (byName) return byName;
+  const { CITY_LINES } = require("./tables.gen") as typeof import("./tables.gen");
   byName = new Map();
   for (const line of CITY_LINES.split("\n")) {
     const [uf = "", rest = ""] = line.split(":");

@@ -25,11 +25,6 @@ mkdir -p "$STATE_DIR"
 exec 9> "$STATE_DIR/lock"
 flock -n 9 || { say "another check is running"; exit 0; }
 
-GIT_DIR="$STATE_DIR/repo.git"
-export GIT_DIR
-[ -d "$GIT_DIR" ] || git init -q --bare "$GIT_DIR"
-git() { command git -c credential.helper= -c credential.helper='!gh auth git-credential' "$@"; }
-
 # 1. A site can append a numbered build label after the commit. Even a hex-like label isn't the revision.
 HEALTH=$(curl -fsS --max-time 20 "$SITE_URL/api/health")
 SHORT=$(printf '%s' "$HEALTH" | jq -r '.version // empty' | sed -nE 's/^[^-]+-([0-9a-f]{7,40})(-[a-z]+[0-9]+)?$/\1/p')
@@ -38,7 +33,25 @@ printf '%s' "$HEALTH" | jq -e '.status == "ok"' >/dev/null || { say "production 
 
 printf '%s' "$HEALTH" | jq -e '.secondBrain == "qmd"' >/dev/null || { say "waiting for production to pass the memory probe"; exit 0; }
 
-git fetch -q --no-tags "https://github.com/$OFFICIAL_REPO.git" "+refs/heads/main:refs/official/main" \
+# 2. Check the newest release age before touching git so cooldown ticks do zero git I/O.
+LAST=$(gh release list -R "$OFFICIAL_REPO" --limit 100 --json tagName,publishedAt,isDraft,isPrerelease \
+  | jq -r '[.[] | select(.isDraft or .isPrerelease | not) | select(.tagName | test("^dougbot-desktop-v[0-9]+[.][0-9]+[.][0-9]+$"))]
+    | max_by(.tagName | split("-v")[1] | split(".") | map(tonumber)) | select(.) | "\(.tagName) \(.publishedAt)"')
+LAST_TAG=""
+AGE_H=0
+if [ -n "$LAST" ]; then
+  read -r LAST_TAG LAST_AT <<< "$LAST"
+  # A publication date that can't be read never holds a release.
+  AGE_H=$(( ($(date +%s) - $(date -d "$LAST_AT" +%s 2>/dev/null || echo 0)) / 3600 ))
+  if [ "$AGE_H" -lt "$MIN_HOURS" ]; then say "$LAST_TAG is ${AGE_H}h old (the next one after ${MIN_HOURS}h)"; exit 0; fi
+fi
+
+GIT_DIR="$STATE_DIR/repo.git"
+export GIT_DIR
+[ -d "$GIT_DIR" ] || git init -q --bare "$GIT_DIR"
+git() { command git -c credential.helper= -c credential.helper='!gh auth git-credential' "$@"; }
+
+git fetch -q --no-tags --filter=blob:none "https://github.com/$OFFICIAL_REPO.git" "+refs/heads/main:refs/official/main" \
   '+refs/tags/dougbot-desktop-v*:refs/official/tags/dougbot-desktop-v*'
 PROD=$(git rev-parse --verify refs/official/main)
 if [[ "$PROD" != "$SHORT"* ]]; then
@@ -47,15 +60,7 @@ if [[ "$PROD" != "$SHORT"* ]]; then
 fi
 git grep -q 'expected_sha:' "$PROD" -- .github/workflows/desktop.yml || { say "production predates pinned releases"; exit 0; }
 
-# 2. The newest release, its age and the main commit it was cut from.
-LAST=$(gh release list -R "$OFFICIAL_REPO" --limit 100 --json tagName,publishedAt,isDraft,isPrerelease \
-  | jq -r '[.[] | select(.isDraft or .isPrerelease | not) | select(.tagName | test("^dougbot-desktop-v[0-9]+[.][0-9]+[.][0-9]+$"))]
-    | max_by(.tagName | split("-v")[1] | split(".") | map(tonumber)) | select(.) | "\(.tagName) \(.publishedAt)"')
-if [ -n "$LAST" ]; then
-  read -r LAST_TAG LAST_AT <<< "$LAST"
-  # A publication date that can't be read never holds a release.
-  AGE_H=$(( ($(date +%s) - $(date -d "$LAST_AT" +%s 2>/dev/null || echo 0)) / 3600 ))
-  if [ "$AGE_H" -lt "$MIN_HOURS" ]; then say "$LAST_TAG is ${AGE_H}h old (the next one after ${MIN_HOURS}h)"; exit 0; fi
+if [ -n "$LAST_TAG" ]; then
   BASE=$(git rev-list -n 1 "refs/official/tags/$LAST_TAG")
   if git log -1 --format=%s "$BASE" | grep -q '^chore(desktop): automatic '; then BASE=$(git rev-parse "$BASE^"); fi
   if git merge-base --is-ancestor "$PROD" "$BASE"; then say "$LAST_TAG already carries $SHORT"; exit 0; fi

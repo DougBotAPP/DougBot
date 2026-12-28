@@ -68,8 +68,16 @@ main() {
   trap 'git checkout --quiet --detach "$previous"' ERR
 
   # Only an explicitly configured legacy tag is moved on an existing host.
-  local images app_image=dougbot:current backup_image=dougbot-backup:current speech_image=dougbot-speech:current
-  images=$(docker compose config --images)
+  # Read compose images and services concurrently once for the checked-out commit.
+  local cfg_tmp images compose_services cfg_pid cfg_rc=0 app_image=dougbot:current backup_image=dougbot-backup:current speech_image=dougbot-speech:current
+  cfg_tmp=$(mktemp)
+  docker compose config --services >"$cfg_tmp" &
+  cfg_pid=$!
+  images=$(docker compose config --images) || cfg_rc=$?
+  wait "$cfg_pid" || cfg_rc=$?
+  compose_services=$(cat "$cfg_tmp")
+  rm -f "$cfg_tmp"
+  ((cfg_rc == 0)) || false
   if grep -qx 'agentes:current' <<<"$images"; then app_image=agentes:current; fi
   if grep -qx 'agentes-backup:current' <<<"$images"; then backup_image=agentes-backup:current; fi
   if grep -qx 'agentes-speech:current' <<<"$images"; then speech_image=agentes-speech:current; fi
@@ -113,7 +121,7 @@ main() {
     # In the image, not in the container's environment: a rollback to it, or a restart by hand, keeps its version.
     docker build --quiet --tag dougbot:next - <<<$'FROM dougbot:next\nENV APP_VERSION='"$version" >/dev/null
   fi
-  if docker compose config --services | grep -x backup >/dev/null; then
+  if grep -qx backup <<<"$compose_services"; then
     docker build --quiet --tag "$backup_image" deploy/backup
   fi
 
@@ -138,7 +146,7 @@ main() {
   docker tag dougbot:next "$app_image"
   local services
   # The updater is a self-hosted server's own (docs/adr/doug-0077-self-host-updates.md): here this script updates.
-  mapfile -t services < <(docker compose config --services | grep -vxE 'speech|updater')
+  mapfile -t services < <(grep -vxE 'speech|updater' <<<"$compose_services")
   # Past the image's health check start period (120 s, Dockerfile): a slow boot isn't a broken version.
   if ! docker compose up --detach --wait --wait-timeout 150 "${services[@]}"; then
     docker compose logs --no-color --tail 50 dougbot >&2 || true
@@ -162,7 +170,7 @@ main() {
   # label says), and not waited for, since its models load while the next engine answers. A download that
   # stalls ends the build after 15 minutes.
   local speech
-  if docker compose config --services | grep -x speech >/dev/null && speech=$(git rev-parse HEAD:deploy/speech 2>/dev/null); then
+  if grep -qx speech <<<"$compose_services" && speech=$(git rev-parse HEAD:deploy/speech 2>/dev/null); then
     if [[ $(docker image inspect --format '{{index .Config.Labels "dougbot.speech"}}' "$speech_image" 2>/dev/null) != "$speech" ]]; then
       echo "deploy: building the speech image (about 1 GB of models the first time)"
       timeout 900 docker build --quiet --label "dougbot.speech=$speech" --tag "$speech_image" deploy/speech >/dev/null ||
