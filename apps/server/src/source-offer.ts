@@ -5,6 +5,7 @@ import type { RateLimiter } from "@dougbot/adapters";
 import type { Config } from "@dougbot/config";
 import type { OpenAPIHono } from "@hono/zod-openapi";
 import type { Context } from "hono";
+import { matchesIfNoneMatch } from "./http/static-assets";
 import type { Logger } from "./logger";
 
 /**
@@ -102,7 +103,8 @@ export function registerSourceOffer(
         "x-source-commit": offer.commit,
         "x-checksum-sha256": offer.sha256,
       };
-      if (c.req.header("if-none-match") === headers.etag) return c.body(null, 304, { etag: headers.etag });
+      if (matchesIfNoneMatch(c.req.header("if-none-match"), headers.etag))
+        return c.body(null, 304, { etag: headers.etag });
       // The headers alone: no body to build, nothing to count.
       if (c.req.raw.method === "HEAD") return new Response(null, { headers });
       const retry = await wait(c);

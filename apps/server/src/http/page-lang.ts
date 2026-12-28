@@ -3,7 +3,7 @@ import { brotliCompress, constants, gzip, zstdCompress } from "node:zlib";
 import type { AppLocale } from "@dougbot/i18n/locale";
 import type { Context } from "hono";
 import { pageLocale } from "./error-page";
-import { pickEncoding } from "./static-assets";
+import { matchesIfNoneMatch, pickEncoding } from "./static-assets";
 
 /**
  * The web app's page (`index.html`) under the reader's language. It is built saying `lang="en"`, which a browser
@@ -56,6 +56,15 @@ export function createLocalizedPage(file: string) {
     const source = Bun.file(file);
     if (!(await source.exists())) return null;
     const stamp = `${source.lastModified}:${source.size}`;
+    const encoding = pickEncoding(c.req.header("accept-encoding"), PAGE_ENCODINGS);
+    const etag = `W/"${Math.round(source.lastModified * 1000).toString(36)}-${source.size.toString(36)}-${locale}${encoding ? `-${encoding}` : ""}"`;
+    c.header("content-type", "text/html; charset=utf-8");
+    c.header("vary", "Accept-Encoding", { append: true });
+    c.header("etag", etag);
+    if (encoding) c.header("content-encoding", encoding);
+    if (matchesIfNoneMatch(c.req.header("if-none-match"), etag)) {
+      return c.newResponse(null, 304);
+    }
     if (stamp !== built) {
       built = stamp;
       made.clear();
@@ -68,10 +77,11 @@ export function createLocalizedPage(file: string) {
       page.catch(() => made.delete(locale));
     }
     const copies = await page;
-    const encoding = pickEncoding(c.req.header("accept-encoding"), PAGE_ENCODINGS);
-    c.header("content-type", "text/html; charset=utf-8");
-    c.header("vary", "Accept-Encoding", { append: true });
-    if (encoding) c.header("content-encoding", encoding);
-    return c.body(copies[encoding ?? "plain"]);
+    const body = copies[encoding ?? "plain"];
+    c.header("content-length", String(body.byteLength));
+    if (c.req.method === "HEAD") {
+      return c.newResponse(null, 200);
+    }
+    return c.body(body);
   };
 }

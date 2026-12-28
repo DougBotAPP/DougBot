@@ -1,3 +1,4 @@
+import { createRequire } from "node:module";
 import type { ComposioClient, HumanCheck, PubSub } from "@dougbot/adapters";
 import type { Config } from "@dougbot/config";
 import type { Database } from "@dougbot/db";
@@ -49,12 +50,63 @@ export interface OperatorDeps {
   composio?: Pick<ComposioClient, "deleteConnectedAccount"> | null;
 }
 
+function useWeakOpenApiRegistry() {
+  try {
+    const fromHere = createRequire(import.meta.url);
+    const fromHono = createRequire(fromHere.resolve("@hono/zod-openapi"));
+    const mod = fromHono("@asteasolutions/zod-to-openapi") as {
+      zodToOpenAPIRegistry?: {
+        _map?: Map<object, unknown> | WeakMap<object, unknown>;
+        _idmap?: Map<string, object>;
+        clear?: () => unknown;
+      };
+    };
+    const reg = mod.zodToOpenAPIRegistry;
+    if (!reg || !(reg._map instanceof Map)) return;
+    const weak = new WeakMap<object, unknown>();
+    for (const [schema, meta] of reg._map) {
+      if (schema && typeof schema === "object") weak.set(schema, meta);
+    }
+    reg._map = weak;
+    reg.clear = function clearWeakRegistry() {
+      this._map = new WeakMap<object, unknown>();
+      this._idmap = new Map<string, object>();
+      return this;
+    };
+  } catch {
+    // Bundled builds without resolvable node_modules leave the registry untouched.
+  }
+}
+
+useWeakOpenApiRegistry();
+
+type OperatorRouteHandler = OpenAPIHono["routes"][number]["handler"];
+
+function runHandlerChain(handlers: OperatorRouteHandler[]): OperatorRouteHandler {
+  return async (c, next) => {
+    let index = -1;
+    const dispatch = async (i: number): Promise<void> => {
+      if (i <= index) throw new Error("next() called multiple times");
+      index = i;
+      const fn = handlers[i];
+      if (!fn) {
+        await next();
+        return;
+      }
+      const res = await fn(c, () => dispatch(i + 1));
+      if (res instanceof Response && !c.finalized) c.res = res;
+    };
+    await dispatch(0);
+  };
+}
+
 /**
  * The operator API (ADR 0056): what the people who run this instance need from their own services,
  * behind a bearer token, `token` for everything or `readToken` for reads alone. Served only by its own
  * listener (`serveOperatorApi`), never by `createApp`.
  */
 export function createOperatorApp(deps: OperatorDeps, token: string, readToken?: string) {
+  useWeakOpenApiRegistry();
   const api = new OpenAPIHono({ defaultHook: validationHook() });
   api.openAPIRegistry.registerComponent("securitySchemes", "operator", {
     type: "http",
@@ -109,6 +161,45 @@ export function createOperatorApp(deps: OperatorDeps, token: string, readToken?:
     servers: [{ url: OPERATOR_API_PREFIX }],
     security: [{ operator: [] }],
   });
+
+  // Dispatch `/review/marketplace-feed/{submissions,items}` through `/review/:kind/:id` so Hono compiles a
+  // `RegExpRouter` instead of falling back to `TrieRouter` across all operator routes; `api.openAPIRegistry`
+  // keeps every path unchanged for `/openapi.json`.
+  const submissionsHandlers: OperatorRouteHandler[] = [];
+  const itemsHandlers: OperatorRouteHandler[] = [];
+  const reviewHandlers: OperatorRouteHandler[] = [];
+  let reviewTemplate: (typeof api.routes)[number] | null = null;
+  const keptRoutes: typeof api.routes = [];
+  for (const route of api.routes) {
+    if (route.method === "GET" && route.path === "/review/marketplace-feed/submissions") {
+      submissionsHandlers.push(route.handler);
+    } else if (route.method === "GET" && route.path === "/review/marketplace-feed/items") {
+      itemsHandlers.push(route.handler);
+    } else if (route.method === "GET" && route.path === "/review/:kind/:id") {
+      reviewTemplate ??= route;
+      reviewHandlers.push(route.handler);
+    } else {
+      keptRoutes.push(route);
+    }
+  }
+  if (reviewTemplate) {
+    const runSubmissions = runHandlerChain(submissionsHandlers);
+    const runItems = runHandlerChain(itemsHandlers);
+    const runReview = runHandlerChain(reviewHandlers);
+    keptRoutes.push({
+      ...reviewTemplate,
+      handler: (c, next) => {
+        if (c.req.param("kind") === "marketplace-feed") {
+          const id = c.req.param("id");
+          if (id === "submissions") return runSubmissions(c, next);
+          if (id === "items") return runItems(c, next);
+        }
+        return runReview(c, next);
+      },
+    });
+    api.routes.length = 0;
+    api.routes.push(...keptRoutes);
+  }
 
   const app = new OpenAPIHono();
   app.onError((error, c) => {

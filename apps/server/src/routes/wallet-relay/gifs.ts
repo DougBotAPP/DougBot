@@ -57,7 +57,7 @@ export function walletRelayGifsRoutes(deps: WalletRelayDeps) {
   const failed = (c: Context<WalletRelayEnv>) =>
     relayError(c, 503, "gifs_unavailable", "GIFs could not be reached", { retryable: true });
 
-  app.get("/gifs/search", async (c) => {
+  const handleSearch = async (c: Context<WalletRelayEnv>) => {
     const refused = await take(c, "search");
     if (refused) return refused;
     const gifs = provider();
@@ -76,9 +76,9 @@ export function walletRelayGifsRoutes(deps: WalletRelayDeps) {
     } catch {
       return failed(c);
     }
-  });
+  };
 
-  app.get("/gifs/trending", async (c) => {
+  const handleTrending = async (c: Context<WalletRelayEnv>) => {
     const refused = await take(c, "search");
     if (refused) return refused;
     const gifs = provider();
@@ -89,7 +89,7 @@ export function walletRelayGifsRoutes(deps: WalletRelayDeps) {
     } catch {
       return failed(c);
     }
-  });
+  };
 
   app.get("/gifs/:id/media", async (c) => {
     const refused = await take(c, "media");
@@ -122,12 +122,15 @@ export function walletRelayGifsRoutes(deps: WalletRelayDeps) {
     });
   });
 
+  // Dispatch `search` and `trending` through `:id` so Hono compiles `RegExpRouter` without static-vs-param conflicts.
   app.get("/gifs/:id", async (c) => {
+    const id = c.req.param("id");
+    if (id === "search") return handleSearch(c);
+    if (id === "trending") return handleTrending(c);
     const refused = await take(c, "media");
     if (refused) return refused;
     const gifs = provider();
     if (!gifs) return off(c);
-    const id = c.req.param("id");
     if (!GIF_ID_PATTERN.test(id)) return notFound(c);
     try {
       const gif = await gifs.get(id, ratingOf(c));

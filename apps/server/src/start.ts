@@ -182,7 +182,6 @@ import { createRouteTimings } from "./http/route-timings";
 import { createLogger, type Logger } from "./logger";
 import { marketplaceFeedSourceOf } from "./marketplace-feed";
 import { modelFeedSourceOf } from "./model-feed";
-import { OPERATOR_API_PREFIX, serveOperatorApi } from "./operator/app";
 import { isLoopbackUrl, peopleUrl } from "./people-url";
 import { preparePublicTunnel } from "./public-tunnel";
 import { apnsKeyGaps, createServerPushSenders, liveActivitySender } from "./push-senders";
@@ -969,8 +968,10 @@ async function boot(
   log.info("job slots", { start: slots, upTo: outbox.limits ?? "fixed", memoryBytes, role: config.SERVER_ROLE });
   // Files the portal's cards carry open for every agent of its workspace (docs/adr/doug-0071-doug-reads-everything.md).
   setPortalCardFiles(portalCardFilesOf(adapters.approvalPortal ?? null));
-  // SVG pictures drawn as PNGs for exports and models (ADR 0196 §8); without it they are left out of those.
-  if (!(await enableSvgRasterizer())) log.warn("svg pictures", { drawn: false, because: "resvg didn't load" });
+  // SVG pictures drawn as PNGs for exports and models (ADR 0196 §8); resvg WASM and fonts load lazily on first SVG.
+  await enableSvgRasterizer({
+    onLoadFailure: () => log.warn("svg pictures", { drawn: false, because: "resvg didn't load" }),
+  });
   // The restart hold reads the workers (their long jobs) and the workers' pump reads the hold on its first turn,
   // before the hold below exists: declared first, nothing is held until it is made (ADR doug-0005).
   let restartHold: ReturnType<typeof createRestartHold> | undefined;
@@ -1277,22 +1278,24 @@ async function boot(
     : null;
   // Listening first: the audit trail's one-time chaining runs behind it (doug-0152).
   void prepareAuditTrail(database.db, log).catch((error) => log.error("audit trail preparation failed", { error }));
-  const operator = worker
-    ? null
-    : serveOperatorApi({
-        db: database.db,
-        config,
-        version: release,
-        log,
-        pubsub: adapters.pubsub,
-        hub: engine.machineHub,
-        emails: adapters.email.delivers,
-        humanCheck: adapters.humanCheck,
-        sessions: engine.sessions,
-        composio: config.COMPOSIO_API_KEY ? (adapters.mail?.composio?.client ?? null) : null,
-      });
-  if (operator) {
-    log.info("operator API listening", { url: `http://${config.HOST}:${operator.port}${OPERATOR_API_PREFIX}` });
+  let operator: ReturnType<typeof import("./operator/app").serveOperatorApi> = null;
+  if (!worker && config.OPERATOR_API_TOKEN) {
+    const { OPERATOR_API_PREFIX, serveOperatorApi } = await import("./operator/app");
+    operator = serveOperatorApi({
+      db: database.db,
+      config,
+      version: release,
+      log,
+      pubsub: adapters.pubsub,
+      hub: engine.machineHub,
+      emails: adapters.email.delivers,
+      humanCheck: adapters.humanCheck,
+      sessions: engine.sessions,
+      composio: config.COMPOSIO_API_KEY ? (adapters.mail?.composio?.client ?? null) : null,
+    });
+    if (operator) {
+      log.info("operator API listening", { url: `http://${config.HOST}:${operator.port}${OPERATOR_API_PREFIX}` });
+    }
   }
   if (engine.sessions) log.info("session screening on: screens are read while people are in control (ADR 0076)");
 

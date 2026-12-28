@@ -1,3 +1,4 @@
+import { createRequire } from "node:module";
 import { isIP } from "node:net";
 import { join } from "node:path";
 import { agentMailRelayServing } from "@dougbot/config";
@@ -270,7 +271,44 @@ export function extensionFrameCsp(ids: readonly string[] | undefined, developmen
   return ancestors.length > 0 ? `frame-ancestors ${ancestors.join(" ")}; ${APP_CSP_REST}` : null;
 }
 
+/**
+ * `@asteasolutions/zod-to-openapi` backs its global metadata registry with a strong `Map` instead of a `WeakMap`,
+ * retaining every ephemeral schema constructed inside route factories forever across `createApp()` calls. Its own
+ * registry only ever calls `.get`/`.set`/`.has`/`.delete`, so migrating `_map` to a `WeakMap` preserves OpenAPI
+ * generation identically while letting discarded apps' schemas be garbage-collected.
+ */
+function useWeakOpenApiRegistry() {
+  try {
+    const fromHere = createRequire(import.meta.url);
+    const fromHono = createRequire(fromHere.resolve("@hono/zod-openapi"));
+    const mod = fromHono("@asteasolutions/zod-to-openapi") as {
+      zodToOpenAPIRegistry?: {
+        _map?: Map<object, unknown> | WeakMap<object, unknown>;
+        _idmap?: Map<string, object>;
+        clear?: () => unknown;
+      };
+    };
+    const reg = mod.zodToOpenAPIRegistry;
+    if (!reg || !(reg._map instanceof Map)) return;
+    const weak = new WeakMap<object, unknown>();
+    for (const [schema, meta] of reg._map) {
+      if (schema && typeof schema === "object") weak.set(schema, meta);
+    }
+    reg._map = weak;
+    reg.clear = function clearWeakRegistry() {
+      this._map = new WeakMap<object, unknown>();
+      this._idmap = new Map<string, object>();
+      return this;
+    };
+  } catch {
+    // Bundled builds without resolvable node_modules leave the registry untouched.
+  }
+}
+
+useWeakOpenApiRegistry();
+
 export function createApp(options: AppOptions) {
+  useWeakOpenApiRegistry();
   const log = options.log ?? createLogger("warn");
   const version = options.services ? releaseOf(options.services.config, options.version) : options.version;
   const api = new OpenAPIHono({ defaultHook: validationHook() });
@@ -791,9 +829,10 @@ export function createApp(options: AppOptions) {
   if (options.webDir) {
     // The build leaves a `.zst`, `.br` and `.gz` beside each text file (apps/web/vite-precompress.ts): sent from
     // memory as they are (`createPrecompressedStatic`), spending zero time reading or compressing per request.
-    const assets = createPrecompressedStatic({ root: options.webDir });
+    const revalidateMs = options.services?.config.NODE_ENV === "production" ? 5_000 : 0;
+    const assets = createPrecompressedStatic({ root: options.webDir, revalidateMs });
     // Client-side routing: unknown non-API paths render the web app.
-    const spa = createPrecompressedStatic({ root: options.webDir, path: "index.html" });
+    const spa = createPrecompressedStatic({ root: options.webDir, path: "index.html", revalidateMs });
     const isApi = (path: string) => path.startsWith("/api/");
     const isSourceMap = (path: string) => /\.map(?:\.(?:zst|br|gz))?$/i.test(path);
     // DougBot: the setup the installer downloads (`install.sh`, ADR doug-0044), built into the image beside the web

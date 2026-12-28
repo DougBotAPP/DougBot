@@ -10,9 +10,15 @@ export interface PrecompressedStaticOptions {
   path?: string;
   /** Optional bounded in-memory asset cache size in bytes (default 32 MiB). */
   maxCacheBytes?: number;
+  /**
+   * Optional stat freshness window in milliseconds (default 0: verify base mtime/size on every hit while reusing
+   * discovered sidecar metadata per base stamp). Set > 0 in production for zero-stat RAM cache hits.
+   */
+  revalidateMs?: number;
 }
 
 const DEFAULT_MAX_CACHE_BYTES = 32 * 1024 * 1024;
+const MAX_META_ENTRIES = 4096;
 const ENCODING_ORDER: readonly SupportedEncoding[] = ["br", "zstd", "gzip"];
 const ENCODING_EXT: Record<SupportedEncoding, string> = {
   zstd: ".zst",
@@ -91,12 +97,39 @@ export function encodingWeight(parsed: ParsedAcceptEncoding, encoding: string): 
   return parsed.wildcard ?? 0;
 }
 
+function hasCodingToken(header: string, target: string): boolean {
+  const matchXGzip = target === "gzip";
+  let start = 0;
+  const len = header.length;
+  while (start <= len) {
+    let end = header.indexOf(",", start);
+    if (end === -1) end = len;
+    let s = start;
+    let e = end;
+    while (s < e && header.charCodeAt(s) <= 32) s++;
+    while (e > s && header.charCodeAt(e - 1) <= 32) e--;
+    const tokLen = e - s;
+    if (tokLen === target.length || (matchXGzip && tokLen === 6)) {
+      const tok = header.slice(s, e).toLowerCase();
+      if (tok === target || (matchXGzip && tok === "x-gzip")) return true;
+    }
+    start = end + 1;
+  }
+  return false;
+}
+
 /**
  * Pick the best encoding from `available` (ordered by server preference, e.g. `["zstd", "br", "gzip"]`)
  * according to `Accept-Encoding` weights. `q=0` explicitly forbids an encoding; ties break by `available` order.
  */
 export function pickEncoding<T extends string>(header: string | undefined, available: readonly T[]): T | null {
   if (!header) return null;
+  if (!header.includes(";") && !header.includes("*")) {
+    for (const encoding of available) {
+      if (hasCodingToken(header, encoding)) return encoding;
+    }
+    return null;
+  }
   const parsed = parseAcceptEncoding(header);
   let best: T | null = null;
   let bestWeight = 0;
@@ -141,11 +174,15 @@ function stripWeak(tag: string): string {
   return tag.startsWith("W/") ? tag.slice(2) : tag;
 }
 
-function matchesIfNoneMatch(header: string | undefined, etag: string): boolean {
+/** RFC 9110 §13.1.2 weak `If-None-Match` comparison (handles `W/"..."`, comma lists, and `*`). */
+export function matchesIfNoneMatch(header: string | undefined | null, etag: string): boolean {
   if (!header) return false;
+  if (header === etag) return true;
   const trimmed = header.trim();
-  if (trimmed === "*") return true;
+  if (trimmed === "*" || trimmed === etag) return true;
   const target = stripWeak(etag);
+  if (stripWeak(trimmed) === target) return true;
+  if (!trimmed.includes(",")) return false;
   for (const part of trimmed.split(",")) {
     const candidate = part.trim();
     if (!candidate) continue;
@@ -162,7 +199,9 @@ function isSafeRelativePath(decodedPath: string): boolean {
   return true;
 }
 
-async function statFile(filePath: string): Promise<{ mtimeMs: number; size: number; isDirectory: boolean } | null> {
+type FileStat = { mtimeMs: number; size: number; isDirectory: boolean };
+
+async function statFile(filePath: string): Promise<FileStat | null> {
   try {
     const st = await stat(filePath);
     if (st.isFile()) return { mtimeMs: st.mtimeMs, size: st.size, isDirectory: false };
@@ -173,6 +212,28 @@ async function statFile(filePath: string): Promise<{ mtimeMs: number; size: numb
   }
 }
 
+function makeEtag(st: FileStat, encoding: SupportedEncoding | null): string {
+  return `W/"${Math.round(st.mtimeMs * 1000).toString(36)}-${st.size.toString(36)}${encoding ? `-${encoding}` : ""}"`;
+}
+
+interface SidecarInfo {
+  path: string;
+  stat: FileStat;
+  stamp: string;
+  etag: string;
+}
+
+interface FileMeta {
+  basePath: string;
+  baseStat: FileStat;
+  baseStamp: string;
+  baseEtag: string;
+  contentType: string;
+  hasSidecars: boolean;
+  sidecars: Partial<Record<SupportedEncoding, SidecarInfo>>;
+  checkedAt: number;
+}
+
 interface CacheEntry {
   bytes: Uint8Array;
   stamp: string;
@@ -181,20 +242,104 @@ interface CacheEntry {
 
 /**
  * Bounded LRU RAM-cached static & SPA middleware negotiating precompressed sidecars
- * (`zstd` -> `br` -> `gzip` -> raw) with weak ETags, `304 Not Modified`, and `HEAD` support.
+ * (`br` -> `zstd` -> `gzip` -> raw) with weak ETags, `304 Not Modified`, and `HEAD` support.
  */
 export function createPrecompressedStatic(options: PrecompressedStaticOptions): MiddlewareHandler {
   const rootDir = resolve(options.root);
   const rootPrefix = rootDir.endsWith(sep) ? rootDir : `${rootDir}${sep}`;
   const maxCacheBytes = Math.max(0, options.maxCacheBytes ?? DEFAULT_MAX_CACHE_BYTES);
+  const revalidateMs = Math.max(0, options.revalidateMs ?? 0);
   const fixedPath = options.path !== undefined ? resolve(rootDir, options.path.replace(/^\/+/, "")) : null;
 
   if (fixedPath && fixedPath !== rootDir && !fixedPath.startsWith(rootPrefix)) {
     throw new Error(`Static path escapes root: ${options.path}`);
   }
 
+  const metaCache = new Map<string, FileMeta>();
   const cache = new Map<string, CacheEntry>();
   let cacheBytes = 0;
+
+  function setMeta(key: string, meta: FileMeta): void {
+    if (metaCache.has(key)) {
+      metaCache.delete(key);
+    } else if (metaCache.size >= MAX_META_ENTRIES) {
+      const oldest = metaCache.keys().next().value;
+      if (oldest !== undefined) metaCache.delete(oldest);
+    }
+    metaCache.set(key, meta);
+  }
+
+  async function buildMeta(basePath: string, baseStat: FileStat, now: number): Promise<FileMeta> {
+    const found = await Promise.all(
+      ENCODING_ORDER.map(async (encoding) => {
+        const sidecarPath = `${basePath}${ENCODING_EXT[encoding]}`;
+        const sidecarStat = await statFile(sidecarPath);
+        return sidecarStat && !sidecarStat.isDirectory ? ([encoding, sidecarPath, sidecarStat] as const) : null;
+      }),
+    );
+    const sidecars: Partial<Record<SupportedEncoding, SidecarInfo>> = {};
+    let hasSidecars = false;
+    for (const item of found) {
+      if (!item) continue;
+      const [encoding, path, st] = item;
+      hasSidecars = true;
+      sidecars[encoding] = {
+        path,
+        stat: st,
+        stamp: `${st.mtimeMs}:${st.size}`,
+        etag: makeEtag(st, encoding),
+      };
+    }
+    return {
+      basePath,
+      baseStat,
+      baseStamp: `${baseStat.mtimeMs}:${baseStat.size}`,
+      baseEtag: makeEtag(baseStat, null),
+      contentType: contentTypeFor(basePath),
+      hasSidecars,
+      sidecars,
+      checkedAt: now,
+    };
+  }
+
+  async function resolveMeta(requestedPath: string): Promise<FileMeta | null> {
+    const now = Date.now();
+    const existing = metaCache.get(requestedPath);
+    if (existing) {
+      if (revalidateMs > 0 && now - existing.checkedAt < revalidateMs) {
+        return existing;
+      }
+      const st = await statFile(existing.basePath);
+      if (st && !st.isDirectory) {
+        const baseStamp = `${st.mtimeMs}:${st.size}`;
+        if (baseStamp === existing.baseStamp) {
+          existing.checkedAt = now;
+          return existing;
+        }
+        const refreshed = await buildMeta(existing.basePath, st, now);
+        setMeta(requestedPath, refreshed);
+        return refreshed;
+      }
+      metaCache.delete(requestedPath);
+    }
+
+    let basePath = requestedPath;
+    let baseStat = await statFile(basePath);
+    if (baseStat?.isDirectory) {
+      const indexCandidate = join(basePath, "index.html");
+      const indexStat = await statFile(indexCandidate);
+      if (indexStat && !indexStat.isDirectory) {
+        basePath = indexCandidate;
+        baseStat = indexStat;
+      } else {
+        baseStat = null;
+      }
+    }
+    if (!baseStat || baseStat.isDirectory) return null;
+    const meta = await buildMeta(basePath, baseStat, now);
+    setMeta(requestedPath, meta);
+    return meta;
+  }
 
   function getCached(key: string, stamp: string): CacheEntry | null {
     const entry = cache.get(key);
@@ -236,9 +381,9 @@ export function createPrecompressedStatic(options: PrecompressedStaticOptions): 
       return;
     }
 
-    let basePath: string;
+    let requestedPath: string;
     if (fixedPath) {
-      basePath = fixedPath;
+      requestedPath = fixedPath;
     } else {
       let decoded: string;
       try {
@@ -257,61 +402,47 @@ export function createPrecompressedStatic(options: PrecompressedStaticOptions): 
         await next();
         return;
       }
-      basePath = candidate;
+      requestedPath = candidate;
     }
 
-    let baseStat = await statFile(basePath);
-    if (baseStat?.isDirectory) {
-      const indexCandidate = join(basePath, "index.html");
-      const indexStat = await statFile(indexCandidate);
-      if (indexStat && !indexStat.isDirectory) {
-        basePath = indexCandidate;
-        baseStat = indexStat;
-      } else {
-        baseStat = null;
-      }
-    }
-    if (!baseStat || baseStat.isDirectory) {
+    const meta = await resolveMeta(requestedPath);
+    if (!meta) {
       await next();
       return;
     }
 
-    const tiers = acceptedEncodingTiers(c.req.header("accept-encoding"));
     let chosenEncoding: SupportedEncoding | null = null;
-    let servePath = basePath;
-    let serveStat = baseStat;
+    let servePath = meta.basePath;
+    let serveStat = meta.baseStat;
+    let stamp = meta.baseStamp;
+    let etag = meta.baseEtag;
 
-    for (const tier of tiers) {
-      const candidates = await Promise.all(
-        tier.map(async (encoding) => {
-          const sidecarPath = `${basePath}${ENCODING_EXT[encoding]}`;
-          const sidecarStat = await statFile(sidecarPath);
-          return sidecarStat && !sidecarStat.isDirectory ? { encoding, sidecarPath, sidecarStat } : null;
-        }),
-      );
-      let best: {
-        encoding: SupportedEncoding;
-        sidecarPath: string;
-        sidecarStat: { mtimeMs: number; size: number; isDirectory: boolean };
-      } | null = null;
-      for (const candidate of candidates) {
-        if (!candidate) continue;
-        if (!best || candidate.sidecarStat.size < best.sidecarStat.size) {
-          best = candidate;
+    if (meta.hasSidecars) {
+      const tiers = acceptedEncodingTiers(c.req.header("accept-encoding"));
+      for (const tier of tiers) {
+        let bestEncoding: SupportedEncoding | null = null;
+        let bestInfo: SidecarInfo | null = null;
+        for (const encoding of tier) {
+          const info = meta.sidecars[encoding];
+          if (!info) continue;
+          if (!bestInfo || info.stat.size < bestInfo.stat.size) {
+            bestEncoding = encoding;
+            bestInfo = info;
+          }
         }
-      }
-      if (best) {
-        chosenEncoding = best.encoding;
-        servePath = best.sidecarPath;
-        serveStat = best.sidecarStat;
-        break;
+        if (bestEncoding && bestInfo) {
+          chosenEncoding = bestEncoding;
+          servePath = bestInfo.path;
+          serveStat = bestInfo.stat;
+          stamp = bestInfo.stamp;
+          etag = bestInfo.etag;
+          break;
+        }
       }
     }
 
-    const stamp = `${serveStat.mtimeMs}:${serveStat.size}`;
     const encKey = chosenEncoding ?? "raw";
-    const etag = `W/"${Math.round(serveStat.mtimeMs * 1000).toString(36)}-${serveStat.size.toString(36)}${chosenEncoding ? `-${chosenEncoding}` : ""}"`;
-    c.header("content-type", contentTypeFor(basePath));
+    c.header("content-type", meta.contentType);
     c.header("vary", "Accept-Encoding", { append: true });
     c.header("etag", etag);
     if (chosenEncoding) c.header("content-encoding", chosenEncoding);
@@ -330,10 +461,17 @@ export function createPrecompressedStatic(options: PrecompressedStaticOptions): 
       return c.newResponse(Bun.file(servePath).stream(), 200);
     }
 
-    const cacheKey = `${basePath}\0${encKey}`;
+    const cacheKey = `${meta.basePath}\0${encKey}`;
     let entry = getCached(cacheKey, stamp);
     if (!entry) {
-      const buf = await readFile(servePath);
+      let buf: Buffer;
+      try {
+        buf = await readFile(servePath);
+      } catch {
+        metaCache.delete(requestedPath);
+        await next();
+        return;
+      }
       const bytes = new Uint8Array(buf.buffer, buf.byteOffset, buf.byteLength);
       entry = { bytes, stamp, etag };
       setCached(cacheKey, entry);
