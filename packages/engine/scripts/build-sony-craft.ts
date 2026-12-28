@@ -63,7 +63,7 @@ const ROSTER = join(ENGINE, "src/doug-team");
 
 const sha = (s: string) => createHash("sha256").update(s).digest("hex");
 
-/** The SONY's 22 house skills, in the order its roster lists them. */
+/** The SONY's 23 house skills, in the order its roster lists them. */
 export const SONY_SKILLS = [
   "direcao-de-video",
   "corte-pela-forma-de-onda",
@@ -73,6 +73,7 @@ export const SONY_SKILLS = [
   "melhoria-continua-edicao",
   "recorte-de-pessoa",
   "edit-falando",
+  "lettering-gigante",
   "tela-dividida",
   "cortes-de-live",
   "depoimento-em-shorts",
@@ -314,7 +315,7 @@ export const PRODUCT_RULES = {
     '- Monte a EDL por ideia completa: os microcortes de uma mesma ideia viram um plano só. Corte na forma de onda, com pelo menos 80 ms de silêncio real em cada borda, contado do ataque real da fala; tire a conversa antes da primeira frase e a sobra do fim ("tá bom"), sem nunca cortar uma consoante.',
     "- Nenhum B-roll ou inserto com menos de 0,8 s e nenhuma volta ao rosto com menos de 1,0 s, a não ser por intenção explícita. O mesmo clipe de B-roll nunca se repete quando há material diferente.",
     "- Nenhum trecho de vários segundos de rosto parado quando há B-roll disponível: ilustre a ideia (B-roll, foto, tela) ou corte por ideia.",
-    "- Entre duas mudanças de escala, pelo menos 2,5 a 4,0 s. Em quem fala para a câmera o teto fica entre 1,10 e 1,16×, e nenhum estilo passa de 1,30×.",
+    "- Entre duas mudanças de escala, pelo menos 2,5 a 4,0 s. Em quem fala para a câmera o teto fica entre 1,10 e 1,16×, e nenhum estilo passa de 1,30×, fora o Lettering Gigante, em que a câmera vai do quadro aberto (1,00×) ao rosto (até 1,65×) porque a letra vive na cena.",
   ].join("\n"),
   captions: [
     "## 2. Legenda, tipografia e contraste local",
@@ -381,6 +382,8 @@ const BODY_SOURCES: Readonly<Record<SonySkill, string[]>> = {
   "melhoria-continua-edicao": ["skill:licoes-das-revisoes", "ref:erros-que-nao-voltam.md"],
   "recorte-de-pessoa": [],
   "edit-falando": ["skill:falando-premium-emocional"],
+  // Studied from a measured reference, with an engine of its own: nothing in the archive feeds it.
+  "lettering-gigante": [],
   "tela-dividida": ["skill:tela-dividida-premium"],
   "cortes-de-live": ["skill:cortes-de-live-premium"],
   "depoimento-em-shorts": ["skill:depoimento-em-9-shorts"],
@@ -2199,9 +2202,10 @@ function composeAgent(
     "",
     "## Portão de estilo",
     "",
-    `- Pedido de edição sem estilo decidido: mostre os modelos animados com \`present_video_templates\`${
+    `- Pedido de edição sem estilo decidido: mostre já na primeira resposta os modelos animados com \`present_video_templates\`, com o que você recomenda marcado${
       wiring.templates.length ? ` (${wiring.templates.map((t) => t.name).join("; ")})` : ""
     }, ou peça um vídeo ou link de referência e meça com \`analyze_reference_video\` antes de planejar.`,
+    "- Escolher é opcional: se a pessoa disser para você decidir, para seguir direto ou não perguntar, edite no estilo que você recomendou e não mostre o catálogo de novo.",
     "",
     "## Render na nuvem (Modal)",
     "",

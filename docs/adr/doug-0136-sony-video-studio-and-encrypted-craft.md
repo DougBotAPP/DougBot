@@ -231,3 +231,26 @@ the addendum of 2026-12-06 meant them to, and every one was refused: DougBot's o
   texts still never leave, and `DOUG_TEAM_TEXTS=off` still sends nothing.
 - `deploy/publish-image.sh` no longer publishes an image without the team (docs/adr/doug-0063-protected-house-material.md,
   addendum 2026-12-16).
+
+## Addendum 2026-12-28: the styles are shown before the first cut, in motion
+
+The catalog of editing styles existed and nobody saw it: in the last 229 runs of the house video editor,
+`present_video_templates` was called zero times. The tool sat in the on-demand `review` group, so the agent had to
+search for a tool it wasn't told it needed.
+
+- **Offered from the first turn.** `ToolDefinition.upFront` lists a tool among an agent's direct ones, for the model
+  loop and for CLI sessions alike. `present_video_templates` sets it for the agent made from the house's video editor
+  (`agents.house_template`); every other agent still finds it on demand.
+- **Choosing is optional.** The agent recommends one style and says why. The block has "Escolher por mim" (Choose for
+  me), which answers in the conversation like any choice, beside sending a reference. The recommended style comes
+  first, then the ones of its shape. This block is cut lower than others in a conversation (`STYLES_HEIGHT`), so the
+  first row shows with its buttons. No catalog when the request brings a style or a reference, nor twice for one request.
+- **Previews are real edits.** Each style is an animated WebP of 8 s, 18 fps and under 1 MB (held by
+  `packages/engine/test/video-templates.test.ts`), made with the style's own gestures instead of drawn placeholders, so
+  the script that drew those is gone. The people in them are from Mixkit's free video license, which allows
+  commercial use with no attribution; the 3D objects and the lettering are ours.
+- **A ninth style, `lettering-gigante`, with a camera of its own.** Words live in the scene, behind and around the
+  person, and the camera travels between the word (1.00×) and the face (up to 1.65×). It is the one style allowed past
+  the 1.30× ceiling and allowed to alternate scales: at most 28 moves a minute, 1.2 s apart (`SCENE_LETTERING` in
+  `video-templates.ts`, read by `check_video_edit`). Without the exception the checker would refuse the style for being
+  itself.

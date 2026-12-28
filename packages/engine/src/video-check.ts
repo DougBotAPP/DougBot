@@ -686,6 +686,9 @@ function modeCamera(mode: CameraPolicyMode): ReferenceCamera {
   }
 }
 
+const scaleOf = (limit: number, reference: ReferenceBlueprint) =>
+  round(Math.min(limit, reference.moves.maxScale + 0.05), 2);
+
 /** Reference first, then the house template, then the style the timeline names, then a talking head's. */
 export function videoCheckPolicy(
   reference: ReferenceBlueprint | null,
@@ -706,6 +709,10 @@ export function videoCheckPolicy(
     return {
       ...common,
       ...reference.camera,
+      // A style whose own camera goes past the ceiling (letterings in the scene) keeps what its reference measured.
+      ...(template && template.cameraPolicy.maxScale > CAMERA_SCALE_CEILING
+        ? { maxScale: Math.max(reference.camera.maxScale, scaleOf(template.cameraPolicy.maxScale, reference)) }
+        : {}),
       mode: reference.style,
       source: "reference",
       deduplicateBroll: !reference.cadence.reusesBroll,

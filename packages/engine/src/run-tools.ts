@@ -999,7 +999,7 @@ async function allBridgeTools(
         focusedCatalog,
         report: !!ctx.failureReport,
       };
-  const upFront = (name: string) => isSayNow(name) || (!answering && isSetGoal(name));
+  const upFront = (t: ToolDefinition) => isSayNow(t.name) || (!answering && (isSetGoal(t.name) || t.upFront === true));
   // Keep the gateway's cache order when the list fits. On overflow, even a long list
   // of connector directories must leave room for global discovery and turn controls.
   let ordered = tools;
@@ -1011,7 +1011,7 @@ async function allBridgeTools(
     const connectors: ToolDefinition[] = [];
     for (const t of tools) {
       if (t.name === ON_DEMAND_FIND || t.name === ON_DEMAND_USE) discovery.push(t);
-      else if (upFront(t.name)) controls.push(t);
+      else if (upFront(t)) controls.push(t);
       else if (directoryRole(t)) directories.push(t);
       else if (t.connectionId) connectors.push(t);
       else native.push(t);
@@ -1031,7 +1031,7 @@ async function allBridgeTools(
       if (run && !id.taskId && !answering && !asked && t.name === "run_code" && ctx.threadRootId) {
         tool.description = tool.description.replaceAll(ctx.threadRootId, SESSION_PLACEHOLDER);
       }
-      if (upFront(t.name)) tool.upFront = true;
+      if (upFront(t)) tool.upFront = true;
       const brief = answering && !asked && !t.connectionId && !isSensitive(t);
       return grouped(t, brief ? answerListing(tool) : tool);
     });

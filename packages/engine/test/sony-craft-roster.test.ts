@@ -42,7 +42,7 @@ import { zip } from "../src/zip";
 
 /*
  * The SONY's roster and the compiler of its craft (docs/adr/doug-0030-time-doug.md, doug-0063): the roster holds the
- * 22 house skills with frontmatter only, and `build-sony-craft.ts` turns an archive into texts that hold no name,
+ * 23 house skills with frontmatter only, and `build-sony-craft.ts` turns an archive into texts that hold no name,
  * contact, address or private path. The real archive is never here: the compiler is tested on a made-up one.
  */
 
@@ -54,7 +54,7 @@ const NEW_SKILLS = [
 ];
 
 describe("the SONY's roster", () => {
-  test("is the video lead with all 22 house skills, the four new ones right after the first two", () => {
+  test("is the video lead with all 23 house skills, the four new ones right after the first two", () => {
     const sony = dougAgent("sony");
     expect(sony).toMatchObject({
       name: "SONY",
@@ -66,7 +66,7 @@ describe("the SONY's roster", () => {
     expect(sony?.line).toContain("corte pela forma de onda");
     expect(sony?.skills).toEqual([...SONY_SKILLS]);
     expect(sony?.skills.slice(0, 6)).toEqual(["direcao-de-video", "corte-pela-forma-de-onda", ...NEW_SKILLS]);
-    expect(new Set(sony?.skills).size).toBe(22);
+    expect(new Set(sony?.skills).size).toBe(23);
     const house = dougSkills();
     expect(sony?.skills.filter((s) => !house.has(s))).toEqual([]);
     expect(sony?.thirdPartySkills.length).toBeGreaterThan(20);

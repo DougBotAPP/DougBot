@@ -11,6 +11,8 @@ export const MAX_LIVE_BLOCKS = 3;
  * grows. A taller page is cut with a fade and "Show all" opens it in place; its own screen shows it all.
  */
 export const INLINE_HEIGHT = 380;
+/** The editing styles go further: at 380 a style's video showed and the button that picks it did not. */
+export const STYLES_HEIGHT = 720;
 
 /**
  * Where a block may go: nowhere. Its page is the first load. Anything else would be how a page sends out what it

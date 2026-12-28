@@ -93,6 +93,8 @@ const CurrentUser = createContext<{ id: string; name: string } | null>(null);
 
 /** In the conversation a block is at most this tall; a taller one is cut with a fade until "Show all". */
 const INLINE_HEIGHT = 420;
+/** The editing styles go further: at 420 a style's video showed and the button that picks it did not. */
+const STYLES_HEIGHT = 760;
 
 type Sent = { text: string; at: string };
 /** What this person sent from a block and whether they opened it whole, kept while the conversation is open. */
@@ -190,7 +192,8 @@ export function SpecBlock({
     );
   }
 
-  const tall = !big && height > INLINE_HEIGHT;
+  const most = view.parts.some((p) => p.kind === "video_templates") ? STYLES_HEIGHT : INLINE_HEIGHT;
+  const tall = !big && height > most;
   const { next, reset } = view.scenarios ?? {};
   const openWhole = () => {
     reveal();
@@ -260,7 +263,7 @@ export function SpecBlock({
         ref={shown}
         className="live-block__view"
         data-cut={(tall && !open) || undefined}
-        style={big || !tall ? undefined : { height: open ? height : INLINE_HEIGHT }}
+        style={big || !tall ? undefined : { height: open ? height : most }}
       >
         <div
           ref={body}
@@ -808,38 +811,59 @@ function findCopyPart(list: BlockViewPart[]): Extract<BlockViewPart, { kind: "co
 
 /**
  * Editing styles side by side, each with its moving preview: "Usar estilo" answers the agent with the style's name and
- * id, and the row under them offers a reference video instead.
+ * id. Picking is optional, so the row under them leaves it to the agent or offers a reference video instead.
  */
 function VideoTemplates({ part: p }: { part: Extract<BlockViewPart, { kind: "video_templates" }> }) {
   const speak = useContext(Say);
-  const referenceKey = `${p.key}.reference`;
-  const referenceSaid = speak.said.has(referenceKey);
+  const others = [
+    { key: `${p.key}.choose`, icon: "sparkle" as const, label: p.words.choose, say: p.words.chooseSay },
+    ...(p.allowReference
+      ? [{ key: `${p.key}.reference`, icon: "upload" as const, label: p.words.reference, say: p.words.referenceSay }]
+      : []),
+  ];
   return (
     <div className="sb-vt">
       {p.label && <div className="spec-block__eyebrow">{p.label}</div>}
       {p.prompt && <p className="sb-vt__prompt">{p.prompt}</p>}
+      <div className="sb-vt__others">
+        {others.map((o) => {
+          const said = speak.said.has(o.key);
+          return (
+            <Button
+              key={o.key}
+              size="sm"
+              icon={said ? "check" : o.icon}
+              disabled={said || speak.busy}
+              onClick={() => speak.say(o.key, o.say)}
+            >
+              {said ? <SaidLabel /> : o.label}
+            </Button>
+          );
+        })}
+      </div>
       <ul className="sb-vt__grid">
         {p.items.map((item) => {
           const key = `${p.key}.${item.id}`;
           const said = speak.said.has(key);
           return (
-            <li key={item.id} className="sb-vt__card" data-recommended={item.recommended || undefined}>
-              <div className="sb-vt__media" data-aspect={item.aspect}>
-                <img className="sb-vt__backdrop" src={item.previewUrl} alt="" aria-hidden="true" loading="lazy" />
+            <li
+              key={item.id}
+              className="sb-vt__card"
+              data-aspect={item.aspect}
+              data-recommended={item.recommended || undefined}
+            >
+              <div className="sb-vt__media">
                 <img className="sb-vt__gif" src={item.previewUrl} alt={item.name} loading="lazy" decoding="async" />
-                <span className="sb-vt__aspect">{item.aspect}</span>
                 {item.recommended && <span className="sb-vt__pill">{p.words.recommended}</span>}
               </div>
               <div className="sb-vt__body">
                 <b className="sb-vt__name">{item.name}</b>
                 {item.summary && <p className="sb-vt__summary">{item.summary}</p>}
-                {item.tags.length > 0 && (
-                  <div className="sb-vt__tags">
-                    {item.tags.map((tag) => (
-                      <span key={tag}>{tag}</span>
-                    ))}
-                  </div>
-                )}
+                <div className="sb-vt__tags">
+                  {[item.aspect, ...item.tags].map((tag) => (
+                    <span key={tag}>{tag}</span>
+                  ))}
+                </div>
                 <div className="sb-vt__foot">
                   <Button
                     className="sb-vt__use"
@@ -857,19 +881,6 @@ function VideoTemplates({ part: p }: { part: Extract<BlockViewPart, { kind: "vid
           );
         })}
       </ul>
-      {p.allowReference && (
-        <div className="sb-vt__reference">
-          <Button
-            variant="ghost"
-            size="sm"
-            icon={referenceSaid ? "check" : "upload"}
-            disabled={referenceSaid || speak.busy}
-            onClick={() => speak.say(referenceKey, p.words.referenceSay)}
-          >
-            {referenceSaid ? <SaidLabel /> : p.words.reference}
-          </Button>
-        </div>
-      )}
     </div>
   );
 }

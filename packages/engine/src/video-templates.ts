@@ -1,12 +1,14 @@
+import { and, eq, schema } from "@dougbot/db";
 import type { BlockPart, BlockSpec, VideoTemplateAspect } from "@dougbot/ui/blocks/spec";
 import type { ArtifactContent, ArtifactDeps } from "./artifacts";
 import { createConversationArtifact } from "./artifacts";
-import type { ToolDefinition, ToolOutput, ToolSource } from "./tools/types";
+import type { ToolContext, ToolDefinition, ToolOutput, ToolSource } from "./tools/types";
 import { personCardPlace } from "./works";
 
 /**
  * The editing styles an agent offers before it edits a video: each one a skill of the house's editors, with a moving
- * preview the web app serves from `apps/web/public/video-templates/` (made by `scripts/generate-video-templates.py`).
+ * 8 s preview the web app serves from `apps/web/public/video-templates/` (their sources and licenses:
+ * docs/adr/doug-0136-sony-video-studio-and-encrypted-craft.md, addendum 2026-12-28).
  * The agent shows them as a live block (ADR 0113) and the person's pick comes back as their own message.
  */
 
@@ -65,8 +67,14 @@ export interface CameraPolicy {
   deduplicateBroll: boolean;
 }
 
-/** No style goes past this scale, whatever it asks for. */
+/** No style goes past this scale, whatever it asks for, but the one whose letterings live in the shot. */
 export const CAMERA_SCALE_CEILING = 1.3;
+/**
+ * The ceiling of a style where the letterings are part of the scene and the camera travels between them and the face:
+ * open at 1.0x and tight at about 1.6x, as measured on the reference it comes from. The tight framing needs a source
+ * with that much room (4K for a 1080 delivery).
+ */
+export const SCENE_LETTERING_SCALE_CEILING = 1.65;
 
 /** Someone talking to the camera: one framing, a scale change only with intent, never two alternating by themselves. */
 const TALKING_HEAD: CameraPolicy = {
@@ -92,6 +100,16 @@ const KINETIC: CameraPolicy = {
   maxScale: CAMERA_SCALE_CEILING,
 };
 
+/** Letterings in the scene: the camera opens for a word and closes on the face, phrase by phrase, never cutting. */
+const SCENE_LETTERING: CameraPolicy = {
+  ...TALKING_HEAD,
+  zoomByDefault: true,
+  allowAlternatingZoom: true,
+  maxPunchesPerMin: 28,
+  minPunchSpacingMs: 1200,
+  maxScale: SCENE_LETTERING_SCALE_CEILING,
+};
+
 const VERTICAL = { fps: 30, resolution: "1080x1920", targetLufs: -14, truePeakDbtp: -1 } as const;
 const WIDE = { fps: 30, resolution: "1920x1080", targetLufs: -14, truePeakDbtp: -1 } as const;
 const preview = (id: string) => `/video-templates/${id}.webp`;
@@ -110,7 +128,7 @@ export const VIDEO_TEMPLATES: readonly VideoTemplate[] = [
       bestFor: "Someone talking to camera, interviews and authority content",
     },
     aspect: "9:16",
-    durationPreviewSec: 5,
+    durationPreviewSec: 8,
     previewUrl: preview("edit-falando-premium"),
     skillSlug: "edit-falando",
     tags: ["Câmera virtual", "Lettering", "Motion blur", "Waveform"],
@@ -126,6 +144,34 @@ export const VIDEO_TEMPLATES: readonly VideoTemplate[] = [
     cameraPolicy: TALKING_HEAD,
   },
   {
+    id: "lettering-gigante",
+    pt: {
+      name: "Lettering Gigante",
+      summary: "Palavras enormes atrás da cabeça, em arco e no peito, com a câmera indo e voltando na fala.",
+      bestFor: "Anúncio de negócio local, convite, oferta e vídeo curto com energia",
+    },
+    en: {
+      name: "Giant Lettering",
+      summary: "Huge words behind the head, in an arc and on the chest, the camera moving in and out with the speech.",
+      bestFor: "Local business ads, invitations, offers and short videos with energy",
+    },
+    aspect: "9:16",
+    durationPreviewSec: 8,
+    previewUrl: preview("lettering-gigante"),
+    skillSlug: "lettering-gigante",
+    tags: ["Texto atrás da cabeça", "Câmera viva", "Motion blur", "Recorte"],
+    techniques: {
+      speedRamp: false,
+      smooth: true,
+      cameraMove: true,
+      lettering: true,
+      motionBlur: true,
+      waveformCut: true,
+    },
+    defaults: VERTICAL,
+    cameraPolicy: SCENE_LETTERING,
+  },
+  {
     id: "corte-live-viral",
     pt: {
       name: "Cortes de Live e Podcast",
@@ -138,7 +184,7 @@ export const VIDEO_TEMPLATES: readonly VideoTemplate[] = [
       bestFor: "Lives, podcasts and long interviews turned into shorts",
     },
     aspect: "9:16",
-    durationPreviewSec: 5,
+    durationPreviewSec: 8,
     previewUrl: preview("corte-live-viral"),
     skillSlug: "cortes-de-live",
     tags: ["Corte por onda", "Gancho", "Legenda por frase", "SFX"],
@@ -166,7 +212,7 @@ export const VIDEO_TEMPLATES: readonly VideoTemplate[] = [
       bestFor: "Ads, VSLs and launch videos that must look expensive",
     },
     aspect: "9:16",
-    durationPreviewSec: 5,
+    durationPreviewSec: 8,
     previewUrl: preview("edicao-3d-cinema"),
     skillSlug: "edicao-premium-3d",
     tags: ["Objetos 3D", "Câmera 3D", "Motion blur", "Modal GPU"],
@@ -194,7 +240,7 @@ export const VIDEO_TEMPLATES: readonly VideoTemplate[] = [
       bestFor: "Explainers with data, short lessons and comparisons",
     },
     aspect: "9:16",
-    durationPreviewSec: 5,
+    durationPreviewSec: 8,
     previewUrl: preview("tela-dividida-motion"),
     skillSlug: "tela-dividida",
     tags: ["Tela dividida", "Recorte", "Motion gráfico", "Legenda"],
@@ -222,7 +268,7 @@ export const VIDEO_TEMPLATES: readonly VideoTemplate[] = [
       bestFor: "Manifestos, openers and explainers with nobody on screen",
     },
     aspect: "16:9",
-    durationPreviewSec: 5,
+    durationPreviewSec: 8,
     previewUrl: preview("motion-kinetic-type"),
     skillSlug: "motion-premium-kinetic-type",
     tags: ["Kinetic type", "Speed ramp", "Smooth", "Motion blur"],
@@ -250,7 +296,7 @@ export const VIDEO_TEMPLATES: readonly VideoTemplate[] = [
       bestFor: "Stories, news and educational content with a magazine feel",
     },
     aspect: "9:16",
-    durationPreviewSec: 5,
+    durationPreviewSec: 8,
     previewUrl: preview("editorial-papel"),
     skillSlug: "motion-editorial-papel",
     tags: ["Textura papel", "Recortes", "Anotação à mão", "Ritmo"],
@@ -278,7 +324,7 @@ export const VIDEO_TEMPLATES: readonly VideoTemplate[] = [
       bestFor: "Launching a product, an app or a new feature",
     },
     aspect: "16:9",
-    durationPreviewSec: 5,
+    durationPreviewSec: 8,
     previewUrl: preview("promo-lancamento"),
     skillSlug: "filme-de-lancamento",
     tags: ["Speed ramp", "Interface real", "Cinema", "Sound design"],
@@ -306,7 +352,7 @@ export const VIDEO_TEMPLATES: readonly VideoTemplate[] = [
       bestFor: "Client testimonials, stories and short documentaries",
     },
     aspect: "16:9",
-    durationPreviewSec: 5,
+    durationPreviewSec: 8,
     previewUrl: preview("depoimento-historia"),
     skillSlug: "depoimento-em-shorts",
     tags: ["Multi-câmera", "J-cut", "LUT", "Arco narrativo"],
@@ -358,8 +404,8 @@ export const PRESENT_VIDEO_TEMPLATES_TOOL = "present_video_templates";
 
 const TITLE: Record<VideoTemplateLocale, string> = { pt: "Estilos de edição", en: "Editing styles" };
 const PROMPT: Record<VideoTemplateLocale, string> = {
-  pt: "Escolha um estilo para o seu vídeo.",
-  en: "Pick a style for your video.",
+  pt: "Qual tipo de edição combina com o seu vídeo? Se preferir, eu escolho.",
+  en: "Which kind of edit fits your video? I can choose for you.",
 };
 
 const str = (v: unknown) => (typeof v === "string" ? v : "");
@@ -403,6 +449,16 @@ const failed = (error: unknown): ToolOutput => ({
   isError: true,
 });
 
+/** The house's video editor: the styles are its first answer to an edit, so it never has to search for the tool. */
+async function editsVideo(ctx: ToolContext) {
+  const [agent] = await ctx.db
+    .select({ houseTemplate: schema.agents.houseTemplate })
+    .from(schema.agents)
+    .where(and(eq(schema.agents.orgId, ctx.orgId), eq(schema.agents.id, ctx.agentId)))
+    .limit(1);
+  return agent?.houseTemplate === "sony";
+}
+
 /**
  * `present_video_templates`: the styles as a live block under the agent's reply, the same way `show_block` puts one
  * there (`data.artifact`). No scope, like `show_block`: it only speaks in the agent's own conversation. Without the
@@ -413,7 +469,7 @@ export function createVideoTemplateToolSource(deps: ArtifactDeps | null): ToolSo
   const present: ToolDefinition = {
     name: PRESENT_VIDEO_TEMPLATES_TOOL,
     description:
-      "Show the editing styles a video can be made in, as cards with a moving preview each, so the person picks one before you edit. Use it when someone sends a video or asks for an edit and hasn't named a style. Their pick, or that they'll send a reference video, reaches you as their next message: end your turn after it.",
+      "Show the editing styles a video can be made in, as cards with a moving preview each, so the person can pick one before you edit. Use it on the first reply whenever someone sends a video or asks for an edit and hasn't named a style or sent a reference, always with the one you recommend. Picking is optional: their pick, that you should choose, or that they'll send a reference video reaches you as their next message. End your turn after it. If they say to go ahead or not to ask, don't show it again: edit in the style you recommend.",
     scope: "",
     inputSchema: {
       type: "object",
@@ -470,5 +526,11 @@ export function createVideoTemplateToolSource(deps: ArtifactDeps | null): ToolSo
       }
     },
   };
-  return { name: "video-templates", tools: async () => (deps ? [present] : []) };
+  return {
+    name: "video-templates",
+    async tools(ctx) {
+      if (!deps) return [];
+      return [(await editsVideo(ctx)) ? { ...present, upFront: true } : present];
+    },
+  };
 }

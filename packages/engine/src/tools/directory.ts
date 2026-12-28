@@ -767,14 +767,15 @@ const WORD_GROUP_OF: ReadonlyMap<string, string> = new Map(
  */
 export const DRIVE_TOOLS_BY_NAME: ReadonlySet<string> = new Set(["request_signature", "suggest_file"]);
 
-export const isCore = (tool: Pick<ToolDefinition, "name" | "scope" | "connectionId">) =>
-  !RARE_TOOLS.has(tool.name) && (CORE_GROUPS.has(toolGroupKey(tool)) || CORE_TOOLS.has(tool.name));
+export const isCore = (tool: Pick<ToolDefinition, "name" | "scope" | "connectionId" | "upFront">) =>
+  tool.upFront === true ||
+  (!RARE_TOOLS.has(tool.name) && (CORE_GROUPS.has(toolGroupKey(tool)) || CORE_TOOLS.has(tool.name)));
 
 /**
  * A core tool whose definition is the same in every run of the agent (`ToolSpec.stable`, the cached start of the
  * tool list): not the on-demand pair (it names what isn't loaded) nor `pass` (only a run nobody called gets it).
  */
-export const isStableTool = (tool: Pick<ToolDefinition, "name" | "scope" | "connectionId">) =>
+export const isStableTool = (tool: Pick<ToolDefinition, "name" | "scope" | "connectionId" | "upFront">) =>
   isCore(tool) &&
   !canDeferForAnswer(tool) &&
   tool.name !== ON_DEMAND_FIND &&

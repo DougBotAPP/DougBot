@@ -47,9 +47,24 @@ describe("a card of editing styles", () => {
       recommended: "Recomendado",
       reference: "Enviar vídeo de referência",
       referenceSay: "Vou enviar uma referência para você estudar o estilo.",
+      choose: "Escolher por mim",
+      chooseSay: "Pode escolher o estilo por mim e seguir com a edição.",
     });
     // No semicolon or em dash in what a person reads.
     for (const w of [...Object.values(part.words), ...part.items.map((x) => x.say)]) expect(w).not.toMatch(/[;—]/);
+  });
+
+  test("keeps the same shapes together, the recommended style's first", () => {
+    const wide = { aspect: "16:9" };
+    const order = (part: Record<string, unknown>) => {
+      const view = viewBlock(compileBlock(parseBlockSpec(spec(part))), {}, pt).parts[0];
+      if (view?.kind !== "video_templates") throw new Error("not a card of styles");
+      return view.items.map((x) => x.id);
+    };
+    const items = [item("a"), item("b", wide), item("c"), item("d", wide)];
+    expect(order({ items })).toEqual(["a", "c", "b", "d"]);
+    expect(order({ recommended: "d", items })).toEqual(["d", "b", "a", "c"]);
+    expect(order({ recommended: "c", items })).toEqual(["c", "a", "b", "d"]);
   });
 
   test("speaks English to an English reader, and can leave out the reference row", () => {

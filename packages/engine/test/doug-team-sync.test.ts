@@ -159,14 +159,14 @@ describe("syncHouseAgentSkills", () => {
     expect(second).toEqual({ created: 0, linked: 0, descriptions: 0 });
   });
 
-  test("provisions all 22 SONY house skills onto an existing house_template agent with none yet", async () => {
+  test("provisions all 23 SONY house skills onto an existing house_template agent with none yet", async () => {
     f = await setup();
     await f.db
       .update(schema.agents)
       .set({ houseTemplate: "sony", instructions: "" })
       .where(eq(schema.agents.id, f.agent.id));
     const expected = sony().skills.length;
-    expect(expected).toBe(22);
+    expect(expected).toBe(23);
 
     const res = await syncHouseAgentSkills(f.db);
     expect(res).toEqual({ created: expected, linked: expected, descriptions: 0 });

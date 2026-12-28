@@ -95,7 +95,7 @@ describe("rows that measure themselves come back at their size", () => {
     expect(spec).toContain(
       "const [sized, setSized] = useState(() => ({ key: sizeKey, height: keptSize(sizeKey) ?? 0 }));",
     );
-    expect(spec).toContain('unmeasured: { maxHeight: INLINE_HEIGHT + PAST_RULE, overflow: "hidden" },');
+    expect(spec).toContain("{ maxHeight: most + PAST_RULE }");
     expect(spec).toMatch(/keepSize\(sizeKey, next\);\s*setSized\(/);
   });
 

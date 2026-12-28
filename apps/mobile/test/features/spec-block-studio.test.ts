@@ -145,7 +145,9 @@ describe("Mobile creative & ops Live Block studio (ADR doug-0138)", () => {
       expect(mobileSpec).toContain(`case "${kind}":`);
     }
     expect(mobileSpec).toContain("keptHeightAfter");
-    expect(mobileSpec).toContain("capped ? (tall ? styles.cut : styles.unmeasured)");
+    expect(mobileSpec).toContain(
+      "capped ? [styles.cut, tall ? { height: most } : { maxHeight: most + PAST_RULE }] : undefined",
+    );
     expect(mobileStudio).toContain("ScheduleGridPart");
     expect(mobileStudio).toContain("ArtReviewPart");
     expect(mobileStudio).toContain("ScopeBuilderPart");
