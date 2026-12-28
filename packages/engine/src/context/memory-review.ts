@@ -1012,7 +1012,7 @@ export async function runMemoryReviewJob(
       instructionsSummary: agent.houseTemplate ? "" : agent.instructions.slice(0, 600),
     };
 
-    const { prompt, shownIds } = memoryReviewPrompt(
+    const { system, user, shownIds } = memoryReviewPrompt(
       profile,
       { memories, limit: MEMORY_ITEM_LIMIT, essentialChars },
       excerpt.messages,
@@ -1034,8 +1034,8 @@ export async function runMemoryReviewJob(
       model: resolved.model,
       credentialId: resolved.credentialId,
       kind: "summary",
-      system: "You review agent conversations and output one strict JSON object. Never use tools.",
-      messages: [{ role: "user", content: prompt }],
+      system: [{ text: system, cache: true }],
+      messages: [{ role: "user", content: user }],
       maxTokens: 2048,
     });
 

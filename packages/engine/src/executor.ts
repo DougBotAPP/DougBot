@@ -10445,10 +10445,14 @@ async function executeRunInner(
                     ...(await judging.gather(record)),
                     ...(transcript.goal ? { goal: transcript.goal } : {}),
                     runKind: "routine",
-                    onLearn: (signal) => {
-                      learned = signal;
-                    },
-                    onLearnFailed: (error) => reportJudgeLearn(judge, error),
+                    ...(!reviewActive
+                      ? {
+                          onLearn: (signal) => {
+                            learned = signal;
+                          },
+                          onLearnFailed: (error) => reportJudgeLearn(judge, error),
+                        }
+                      : {}),
                     onGap: (g) => {
                       routineGap = g;
                     },
@@ -10478,7 +10482,7 @@ async function executeRunInner(
           return fail("brain_interrupted: empty_after_error", { code: "empty_after_error" });
         }
         // After the verdict's own step, so the run's steps keep their order.
-        if (decision.outcome === "done") learnLater(decision);
+        if (decision.outcome === "done" && !reviewActive) learnLater(decision);
         // A result it claimed that no call produced stays out of its record (ADR 0167).
         const kept = [transcript.routineRecord, decision.rule === "unbacked" ? "" : record]
           .filter(Boolean)
@@ -11021,10 +11025,14 @@ async function executeRunInner(
                     ...(noConductJudges
                       ? {}
                       : {
-                          onLearn: (signal) => {
-                            learned = signal;
-                          },
-                          onLearnFailed: (error) => reportJudgeLearn(judgeHere, error),
+                          ...(!reviewActive
+                            ? {
+                                onLearn: (signal) => {
+                                  learned = signal;
+                                },
+                                onLearnFailed: (error) => reportJudgeLearn(judgeHere, error),
+                              }
+                            : {}),
                           onGap: (g) => {
                             turnGap = g;
                           },
@@ -11098,7 +11106,7 @@ async function executeRunInner(
           ...(decision.outcome === "continue" ? { nudged: nudgedAs ?? (plan.missionId ? "mission_ask" : "ask") } : {}),
         }),
       );
-      if (decision.outcome !== "continue") learnLater(decision);
+      if (decision.outcome !== "continue" && !reviewActive) learnLater(decision);
       if (decision.outcome === "interrupted") {
         // An empty turn after unrecovered failures must never end `done` or close its background work as "Concluído"
         // (ADR 0121 addendum 2026-11-30). For background work on a computer brain, pause and wait for the computer

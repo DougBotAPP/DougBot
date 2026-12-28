@@ -209,15 +209,18 @@ function skillRules(automatic: boolean, canCreate: boolean): string[] {
   ];
 }
 
+export const MEMORY_REVIEW_SYSTEM_HEADER =
+  "You review agent conversations and output one strict JSON object. Never use tools.";
+
 export function memoryReviewPrompt(
   agent: ReviewAgentProfile,
   base: MemoryReviewPromptBase,
   messages: readonly ReviewChatMessage[],
   skillInput?: SkillReviewInput,
-): { prompt: string; shownIds: Set<string> } {
+): { system: string; user: string; prompt: string; shownIds: Set<string> } {
   const { shown, notShown } = selectReviewedMemories(base.memories, messages);
   const shownIds = new Set(shown.map((m) => m.id));
-  const prompt = [
+  const rules = [
     "You keep the long-term memory of the agent in this profile. Read the chat below and decide which memories to add, update or forget, so that the agent knows them in later chats. You cannot use tools here.",
     ...(skillInput ? skillRules(skillInput.automatic, skillInput.canCreate) : []),
     skillInput ? "Then decide the memories. Memory rules:" : "Rules:",
@@ -242,6 +245,8 @@ export function memoryReviewPrompt(
     skillInput
       ? `Answer only one JSON object: {"skill":null|{"action":"create","signal":"correction"|"technique"|"outdated_skill","name":"...","message":"..."}|{"action":"update"|"note","skillId":"...","signal":"correction"|"technique"|"outdated_skill","name":"...","message":"..."},"operations":[{"type":"add","text":"...","inclusion":"essential"|"searchable","kind"?:"fact"|"preference"|"decision"|"lesson"},{"type":"update","memoryId":"...","text":"...","inclusion"?:"essential"|"searchable"},{"type":"forget","memoryId":"..."}]}, with at most ${REVIEW_OPERATION_LIMIT} operations, at most ${MEMORY_TEXT_MAX_CHARS} characters in each text, and at most ${SKILL_SUGGESTION_MESSAGE_MAX} characters in the message.`
       : `Answer only one JSON object: {"operations":[{"type":"add","text":"...","inclusion":"essential"|"searchable","kind"?:"fact"|"preference"|"decision"|"lesson"},{"type":"update","memoryId":"...","text":"...","inclusion"?:"essential"|"searchable"},{"type":"forget","memoryId":"..."}]}, with at most ${REVIEW_OPERATION_LIMIT} operations and at most ${MEMORY_TEXT_MAX_CHARS} characters in each text.`,
+  ].join("\n");
+  const user = [
     "<agent_profile>",
     promptJson({
       name: redactForReview(agent.name),
@@ -292,7 +297,8 @@ export function memoryReviewPrompt(
     promptJson(formatReviewTranscript(agent.name, messages)),
     "</chat>",
   ].join("\n");
-  return { prompt, shownIds };
+  const system = `${MEMORY_REVIEW_SYSTEM_HEADER}\n${rules}`;
+  return { system, user, prompt: `${rules}\n${user}`, shownIds };
 }
 
 /** Extracts the first balanced JSON object from raw model output (handling markdown code fences). */
