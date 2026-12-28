@@ -1,5 +1,19 @@
 import { MCP_TOOLS_MAX, PERMISSION_TOOL, type PubSub } from "@dougbot/adapters";
-import { and, type Database, type Executor, eq, inArray, isNotNull, isNull, type SQL, schema, sql } from "@dougbot/db";
+import {
+  and,
+  type Database,
+  type Executor,
+  eq,
+  gte,
+  inArray,
+  isNotNull,
+  isNull,
+  lte,
+  or,
+  type SQL,
+  schema,
+  sql,
+} from "@dougbot/db";
 import { linkRunActions, publishMessageActions } from "./agent-actions";
 import { announceAgentStatus, followWork } from "./agent-status";
 import { openApprovalCard, publishApproval, supersedeApprovals } from "./approvals";
@@ -890,13 +904,25 @@ async function locate(db: Database, id: BridgeIdentity): Promise<Located> {
         "focusedCatalog",
         "failureReport",
       ),
+      meta: messages.meta,
+      triggerFound: sql<boolean>`${messages.id} is not null`,
     })
     .from(agentRuns)
+    .leftJoin(
+      messages,
+      and(
+        eq(messages.orgId, agentRuns.orgId),
+        eq(messages.id, agentRuns.triggerMessageId),
+        or(eq(agentRuns.trigger, "dm"), eq(agentRuns.background, true)),
+        gte(messages.createdAt, sql`${agentRuns.createdAt} - interval '24 hours'`),
+        lte(messages.createdAt, sql`${agentRuns.createdAt} + interval '5 minutes'`),
+      ),
+    )
     .where(and(eq(agentRuns.id, id.runId), eq(agentRuns.orgId, id.orgId), eq(agentRuns.agentId, id.agentId)));
   if (!located) throw new NotFoundError("Run not found");
   const { run, transcript } = located;
-  let meta: Message["meta"] | null = null;
-  if (run.trigger === "dm" || run.background) {
+  let meta: Message["meta"] | null = located.meta;
+  if (!located.triggerFound && (run.trigger === "dm" || run.background)) {
     const loadMeta = (window?: SQL) =>
       db
         .select({ meta: messages.meta })
