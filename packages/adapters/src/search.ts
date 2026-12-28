@@ -236,9 +236,6 @@ export function createPostgresSearchResolver(db: Database): SearchIndexResolver 
     body: t.body,
     sourceCreatedAt: t.sourceCreatedAt,
   };
-  // By id nothing is sorted, so the body is cut there. 300 characters hold at least the
-  // snippet's 300 UTF-16 units, so `toHit` still cuts the same text.
-  const shownById = { ...shown, body: sql<string>`left(${t.body}, ${sql.raw(String(SNIPPET_LENGTH))})` };
   type ShownRow = Pick<typeof t.$inferSelect, keyof typeof shown>;
   // Older pgvector (0.7 and before) has no iterative scans: its vector queries run without them.
   let iterative: Promise<boolean> | undefined;
@@ -323,9 +320,9 @@ export function createPostgresSearchResolver(db: Database): SearchIndexResolver 
         },
         async delete(refs) {
           if (refs.length === 0) return;
-          if (refs.length === 1) {
-            const r = refs[0]!;
-            await db.delete(t).where(and(eq(t.orgId, orgId), eq(t.kind, r.kind), eq(t.sourceId, r.sourceId)));
+          const [first] = refs;
+          if (refs.length === 1 && first) {
+            await db.delete(t).where(and(eq(t.orgId, orgId), eq(t.kind, first.kind), eq(t.sourceId, first.sourceId)));
             return;
           }
           const byKind = new Map<string, string[]>();

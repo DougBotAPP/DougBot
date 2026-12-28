@@ -110,7 +110,10 @@ describe("a card never leaves the schedule (docs/adr/doug-0065-cards-stay.md)", 
     expect(cards).toHaveLength(1);
     expect(cards[0]).toMatchObject({ id: adopted.id, list: week.id, item: "up-1", task: task?.id });
     expect((await portalTaskOf(f.db, f.org.id, adopted.id))?.id).toBe(task?.id ?? "");
-    const [twinNow] = await f.db.select().from(schema.issues).where(eq(schema.issues.id, twin?.id ?? ""));
+    const [twinNow] = await f.db
+      .select()
+      .from(schema.issues)
+      .where(eq(schema.issues.id, twin?.id ?? ""));
     expect(twinNow?.status).toBe("canceled");
   });
 
