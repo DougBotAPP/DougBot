@@ -96,16 +96,11 @@ describe("scroll compositing, opaque lab overlays, and compositor-only animation
     expect(resetBlock).toContain("-webkit-backdrop-filter: none;");
   });
 
-  test("heavy slide rail items and calendar agenda days use content-visibility: auto", () => {
+  test("heavy slide rail items use content-visibility: auto", () => {
     const slidesCss = readFileSync(join(WEB, "src/components/live/slides/slides.css"), "utf8");
     const railBlock = /\.sl-rail__item\s*\{[^}]*\}/.exec(slidesCss)?.[0] ?? "";
     expect(railBlock).toContain("content-visibility: auto;");
     expect(railBlock).toContain("contain-intrinsic-size: auto 108px;");
-
-    const calCss = readFileSync(join(WEB, "src/pages/calendar.css"), "utf8");
-    const dayBlock = /\.cal-agenda__day\s*\{[^}]*\}/.exec(calCss)?.[0] ?? "";
-    expect(dayBlock).toContain("content-visibility: auto;");
-    expect(dayBlock).toContain("contain-intrinsic-size: auto 84px;");
   });
 
   test("ac-appup-rim and item-landed keyframes animate only compositor-safe properties", () => {

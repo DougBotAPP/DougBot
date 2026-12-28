@@ -2,23 +2,11 @@ import { useLayoutEffect, useRef } from "react";
 import { cx } from "../cx";
 import { cropFor, type PersonRecipe, renderPerson } from "./engine.js";
 
-let drawable: boolean | undefined;
-/** Whether this environment has a 2D canvas (asked once). Without one, a portrait shows as its image. */
-export function canDrawPortraits(): boolean {
-  if (drawable === undefined) {
-    try {
-      drawable = typeof document !== "undefined" && Boolean(document.createElement("canvas").getContext?.("2d"));
-    } catch {
-      drawable = false;
-    }
-  }
-  return drawable;
-}
-
-/** Forgets whether a canvas draws, so a test that gives the DOM one (or takes it away) is asked again. */
-export function resetCanDrawPortraits(): void {
-  drawable = undefined;
-}
+/**
+ * Kept as a test hook for suites that stub `HTMLCanvasElement.prototype.getContext`.
+ * `Avatar` now detects prototype swaps directly, so no cached flag needs clearing here.
+ */
+export function resetCanDrawPortraits(): void {}
 
 /**
  * A person's pixel portrait (ADR 0166), filling its box: the face alone up to
