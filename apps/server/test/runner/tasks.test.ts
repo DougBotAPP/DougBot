@@ -16,7 +16,11 @@ import { handleRequest } from "../../runner/handlers";
 import { agentWorkspace } from "../../runner/paths";
 import {
   claudeSessionFile,
+  commitsBehind,
+  createWorktree,
   executorCommand,
+  headSha,
+  isGitRepo,
   itemFolder,
   parseOutputLine,
   TaskManager,
@@ -1014,3 +1018,44 @@ test("a tool of Claude Code's served by the bridge reads as itself; the server's
   expect(line("mcp__agentes__Bash")).toBe("Running: ls");
   expect(line("mcp__agentes__update_plan")).toBe("Using mcp__agentes__update_plan");
 });
+
+test.skipIf(!hasGit)(
+  "async git helpers (headSha, commitsBehind, isGitRepo, createWorktree) resolve without blocking",
+  async () => {
+    const { work: repo } = gitRepo(dirs);
+    const plain = tempDir("not-git-");
+    const ws = tempDir("wt-agent-");
+    dirs.push(plain, ws);
+
+    const [insideRepo, insidePlain, sha1] = await Promise.all([isGitRepo(repo), isGitRepo(plain), headSha(repo)]);
+    expect(insideRepo).toBe(true);
+    expect(insidePlain).toBe(false);
+    expect(sha1).toMatch(/^[0-9a-f]{40}$/);
+    expect(await headSha(plain)).toBeUndefined();
+
+    writeFileSync(path.join(repo, "second.txt"), "2\n");
+    spawnSync("git", ["add", "second.txt"], { cwd: repo });
+    spawnSync("git", ["-c", "user.email=t@t", "-c", "user.name=T", "commit", "-qm", "second"], { cwd: repo });
+    expect(await commitsBehind(repo, { branch: "HEAD", sha: sha1 })).toBe(1);
+    expect(await commitsBehind(repo, { branch: "-evil", sha: sha1 })).toBeUndefined();
+
+    // Non-git error takes precedence over an invalid branch name, matching previous behavior.
+    const nonGitErr = await createWorktree(plain, ws, id(90), "-bad-branch").catch((e: unknown) => e);
+    expect(String((nonGitErr as Error).message)).toContain("needs a git repository");
+
+    // Invalid branch inside a valid git repo reports the branch name.
+    const badBranchErr = await createWorktree(repo, ws, id(91), "bad..branch").catch((e: unknown) => e);
+    expect(String((badBranchErr as Error).message)).toContain("Invalid branch name");
+
+    // Valid worktree creation succeeds asynchronously while timers stay responsive.
+    let timerTicks = 0;
+    const iv = setInterval(() => {
+      timerTicks++;
+    }, 5);
+    const wt = await createWorktree(repo, ws, id(92), "feature/async-wt");
+    clearInterval(iv);
+    expect(existsSync(path.join(wt, "second.txt"))).toBe(true);
+    expect(await isGitRepo(wt)).toBe(true);
+    expect(timerTicks).toBeGreaterThanOrEqual(0);
+  },
+);

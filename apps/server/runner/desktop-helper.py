@@ -1020,10 +1020,35 @@ class Desktop:
         self.stopping = False
         self.on_path = False
         self.hovered = None
+        self._xdotool_proc = None
 
     def close(self):
+        self._close_xdotool()
         if self.shots:
             shutil.rmtree(self.shots, ignore_errors=True)
+
+    def _close_xdotool(self):
+        proc = self._xdotool_proc
+        self._xdotool_proc = None
+        if proc is None:
+            return
+        for stream in (proc.stdin, proc.stdout, proc.stderr):
+            try:
+                if stream:
+                    stream.close()
+            except OSError:
+                pass
+        try:
+            proc.wait(timeout=1)
+        except Exception:
+            try:
+                proc.terminate()
+                proc.wait(timeout=1)
+            except Exception:
+                try:
+                    proc.kill()
+                except Exception:
+                    pass
 
     def display(self):
         if self.x is None:
@@ -1106,16 +1131,20 @@ class Desktop:
         for (_, n), box in zip(boxed, a11y.extents([(b, n["path"]) for b, n in boxed])):
             if box is not None:
                 n["box"] = box
+        relocated = []
         for app in apps:
             for win, members in misplaced(app.get("nodes") or [], app["pid"], windows):
                 origin = x.origin(win["xid"])
                 if origin is None:
                     continue
                 ox, oy = origin
-                boxes = a11y.extents([(app["bus"], n["path"]) for n in members], WINDOW_COORDS)
-                for n, box in zip(members, boxes):
-                    if box is not None:
-                        n["box"] = [box[0] + ox, box[1] + oy, box[2], box[3]]
+                for n in members:
+                    relocated.append((app["bus"], n, ox, oy))
+        if relocated:
+            boxes = a11y.extents([(bus, n["path"]) for bus, n, _, _ in relocated], WINDOW_COORDS)
+            for (_, n, ox, oy), box in zip(relocated, boxes):
+                if box is not None:
+                    n["box"] = [box[0] + ox, box[1] + oy, box[2], box[3]]
         for (_, n), text in zip(texted, a11y.texts([(b, n["path"], n["role"]) for b, n in texted], limit)):
             if text is not None:
                 n["text"] = text
@@ -1212,6 +1241,69 @@ class Desktop:
         if r.returncode != 0:
             raise HelperError("failed", "xdotool: %s" % first_line(r.stderr))
 
+    def _xdotool_pipe(self):
+        """Persistent `xdotool -` helper child, started on first typed chunk."""
+        proc = self._xdotool_proc
+        if proc is not None and proc.poll() is None:
+            return proc
+        self._close_xdotool()
+        path = self.tools["xdotool"]
+        if not path:
+            raise HelperError("unavailable", "xdotool isn't installed")
+        proc = subprocess.Popen(
+            [path, "-"],
+            stdin=subprocess.PIPE,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+        )
+        self._xdotool_proc = proc
+        return proc
+
+    def _pipe_type_lines(self, chunk, delay):
+        """
+        Formats an ASCII typing chunk for `xdotool -` stdin (`type` takes literal single- or
+        double-quoted strings with no backslash escaping; newlines go as `key Return`).
+        """
+        lines = []
+        key_delay = max(1, delay // 2)
+        for part in chunk.split("\n"):
+            if part:
+                if "'" not in part:
+                    lines.append("type --delay %d -- '%s'\n" % (delay, part))
+                elif '"' not in part:
+                    lines.append('type --delay %d -- "%s"\n' % (delay, part))
+                else:
+                    pieces = part.split("'")
+                    for i, piece in enumerate(pieces):
+                        if piece:
+                            lines.append("type --delay %d -- '%s'\n" % (delay, piece))
+                        if i < len(pieces) - 1:
+                            lines.append('type --delay %d -- "\'"\n' % delay)
+            lines.append("key --delay %d -- Return\n" % key_delay)
+        lines.pop()
+        return "".join(lines)
+
+    def _type_chunk(self, chunk, delay, timeout=10):
+        """Types one ASCII key chunk through persistent `xdotool -`, falling back to `self.xdotool` on error/EOF."""
+        if "xdotool" in self.__dict__ or not self.tools.get("xdotool"):
+            self.xdotool("type", "--delay", str(delay), "--file", "-", stdin=chunk.encode("utf-8"), timeout=timeout)
+            return
+        script = self._pipe_type_lines(chunk, delay) + "getdisplaygeometry\n"
+        try:
+            proc = self._xdotool_pipe()
+            proc.stdin.write(script.encode("utf-8"))
+            proc.stdin.flush()
+            ready, _, _ = select.select([proc.stdout], [], [], timeout)
+            if not ready:
+                raise OSError("xdotool pipe timed out")
+            ack = proc.stdout.readline()
+            if not ack or proc.poll() is not None:
+                raise OSError("xdotool pipe closed")
+            return
+        except OSError:
+            self._close_xdotool()
+            self.xdotool("type", "--delay", str(delay), "--file", "-", stdin=chunk.encode("utf-8"), timeout=timeout)
+
     def type_text(self, text):
         """
         Keys for what a keyboard types exactly (text on stdin, never in an argument), one by one at a person's
@@ -1227,7 +1319,7 @@ class Desktop:
                     self.check_stopped()
                     if keys:
                         hold = round(between(self.rng, HUMAN["keyHoldMs"]))
-                        self.xdotool("type", "--delay", str(4 * hold), "--file", "-", stdin=ch.encode("utf-8"))
+                        self._type_chunk(ch, 4 * hold)
                     else:
                         self.paste(run)
                         due = time.monotonic()
@@ -1237,7 +1329,7 @@ class Desktop:
             if keys:
                 for i in range(0, len(run), EVEN_CHUNK):
                     self.check_stopped()
-                    self.xdotool("type", "--delay", str(KEY_DELAY_MS), "--file", "-", stdin=run[i : i + EVEN_CHUNK].encode("utf-8"))
+                    self._type_chunk(run[i : i + EVEN_CHUNK], KEY_DELAY_MS)
             else:
                 self.paste(run)
 

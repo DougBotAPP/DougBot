@@ -706,4 +706,68 @@ describe("the organization's repositories", () => {
     );
     expect(listing).toEqual({ connected: false, accounts: [], truncated: false });
   });
+
+  test("paginates pages 2..5 in parallel and lists multiple installations with bounded concurrency (<= 6)", async () => {
+    f = await setup();
+    const installCount = 8;
+    await f.db.insert(schema.githubAppInstallations).values(
+      Array.from({ length: installCount }, (_, i) => ({
+        orgId: f.org.id,
+        installationId: 100 + i,
+        accountLogin: `org-${i}`,
+        accountType: "Organization",
+      })),
+    );
+    await createApiKeyConnection(depsOf(f), f.owner.id, f.org.id, { connector: "github", apiKey: "ghp_multi" });
+
+    let pageInFlight = 0;
+    let maxPageInFlight = 0;
+    let instInFlight = 0;
+    let maxInstInFlight = 0;
+
+    const fetch = (async (input: string | URL | Request) => {
+      const url = String(input);
+      if (url.startsWith(`${API}/user/repos`)) {
+        const page = Number(new URL(url).searchParams.get("page") ?? "1");
+        if (page > 1) {
+          pageInFlight++;
+          maxPageInFlight = Math.max(maxPageInFlight, pageInFlight);
+          await Bun.sleep(20);
+          pageInFlight--;
+        }
+        // Pages 1 and 2 are full (100 repos), page 3 has 15 repos, pages 4..5 empty -> truncated must be false.
+        if (page === 1 || page === 2) {
+          return Response.json(Array.from({ length: 100 }, (_, i) => repo(`user-acct/r-${page}-${i}`)));
+        }
+        if (page === 3) {
+          return Response.json(Array.from({ length: 15 }, (_, i) => repo(`user-acct/r-3-${i}`)));
+        }
+        return Response.json([]);
+      }
+      const tokenMatch = url.match(/\/app\/installations\/(\d+)\/access_tokens$/);
+      if (tokenMatch) {
+        instInFlight++;
+        maxInstInFlight = Math.max(maxInstInFlight, instInFlight);
+        await Bun.sleep(20);
+        instInFlight--;
+        return Response.json({ token: `ghs_${tokenMatch[1]}` }, { status: 201 });
+      }
+      if (url.startsWith(`${API}/installation/repositories`)) {
+        return Response.json({ repositories: [repo("shared/repo")] });
+      }
+      return new Response("unexpected", { status: 500 });
+    }) as typeof globalThis.fetch;
+
+    const deps = { db: f.db, connectors: depsOf(f), app: APP, github: { apiUrl: API, fetch } };
+    const listing = await listOrgRepositories(deps, f.owner.id, f.org.id);
+    expect(maxPageInFlight).toBeGreaterThan(1);
+    expect(maxInstInFlight).toBeGreaterThan(1);
+    expect(maxInstInFlight).toBeLessThanOrEqual(6);
+    expect(listing.truncated).toBe(false);
+    const userAcct = listing.accounts.find((a) => a.login === "user-acct");
+    expect(userAcct?.repositories).toHaveLength(215);
+    expect(listing.accounts.find((a) => a.login === "shared")?.repositories.map((r) => r.fullName)).toEqual([
+      "shared/repo",
+    ]);
+  });
 });

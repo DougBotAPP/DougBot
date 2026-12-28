@@ -83,7 +83,7 @@ import {
 import { commitPathspecs, excludeLocally, git, gitWhy } from "./mission-worktree";
 import { isInside, resolveForAgent } from "./paths";
 import type { Spawn } from "./scope-gate";
-import { type ChildProcess, spawn, spawnOutliving, spawnSync } from "./spawn";
+import { type ChildProcess, spawn, spawnOutliving } from "./spawn";
 import { adoptStateDir } from "./state-dir";
 
 export { excludeLocally };
@@ -1181,9 +1181,9 @@ export class TaskManager {
     const missionRoot = cwd;
     if (typeof req.branch === "string" && req.branch.trim() !== "") {
       const repo = cwd;
-      if (executor === "shell" || isGitRepo(cwd)) {
+      if (executor === "shell" || (await isGitRepo(cwd))) {
         branch = req.branch.trim();
-        cwd = createWorktree(cwd, folder, taskId, branch);
+        cwd = await createWorktree(cwd, folder, taskId, branch);
         if (missionTask) where = `Your branch: ${branch} (in its own worktree).`;
       } else {
         // No git (images, documents, files for the Drive): no branch, its own subfolder so parallel items never collide.
@@ -1201,8 +1201,10 @@ export class TaskManager {
       typeof req.commit?.message === "string" && req.commit.message.trim()
         ? req.commit.message.trim().slice(0, COMMIT_MESSAGE_MAX)
         : undefined;
-    const startSha = commitMessage ? headSha(cwd) : undefined;
-    const baseBehind = req.baseCheck ? commitsBehind(cwd, req.baseCheck) : undefined;
+    const [startSha, baseBehind] = await Promise.all([
+      commitMessage ? headSha(cwd) : Promise.resolve(undefined),
+      req.baseCheck ? commitsBehind(cwd, req.baseCheck) : Promise.resolve(undefined),
+    ]);
     // Claude Code resumes a session it has (this folder, or any project folder), else starts it with that id. On an
     // account its sessions are in the account's folder: one with none there has none to resume.
     let resume = req.resume === true;
@@ -1240,7 +1242,7 @@ export class TaskManager {
       const settingsFile = path.join(dir, "settings.json");
       // The rules for the folder it runs in: branches, commits and pushes only in a git repository.
       const given = typeof req.mission?.rules === "string" ? req.mission.rules : "";
-      const rules = given && !isGitRepo(cwd) ? MISSION_RULES_NO_GIT : given;
+      const rules = given && !(await isGitRepo(cwd)) ? MISSION_RULES_NO_GIT : given;
       if (executor === "claude") {
         const config = claudeMcpConfig({
           command: this.opts.mcp.command,
@@ -1468,7 +1470,7 @@ export class TaskManager {
       ...(branch ? { branch } : {}),
       command,
       ...(baseBehind !== undefined ? { baseBehind } : {}),
-      ...(hosted ? { host: { cwd, where, git: isGitRepo(cwd), maxSeconds } satisfies HostedTask } : {}),
+      ...(hosted ? { host: { cwd, where, git: await isGitRepo(cwd), maxSeconds } satisfies HostedTask } : {}),
     };
   }
 
@@ -1947,27 +1949,22 @@ const COMMIT_TIMEOUT_MS = 10 * 60_000;
 const SHA = /^[0-9a-f]{7,64}$/;
 
 /** `git rev-parse HEAD` in `cwd`; undefined outside git or before the first commit. */
-export function headSha(cwd: string): string | undefined {
-  const r = spawnSync("git", ["rev-parse", "--verify", "-q", "HEAD^{commit}"], {
-    cwd,
-    encoding: "utf8",
-    windowsHide: true,
-  });
-  const sha = !r.error && r.status === 0 ? r.stdout.trim() : "";
+export async function headSha(cwd: string): Promise<string | undefined> {
+  const r = await git(cwd, ["rev-parse", "--verify", "-q", "HEAD^{commit}"]);
+  const sha = r.code === 0 ? r.stdout.trim() : "";
   return SHA.test(sha) ? sha : undefined;
 }
 
 /** `TaskStart.baseCheck`: commits `branch` has beyond `sha` (`git rev-list --count`); undefined when git can't say. */
-export function commitsBehind(cwd: string, check: { branch?: unknown; sha?: unknown }): number | undefined {
+export async function commitsBehind(
+  cwd: string,
+  check: { branch?: unknown; sha?: unknown },
+): Promise<number | undefined> {
   const branch = typeof check.branch === "string" ? check.branch.trim() : "";
   const sha = typeof check.sha === "string" ? check.sha.trim() : "";
   if (!branch || branch.startsWith("-") || branch.length > 200 || !SHA.test(sha)) return undefined;
-  const r = spawnSync("git", ["rev-list", "--count", `${sha}..${branch}`, "--"], {
-    cwd,
-    encoding: "utf8",
-    windowsHide: true,
-  });
-  const n = !r.error && r.status === 0 ? Number(r.stdout.trim()) : Number.NaN;
+  const r = await git(cwd, ["rev-list", "--count", `${sha}..${branch}`, "--"]);
+  const n = r.code === 0 ? Number(r.stdout.trim()) : Number.NaN;
   return Number.isInteger(n) && n >= 0 ? n : undefined;
 }
 
@@ -2015,9 +2012,9 @@ export async function commitChanges(
 }
 
 /** Whether `cwd` is inside a git work tree (false when git isn't installed). */
-export function isGitRepo(cwd: string): boolean {
-  const r = spawnSync("git", ["rev-parse", "--is-inside-work-tree"], { cwd, encoding: "utf8", windowsHide: true });
-  return !r.error && r.status === 0 && r.stdout.trim() === "true";
+export async function isGitRepo(cwd: string): Promise<boolean> {
+  const r = await git(cwd, ["rev-parse", "--is-inside-work-tree"]);
+  return r.code === 0 && r.stdout.trim() === "true";
 }
 
 /**
@@ -2040,11 +2037,11 @@ export function itemFolder(repo: string, branch: string, taskId: string): string
 }
 
 /** A branch name git accepts, or a clear refusal. */
-function checkBranch(cwd: string, branch: string) {
+async function checkBranch(cwd: string, branch: string): Promise<void> {
   if (branch.length > 200 || branch.startsWith("-"))
     throw new RunnerError("bad_request", `Invalid branch name ${branch}`);
-  const r = spawnSync("git", ["check-ref-format", "--branch", branch], { cwd, encoding: "utf8", windowsHide: true });
-  if (r.status !== 0) throw new RunnerError("bad_request", `Invalid branch name ${branch}`);
+  const r = await git(cwd, ["check-ref-format", "--branch", branch]);
+  if (r.code !== 0) throw new RunnerError("bad_request", `Invalid branch name ${branch}`);
 }
 
 /**
@@ -2052,20 +2049,28 @@ function checkBranch(cwd: string, branch: string) {
  * repository at `cwd`; `.worktrees/` is excluded locally so it never shows as
  * untracked. Returns the new worktree's path.
  */
-export function createWorktree(cwd: string, folder: string, taskId: string, branch: string): string {
-  const inside = spawnSync("git", ["rev-parse", "--is-inside-work-tree"], { cwd, encoding: "utf8", windowsHide: true });
-  if (inside.error) throw new RunnerError("bad_request", "git is not installed on this computer");
-  if (inside.status !== 0 || inside.stdout.trim() !== "true") {
+export async function createWorktree(cwd: string, folder: string, taskId: string, branch: string): Promise<string> {
+  const [inside, branchErr] = await Promise.all([
+    git(cwd, ["rev-parse", "--is-inside-work-tree"]),
+    checkBranch(cwd, branch).then(
+      () => null,
+      (err: unknown) => err,
+    ),
+  ]);
+  if (inside.code === null && !inside.timedOut && inside.stderr.includes("git is not installed")) {
+    throw new RunnerError("bad_request", "git is not installed on this computer");
+  }
+  if (inside.code !== 0 || inside.stdout.trim() !== "true") {
     throw new RunnerError(
       "bad_request",
       "A shell task with a branch needs a git repository: the task's folder isn't one (start it without a branch)",
     );
   }
-  checkBranch(cwd, branch);
+  if (branchErr) throw branchErr;
   const target = path.join(folder, ".worktrees", taskId);
   mkdirSync(path.dirname(target), { recursive: true });
-  const add = spawnSync("git", ["worktree", "add", "-b", branch, target], { cwd, encoding: "utf8", windowsHide: true });
-  if (add.status !== 0) {
+  const add = await git(cwd, ["worktree", "add", "-b", branch, target]);
+  if (add.code !== 0) {
     throw new RunnerError("bad_request", `git worktree add failed: ${(add.stderr || add.stdout).trim().slice(0, 500)}`);
   }
   excludeLocally(cwd, ".worktrees/");

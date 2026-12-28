@@ -9,9 +9,20 @@ import { type MachineCaller, MachineRequestError } from "../machine-hub";
 import { MachineOfflineError } from "../machines";
 import { type NotificationDeps, notify } from "../notifications";
 import { can, requireActiveMembership, requireChangePermission, requirePermission } from "../organizations";
+import { resolvePermissions } from "../permissions";
 import { BROWSER_HANDOFF_TOPIC, type PageMove, pageCommand } from "./handoff";
 
-const { agents, agentRuns, browserProfiles, browserProfileGrants, machines, organizationMembers, users } = schema;
+const {
+  agents,
+  agentRuns,
+  browserProfiles,
+  browserProfileGrants,
+  machines,
+  orgRoles,
+  organizationMemberRoles,
+  organizationMembers,
+  users,
+} = schema;
 
 /** An agent's turn lasts this long after its last command (ADR 0110 §4). */
 export const PROFILE_TURN_MS = 2 * 60_000;
@@ -523,14 +534,43 @@ export async function requestBrowserProfile(deps: NotificationDeps, actorId: str
     throw new ForbiddenError("Only an admin or the agent's owner can ask for a profile");
   }
   if (agent.machineId) await requireSingleMode(deps.db, orgId, agent.machineId);
-  const members = await deps.db
-    .select({ userId: organizationMembers.userId, role: organizationMembers.role })
-    .from(organizationMembers)
-    .where(eq(organizationMembers.orgId, orgId));
+  // Bulk load active members (not blocked, not pending deletion) + org roles in parallel, evaluating
+  // `can(..., "manage_connectors")` in memory with exact parity to `requireActiveMembership` (org standing already verified above).
+  const [members, roles, memberRoles] = await Promise.all([
+    deps.db
+      .select({ userId: organizationMembers.userId, role: organizationMembers.role })
+      .from(organizationMembers)
+      .innerJoin(users, eq(users.id, organizationMembers.userId))
+      .where(and(eq(organizationMembers.orgId, orgId), isNull(users.blockedAt), isNull(users.deletionDueAt))),
+    deps.db
+      .select({ id: orgRoles.id, kind: orgRoles.kind, permissions: orgRoles.permissions })
+      .from(orgRoles)
+      .where(eq(orgRoles.orgId, orgId)),
+    deps.db
+      .select({ userId: organizationMemberRoles.userId, roleId: organizationMemberRoles.roleId })
+      .from(organizationMemberRoles)
+      .where(eq(organizationMemberRoles.orgId, orgId)),
+  ]);
+  const everyoneKeys: string[] = [];
+  const rolePerms = new Map<string, readonly string[]>();
+  for (const r of roles) {
+    if (r.kind === "everyone") everyoneKeys.push(...r.permissions);
+    else rolePerms.set(r.id, r.permissions);
+  }
+  const userKeys = new Map<string, string[]>();
+  for (const mr of memberRoles) {
+    const perms = rolePerms.get(mr.roleId);
+    if (!perms || perms.length === 0) continue;
+    const list = userKeys.get(mr.userId);
+    if (list) list.push(...perms);
+    else userKeys.set(mr.userId, [...perms]);
+  }
   const deciders: string[] = [];
   for (const m of members) {
-    const them = await requireActiveMembership(deps.db, m.userId, orgId).catch(() => null);
-    if (them && can(them, "manage_connectors")) deciders.push(m.userId);
+    const own = userKeys.get(m.userId);
+    const keys = own ? [...everyoneKeys, ...own] : everyoneKeys;
+    const permissions = resolvePermissions(m.role === "owner", keys);
+    if (can({ permissions }, "manage_connectors")) deciders.push(m.userId);
   }
   await notify(deps, {
     orgId,

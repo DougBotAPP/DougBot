@@ -3,6 +3,7 @@ import { CODEX_WINDOWS_PROTOCOL, orgTopic } from "@dougbot/adapters";
 import { eq, schema } from "@dougbot/db";
 import {
   agentHoldsFor,
+  createAgent,
   createAgentRuns,
   endHold,
   insertMessage,
@@ -14,6 +15,7 @@ import {
   takeHold,
   updateSandboxSettings,
 } from "../src";
+import { reconcileHolds } from "../src/machine-holds";
 import { addMember, type Fixture, setup } from "./fixtures";
 import { connectedComputer, type FakeRunnerOptions, fakeRunner } from "./machine-fixtures";
 
@@ -336,4 +338,102 @@ test("only on a Linux computer whose runner knows it, each agent its own user; i
   await connectedComputer(f, { hello: SYSTEM }, "Server");
   expect(await names()).toContain("keep_running");
   expect(KEEP_RUNNING_GUIDANCE).not.toMatch(/sleep|paus|turn(s|ed)? off|awake/i);
+});
+
+test("reconcileHolds batch-loads agents, batches ended holds and runs keep.start/keep.end with bounded concurrency", async () => {
+  const t = await holdsSetup();
+  const agents = [f.agent];
+  for (let i = 1; i < 5; i++) {
+    agents.push(
+      await createAgent(
+        f.db,
+        f.owner.id,
+        f.org.id,
+        { name: `Bot ${i}`, handle: `bot${i}`, credentialId: f.credential.id },
+        { model: "claude-sonnet-5-5" },
+      ),
+    );
+  }
+  const future = new Date(Date.now() + 86_400_000);
+  const past = new Date(Date.now() - 60_000);
+
+  // Seed 10 time holds (to retake), 3 browser holds (to end as restarted), and 2 expired holds across 5 agents.
+  const retakeIds: string[] = [];
+  const restartedIds: string[] = [];
+  const expiredIds: string[] = [];
+  for (let i = 0; i < 10; i++) {
+    const id = Bun.randomUUIDv7();
+    retakeIds.push(id);
+    await f.db.insert(schema.machineHolds).values({
+      id,
+      orgId: f.org.id,
+      machineId: t.paired.machineId,
+      agentId: agents[i % agents.length]?.id as string,
+      what: `Timer ${i}`,
+      why: "keep running",
+      until: future,
+      browser: false,
+    });
+  }
+  for (let i = 0; i < 3; i++) {
+    const id = Bun.randomUUIDv7();
+    restartedIds.push(id);
+    await f.db.insert(schema.machineHolds).values({
+      id,
+      orgId: f.org.id,
+      machineId: t.paired.machineId,
+      agentId: agents[i % agents.length]?.id as string,
+      what: `Browser ${i}`,
+      why: "dashboard",
+      until: future,
+      browser: true,
+    });
+  }
+  for (let i = 0; i < 2; i++) {
+    const id = Bun.randomUUIDv7();
+    expiredIds.push(id);
+    await f.db.insert(schema.machineHolds).values({
+      id,
+      orgId: f.org.id,
+      machineId: t.paired.machineId,
+      agentId: agents[i % agents.length]?.id as string,
+      what: `Expired ${i}`,
+      why: "old",
+      until: past,
+      browser: false,
+    });
+  }
+  const staleIds = Array.from({ length: 10 }, () => Bun.randomUUIDv7());
+
+  let inFlight = 0;
+  let maxInFlight = 0;
+  const started: string[] = [];
+  const ended: string[] = [];
+  const call = async (_machineId: string, req: { op: string; holdId?: string }) => {
+    inFlight++;
+    maxInFlight = Math.max(maxInFlight, inFlight);
+    await Bun.sleep(15);
+    inFlight--;
+    if (req.op === "keep.start" && req.holdId) started.push(req.holdId);
+    if (req.op === "keep.end" && req.holdId) ended.push(req.holdId);
+    return {};
+  };
+
+  await reconcileHolds({ db: f.db, pubsub: f.pubsub, call: call as never }, t.paired.machineId, {
+    live: staleIds,
+    ended: [],
+  });
+
+  expect(maxInFlight).toBeGreaterThan(1);
+  expect(maxInFlight).toBeLessThanOrEqual(8);
+  expect(started.sort()).toEqual(retakeIds.sort());
+  expect(ended.sort()).toEqual(staleIds.sort());
+
+  const rows = await t.holds();
+  for (const id of retakeIds) expect(rows.find((r) => r.id === id)?.endedAt).toBeNull();
+  for (const id of restartedIds) expect(rows.find((r) => r.id === id)?.endReason).toBe("restarted");
+  for (const id of expiredIds) expect(rows.find((r) => r.id === id)?.endReason).toBe("expired");
+
+  const audits = await f.db.select().from(schema.auditLog).where(eq(schema.auditLog.action, "machine.hold_ended"));
+  expect(audits).toHaveLength(restartedIds.length + expiredIds.length);
 });

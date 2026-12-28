@@ -325,6 +325,9 @@ async function readCall(db: Database, id: string, now = Date.now()): Promise<Sto
 
 /** A call's announcement carries it whole when it fits the pub/sub's payload; else the app reads it (`tabCallFor`). */
 const INLINE_BYTES = 6000;
+/** Expired `tab-call:*` rows are swept at most once a minute per DB, off the RPC critical path. */
+const CALL_CLEANUP_INTERVAL_MS = 60_000;
+const lastCallCleanupAt = new WeakMap<Database, number>();
 
 export interface TabCallDeps {
   db: Database;
@@ -341,17 +344,23 @@ export async function callTab(
   input: { orgId: string; userId: string; link: TabLink; call: TabCall; timeoutMs: number; signal?: AbortSignal },
 ): Promise<Extract<TabReply, { ok: true }>> {
   const now = deps.now ?? Date.now;
+  const ts = now();
   const id = randomUUID();
   const stored: StoredCall = { orgId: input.orgId, userId: input.userId, linkId: input.link.linkId, call: input.call };
-  // Old calls go as new ones come: the table keeps only the calls of the last few minutes.
-  await deps.db
-    .delete(schema.verifications)
-    .where(and(like(schema.verifications.identifier, `${CALL}%`), lt(schema.verifications.expiresAt, new Date(now()))));
+  // Old calls go periodically in the background: never block every RPC on a prefix-scan DELETE.
+  const prevCleanup = lastCallCleanupAt.get(deps.db) ?? Number.NEGATIVE_INFINITY;
+  if (ts - prevCleanup >= CALL_CLEANUP_INTERVAL_MS || ts < prevCleanup) {
+    lastCallCleanupAt.set(deps.db, ts);
+    void deps.db
+      .delete(schema.verifications)
+      .where(and(like(schema.verifications.identifier, `${CALL}%`), lt(schema.verifications.expiresAt, new Date(ts))))
+      .catch(() => undefined);
+  }
   await deps.db.insert(schema.verifications).values({
     id: randomUUID(),
     identifier: callKey(id),
     value: JSON.stringify(stored),
-    expiresAt: new Date(now() + input.timeoutMs + 30_000),
+    expiresAt: new Date(ts + input.timeoutMs + 30_000),
   });
   const reply = await new Promise<TabReply | null>((resolve) => {
     let done = false;
@@ -425,10 +434,15 @@ export async function answerTabCall(
   const c = await readCall(deps.db, input.id);
   if (!c || c.orgId !== input.orgId || c.userId !== input.userId || c.reply) return false;
   const reply = tabReplyOf(input.reply);
-  if (JSON.stringify(reply).length > REPLY_BYTES) return false;
+  const replyJson = JSON.stringify(reply);
+  if (replyJson.length > REPLY_BYTES) return false;
+  // Embed the already-serialized `replyJson` directly so large (up to 4 MB) replies are only stringified once.
+  const { reply: _existing, ...rest } = c;
+  const envelope = JSON.stringify(rest);
+  const value = `${envelope.slice(0, -1)},"reply":${replyJson}}`;
   await deps.db
     .update(schema.verifications)
-    .set({ value: JSON.stringify({ ...c, reply }), updatedAt: new Date() })
+    .set({ value, updatedAt: new Date() })
     .where(eq(schema.verifications.identifier, callKey(input.id)));
   await deps.pubsub.publish(tabReplyTopic(input.id), { type: "tab.reply" });
   return true;

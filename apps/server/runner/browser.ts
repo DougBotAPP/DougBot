@@ -345,6 +345,8 @@ const COMMANDS = new Set([
 
 /** Commands that only look: they need an open browser and must not launch a blank one. */
 const READS = new Set(["snapshot", "get", "is", "screenshot", "pdf", "console", "errors"]);
+/** Post-action/read commands that `batchIn` coalesces into a single `agent-browser batch` invocation. */
+const COALESCE_COMMANDS = new Set(["eval", "wait", "snapshot", "get", "is"]);
 /**
  * A command that acts on the page: what a page that died since refuses, or what it died under. A look or a wait
  * acts on nothing, and a tolerated command's failure is one the server ignores, as it ignores a look's or a wait's
@@ -1403,9 +1405,9 @@ export const NAME_CONTROLS = `(() => {
       if (text && !ligature) continue;
       if (!text && e.querySelector('img[alt]:not([alt=""])')) continue;
       const byId = (id) => (root.getElementById ? root.getElementById(id) : null) || document.getElementById(id);
-      let label = clean(clean(e.getAttribute("aria-describedby")).split(" ").map((id) => (id && byId(id) ? byId(id).textContent : "")).join(" "));
+      let label = clean(clean(e.getAttribute("aria-describedby")).split(" ").map((id) => { const el = id ? byId(id) : null; return el ? el.textContent : ""; }).join(" "));
       for (const a of TIPS) if (!label) label = clean(e.getAttribute(a));
-      if (!label) label = clean(e.querySelector("svg title") && e.querySelector("svg title").textContent);
+      if (!label) { const svgTitle = e.querySelector("svg title"); label = clean(svgTitle && svgTitle.textContent); }
       if (!label) continue;
       e.setAttribute("aria-label", label.slice(0, 150));
       named++;
@@ -2587,8 +2589,12 @@ export class BrowserManager {
         );
         const told = (acts ? (this.takeCrash(session, true) ?? this.takeBlocked(session)) : null) ?? done;
         d.step = "tabs";
+        const knownUrl =
+          prepared.command !== "tab" && done.success && isRecord(done.data) && typeof done.data.url === "string"
+            ? done.data.url
+            : undefined;
         // A tab command's numbers are the ones the agent was given: nothing closes under them.
-        return { ...told, ...(await this.tabsNow(session, prepared.command === "tab" ? "none" : "all")) };
+        return { ...told, ...(await this.tabsNow(session, prepared.command === "tab" ? "none" : "all", knownUrl)) };
       } finally {
         if (!person) session.agentRunning = Math.max(0, (session.agentRunning ?? 1) - 1);
         opening.close();
@@ -2707,42 +2713,147 @@ export class BrowserManager {
       };
       const opening = this.vaultOpening(actor, session);
       session.agentRunning = (session.agentRunning ?? 0) + 1;
+      let knownUrl: string | undefined;
+      let urlVerifiedAllowed = false;
+      let disallowedAfterSettle: string | null = null;
+      const canCoalesce = (p: Prepared & { tolerate: boolean }) =>
+        COALESCE_COMMANDS.has(p.command) && (p.command !== "eval" || p.tolerate);
+      const runSingle = async (p: Prepared & { tolerate: boolean }): Promise<boolean> => {
+        if (signal?.aborted || d.signal.aborted) return false;
+        const acts = actsOnPage(p);
+        if (acts && died()) return false;
+        if (acts) acted = answers.length;
+        if (disallowedAfterSettle) {
+          answers.push({ success: false, data: null, error: disallowedAfterSettle });
+          return false;
+        }
+        let answer: BrowserAnswer;
+        try {
+          answer = await this.perform(
+            agent,
+            session,
+            p,
+            allowed,
+            req.link,
+            desktop,
+            signal,
+            setup,
+            { actor, opening },
+            call.signal,
+          );
+        } catch (err) {
+          // Nothing ran yet: refused as a whole (its error code reaches the server).
+          if (answers.length === 0) throw err;
+          // Something already ran: its answers are kept; this command failed and the batch stops.
+          answers.push({
+            success: false,
+            data: null,
+            error: (err instanceof Error ? err.message : String(err)).slice(0, 2000),
+          });
+          if (acted >= 0) died();
+          return false;
+        }
+        answers.push(answer);
+        if (p.command !== "tab" && answer.success && isRecord(answer.data) && typeof answer.data.url === "string") {
+          knownUrl = answer.data.url;
+        } else if (!READS.has(p.command)) {
+          knownUrl = undefined;
+        }
+        urlVerifiedAllowed =
+          allowed.length > 0 &&
+          answer.success &&
+          !READS.has(p.command) &&
+          !(p.tolerate && (p.command === "eval" || p.command === "wait"));
+        // A person took control: nothing more of it runs, a step that tolerates failing either.
+        if (call.signal.aborted && !answer.success) return false;
+        if ((acted >= 0 && (died() || blocked())) || (!answer.success && !p.tolerate)) return false;
+        return true;
+      };
       try {
-        for (const p of prepared) {
+        for (let i = 0; i < prepared.length; ) {
           if (signal?.aborted || d.signal.aborted) break;
-          const acts = actsOnPage(p);
-          if (acts && died()) break;
-          if (acts) acted = answers.length;
-          let answer: BrowserAnswer;
-          try {
-            answer = await this.perform(
-              agent,
-              session,
-              p,
-              allowed,
-              req.link,
-              desktop,
-              signal,
-              setup,
-              { actor, opening },
-              call.signal,
-            );
-          } catch (err) {
-            // Nothing ran yet: refused as a whole (its error code reaches the server).
-            if (answers.length === 0) throw err;
-            // Something already ran: its answers are kept; this command failed and the batch stops.
-            answers.push({
-              success: false,
-              data: null,
-              error: (err instanceof Error ? err.message : String(err)).slice(0, 2000),
-            });
-            if (acted >= 0) died();
+          if (disallowedAfterSettle) {
+            answers.push({ success: false, data: null, error: disallowedAfterSettle });
             break;
           }
-          answers.push(answer);
-          // A person took control: nothing more of it runs, a step that tolerates failing either.
-          if (call.signal.aborted && !answer.success) break;
-          if ((acted >= 0 && (died() || blocked())) || (!answer.success && !p.tolerate)) break;
+          // Collect a contiguous chunk of coalescable post-action/read commands.
+          // End the chunk at the first non-tolerated command (inclusive) so nothing after a failing command executes,
+          // and with an allowlist split before READS so we verify the URL before reading any off-list page.
+          const chunk: (Prepared & { tolerate: boolean })[] = [];
+          if (canCoalesce(prepared[i] as Prepared & { tolerate: boolean })) {
+            let hasNonRead = false;
+            for (let j = i; j < prepared.length; j++) {
+              const p = prepared[j] as Prepared & { tolerate: boolean };
+              if (!canCoalesce(p)) break;
+              const isRead = READS.has(p.command);
+              if (allowed.length > 0 && hasNonRead && isRead) break;
+              if (!isRead) hasNonRead = true;
+              chunk.push(p);
+              if (!p.tolerate) break;
+            }
+          }
+          const shouldCoalesce = chunk.length >= 2 || (chunk.length === 1 && chunk[0]?.command === "snapshot");
+          if (!shouldCoalesce) {
+            const p = prepared[i] as Prepared & { tolerate: boolean };
+            i++;
+            if (!(await runSingle(p))) break;
+            continue;
+          }
+          const isLastChunk = i + chunk.length >= prepared.length;
+          const outcome = await this.runCoalescedBatch(
+            agent,
+            session,
+            chunk,
+            allowed,
+            req.link,
+            desktop,
+            signal,
+            setup,
+            call.signal,
+            isLastChunk,
+            urlVerifiedAllowed,
+          );
+          if (outcome.fallback) {
+            let ok = true;
+            for (const p of chunk) {
+              if (!(await runSingle(p))) {
+                ok = false;
+                break;
+              }
+            }
+            i += chunk.length;
+            if (!ok) break;
+            continue;
+          }
+          if (outcome.url) knownUrl = outcome.url;
+          if (outcome.urlVerifiedAllowed !== undefined) urlVerifiedAllowed = outcome.urlVerifiedAllowed;
+          let stopped = false;
+          for (let k = 0; k < outcome.answers.length; k++) {
+            const answer = outcome.answers[k] as BrowserAnswer;
+            const p = chunk[k] as Prepared & { tolerate: boolean };
+            answers.push(answer);
+            if (call.signal.aborted && !answer.success) {
+              stopped = true;
+              break;
+            }
+            if ((acted >= 0 && (died() || blocked())) || (!answer.success && !p.tolerate)) {
+              stopped = true;
+              break;
+            }
+          }
+          i += chunk.length;
+          if (outcome.disallowed) {
+            if (i < prepared.length) {
+              disallowedAfterSettle = outcome.disallowed;
+            } else {
+              // Last chunk left allowed sites: report refusal in place of its trailing tolerated answer.
+              if (answers.length > 0)
+                answers[answers.length - 1] = { success: false, data: null, error: outcome.disallowed };
+              else answers.push({ success: false, data: null, error: outcome.disallowed });
+              break;
+            }
+          }
+          if (stopped || outcome.stopped) break;
         }
       } finally {
         session.agentRunning = Math.max(0, (session.agentRunning ?? 1) - 1);
@@ -2750,7 +2861,7 @@ export class BrowserManager {
         opening.close();
       }
       d.step = "tabs";
-      const tabs = await this.tabsNow(session);
+      const tabs = await this.tabsNow(session, "all", knownUrl);
       return {
         answers,
         ...withSetup(setup),
@@ -2761,6 +2872,143 @@ export class BrowserManager {
       session.calls.delete(call);
       if (session.deadline === d) session.deadline = undefined;
     });
+  }
+
+  /**
+   * Executes a contiguous run of `{eval, wait, snapshot, get, is}` commands in one `agent-browser batch --json --omit-command`
+   * invocation (injecting `["eval", NAME_CONTROLS]` before each `snapshot`, and appending `["get", "url"]` when needed
+   * for allowlist verification or `tidyTabs`). Returns `{ fallback: true }` if the batch response isn't usable so
+   * `batchIn` cleanly falls back to individual `perform()` calls.
+   */
+  private async runCoalescedBatch(
+    agent: AgentScope,
+    session: Session,
+    chunk: (Prepared & { tolerate: boolean })[],
+    allowed: string[],
+    link: unknown,
+    desktop: boolean,
+    signal: AbortSignal | undefined,
+    setup: BrowserSetup,
+    taken: AbortSignal,
+    isLastChunk: boolean,
+    alreadyVerifiedAllowed: boolean,
+  ): Promise<{
+    fallback?: boolean;
+    stopped?: boolean;
+    answers: BrowserAnswer[];
+    url?: string;
+    urlVerifiedAllowed?: boolean;
+    disallowed?: string;
+  }> {
+    if (taken.aborted) return { answers: [TOOK_OVER], stopped: true };
+    session.allowed = allowed;
+    const stops = signal ? AbortSignal.any([signal, taken]) : taken;
+    const first = chunk[0] as Prepared & { tolerate: boolean };
+    const startsWithRead = READS.has(first.command);
+    const hasRead = chunk.some((p) => READS.has(p.command));
+    if (startsWithRead) {
+      if (!(await this.browserOpen(session, stops))) {
+        return { answers: [{ success: false, data: null, error: BROWSER_NOT_OPEN }], stopped: true };
+      }
+      if (allowed.length > 0 && !alreadyVerifiedAllowed) {
+        const left = await this.leftAllowedSites(session, allowed, stops);
+        if (left) return { answers: [{ success: false, data: null, error: left }], stopped: true };
+      }
+    } else {
+      await this.ensureOwnChrome(agent, session, desktop, allowed, false, setup);
+    }
+    if (chunk.some((p) => !NO_PAGE.has(p.command))) {
+      await this.foreground(session, stops);
+    }
+    if (taken.aborted) return { answers: [TOOK_OVER], stopped: true };
+    const subCommands: string[][] = [];
+    const stepIndexes: number[] = [];
+    for (const p of chunk) {
+      if (p.command === "snapshot") subCommands.push(["eval", NAME_CONTROLS]);
+      stepIndexes.push(subCommands.length);
+      subCommands.push([p.command, ...p.args]);
+    }
+    const needUrl = allowed.length > 0 || (isLastChunk && Boolean(session.chrome && this.counters.has(session.chrome)));
+    const urlIndex = needUrl ? subCommands.length : -1;
+    if (needUrl) subCommands.push(["get", "url"]);
+    if (session.deadline) session.deadline.step = chunk[chunk.length - 1]?.command ?? "batch";
+    const timeoutMs = chunk.reduce((sum, p) => sum + p.timeoutMs, 0);
+    const out = await this.run(session, ["batch", "--json", "--omit-command"], {
+      timeoutMs,
+      stdin: JSON.stringify(subCommands),
+      ...(stops ? { signal: stops } : {}),
+    });
+    if (taken.aborted && !out.success) return { answers: [TOOK_OVER], stopped: true };
+    const results = batchResults(out);
+    if (!results || results.length < subCommands.length) return { fallback: true, answers: [] };
+    let url: string | undefined;
+    if (urlIndex >= 0) {
+      const ur = results[urlIndex];
+      if (isRecord(ur) && ur.success === true && isRecord(ur.result) && typeof ur.result.url === "string") {
+        url = ur.result.url;
+      }
+    }
+    if (allowed.length > 0 && url && !domainAllowed(url, allowed)) {
+      const left = await this.leaveDisallowedSite(session, url, allowed);
+      if (hasRead) {
+        // Never return off-list page content read inside the batch.
+        const outAnswers: BrowserAnswer[] = [];
+        for (let k = 0; k < chunk.length; k++) {
+          const p = chunk[k] as Prepared & { tolerate: boolean };
+          if (READS.has(p.command)) {
+            outAnswers.push({ success: false, data: null, error: left });
+            return { answers: outAnswers, stopped: true };
+          }
+          const r = results[stepIndexes[k] as number];
+          outAnswers.push(
+            isRecord(r)
+              ? {
+                  success: r.success === true,
+                  data: r.result ?? null,
+                  ...(typeof r.error === "string" && r.error ? { error: r.error } : {}),
+                }
+              : { success: false, data: null, error: out.error ?? `Couldn't ${p.command}` },
+          );
+        }
+        return { answers: outAnswers, stopped: true };
+      }
+      // Settle/wait chunk ended on a disallowed site: keep settle answers and refuse the next step without reading it.
+      const settleAnswers = chunk.map((p, k) => {
+        const r = results[stepIndexes[k] as number];
+        const answer: BrowserAnswer = isRecord(r)
+          ? {
+              success: r.success === true,
+              data: r.result ?? null,
+              ...(typeof r.error === "string" && r.error ? { error: r.error } : {}),
+            }
+          : { success: false, data: null, error: out.error ?? `Couldn't ${p.command}` };
+        session.aliveAt = answer.success ? this.now() : null;
+        this.noteAct(session, p.command, p.args, answer, link);
+        return answer;
+      });
+      return { answers: settleAnswers, disallowed: left, urlVerifiedAllowed: false };
+    }
+    const answers: BrowserAnswer[] = [];
+    for (let k = 0; k < chunk.length; k++) {
+      const p = chunk[k] as Prepared & { tolerate: boolean };
+      const r = results[stepIndexes[k] as number];
+      const answer: BrowserAnswer = isRecord(r)
+        ? {
+            success: r.success === true,
+            data: r.result ?? null,
+            ...(typeof r.error === "string" && r.error ? { error: r.error } : {}),
+          }
+        : { success: false, data: null, error: out.error ?? `Couldn't ${p.command}` };
+      session.aliveAt = answer.success ? this.now() : null;
+      this.noteAct(session, p.command, p.args, answer, link);
+      answers.push(answer);
+      if (!answer.success && !p.tolerate) break;
+    }
+    return {
+      answers,
+      ...(url ? { url } : {}),
+      urlVerifiedAllowed: allowed.length > 0 && Boolean(url),
+    };
   }
 
   /**
@@ -2895,23 +3143,44 @@ export class BrowserManager {
       }
       const file = path.join(dir, `${randomUUID()}.jpg`);
       try {
-        const shot = await this.run(
-          session,
-          ["screenshot", file, "--annotate", "--screenshot-format", "jpeg", "--screenshot-quality", "70"],
-          { timeoutMs: QUICK_TIMEOUT_MS, ...(signal ? { signal } : {}) },
-        );
+        const shotCmd = ["screenshot", file, "--annotate", "--screenshot-format", "jpeg", "--screenshot-quality", "70"];
+        const measureCmd = ["eval", "[innerWidth, innerHeight, location.href]"];
+        const runOpts = { timeoutMs: QUICK_TIMEOUT_MS, ...(signal ? { signal } : {}) };
+        const batched = await this.run(session, ["batch", "--json", "--omit-command"], {
+          ...runOpts,
+          stdin: JSON.stringify([shotCmd, measureCmd]),
+        });
+        const items = batchResults(batched);
+        let shot: BrowserAnswer;
+        let sizedData: unknown = null;
+        let url: string | null = null;
+        if (items && items.length >= 1 && isRecord(items[0])) {
+          const s0 = items[0];
+          shot = {
+            success: s0.success === true,
+            data: s0.result ?? null,
+            ...(typeof s0.error === "string" && s0.error ? { error: s0.error } : {}),
+          };
+          if (shot.success && items.length >= 2 && isRecord(items[1]) && items[1].success === true) {
+            sizedData = items[1].result ?? null;
+            const arr = isRecord(sizedData) && Array.isArray(sizedData.result) ? sizedData.result : null;
+            if (arr && typeof arr[2] === "string" && arr[2]) url = arr[2];
+          }
+        } else {
+          shot = await this.run(session, shotCmd, runOpts);
+        }
         if (!shot.success) throw new RunnerError("internal", (shot.error ?? "Couldn't take the picture").slice(0, 400));
         const bytes = await readFile(file);
         const size = jpegSize(bytes);
         if (!size) throw new RunnerError("internal", "The picture isn't a JPEG");
-        const sized = await this.run(session, ["eval", "[innerWidth, innerHeight]"], {
-          timeoutMs: QUICK_TIMEOUT_MS,
-          ...(signal ? { signal } : {}),
-        });
-        const url = await this.pageUrl(session, signal);
+        if (sizedData === null) {
+          const sized = await this.run(session, ["eval", "[innerWidth, innerHeight]"], runOpts);
+          sizedData = sized.data;
+        }
+        if (!url) url = await this.pageUrl(session, signal);
         return {
           data: bytes.toString("base64"),
-          ...captureDetails(size, shot.data, sized.data),
+          ...captureDetails(size, shot.data, sizedData),
           ...(url ? { url } : {}),
         };
       } finally {
@@ -3075,7 +3344,8 @@ export class BrowserManager {
     session.aliveAt = answer.success ? this.now() : null;
     this.noteAct(session, command, args, answer, link);
     // After anything that may move the page (a click, a tab switch, a new tab…): still on an allowed site?
-    if (allowed.length > 0 && !READS.has(command)) {
+    // Tolerated internal settle/wait steps don't navigate; the action before and the read after validate allowedDomains.
+    if (allowed.length > 0 && !READS.has(command) && !(p.tolerate && (command === "eval" || command === "wait"))) {
       const left = await this.leftAllowedSites(session, allowed, signal);
       if (left) return { success: false, data: null, error: left };
     }
@@ -4225,8 +4495,12 @@ export class BrowserManager {
   }
 
   /** The agent's tabs for its answer, tidied first (`tidyTabs`), with what was closed since it last heard. */
-  private async tabsNow(session: Session, close: TabsClosing = "all"): Promise<{ tabs?: BrowserTabs }> {
-    const tabs = await this.tidyTabs(session, close).catch(() => undefined);
+  private async tabsNow(
+    session: Session,
+    close: TabsClosing = "all",
+    knownUrl?: string | null,
+  ): Promise<{ tabs?: BrowserTabs }> {
+    const tabs = await this.tidyTabs(session, close, knownUrl).catch(() => undefined);
     if (!tabs) return {};
     const closed = session.tabsClosed ?? [];
     session.tabsClosed = undefined;
@@ -4241,7 +4515,11 @@ export class BrowserManager {
    * someone watching, and nothing at all while a person's turn is open (a sign-in may be under way). What closed goes
    * in `tabsClosed`. Undefined when Chrome can't be asked, or without its DevTools connection (popups unknown).
    */
-  private async tidyTabs(session: Session, close: TabsClosing): Promise<Omit<BrowserTabs, "closed"> | undefined> {
+  private async tidyTabs(
+    session: Session,
+    close: TabsClosing,
+    knownUrl?: string | null,
+  ): Promise<Omit<BrowserTabs, "closed"> | undefined> {
     const chrome = session.chrome;
     if (!chrome || !this.counters.has(chrome)) return undefined;
     const call = (p: string) =>
@@ -4258,7 +4536,8 @@ export class BrowserManager {
       (t): t is { id: string; url: string; title?: unknown } =>
         isRecord(t) && t.type === "page" && typeof t.id === "string" && typeof t.url === "string",
     );
-    const current = pages.length > 1 ? await this.pageUrl(session, undefined, true) : (pages[0]?.url ?? null);
+    const current =
+      pages.length > 1 ? (knownUrl ?? (await this.pageUrl(session, undefined, true))) : (pages[0]?.url ?? null);
     const shown = this.watched(session) ? pages[0]?.id : undefined;
     const closable = (p: (typeof pages)[number]) =>
       close !== "none" &&
@@ -4282,11 +4561,22 @@ export class BrowserManager {
       }
     }
     const closed = new Set<string>();
-    for (const p of pages) {
-      if (!closing.has(p.id)) continue;
-      if (!(await call(`close/${encodeURIComponent(p.id)}`).catch(() => null))?.ok) continue;
-      closed.add(p.id);
-      session.tabsClosed = [...(session.tabsClosed ?? []), tabLabel(p.url)];
+    const toClose = pages.filter((p) => closing.has(p.id));
+    if (toClose.length > 0) {
+      const outcomes = await Promise.all(
+        toClose.map((p) =>
+          call(`close/${encodeURIComponent(p.id)}`).then(
+            (r) => r.ok,
+            () => false,
+          ),
+        ),
+      );
+      for (let idx = 0; idx < toClose.length; idx++) {
+        const p = toClose[idx];
+        if (!outcomes[idx] || !p) continue;
+        closed.add(p.id);
+        session.tabsClosed = [...(session.tabsClosed ?? []), tabLabel(p.url)];
+      }
     }
     const open = pages.filter((p) => !closed.has(p.id));
     this.recordTabs(session, open);
@@ -4369,9 +4659,7 @@ export class BrowserManager {
    * the blank page, so nothing outside the list stays open to read. Returns
    * what to tell the agent (null when the page is still inside).
    */
-  private async leftAllowedSites(session: Session, allowed: string[], signal?: AbortSignal): Promise<string | null> {
-    const url = await this.pageUrl(session, signal);
-    if (!url || domainAllowed(url, allowed)) return null;
+  private async leaveDisallowedSite(session: Session, url: string, allowed: string[]): Promise<string> {
     await this.run(session, ["back"], { timeoutMs: QUICK_TIMEOUT_MS });
     const after = await this.pageUrl(session);
     if (after && domainAllowed(after, allowed)) {
@@ -4379,6 +4667,12 @@ export class BrowserManager {
     }
     await this.run(session, ["open", "about:blank"], { timeoutMs: QUICK_TIMEOUT_MS });
     return `The page went to ${hostOf(url)}, outside the sites this agent may use; that tab is now blank`;
+  }
+
+  private async leftAllowedSites(session: Session, allowed: string[], signal?: AbortSignal): Promise<string | null> {
+    const url = await this.pageUrl(session, signal);
+    if (!url || domainAllowed(url, allowed)) return null;
+    return this.leaveDisallowedSite(session, url, allowed);
   }
 
   /**

@@ -801,3 +801,58 @@ describe("divergences and sync", () => {
     expect(clean?.divergences?.[0]?.byEngine.claude?.valueGroup).toEqual({ "env:K": "A" });
   });
 });
+
+describe("concurrent remote checks", () => {
+  test("Codex and OpenCode probe remote MCP servers concurrently (capped at 10 per engine) while keeping order and statuses", async () => {
+    const inFlight = { codex: 0, opencode: 0 };
+    const maxInFlight = { codex: 0, opencode: 0 };
+    const count = 16;
+    const c = computer({
+      installed: ["codex", "opencode"],
+      fetch: async (url) => {
+        const engine = String(url).includes("codex-srv-") ? "codex" : "opencode";
+        inFlight[engine]++;
+        maxInFlight[engine] = Math.max(maxInFlight[engine], inFlight[engine]);
+        const match = String(url).match(/srv-(\d+)/);
+        const idx = Number(match?.[1] ?? 0);
+        // Vary delay inversely with index so results would arrive out of order if not indexed.
+        await Bun.sleep(10 + ((count - idx) % 4) * 5);
+        inFlight[engine]--;
+        if (idx % 3 === 0) return new Response("ok", { status: 200 });
+        if (idx % 3 === 1) return new Response("unauthorized", { status: 401 });
+        throw new Error(`dial failed ${idx}`);
+      },
+    });
+
+    const codexToml = Array.from(
+      { length: count },
+      (_, i) => `[mcp_servers.srv_${String(i).padStart(2, "0")}]\nurl = "https://codex-srv-${i}.example.test/mcp"\n`,
+    ).join("\n");
+    c.put(".codex/config.toml", codexToml);
+
+    const opencodeMcp: Record<string, unknown> = {};
+    for (let i = 0; i < count; i++) {
+      opencodeMcp[`srv_${String(i).padStart(2, "0")}`] = {
+        type: "remote",
+        url: `https://opencode-srv-${i}.example.test/mcp`,
+      };
+    }
+    c.put(".config/opencode/opencode.json", JSON.stringify({ mcp: opencodeMcp }));
+
+    const snap = await c.cli.list(true);
+    expect(maxInFlight.codex).toBeGreaterThan(1);
+    expect(maxInFlight.codex).toBeLessThanOrEqual(10);
+    expect(maxInFlight.opencode).toBeGreaterThan(1);
+    expect(maxInFlight.opencode).toBeLessThanOrEqual(10);
+
+    const expectedIds = Array.from({ length: count }, (_, i) => `srv_${String(i).padStart(2, "0")}`);
+    const expectedStatuses = Array.from({ length: count }, (_, i) =>
+      i % 3 === 0 ? "connected" : i % 3 === 1 ? "needs_auth" : "failed",
+    );
+    for (const engine of ["codex", "opencode"] as const) {
+      const eng = snap.engines.find((e) => e.engine === engine);
+      expect(eng?.servers.map((s) => s.id)).toEqual(expectedIds);
+      expect(eng?.servers.map((s) => s.status)).toEqual(expectedStatuses);
+    }
+  });
+});

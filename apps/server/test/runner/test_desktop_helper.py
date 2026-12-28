@@ -624,5 +624,164 @@ class Protocol(unittest.TestCase):
         self.assertEqual(h.parse_environ(b"A=1\0B=x=y\0junk\0\0"), {"A": "1", "B": "x=y"})
 
 
+class PersistentXdotoolAndGtk4Batch(unittest.TestCase):
+    def test_pipe_type_lines_quotes_and_newlines(self):
+        d = h.Desktop()
+        self.assertEqual(
+            d._pipe_type_lines("hello world", 12),
+            "type --delay 12 -- 'hello world'\n",
+        )
+        self.assertEqual(
+            d._pipe_type_lines("it's ok", 12),
+            'type --delay 12 -- "it\'s ok"\n',
+        )
+        self.assertEqual(
+            d._pipe_type_lines('a\'b"c\nline2', 20),
+            "type --delay 20 -- 'a'\n"
+            "type --delay 20 -- \"'\"\n"
+            "type --delay 20 -- 'b\"c'\n"
+            "key --delay 10 -- Return\n"
+            "type --delay 20 -- 'line2'\n",
+        )
+
+    def test_persistent_xdotool_spawns_once_and_falls_back_on_broken_pipe(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            log_path = os.path.join(tmp, "calls.log")
+            fail_flag = os.path.join(tmp, "fail_pipe")
+            fake_bin = os.path.join(tmp, "xdotool")
+            with open(fake_bin, "w", encoding="utf-8") as f:
+                f.write(
+                    "#!/usr/bin/env python3\n"
+                    "import os, sys\n"
+                    f"LOG = {log_path!r}\n"
+                    f"FAIL = {fail_flag!r}\n"
+                    "with open(LOG, 'a', encoding='utf-8') as out:\n"
+                    "    out.write('SPAWN ' + ' '.join(sys.argv[1:]) + '\\n')\n"
+                    "if sys.argv[1:] == ['-']:\n"
+                    "    for line in sys.stdin:\n"
+                    "        if os.path.exists(FAIL):\n"
+                    "            sys.exit(1)\n"
+                    "        with open(LOG, 'a', encoding='utf-8') as out:\n"
+                    "            out.write('LINE ' + line)\n"
+                    "        if line.strip() == 'getdisplaygeometry':\n"
+                    "            sys.stdout.write('1280 800\\n')\n"
+                    "            sys.stdout.flush()\n"
+                    "else:\n"
+                    "    data = sys.stdin.read()\n"
+                    "    with open(LOG, 'a', encoding='utf-8') as out:\n"
+                    "        out.write('FALLBACK ' + repr(data) + '\\n')\n"
+                )
+            os.chmod(fake_bin, 0o755)
+            d = h.Desktop()
+            d.tools = dict(d.tools, xdotool=fake_bin)
+            try:
+                d._type_chunk("abc", 12)
+                d._type_chunk("def\nghi", 14)
+                with open(log_path, "r", encoding="utf-8") as f:
+                    lines = f.read().splitlines()
+                spawns = [l for l in lines if l.startswith("SPAWN ")]
+                self.assertEqual(spawns, ["SPAWN -"])
+                self.assertIn("LINE type --delay 12 -- 'abc'", lines)
+                self.assertIn("LINE key --delay 7 -- Return", lines)
+
+                # If the persistent child exits mid-command, _type_chunk falls back cleanly.
+                with open(fail_flag, "w", encoding="utf-8") as f:
+                    f.write("1")
+                d._type_chunk("recover", 10)
+                with open(log_path, "r", encoding="utf-8") as f:
+                    after = f.read()
+                self.assertIn("FALLBACK 'recover'", after)
+            finally:
+                d.close()
+
+    def test_snapshot_batches_gtk4_misplaced_extents_in_one_dbus_call(self):
+        class FakeDisplay:
+            screen = [1280, 800]
+            damage = False
+
+            def windows(self):
+                return [
+                    {"xid": 10, "pid": 100, "box": [200, 100, 500, 400], "active": True, "types": []},
+                    {"xid": 20, "pid": 200, "box": [300, 150, 500, 400], "active": False, "types": []},
+                ]
+
+            def origin(self, xid):
+                return {10: (200, 100), 20: (300, 150)}[xid]
+
+        class FakeA11y:
+            def __init__(self):
+                self.extent_calls = []
+
+            def closed(self):
+                return False
+
+            def apps(self):
+                return [":1.10", ":1.20"]
+
+            def pids_of(self, buses):
+                return {":1.10": 100, ":1.20": 200}
+
+            def trees(self, buses):
+                def tree(prefix):
+                    return [
+                        {
+                            "path": ROOT,
+                            "parent": None,
+                            "index": -1,
+                            "children": 1,
+                            "role": 75,
+                            "name": prefix,
+                            "states": [SHOWING, 0],
+                            "ifaces": ["Accessible"],
+                        },
+                        {
+                            "path": f"/{prefix}/f",
+                            "parent": ROOT,
+                            "index": 0,
+                            "children": 1,
+                            "role": 23,
+                            "name": "Win",
+                            "states": [SHOWING, 0],
+                            "ifaces": ["Accessible", "Component"],
+                        },
+                        {
+                            "path": f"/{prefix}/b",
+                            "parent": f"/{prefix}/f",
+                            "index": 0,
+                            "children": 0,
+                            "role": 43,
+                            "name": "OK",
+                            "states": [SHOWING, 0],
+                            "ifaces": ["Accessible", "Component"],
+                        },
+                    ]
+
+                return [tree("a"), tree("b")]
+
+            def role_names(self, wanted):
+                return {75: "application", 23: "frame", 43: "push button"}
+
+            def extents(self, items, coords=h.SCREEN_COORDS):
+                self.extent_calls.append((coords, list(items)))
+                if coords == h.SCREEN_COORDS:
+                    return [[0, 0, 500, 400] if p.endswith("/f") else [0, 0, 80, 30] for _, p in items]
+                return [[5, 6, 500, 400] if p.endswith("/f") else [15, 25, 80, 30] for _, p in items]
+
+            def texts(self, items, limit):
+                return []
+
+        d = h.Desktop()
+        a11y = FakeA11y()
+        d.x = FakeDisplay()
+        d.a11y = a11y
+        snap = d.snapshot({"scope": "all"})
+        win_calls = [items for coords, items in a11y.extent_calls if coords == h.WINDOW_COORDS]
+        self.assertEqual(len(win_calls), 1)
+        self.assertEqual(len(win_calls[0]), 4)
+        by_path = {n["path"]: n for app in snap["apps"] for n in app["nodes"]}
+        self.assertEqual(by_path["/a/b"]["box"], [215, 125, 80, 30])
+        self.assertEqual(by_path["/b/b"]["box"], [315, 175, 80, 30])
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -656,3 +656,80 @@ test("browser_screenshot works in a shared profile on fast protocol and persists
   expect(stored).toHaveLength(1);
   expect(stored[0]?.title).toBe("ig-ref.jpg");
 });
+
+test("requestBrowserProfile matches active-membership and role permissions for owners, custom roles, everyone, blocked and deleting users", async () => {
+  await profilesSetup();
+  const requester = await addMember(f.db, f.org.id, "member", "Requester");
+  await f.db.update(schema.agents).set({ ownerUserId: requester.id }).where(eq(schema.agents.id, f.agent.id));
+
+  const customMgr = await addMember(f.db, f.org.id, "member", "CustomMgr");
+  const customAdmin = await addMember(f.db, f.org.id, "member", "CustomAdmin");
+  const plainMember = await addMember(f.db, f.org.id, "member", "Plain");
+  const blockedAdmin = await addMember(f.db, f.org.id, "admin", "BlockedAdmin");
+  const deletingAdmin = await addMember(f.db, f.org.id, "admin", "DeletingAdmin");
+
+  // Grant manage_connectors via a custom role and administrator via another custom role.
+  const [mgrRole] = await f.db
+    .insert(schema.orgRoles)
+    .values({
+      orgId: f.org.id,
+      name: "Connector Manager",
+      kind: "custom",
+      position: 10,
+      permissions: ["manage_connectors"],
+    })
+    .returning();
+  const [adminRole] = await f.db
+    .insert(schema.orgRoles)
+    .values({
+      orgId: f.org.id,
+      name: "Super Admin",
+      kind: "custom",
+      position: 20,
+      permissions: ["administrator"],
+    })
+    .returning();
+  await f.db.insert(schema.organizationMemberRoles).values([
+    { orgId: f.org.id, userId: customMgr.id, roleId: mgrRole?.id as string },
+    { orgId: f.org.id, userId: customAdmin.id, roleId: adminRole?.id as string },
+  ]);
+
+  // Block one admin and schedule deletion for another: neither may receive notifications.
+  await f.db.update(schema.users).set({ blockedAt: new Date() }).where(eq(schema.users.id, blockedAdmin.id));
+  await f.db
+    .update(schema.users)
+    .set({ deletionDueAt: new Date(Date.now() + 86_400_000) })
+    .where(eq(schema.users.id, deletingAdmin.id));
+
+  await requestBrowserProfile({ db: f.db }, requester.id, f.org.id, f.agent.id);
+  const firstNotified = (
+    await f.db
+      .select({ userId: schema.notifications.userId })
+      .from(schema.notifications)
+      .where(eq(schema.notifications.kind, "browser_profile_request"))
+  )
+    .map((r) => r.userId)
+    .sort();
+  expect(firstNotified).toEqual([f.owner.id, customMgr.id, customAdmin.id].sort());
+
+  // When @everyone grants manage_connectors, active plain members qualify too, but blocked/deleting users still don't.
+  await f.db.delete(schema.notifications).where(eq(schema.notifications.kind, "browser_profile_request"));
+  await f.db
+    .update(schema.orgRoles)
+    .set({ permissions: ["manage_connectors"] })
+    .where(and(eq(schema.orgRoles.orgId, f.org.id), eq(schema.orgRoles.kind, "everyone")));
+
+  await requestBrowserProfile({ db: f.db }, requester.id, f.org.id, f.agent.id);
+  const everyoneNotified = (
+    await f.db
+      .select({ userId: schema.notifications.userId })
+      .from(schema.notifications)
+      .where(eq(schema.notifications.kind, "browser_profile_request"))
+  )
+    .map((r) => r.userId)
+    .sort();
+  expect(everyoneNotified).toEqual([f.owner.id, customMgr.id, customAdmin.id, plainMember.id].sort());
+  expect(everyoneNotified).not.toContain(requester.id);
+  expect(everyoneNotified).not.toContain(blockedAdmin.id);
+  expect(everyoneNotified).not.toContain(deletingAdmin.id);
+});

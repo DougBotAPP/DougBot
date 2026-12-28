@@ -169,7 +169,7 @@ switch (command) {
     else out({ success: false, error: "bad get" });
     break;
   case "snapshot":
-    out({ success: true, data: { snapshot: '- button "Go" [ref=e1]' } });
+    out({ success: true, data: { snapshot: state.snapshot ?? '- button "Go" [ref=e1]' } });
     break;
   case "click":
     if (state.clickTo) {
@@ -199,45 +199,116 @@ switch (command) {
     out({ success: true, data: args.length === 0 ? { tabs: [{ tabId: "t1", active: true }] } : {} });
     break;
   case "batch": {
+    if (state.failBatch) {
+      process.stderr.write("batch unsupported\n");
+      process.exitCode = 1;
+      break;
+    }
     const list = JSON.parse(stdin || "[]");
     if (state.typingMs && list.some((c) => c[0] === "press" || c[1] === "move")) {
       await new Promise((resolve) => setTimeout(resolve, state.typingMs));
     }
     const bail = argv.includes("--bail");
+    const omit = argv.includes("--omit-command");
     const results = [];
     let focused = state.focusedRef ?? null;
-    for (const cmd of list) {
-      let result = { command: cmd[0], success: true, result: {}, error: null };
+    const head = (idx, cmd) => (omit ? { index: idx } : { command: cmd });
+    for (let idx = 0; idx < list.length; idx++) {
+      const cmd = list[idx];
+      if (state.hang && cmd[0] === state.hang.command) {
+        await new Promise((resolve) => setTimeout(resolve, state.hang.ms));
+      }
+      let result = { ...head(idx, cmd[0]), success: true, result: {}, error: null };
       if (cmd[0] === "focus") focused = cmd[1];
       if (cmd[0] === "mouse" && cmd[1] === "down") focused = state.hit?.ref ?? null;
       if (cmd[0] === "get" && cmd[1] === "box") {
         const box = state.boxes?.[cmd[2]];
         result = box
-          ? { command: cmd, success: true, result: box, error: null }
-          : { command: cmd, success: false, result: null, error: `Element not found: ${cmd[2]}` };
+          ? { ...head(idx, cmd), success: true, result: box, error: null }
+          : { ...head(idx, cmd), success: false, result: null, error: `Element not found: ${cmd[2]}` };
+      } else if (cmd[0] === "get" && cmd[1] === "url") {
+        result.result = { url: state.url };
+      } else if (cmd[0] === "get" && cmd[1] === "attr") {
+        result.result = { value: state.attrs?.[cmd[2]]?.[cmd[3]] ?? null };
+      } else if (cmd[0] === "get") {
+        result = { ...head(idx, cmd[0]), success: false, result: null, error: "bad get" };
       }
-      if (cmd[0] === "eval") {
-        const before = JSON.stringify(state.marks ?? {});
+      if (cmd[0] === "snapshot") {
+        result.result = { snapshot: state.snapshot ?? '- button "Go" [ref=e1]' };
+      }
+      if (cmd[0] === "wait") {
+        if (state.waitTo) {
+          state.prev = state.url;
+          state.url = state.waitTo;
+          state.waitTo = undefined;
+        }
+        result.result = {};
+      }
+      if (cmd[0] === "is") {
+        result.result = { value: true };
+      }
+      if (cmd[0] === "screenshot") {
+        const annotate = cmd.includes("--annotate");
+        const jpeg = Buffer.from([0xff, 0xd8, 0xff, 0xc0, 0x00, 0x11, 0x08, 0x03, 0x20, 0x05, 0x00, 0x03, 0, 0, 0, 0]);
         try {
-          result.result = { result: pageEval(cmd[1], focused) };
-        } catch (err) {
+          writeFileSync(cmd[1], cmd[1].endsWith(".jpg") ? jpeg : "png");
+          result.result = {
+            path: cmd[1],
+            ...(annotate
+              ? {
+                  annotations: [
+                    { ref: "e1", number: 1, role: "button", name: "Go", box: { x: 10, y: 20, width: 100, height: 40 } },
+                  ],
+                }
+              : {}),
+          };
+        } catch {
           result = {
-            command: cmd[0],
+            ...head(idx, cmd[0]),
             success: false,
             result: null,
-            error: `Evaluation failed: ${err?.message ?? err}`,
+            error: `Failed to save screenshot to ${cmd[1]}: No such file or directory`,
           };
         }
-        // A page that moves on right after its field was marked: the new page has none of its marks.
-        if (state.navigateAfterCheck && JSON.stringify(state.marks ?? {}) !== before) {
-          state.url = state.navigateAfterCheck;
-          state.navigateAfterCheck = undefined;
+      }
+      if (cmd[0] === "eval") {
+        const script =
+          cmd[1] === "-b" && typeof cmd[2] === "string" ? Buffer.from(cmd[2], "base64").toString("utf8") : cmd[1];
+        if (typeof script === "string" && script.includes("location.href") && script.includes("innerWidth")) {
+          const vp = state.viewport ?? [1280, 800];
+          result.result = { result: [vp[0], vp[1], state.url], origin: state.url };
+        } else if (typeof script === "string" && script.includes("screenX")) {
+          result.result = { result: state.onScreen ?? state.viewport ?? [1280, 800], origin: state.url };
+        } else if (typeof script === "string" && script.includes("innerWidth") && !script.includes("agentes.settle")) {
+          result.result = { result: state.viewport ?? [1280, 800], origin: state.url };
+        } else if (
+          typeof script === "string" &&
+          (script.includes("agentes.settle") || script.includes("data-tooltip-text"))
+        ) {
+          result.result = { result: true, origin: state.url };
+        } else {
+          const before = JSON.stringify(state.marks ?? {});
+          try {
+            result.result = { result: pageEval(script, focused) };
+          } catch (err) {
+            result = {
+              ...head(idx, cmd[0]),
+              success: false,
+              result: null,
+              error: `Evaluation failed: ${err?.message ?? err}`,
+            };
+          }
+          // A page that moves on right after its field was marked: the new page has none of its marks.
+          if (state.navigateAfterCheck && JSON.stringify(state.marks ?? {}) !== before) {
+            state.url = state.navigateAfterCheck;
+            state.navigateAfterCheck = undefined;
+          }
         }
       }
       if (cmd[0] === "fill" && typeof cmd[1] === "string" && cmd[1].startsWith("[")) {
         const ref = markedField(cmd[1]);
         if (ref) state.filled = [...(state.filled ?? []), { ref, url: state.url }];
-        else result = { command: "fill", success: false, result: null, error: `Element not found: ${cmd[1]}` };
+        else result = { ...head(idx, "fill"), success: false, result: null, error: `Element not found: ${cmd[1]}` };
       }
       results.push(result);
       if (!result.success && bail) break;
@@ -297,6 +368,11 @@ switch (command) {
     out({ success: true, data: { files: args.slice(1) } });
     break;
   case "wait":
+    if (state.waitTo) {
+      state.prev = state.url;
+      state.url = state.waitTo;
+      state.waitTo = undefined;
+    }
     out({ success: true, data: {} });
     break;
   default:

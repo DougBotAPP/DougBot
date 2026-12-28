@@ -1,5 +1,5 @@
 import type { MachineReplies, MachineRequest, PubSub, RunnerFrame, RunnerHolds } from "@dougbot/adapters";
-import { and, type Database, desc, eq, gt, inArray, isNotNull, isNull, lte, type SQL, schema } from "@dougbot/db";
+import { and, type Database, desc, eq, gt, inArray, isNotNull, isNull, lte, type SQL, schema, sql } from "@dougbot/db";
 import type * as AppApi from "@dougbot/ui/app-api";
 import { getAgentCached } from "./agents";
 import { recordAudit } from "./audit";
@@ -64,18 +64,78 @@ const holdsChanged = (pubsub: PubSub | undefined, row: Pick<HoldRow, "orgId" | "
     event: { type: "machine.holds", machineId: row.machineId, agentId: row.agentId },
   });
 
+/** Runs `fn` across `items` with at most `limit` concurrent executions, preserving input order. */
+async function mapLimit<T, R>(
+  items: readonly T[],
+  limit: number,
+  fn: (item: T, index: number) => Promise<R>,
+): Promise<R[]> {
+  if (items.length === 0) return [];
+  const out = new Array<R>(items.length);
+  let next = 0;
+  const worker = async () => {
+    while (next < items.length) {
+      const i = next++;
+      out[i] = await fn(items[i] as T, i);
+    }
+  };
+  await Promise.all(Array.from({ length: Math.min(limit, items.length) }, worker));
+  return out;
+}
+
+const RECONCILE_RPC_CONCURRENCY = 8;
+
+/** Records audit rows and notifies subscribers after a batch of holds ended. */
+async function afterHoldsEnded(deps: Deps, rows: readonly HoldRow[], reason: HoldEndReason) {
+  if (rows.length === 0) return;
+  for (const row of rows) {
+    await recordAudit(deps.db, {
+      orgId: row.orgId,
+      actor: { type: "system", id: null },
+      action: "machine.hold_ended",
+      target: { type: "machine", id: row.machineId },
+      details: { holdId: row.id, agentId: row.agentId, what: row.what, reason },
+      runId: null,
+    }).catch(() => undefined);
+  }
+  const seen = new Set<string>();
+  const unique = rows.filter((row) => {
+    const key = `${row.orgId}:${row.machineId}:${row.agentId}`;
+    if (seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
+  await Promise.all(unique.map((row) => holdsChanged(deps.pubsub, row)));
+}
+
+/** Ends a batch of live holds sharing a `reason` in one UPDATE. */
+async function endHoldsBatch(deps: Deps, ids: readonly string[], reason: HoldEndReason, at = new Date()) {
+  if (ids.length === 0) return;
+  const ended = await deps.db
+    .update(machineHolds)
+    .set({ endedAt: at, endReason: reason, endedByUserId: null, updatedAt: new Date() })
+    .where(and(inArray(machineHolds.id, [...ids]), isNull(machineHolds.endedAt)))
+    .returning();
+  await afterHoldsEnded(deps, ended, reason);
+}
+
 /**
  * Holds whose time passed end as expired, here as on the computer (where only the runner's clock says so), at their
  * time: one that ran out while the computer was away ends with no word from it.
  */
 async function expire(deps: Deps, where: SQL | undefined) {
-  const rows = await deps.db
-    .select()
-    .from(machineHolds)
-    .where(
-      and(where, isNull(machineHolds.endedAt), isNotNull(machineHolds.until), lte(machineHolds.until, new Date())),
-    );
-  for (const row of rows) await endHold(deps, row, "expired", {}, row.until ?? undefined);
+  const now = new Date();
+  const ended = await deps.db
+    .update(machineHolds)
+    .set({
+      endedAt: sql`coalesce(${machineHolds.until}, ${now.toISOString()}::timestamptz)`,
+      endReason: "expired",
+      endedByUserId: null,
+      updatedAt: now,
+    })
+    .where(and(where, isNull(machineHolds.endedAt), isNotNull(machineHolds.until), lte(machineHolds.until, now)))
+    .returning();
+  await afterHoldsEnded(deps, ended, "expired");
 }
 
 /** The agent's live holds, oldest first. */
@@ -257,27 +317,53 @@ export async function reconcileHolds(
     .where(and(eq(machineHolds.machineId, machineId), isNull(machineHolds.endedAt)));
   const held = new Set(reported?.live ?? []);
   const ended = new Map((reported?.ended ?? []).map((e) => [e.id, e.reason]));
+  const endByReason = new Map<HoldEndReason, string[]>();
+  const queueEnd = (reason: HoldEndReason, id: string) => {
+    const list = endByReason.get(reason);
+    if (list) list.push(id);
+    else endByReason.set(reason, [id]);
+  };
+  const toRetake: HoldRow[] = [];
   for (const row of live) {
     if (held.has(row.id)) continue;
     const reason = ended.get(row.id);
     if (reason) {
-      await endHold(deps, row, reason);
+      queueEnd(reason, row.id);
       continue;
     }
     if (call && row.pid === null && !row.browser && row.until) {
+      toRetake.push(row);
+      continue;
+    }
+    queueEnd("restarted", row.id);
+  }
+  if (call && toRetake.length > 0) {
+    const agentIds = [...new Set(toRetake.map((r) => r.agentId))];
+    const agentRows = await deps.db
+      .select({ id: schema.agents.id, handle: schema.agents.handle, name: schema.agents.name })
+      .from(schema.agents)
+      .where(inArray(schema.agents.id, agentIds));
+    const agentById = new Map(agentRows.map((a) => [a.id, a]));
+    const failedIds = await mapLimit(toRetake, RECONCILE_RPC_CONCURRENCY, async (row) => {
+      const a = agentById.get(row.agentId);
+      const agent = { id: row.agentId, handle: a?.handle ?? "agent", ...(a?.name ? { name: a.name } : {}) };
       try {
         await call(machineId, {
           op: "keep.start",
-          agent: await agentOf(deps.db, row),
+          agent,
           holdId: row.id,
-          until: row.until.toISOString(),
+          until: (row.until as Date).toISOString(),
         });
-        continue;
+        return null;
       } catch {
         // It couldn't take it again: ended, like a program's.
+        return row.id;
       }
-    }
-    await endHold(deps, row, "restarted");
+    });
+    for (const id of failedIds) if (id) queueEnd("restarted", id);
+  }
+  for (const [reason, ids] of endByReason) {
+    await endHoldsBatch(deps, ids, reason);
   }
   const known = new Set(live.map((r) => r.id));
   const stale = [...held].filter((id) => !known.has(id));
@@ -295,11 +381,9 @@ export async function reconcileHolds(
       ),
     );
   const stop = new Set(stopped.map((r) => r.id));
-  for (const holdId of stale) {
-    await call(machineId, { op: "keep.end", holdId, ...(stop.has(holdId) ? { stop: true } : {}) }).catch(
-      () => undefined,
-    );
-  }
+  await mapLimit(stale, RECONCILE_RPC_CONCURRENCY, (holdId) =>
+    call(machineId, { op: "keep.end", holdId, ...(stop.has(holdId) ? { stop: true } : {}) }).catch(() => undefined),
+  );
 }
 
 /** `keep.ended`: a hold ended on the computer by itself (its program or browser went away, or its time ran out). */

@@ -711,3 +711,54 @@ describe("GitHub App webhook", () => {
     expect(await listGitHubAppInstallations(w.db, w.ana.id, w.orgA.id)).toHaveLength(0);
   });
 });
+
+describe("concurrent installation reconciliation", () => {
+  test("reconcileGitHubAppInstallations checks statuses with bounded concurrency (<= 6) and applies mixed updates", async () => {
+    const w = await world();
+    for (let id = 10; id < 18; id++) {
+      await w.db.insert(schema.githubAppInstallations).values({
+        orgId: w.orgA.id,
+        installationId: id,
+        accountLogin: `acct${id}`,
+        accountType: "Organization",
+        repositorySelection: "selected",
+      });
+    }
+    w.gh.gone.push(11, 15);
+    w.gh.accounts[12] = { login: "acct12-renamed", selection: "all", suspended: "2026-12-01T00:00:00Z" };
+    w.gh.accounts[13] = { login: "acct13-renamed", selection: "all" };
+
+    let inFlight = 0;
+    let maxInFlight = 0;
+    const baseFetch = w.fake.fetch;
+    const meteredFetch = (async (input: string | URL | Request, init?: RequestInit) => {
+      if (String(input).includes("/app/installations/")) {
+        inFlight++;
+        maxInFlight = Math.max(maxInFlight, inFlight);
+        await Bun.sleep(20);
+        inFlight--;
+      }
+      return baseFetch(input, init);
+    }) as typeof fetch;
+
+    await reconcileGitHubAppInstallations(
+      { ...w.deps, http: { fetch: meteredFetch, apiUrl: API, webUrl: WEB } },
+      w.orgA.id,
+    );
+    expect(maxInFlight).toBeGreaterThan(1);
+    expect(maxInFlight).toBeLessThanOrEqual(6);
+
+    const remaining = await listGitHubAppInstallations(w.db, w.ana.id, w.orgA.id);
+    expect(remaining.map((r) => r.installationId).sort((a, b) => a - b)).toEqual([10, 12, 13, 14, 16, 17]);
+    expect(remaining.find((r) => r.installationId === 12)).toMatchObject({
+      accountLogin: "acct12-renamed",
+      repositorySelection: "all",
+      suspendedAt: new Date("2026-12-01T00:00:00Z"),
+    });
+    expect(remaining.find((r) => r.installationId === 13)).toMatchObject({
+      accountLogin: "acct13-renamed",
+      repositorySelection: "all",
+      suspendedAt: null,
+    });
+  });
+});

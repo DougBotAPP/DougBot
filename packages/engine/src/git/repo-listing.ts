@@ -74,44 +74,96 @@ export async function listOrgRepositories(
   const github = deps.github ?? { apiUrl: "https://api.github.com", fetch };
   const found = new Map<string, GitHubRepo>();
   let truncated = false;
-  const read = async (token: string, path: (page: number) => string, pick: (body: unknown) => GitHubRepo[]) => {
-    for (let page = 1; page <= MAX_PAGES; page++) {
-      const res = await github.fetch(`${github.apiUrl}${path(page)}`, {
-        headers: {
-          authorization: `Bearer ${token}`,
-          accept: "application/vnd.github+json",
-          "user-agent": "DougBot",
-        },
-      });
-      if (!res.ok) return;
-      const repos = pick(await res.json().catch(() => null));
-      for (const r of repos) if (r.full_name) found.set(r.full_name.toLowerCase(), r);
-      if (repos.length < 100) return;
-      if (page === MAX_PAGES) truncated = true;
+  const fetchPage = async (token: string, urlPath: string, pick: (body: unknown) => GitHubRepo[]) => {
+    const res = await github.fetch(`${github.apiUrl}${urlPath}`, {
+      headers: {
+        authorization: `Bearer ${token}`,
+        accept: "application/vnd.github+json",
+        "user-agent": "DougBot",
+      },
+    });
+    if (!res.ok) return null;
+    return pick(await res.json().catch(() => null));
+  };
+  const read = async (
+    token: string,
+    path: (page: number) => string,
+    pick: (body: unknown) => GitHubRepo[],
+  ): Promise<{ repos: GitHubRepo[]; truncated: boolean }> => {
+    const first = await fetchPage(token, path(1), pick);
+    if (!first) return { repos: [], truncated: false };
+    if (first.length < 100) return { repos: first, truncated: false };
+    const restPages = Array.from({ length: MAX_PAGES - 1 }, (_, i) => i + 2);
+    const rest = await Promise.all(restPages.map((page) => fetchPage(token, path(page), pick).catch(() => null)));
+    const all = [...first];
+    let hitCap = true;
+    for (const batch of rest) {
+      if (!batch) {
+        hitCap = false;
+        break;
+      }
+      all.push(...batch);
+      if (batch.length < 100) {
+        hitCap = false;
+        break;
+      }
     }
+    return { repos: all, truncated: hitCap };
   };
 
-  if (connection) {
-    const token = await connectionToken(deps.connectors, connection).catch(() => null);
-    if (token) {
-      await read(
-        token,
-        (page) =>
-          `/user/repos?per_page=100&page=${page}&sort=pushed&affiliation=owner,collaborator,organization_member`,
-        (body) => (Array.isArray(body) ? (body as GitHubRepo[]) : []),
-      ).catch(() => {});
-    }
-  }
-  const installations = deps.app ? await boundInstallations(deps.db, orgId) : [];
-  for (const i of installations) {
-    if (!deps.app) break;
-    const token = await installationToken(deps.app, github, { db: deps.db, orgId }, i.installationId).catch(() => null);
-    if (!token) continue;
-    await read(
-      token,
-      (page) => `/installation/repositories?per_page=100&page=${page}`,
-      (body) => (body as { repositories?: GitHubRepo[] } | null)?.repositories ?? [],
-    ).catch(() => {});
+  const mapLimit = async <T, R>(items: readonly T[], limit: number, fn: (item: T) => Promise<R>): Promise<R[]> => {
+    if (items.length === 0) return [];
+    const out = new Array<R>(items.length);
+    let next = 0;
+    const worker = async () => {
+      while (next < items.length) {
+        const i = next++;
+        out[i] = await fn(items[i] as T);
+      }
+    };
+    await Promise.all(Array.from({ length: Math.min(limit, items.length) }, worker));
+    return out;
+  };
+
+  const connectionTask = connection
+    ? (async () => {
+        const token = await connectionToken(deps.connectors, connection).catch(() => null);
+        if (!token) return { repos: [] as GitHubRepo[], truncated: false };
+        return read(
+          token,
+          (page) =>
+            `/user/repos?per_page=100&page=${page}&sort=pushed&affiliation=owner,collaborator,organization_member`,
+          (body) => (Array.isArray(body) ? (body as GitHubRepo[]) : []),
+        ).catch(() => ({ repos: [] as GitHubRepo[], truncated: false }));
+      })()
+    : Promise.resolve({ repos: [] as GitHubRepo[], truncated: false });
+
+  const installationsTask = deps.app
+    ? (async () => {
+        const app = deps.app;
+        if (!app) return { installations: [], results: [] as { repos: GitHubRepo[]; truncated: boolean }[] };
+        const list = await boundInstallations(deps.db, orgId);
+        const results = await mapLimit(list, 6, async (i) => {
+          const token = await installationToken(app, github, { db: deps.db, orgId }, i.installationId).catch(
+            () => null,
+          );
+          if (!token) return { repos: [] as GitHubRepo[], truncated: false };
+          return read(
+            token,
+            (page) => `/installation/repositories?per_page=100&page=${page}`,
+            (body) => (body as { repositories?: GitHubRepo[] } | null)?.repositories ?? [],
+          ).catch(() => ({ repos: [] as GitHubRepo[], truncated: false }));
+        });
+        return { installations: list, results };
+      })()
+    : Promise.resolve({ installations: [], results: [] as { repos: GitHubRepo[]; truncated: boolean }[] });
+
+  const [connRes, { installations, results: instResults }] = await Promise.all([connectionTask, installationsTask]);
+  for (const r of connRes.repos) if (r.full_name) found.set(r.full_name.toLowerCase(), r);
+  if (connRes.truncated) truncated = true;
+  for (const res of instResults) {
+    for (const r of res.repos) if (r.full_name) found.set(r.full_name.toLowerCase(), r);
+    if (res.truncated) truncated = true;
   }
 
   const accounts = new Map<string, GitHubAccountView>();

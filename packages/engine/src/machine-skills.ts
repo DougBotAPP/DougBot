@@ -239,6 +239,28 @@ async function readFolder(deps: MachineSkillsDeps, machineId: string, folder: st
   }
 }
 
+/** Runs `fn` across `items` with at most `limit` concurrent calls, preserving exact input order. */
+async function mapLimit<T, R>(
+  items: readonly T[],
+  limit: number,
+  fn: (item: T, index: number) => Promise<R>,
+): Promise<R[]> {
+  if (items.length === 0) return [];
+  const out = new Array<R>(items.length);
+  let next = 0;
+  const worker = async () => {
+    while (next < items.length) {
+      const i = next++;
+      out[i] = await fn(items[i] as T, i);
+    }
+  };
+  await Promise.all(Array.from({ length: Math.min(limit, items.length) }, worker));
+  return out;
+}
+
+const READ_SKILL_CONCURRENCY = 8;
+const SAVE_SKILL_CONCURRENCY = 6;
+
 /**
  * `POST …/computer-skills`: installs the skill folders picked on one of the person's computers (`folders`, as
  * `computerSkills` listed them). Every one is read and checked before any is saved. `personal`: the person's own.
@@ -262,16 +284,11 @@ export async function importComputerSkills(
   const bad = picked.find((f) => !isComputerSkillFolder(f));
   if (bad) throw new ValidationError(`${bad} is not a skill folder`, "skill.computer_folder");
   const machine = await ownComputer(deps, actorId, orgId, machineId);
-  const read = [];
-  for (const folder of picked) read.push(await readFolder(deps, machine.id, folder));
+  const read = await mapLimit(picked, READ_SKILL_CONCURRENCY, (folder) => readFolder(deps, machine.id, folder));
   const names = read.map((s) => s.name);
   const twin = names.find((name, i) => names.indexOf(name) !== i);
   if (twin) throw new ValidationError(`Two of the skills picked are named ${twin}. Pick one of them.`);
-  const installed: SkillDetail[] = [];
-  for (const skill of read) {
-    installed.push(
-      await saveSkill(deps, actorId, orgId, { ...skill, source: "upload", owner: options.personal ? actorId : null }),
-    );
-  }
-  return installed;
+  return mapLimit(read, SAVE_SKILL_CONCURRENCY, (skill) =>
+    saveSkill(deps, actorId, orgId, { ...skill, source: "upload", owner: options.personal ? actorId : null }),
+  );
 }

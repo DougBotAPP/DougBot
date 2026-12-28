@@ -189,3 +189,55 @@ test("a computer's own sign-in at its limit is probed too, and stamped as checke
   expect(own?.codex?.checkedAt).toBeUndefined();
   expect(await recheckStuckPlans({ db: fx.db, hub }, NOW + 60_000)).toEqual([]);
 });
+
+test("recheckStuckPlans ignores waiting_input runs waiting on a machine and probes multiple computers concurrently", async () => {
+  const { fx, machineId, account } = await world();
+  const second = await pairMachine({ db: fx.db, pubsub: fx.pubsub }, fx.owner.id, fx.org.id, { name: "Box 2" });
+  const paused = await account(reading(99, ago(6 * 60_000)));
+  // A run waiting on a machine (waitingMachineId != null) must not wake pause-band recheck.
+  await fx.db.insert(schema.agentRuns).values({
+    orgId: fx.org.id,
+    agentId: fx.agent.id,
+    channelId: fx.general.id,
+    threadRootId: Bun.randomUUIDv7(),
+    triggerMessageId: Bun.randomUUIDv7(),
+    trigger: "mention",
+    hop: 0,
+    status: "waiting_input",
+    waitingMachineId: machineId,
+    transcript: {
+      system: "",
+      messages: [],
+      waitingForBrain: { code: "usage_pause", waitKey: `plan:${machineId}:claude_code:${paused}` },
+    },
+  } as typeof schema.agentRuns.$inferInsert);
+
+  // Add a limited account on the first machine and an ownUsage limited plan on the second machine.
+  const limitedA = await account(reading(100, ago(6 * 60_000)));
+  const exec2 = (await fx.db.select().from(schema.machines).where(eq(schema.machines.id, second.machineId)))[0]
+    ?.executors;
+  await fx.db
+    .update(schema.machines)
+    .set({
+      executors: { ...exec2, ownUsage: { claude_code: reading(100, ago(6 * 60_000), true) } },
+    } as Partial<typeof schema.machines.$inferInsert>)
+    .where(eq(schema.machines.id, second.machineId));
+
+  let inFlight = 0;
+  let maxInFlight = 0;
+  const concurrentHub = {
+    status: async (id: string) => ({ id, online: true, protocol: MACHINE_PROTOCOL_VERSION }) as MachineStatus,
+    call: async () => {
+      inFlight++;
+      maxInFlight = Math.max(maxInFlight, inFlight);
+      await Bun.sleep(20);
+      inFlight--;
+      return {};
+    },
+  } as unknown as Pick<MachineCaller, "call" | "status">;
+
+  const asked = await recheckStuckPlans({ db: fx.db, hub: concurrentHub }, NOW);
+  expect(asked.sort()).toEqual([limitedA, OWN_USAGE_ID.claude_code].sort());
+  expect(asked).not.toContain(paused);
+  expect(maxInFlight).toBe(2);
+});

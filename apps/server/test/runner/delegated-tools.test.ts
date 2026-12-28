@@ -929,14 +929,8 @@ test("Glob lists files by the path from the shell's folder, and says when it sto
   const fake = fakeRg("./src/a.ts\n./b.ts\n");
   const { call, folder } = setup({}, { rg: fake.rg });
   expect(textOf(await call("Glob", { pattern: "**/*.ts" }))).toBe("src/a.ts\nb.ts");
-  expect(fake.args().slice(0, 6)).toEqual([
-    "--files",
-    "--hidden",
-    "--no-ignore",
-    "--sort=modified",
-    "--glob",
-    "**/*.ts",
-  ]);
+  expect(fake.args().slice(0, 5)).toEqual(["--files", "--hidden", "--no-ignore", "--glob", "**/*.ts"]);
+  expect(fake.args()).not.toContain("--sort=modified");
   expect(fake.args()).toContain("!.git/");
   mkdirSync(path.join(folder, "src"));
   expect(textOf(await call("Glob", { pattern: "*.ts", path: "src" }))).toBe("src/src/a.ts\nsrc/b.ts");
@@ -955,6 +949,26 @@ test("Glob stops at a hundred files, and finds none with an empty answer", async
   expect(lines[100]).toBe("(Results are truncated. Consider using a more specific path or pattern.)");
   const none = setup({}, { rg: fakeRg("", 1).rg });
   expect(textOf(await none.call("Glob", { pattern: "*" }))).toBe("No files found");
+});
+
+test("Glob sorts real files by exact mtime descending (newest first) without --sort=modified", async () => {
+  const names = Array.from({ length: 80 }, (_, i) => `f${String(i).padStart(2, "0")}.ts`);
+  const fake = fakeRg(names.map((n) => `./${n}`).join("\n"));
+  const { call, folder } = setup({}, { rg: fake.rg });
+  const baseMs = 1_700_000_000_000;
+  for (let i = 0; i < names.length; i++) {
+    const file = path.join(folder, names[i] as string);
+    writeFileSync(file, String(i));
+    // Give higher-indexed files strictly newer mtimes, plus one explicit newest at index 5.
+    const t = new Date(baseMs + (i === 5 ? 999_000 : i * 1000));
+    utimesSync(file, t, t);
+  }
+  const out = textOf(await call("Glob", { pattern: "*.ts" })).split("\n");
+  expect(fake.args()).not.toContain("--sort=modified");
+  expect(out[0]).toBe("f05.ts");
+  expect(out[1]).toBe("f79.ts");
+  expect(out.at(-1)).toBe("f00.ts");
+  expect(out).toHaveLength(80);
 });
 
 test("no rg on the PATH: the CLI's own, with a shared bin folder too, where a missing command still resolves to a path", async () => {
