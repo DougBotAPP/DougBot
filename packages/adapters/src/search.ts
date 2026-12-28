@@ -1,4 +1,4 @@
-import { and, asc, type Database, desc, eq, gte, inArray, lt, rowsOf, type SQL, schema, sql } from "@dougbot/db";
+import { and, asc, type Database, desc, eq, gte, inArray, lt, rowsOf, schema, sql } from "@dougbot/db";
 import { contentWords } from "./stopwords";
 
 export type SearchKind = "message" | "context_item" | "issue" | "file" | "wiki" | "action";
@@ -110,12 +110,27 @@ export interface SearchHit {
   createdAt: Date;
 }
 
+export interface SearchRerankQuery {
+  /** Full-text candidates from a prior pass (typically <= 50) to rerank using their stored vectors. */
+  candidates: SearchHit[];
+  embedding: number[];
+  embeddingModel?: string;
+  maxDistance?: number;
+  limit?: number;
+  signal?: AbortSignal;
+}
+
 /** A search backend for one organization: Postgres (core) or Turbopuffer (Cloud). */
 export interface SearchIndex {
   readonly backend: string;
   upsert(docs: SearchDocument[]): Promise<void>;
   delete(refs: { kind: SearchKind; sourceId: string }[]): Promise<void>;
   query(q: SearchQuery): Promise<SearchHit[]>;
+  /**
+   * Optional PK-scoped vector rerank over pre-fetched full-text candidates (used when `minTextRank` already narrowed
+   * the candidate set, avoiding a duplicate FTS pass and an org-wide HNSW scan).
+   */
+  rerank?(q: SearchRerankQuery): Promise<SearchHit[]>;
 }
 
 /**
@@ -201,13 +216,19 @@ const SNIPPET_LENGTH = 300;
 const vectorLiteral = (v: number[]) => `[${v.map((x) => (Number.isFinite(x) ? x : 0)).join(",")}]`;
 
 /**
- * One HNSW index holds every workspace's vectors, and by default pgvector takes the 40 nearest before any filter: a
- * small workspace could get almost none of its own. An iterative scan (pgvector 0.8) reads on until enough rows pass.
+ * `SET LOCAL` in its function form: read-only mode and statement timeout last the transaction only (Postgres and
+ * PGlite alike), sent in one round trip. For HNSW scans, `hnsw.iterative_scan` and `hnsw.ef_search` are folded into
+ * the same statement so one HNSW index holding every workspace's vectors reads past filtered rows without an extra RTT.
  */
-const ITERATIVE_SCAN = sql`select set_config('hnsw.iterative_scan', 'relaxed_order', true),
+const READ_ONLY_TIMEOUT = sql`select set_config('statement_timeout', ${`${SEARCH_TIMEOUT_MS}`}, true),
+  set_config('transaction_read_only', 'on', true)`;
+const READ_ONLY_TIMEOUT_ITERATIVE = sql`select set_config('statement_timeout', ${`${SEARCH_TIMEOUT_MS}`}, true),
+  set_config('transaction_read_only', 'on', true),
+  set_config('hnsw.iterative_scan', 'relaxed_order', true),
   set_config('hnsw.ef_search', '100', true)`;
-/** `SET LOCAL` in its function form: the timeout lasts the transaction only (Postgres and PGlite alike). */
-const STATEMENT_TIMEOUT = sql`select set_config('statement_timeout', ${`${SEARCH_TIMEOUT_MS}`}, true)`;
+
+/** Associates a Postgres `SearchHit` with its PK `id` and FTS rank without altering `SearchHit`'s public shape. */
+const hitMeta = new WeakMap<SearchHit, { id: string; textRank: number }>();
 
 type SearchTx = Parameters<Parameters<Database["transaction"]>[0]>[0];
 
@@ -232,10 +253,25 @@ export function createPostgresSearchResolver(db: Database): SearchIndexResolver 
     body: t.body,
     sourceCreatedAt: t.sourceCreatedAt,
   };
-  // By id nothing is sorted, so the body is cut there. 300 characters hold at least the
-  // snippet's 300 UTF-16 units, so `toHit` still cuts the same text.
-  const shownById = { ...shown, body: sql<string>`left(${t.body}, ${sql.raw(String(SNIPPET_LENGTH))})` };
   type ShownRow = Pick<typeof t.$inferSelect, keyof typeof shown>;
+  type RawShownRow = {
+    id: string;
+    kind: string;
+    source_id: string;
+    channel_ids: string[];
+    title: string;
+    body: string;
+    source_created_at: Date | string;
+  };
+  const mapShownRow = (r: RawShownRow): ShownRow => ({
+    id: r.id,
+    kind: r.kind,
+    sourceId: r.source_id,
+    channelIds: r.channel_ids,
+    title: r.title,
+    body: r.body,
+    sourceCreatedAt: r.source_created_at instanceof Date ? r.source_created_at : new Date(r.source_created_at),
+  });
   // Older pgvector (0.7 and before) has no iterative scans: its vector queries run without them.
   let iterative: Promise<boolean> | undefined;
   const iterativeScans = () =>
@@ -250,16 +286,15 @@ export function createPostgresSearchResolver(db: Database): SearchIndexResolver 
         },
       ));
   /**
-   * One search query in a transaction of its own, under `statement_timeout` (ADR 0167): a query that runs past it is
-   * cancelled by Postgres and becomes `SearchTimeoutError`. Each query has its own, so the text and vector rankings
-   * still run side by side.
+   * Runs one search read inside a single read-only transaction under `statement_timeout` (ADR 0167), combining
+   * `statement_timeout`, `transaction_read_only`, and optional HNSW iterative-scan settings in one statement so hybrid
+   * search holds only one pool connection and one transaction.
    */
-  const bounded = <T>(signal: AbortSignal | undefined, run: (tx: SearchTx) => Promise<T>, before?: SQL) =>
+  const bounded = <T>(signal: AbortSignal | undefined, run: (tx: SearchTx) => Promise<T>, useIterative = false) =>
     db
       .transaction(async (tx) => {
         signal?.throwIfAborted();
-        await tx.execute(STATEMENT_TIMEOUT);
-        if (before) await tx.execute(before);
+        await tx.execute(useIterative ? READ_ONLY_TIMEOUT_ITERATIVE : READ_ONLY_TIMEOUT);
         return run(tx);
       })
       .catch((e: unknown) => {
@@ -385,26 +420,34 @@ export function createPostgresSearchResolver(db: Database): SearchIndexResolver 
           // Retrieval: matches per word of the document (a long one mentioning a word in passing doesn't outrank a
           // short one about it), doubled when the title has one. The title only multiplies: a common word in many
           // titles ("empresa") doesn't lift a page that barely mentions it.
+          // Computed once per matched row inside a `LATERAL (... OFFSET 0)` fence so neither `ts_rank_cd` nor
+          // `to_tsvector('simple', replace(title, '/', ' '))` runs twice (WHERE + ORDER BY), and empty titles skip
+          // `to_tsvector` completely.
           const density = sql`ts_rank_cd(${t.tsv}, ${tsQuery}, 2|32)`;
           // "Pasta/Título" would parse as one path token: the slash goes, so the title's first word counts.
-          const inTitle = sql`(to_tsvector('simple', replace(${t.title}, '/', ' ')) @@ ${tsQuery})`;
-          const anyRank = sql`(${density} * (1 + ${inTitle}::int))`;
-          const relevant =
+          const inTitle = sql`(${t.title} <> '' and to_tsvector('simple', replace(${t.title}, '/', ' ')) @@ ${tsQuery})`;
+          const relevantOnLateral =
             useAny && q.minTextRank
-              ? sql`(${density} >= ${q.minTextRank} and (${inTitle} or (${sql.join(
-                  anyWords.map((w) => sql`(${t.tsv} @@ to_tsquery('simple', ${w}))::int`),
-                  sql` + `,
-                )}) >= 2))`
+              ? anyWords.length >= 2
+                ? sql`(_r._density >= ${q.minTextRank} and (_r._in_title or (${sql.join(
+                    anyWords.map((w) => sql`(${t.tsv} @@ to_tsquery('simple', ${w}))::int`),
+                    sql` + `,
+                  )}) >= 2))`
+                : sql`(_r._density >= ${q.minTextRank} and _r._in_title)`
               : undefined;
-          const toHit = (row: ShownRow, score: number): SearchHit => ({
-            kind: row.kind as SearchKind,
-            sourceId: row.sourceId,
-            channelIds: row.channelIds,
-            title: row.title.split("\n")[0] ?? "",
-            snippet: row.body.slice(0, SNIPPET_LENGTH),
-            score,
-            createdAt: row.sourceCreatedAt,
-          });
+          const toHit = (row: ShownRow, score: number, textRank?: number): SearchHit => {
+            const hit: SearchHit = {
+              kind: row.kind as SearchKind,
+              sourceId: row.sourceId,
+              channelIds: row.channelIds,
+              title: row.title.split("\n")[0] ?? "",
+              snippet: row.body.slice(0, SNIPPET_LENGTH),
+              score,
+              createdAt: row.sourceCreatedAt,
+            };
+            if (textRank !== undefined) hitMeta.set(hit, { id: row.id, textRank });
+            return hit;
+          };
           // By date: the full-text matches (or everything the filters let through), no vectors.
           if ((!text && !q.embedding) || (q.sort && q.sort !== "relevance")) {
             if (text && q.match === "any" && !useAny) return [];
@@ -419,29 +462,35 @@ export function createPostgresSearchResolver(db: Database): SearchIndexResolver 
             return rows.map((row) => toHit(row, 0));
           }
 
-          const ranks = new Map<string, { score: number; row: ShownRow }>();
-          const add = (rows: ShownRow[]) => {
-            rows.forEach((row, i) => {
-              const hit = ranks.get(row.id) ?? { score: 0, row };
-              hit.score += 1 / (RRF_K + i + 1);
-              ranks.set(row.id, hit);
-            });
+          const runText = async (tx: SearchTx): Promise<ShownRow[]> => {
+            if (!text || (q.match === "any" && !useAny)) return [];
+            if (!useAny) {
+              return tx
+                .select(shown)
+                .from(t)
+                .where(and(scope, sql`${t.tsv} @@ ${tsQuery}`))
+                .orderBy(desc(sql`ts_rank_cd(${t.tsv}, ${tsQuery})`), desc(t.sourceCreatedAt))
+                .limit(50);
+            }
+            const whereClause = and(scope, sql`${t.tsv} @@ ${tsQuery}`, relevantOnLateral);
+            const rows = rowsOf<RawShownRow>(
+              await tx.execute(sql`select ${t.id} as id, ${t.kind} as kind, ${t.sourceId} as source_id,
+                  ${t.channelIds} as channel_ids, ${t.title} as title, ${t.body} as body,
+                  ${t.sourceCreatedAt} as source_created_at
+                from ${t}
+                cross join lateral (
+                  select ${density} as _density, ${inTitle} as _in_title
+                  offset 0
+                ) _r
+                where ${whereClause}
+                order by (_r._density * (1 + _r._in_title::int)) desc, ${t.sourceCreatedAt} desc
+                limit 50`),
+            );
+            return rows.map(mapShownRow);
           };
-          // Full-text and vector rankings run in parallel (one round trip each, not in sequence).
-          const textRows =
-            text && (q.match !== "any" || useAny)
-              ? bounded(q.signal, (tx) =>
-                  tx
-                    .select(shown)
-                    .from(t)
-                    .where(and(scope, sql`${t.tsv} @@ ${tsQuery}`, relevant))
-                    .orderBy(desc(useAny ? anyRank : sql`ts_rank_cd(${t.tsv}, ${tsQuery})`), desc(t.sourceCreatedAt))
-                    .limit(50),
-                )
-              : Promise.resolve([]);
-          const runVector = async (): Promise<ShownRow[]> => {
+          const runVector = async (tx: SearchTx): Promise<ShownRow[]> => {
             if (!q.embedding) return [];
-            const vec = sql`${vectorLiteral(q.embedding ?? [])}::vector`;
+            const vec = sql`${vectorLiteral(q.embedding)}::vector`;
             // pgvector's shape for a filtered search with a distance cut: the filters inside, the cut outside.
             // `+ 0`: Postgres 17+ would trust the relaxed scan's order and skip the sort.
             // Join the full columns inside the same statement so vector search takes 1 round trip instead of 2.
@@ -457,51 +506,155 @@ export function createPostgresSearchResolver(db: Database): SearchIndexResolver 
               ) n on n.id = ${t.id}
               where n.distance < ${q.maxDistance ?? 0.75}
               order by n.distance + 0`;
-            const scan = (await iterativeScans()) ? ITERATIVE_SCAN : undefined;
-            const rows = rowsOf<{
-              id: string;
-              kind: string;
-              source_id: string;
-              channel_ids: string[];
-              title: string;
-              body: string;
-              source_created_at: Date | string;
-            }>(await bounded(q.signal, (tx) => tx.execute(nearest), scan));
-            return rows.map((r) => ({
-              id: r.id,
-              kind: r.kind,
-              sourceId: r.source_id,
-              channelIds: r.channel_ids,
-              title: r.title,
-              body: r.body,
-              sourceCreatedAt:
-                r.source_created_at instanceof Date ? r.source_created_at : new Date(r.source_created_at),
-            }));
+            const rows = rowsOf<RawShownRow>(await tx.execute(nearest));
+            return rows.map(mapShownRow);
           };
-          // When `minTextRank` is set, vector hits outside `byText` are discarded: run full-text first so 0 or 1 text
-          // matches skip the HNSW vector scan completely.
-          const [byText, byVector] = q.minTextRank
-            ? await (async () => {
-                const bt = await textRows;
-                if (bt.length <= 1) return [bt, [] as ShownRow[]] as const;
-                q.signal?.throwIfAborted();
-                return [bt, await runVector()] as const;
-              })()
-            : await Promise.all([textRows, runVector()]);
-          q.signal?.throwIfAborted();
-          add(byText);
-          const passed = new Set(byText.map((r) => r.id));
-          add(q.minTextRank ? byVector.filter((r) => passed.has(r.id)) : byVector);
+          const rerankByPk = async (
+            tx: SearchTx,
+            candidateIds: string[],
+            embedding: number[],
+            embeddingModel: string | undefined,
+            maxDistance: number,
+          ): Promise<string[]> => {
+            const vec = sql`${vectorLiteral(embedding)}::vector`;
+            const rows = rowsOf<{ id: string }>(
+              await tx.execute(sql`select ${t.id} as id
+                from ${t}
+                where ${t.orgId} = ${orgId}
+                  and ${t.id} = any(${uuids(candidateIds)})
+                  and ${t.embedding} is not null
+                  ${embeddingModel ? sql`and ${t.embeddingModel} = ${embeddingModel}` : sql``}
+                  and (${t.embedding} <=> ${vec}) < ${maxDistance}
+                order by ${t.embedding} <=> ${vec}`),
+            );
+            return rows.map((r) => r.id);
+          };
+
+          const needsText = Boolean(text && (q.match !== "any" || useAny));
+          const needsVector = Boolean(q.embedding);
+          const ranks = new Map<string, { score: number; row: ShownRow; textRank?: number }>();
+          const add = (rows: ShownRow[], recordTextRank = false) => {
+            rows.forEach((row, i) => {
+              const hit = ranks.get(row.id) ?? { score: 0, row };
+              hit.score += 1 / (RRF_K + i + 1);
+              if (recordTextRank) hit.textRank = i;
+              ranks.set(row.id, hit);
+            });
+          };
+
+          if (q.minTextRank) {
+            // When `minTextRank` is set, vector matches only reorder full-text matches: run FTS first, then rerank
+            // those <= 50 candidate IDs via direct PK lookup in the same read-only transaction (no HNSW scan).
+            const { byText, vectorIds } = await bounded(q.signal, async (tx) => {
+              const bt = await runText(tx);
+              if (bt.length <= 1 || !q.embedding) return { byText: bt, vectorIds: [] as string[] };
+              q.signal?.throwIfAborted();
+              const ids = await rerankByPk(
+                tx,
+                bt.map((r) => r.id),
+                q.embedding,
+                q.embeddingModel,
+                q.maxDistance ?? 0.75,
+              );
+              return { byText: bt, vectorIds: ids };
+            });
+            q.signal?.throwIfAborted();
+            add(byText, true);
+            vectorIds.forEach((id, i) => {
+              const hit = ranks.get(id);
+              if (hit) hit.score += 1 / (RRF_K + i + 1);
+            });
+          } else {
+            // Single read-only transaction for full-text + vector so hybrid search holds 1 connection, not 2.
+            const useIterative = needsVector ? await iterativeScans() : false;
+            const { byText, byVector } = await bounded(
+              q.signal,
+              async (tx) => {
+                const bt = needsText ? await runText(tx) : [];
+                if (needsText && needsVector) q.signal?.throwIfAborted();
+                const bv = needsVector ? await runVector(tx) : [];
+                return { byText: bt, byVector: bv };
+              },
+              useIterative,
+            );
+            q.signal?.throwIfAborted();
+            add(byText, true);
+            add(byVector);
+          }
           const now = Date.now();
           return [...ranks.values()]
-            .map(({ score, row }) => {
+            .map(({ score, row, textRank }) => {
               // Up to +10% for recent items (half-life ~30 days).
               const ageDays = (now - row.sourceCreatedAt.getTime()) / 86_400_000;
-              return { score: score * (1 + 0.1 * 0.5 ** (ageDays / 30)), row };
+              return { score: score * (1 + 0.1 * 0.5 ** (ageDays / 30)), row, textRank };
             })
             .sort((a, b) => b.score - a.score)
             .slice(0, limit)
-            .map(({ score, row }) => toHit(row, score));
+            .map(({ score, row, textRank }) => toHit(row, score, textRank));
+        },
+        async rerank(rq) {
+          rq.signal?.throwIfAborted();
+          const limit = Math.min(rq.limit ?? 20, 100);
+          if (rq.candidates.length <= 1) return rq.candidates.slice(0, limit);
+          const metas = rq.candidates.map((c) => hitMeta.get(c));
+          const hasAllIds = metas.every((m): m is { id: string; textRank: number } => m !== undefined);
+          const vec = sql`${vectorLiteral(rq.embedding)}::vector`;
+          const maxDistance = rq.maxDistance ?? 0.75;
+          const vectorRank = new Map<string, number>();
+          if (hasAllIds) {
+            const ids = metas.map((m) => m.id);
+            const ordered = await bounded(rq.signal, async (tx) => {
+              const rows = rowsOf<{ id: string }>(
+                await tx.execute(sql`select ${t.id} as id
+                  from ${t}
+                  where ${t.orgId} = ${orgId}
+                    and ${t.id} = any(${uuids(ids)})
+                    and ${t.embedding} is not null
+                    ${rq.embeddingModel ? sql`and ${t.embeddingModel} = ${rq.embeddingModel}` : sql``}
+                    and (${t.embedding} <=> ${vec}) < ${maxDistance}
+                  order by ${t.embedding} <=> ${vec}`),
+              );
+              return rows.map((r) => r.id);
+            });
+            for (const [i, id] of ordered.entries()) vectorRank.set(id, i);
+          } else {
+            const sourceIds = [...new Set(rq.candidates.map((c) => c.sourceId))];
+            const ordered = await bounded(rq.signal, async (tx) => {
+              const rows = rowsOf<{ kind: string; source_id: string }>(
+                await tx.execute(sql`select ${t.kind} as kind, ${t.sourceId} as source_id
+                  from ${t}
+                  where ${t.orgId} = ${orgId}
+                    and ${t.sourceId} = any(${uuids(sourceIds)})
+                    and ${t.embedding} is not null
+                    ${rq.embeddingModel ? sql`and ${t.embeddingModel} = ${rq.embeddingModel}` : sql``}
+                    and (${t.embedding} <=> ${vec}) < ${maxDistance}
+                  order by ${t.embedding} <=> ${vec}`),
+              );
+              return rows.map((r) => `${r.kind}\0${r.source_id}`);
+            });
+            const allowed = new Set(rq.candidates.map((c) => `${c.kind}\0${c.sourceId}`));
+            let j = 0;
+            for (const key of ordered) {
+              if (allowed.has(key)) vectorRank.set(key, j++);
+            }
+          }
+          rq.signal?.throwIfAborted();
+          const now = Date.now();
+          return rq.candidates
+            .map((candidate, idx) => {
+              const meta = metas[idx];
+              const textRank = meta ? meta.textRank : idx;
+              const vRank = vectorRank.get(meta ? meta.id : `${candidate.kind}\0${candidate.sourceId}`);
+              let score = 1 / (RRF_K + textRank + 1);
+              if (vRank !== undefined) score += 1 / (RRF_K + vRank + 1);
+              const ageDays = (now - candidate.createdAt.getTime()) / 86_400_000;
+              score *= 1 + 0.1 * 0.5 ** (ageDays / 30);
+              const out: SearchHit = { ...candidate, score };
+              if (meta) hitMeta.set(out, meta);
+              return out;
+            })
+            .sort((a, b) => b.score - a.score)
+            .slice(0, limit);
         },
       };
     },

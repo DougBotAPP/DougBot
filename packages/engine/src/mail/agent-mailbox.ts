@@ -137,6 +137,24 @@ const textHtml = (text: string) =>
 
 const like = (s: string) => `%${s.replace(/[\\%_]/g, (c) => `\\${c}`)}%`;
 
+/** Matches the expression GIN index `agent_mail_messages_search_tsv_idx` verbatim so Postgres uses Bitmap Index Scan. */
+const mailSearchTsv = () =>
+  sql`to_tsvector('simple', coalesce(${agentMailMessages.subject}, '') || ' ' || coalesce(${agentMailMessages.text}, '') || ' ' || translate(coalesce(${agentMailMessages.fromAddress}, ''), '@.', '  ') || ' ' || coalesce(${agentMailMessages.fromName}, ''))`;
+
+const FTS_WORD = /^[\p{L}\p{N}]+$/u;
+
+/**
+ * Prefix tsquery for `agent_mail_messages_search_tsv_idx`. Returns null for queries containing punctuation/wildcards
+ * or only <3-char tokens so callers fall back to exact `ILIKE` substring matching.
+ */
+function mailFtsQuery(input: string): string | null {
+  const tokens = input.trim().split(/\s+/).filter(Boolean);
+  if (tokens.length === 0 || tokens.length > 8) return null;
+  if (!tokens.every((token) => FTS_WORD.test(token))) return null;
+  const terms = tokens.filter((token) => token.length >= 3).map((token) => `${token.toLowerCase()}:*`);
+  return terms.length > 0 ? terms.join(" & ") : null;
+}
+
 /** Where a received message's raw source is kept in the platform's store (under the workspace's prefix). */
 export const agentMailRawKey = (orgId: string, accountId: string, messageId: string) =>
   `orgs/${orgId}/agent-mail/${accountId}/${messageId}.eml`;
@@ -242,9 +260,17 @@ export function createAgentMailConnector(deps: Omit<AgentMailAdapterDeps, "secre
             );
           }
           if (query.to) where.push(sql`${agentMailMessages.to}::text ilike ${like(query.to.trim().toLowerCase())}`);
-          if (query.subject) where.push(ilike(agentMailMessages.subject, like(query.subject.trim())));
+          if (query.subject) {
+            const trimmed = query.subject.trim();
+            const fts = mailFtsQuery(trimmed);
+            if (fts) where.push(sql`${mailSearchTsv()} @@ to_tsquery('simple', ${fts})`);
+            where.push(ilike(agentMailMessages.subject, like(trimmed)));
+          }
           if (query.text) {
-            const t = like(query.text.trim());
+            const trimmed = query.text.trim();
+            const fts = mailFtsQuery(trimmed);
+            if (fts) where.push(sql`${mailSearchTsv()} @@ to_tsquery('simple', ${fts})`);
+            const t = like(trimmed);
             const either = or(ilike(agentMailMessages.subject, t), ilike(agentMailMessages.text, t));
             if (either) where.push(either);
           }
@@ -986,6 +1012,8 @@ export async function listAgentMail(
   const where = [eq(agentMailMessages.accountId, row.id), eq(agentMailMessages.folder, folder)];
   const q = input.q?.trim().slice(0, 200);
   if (q) {
+    const fts = mailFtsQuery(q);
+    if (fts) where.push(sql`${mailSearchTsv()} @@ to_tsquery('simple', ${fts})`);
     const t = like(q);
     const any = or(
       ilike(agentMailMessages.subject, t),

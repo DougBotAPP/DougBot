@@ -454,6 +454,16 @@ function searchTool(): ToolDefinition {
           .split(/\s+/)
           .filter((w) => w.length > 1)
           .slice(0, 6);
+        // Use the expression GIN index `whatsapp_messages_body_tsv_idx` when every token is a plain word and at least
+        // one has >= 3 chars; keep exact ILIKE post-filtering and fall back to ILIKE alone for short/non-word queries.
+        const ftsTerms =
+          words.length > 0 && words.every((w) => /^[\p{L}\p{N}]+$/u.test(w))
+            ? words.filter((w) => w.length >= 3).map((w) => `${w.toLowerCase()}:*`)
+            : [];
+        const ftsFilter =
+          ftsTerms.length > 0
+            ? sql`to_tsvector('simple', coalesce(${messages.body}, '')) @@ to_tsquery('simple', ${ftsTerms.join(" & ")})`
+            : undefined;
         const rows = await ctx.db
           .select({ message: messages, chatName: chats.name, jid: chats.jid, group: chats.group })
           .from(messages)
@@ -466,6 +476,7 @@ function searchTool(): ToolDefinition {
               ),
               ctx.background ? and(activeWhatsAppChat, ne(chats.lastKind, "deleted")) : eq(chats.ignored, false),
               ctx.background ? sql`(${chats.restoredAt} is null or ${messages.at} > ${chats.restoredAt})` : undefined,
+              ftsFilter,
               ...words.map((w) => ilike(messages.body, `%${w.replace(/[%_\\]/g, "\\$&")}%`)),
             ),
           )
