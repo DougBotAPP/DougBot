@@ -69,7 +69,9 @@ export async function createTestDatabase(): Promise<{ db: Database; close: () =>
   const opened = trackOpen();
   let closing: Promise<void> | undefined;
   return {
-    db: client.drizzleDb,
+    // Thin prototype wrapper gives each test a distinct `Database` identity so `WeakMap<Database, ...>` caches
+    // never leak across sequential reuses, while sharing the prebuilt Drizzle schema map on `client.drizzleDb`.
+    db: Object.create(client.drizzleDb) as Database,
     close: () => (closing ??= releaseTestPglite(client).finally(() => closed(opened))),
     pglite: client,
   };

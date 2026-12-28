@@ -107,8 +107,10 @@ describe("PGlite template WAL pruning and fast single-instance reuse", () => {
         expect(await second.db.select().from(schema.messages)).toEqual([]);
         const [tz] = rowsOf<{ tz: string }>(await second.db.execute(sql`SELECT current_setting('TimeZone') AS tz`));
         expect(tz?.tz).not.toBe("Pacific/Honolulu");
-        // Same underlying PGlite instance reused when no DDL/LISTEN occurred.
+        // Same underlying PGlite instance reused when no DDL/LISTEN occurred, but with a distinct `Database`
+        // identity so `WeakMap<Database, ...>` caches never leak across sequential tests.
         expect(second.pglite).toBe(first.pglite);
+        expect(second.db).not.toBe(first.db);
       } finally {
         await second.close();
       }
