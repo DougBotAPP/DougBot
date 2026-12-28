@@ -21,6 +21,7 @@ import { type RouterDeps, routeMessage } from "./router";
 import { inChannelRun } from "./run-scope";
 import { bodyCode } from "./run-tools";
 import { type AgentRun, NO_AI, replyThreadOf } from "./runs";
+import { RESERVE_WORDS, type ReserveCode } from "./spill";
 import { assertCanWork, billingHold } from "./standing";
 import { continueStretch, stretchCardOf } from "./stretch";
 import { continueUsagePause, usagePauseCardOf } from "./usage-pause";
@@ -271,6 +272,61 @@ export async function postStandInLine(
           runId: run.id,
         },
       },
+    });
+  });
+  if (!line) return null;
+  const [view] = await withWikiLinks(db, run.orgId, [messageView(line)]);
+  if (view) await publishMessageCreated(deps.pubsub, view);
+  return line;
+}
+
+/**
+ * A backup account from its owner's order answered (`chainStandIn` before the turn, ADR doug-0003, addendum
+ * 2026-12-28): one line under the reply, in the words of a move mid-run, once per conversation and backup every
+ * `NO_AI_CARD_EVERY_MS`, so nobody finds out from the other plan's usage.
+ */
+export async function postReserveLine(
+  deps: { db: Database; pubsub: PubSub },
+  run: AgentRun,
+  used: { code: ReserveCode; from: string; to: string },
+): Promise<Message | null> {
+  const { db } = deps;
+  const threadId = replyThreadOf(run);
+  const line = await db.transaction(async (tx) => {
+    await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`reserve:${run.channelId}:${threadId ?? ""}`}))`);
+    const here = and(
+      eq(messages.orgId, run.orgId),
+      eq(messages.channelId, run.channelId),
+      eq(messages.authorAgentId, run.agentId),
+      isNull(messages.deletedAt),
+    );
+    const [reply] = await tx
+      .select({ id: messages.id })
+      .from(messages)
+      .where(and(here, eq(messages.agentRunId, run.id)))
+      .limit(1);
+    if (!reply) return null;
+    const [said] = await tx
+      .select({ id: messages.id })
+      .from(messages)
+      .where(
+        and(
+          here,
+          threadId ? eq(messages.threadId, threadId) : isNull(messages.threadId),
+          gt(messages.createdAt, new Date(Date.now() - NO_AI_CARD_EVERY_MS)),
+          inArray(sql`${messages.meta}->>'bodyCode'`, Object.keys(RESERVE_WORDS)),
+          sql`${messages.meta}->'bodyParams'->>'to' = ${used.to}`,
+        ),
+      )
+      .limit(1);
+    if (said) return null;
+    return insertMessage(tx, {
+      orgId: run.orgId,
+      channelId: run.channelId,
+      threadId,
+      author: { type: "agent", agentId: run.agentId, runId: run.id, hop: run.hop },
+      body: `The ${used.from} account ${RESERVE_WORDS[used.code]}. I'm going on with the ${used.to} account.`,
+      meta: { ...bodyCode(used.code, { from: used.from, to: used.to }), retrying: true },
     });
   });
   if (!line) return null;

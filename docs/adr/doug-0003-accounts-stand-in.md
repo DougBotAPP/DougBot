@@ -359,3 +359,27 @@ under a week that way, with the second following.
 - The right hand's background work reads as `waiting` at the limit, not as having no AI, so its routines are not refused.
 
 Held by `packages/engine/test/routine-waits-for-its-plan.test.ts`.
+
+## Addendum 2026-12-28: an agent leaves its account only for a backup somebody chose, and says so
+
+People found agents stopped and another subscription drained, and nothing had told them the agents had changed account:
+"it changes its main model by itself". The agent's setting had not changed. Three things made it look so, and one of them
+could really lose the setting.
+
+- **Only the backup order.** At a plan's limit, or with its provider failing, a run also went on with accounts nobody
+  had placed: the owner's others, then a teammate's that serves everyone (item 2 of the addendum of 2026-11-20). Not any
+  more. `chainWhere` (`spill.ts`) takes only accounts that the person whose plan the agent thinks with placed in their
+  own order (`use_order`). With none, the run waits for its account and the alert of 2026-11-27 offers the backup in one
+  click. `outOfOffice` reads the same. The right hand keeps its rule: a person is never left without an AI. The
+  operator's `AI_ACCOUNT_STAND_IN` keeps its own.
+- **Said, always.** A backup picked before the turn was quiet (item 5 of the same addendum). Now every run that starts on
+  one records it (`accountStandIn` on its steps, with why), and in a conversation its reply gets one line, in the words of
+  a move mid-run ("A conta X está perto do limite. Sigo na conta Y."), once per conversation and backup every 6 hours
+  (`postReserveLine`, `reserveReason`). A routine stays silent in the chat.
+- **A choice is never lost to a report.** An account missing from a runner's report was deleted and its agents released,
+  so they all fell to whatever other account of that CLI was on the computer, and stayed there when it came back. One
+  somebody chose (an agent's, a person's own for the right hand, a place in the order) is now kept as signed out, and
+  thinks again when it is back (`chosenAccounts` in `machine-accounts.ts`). Signing in to it again works though its folder
+  is gone. Removing it stays a person's act.
+
+An agent that must never leave its account, backups or not, has "Só esta conta", as before.

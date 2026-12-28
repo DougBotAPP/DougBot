@@ -2401,8 +2401,8 @@ export { STAND_IN_ORDER_MAX };
  * `PUT …/ai-accounts/stand-in-order` (ADR doug-0003, addenda 2026-11-14 and 2026-11-20): the caller's own accounts in
  * their order of use (`machine_accounts.use_order`), first first. From 90% of a window an agent's account gives way to
  * the first of these with room, of any brain (`chainStandIn`); at a plan's limit a run goes on with the next of its
- * own CLI (`nextAccountPlan`), these first. The caller's accounts not listed lose their place (at a limit they still
- * follow, after the placed ones) and their level. `efforts`: how hard an account thinks while it stands in, by its id
+ * own CLI among these (`nextAccountPlan`). The caller's accounts not listed lose their place, and with it any turn of an
+ * agent that isn't set on them, and their level. `efforts`: how hard an account thinks while it stands in, by its id
  * (null: automatic; one left out keeps its own), only levels its CLI takes (`standInEfforts`). Only accounts the caller connected, signed in or not. Audited
  * (`account.stand_in_order`).
  */

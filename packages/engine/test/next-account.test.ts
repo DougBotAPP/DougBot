@@ -45,6 +45,7 @@ afterEach(() => {
 const OWN1 = "0193eeee-0000-4000-8000-00000000a001";
 const OWN2 = "0193eeee-0000-4000-8000-00000000a002";
 const OWN3 = "0193eeee-0000-4000-8000-00000000a003";
+const OWN4 = "0193eeee-0000-4000-8000-00000000a004";
 const WALTER_ALL = "0193eeee-0000-4000-8000-00000000b001";
 const WALTER_ONLY = "0193eeee-0000-4000-8000-00000000b002";
 const WALTER_SOLO = "0193eeee-0000-4000-8000-00000000b003";
@@ -84,6 +85,7 @@ async function world(over: Partial<typeof schema.agents.$inferInsert> = {}, opti
     exec: true,
   });
   const walter = await addMember(fx.db, fx.org.id, "member", "walter");
+  let place = 1;
   const account = async (
     id: string,
     createdBy: string,
@@ -98,6 +100,10 @@ async function world(over: Partial<typeof schema.agents.$inferInsert> = {}, opti
       status: "active",
       createdBy,
       shared: true,
+      // Only accounts in the backup order ever stand in (ADR doug-0003, addendum 2026-12-28). Past 90%, so none is
+      // picked before the turn (`chainStandIn`): what moves a run here is the limit itself.
+      useOrder: ++place,
+      usage: reading(92) as never,
       ...more,
     });
   };
@@ -126,6 +132,10 @@ function scripted(script: (n: number, turn: BrainTurn) => BrainEvent[]) {
   };
   return { brain, seen };
 }
+
+/** The agent's own account is a teammate's, lent to it: its backups are that person's then. */
+const lendOwn = (fx: Fixture, userId: string) =>
+  fx.db.update(schema.machineAccounts).set({ createdBy: userId }).where(eq(schema.machineAccounts.id, OWN1));
 
 const handlersWith = (fx: Fixture, brain: Brain, online = true) =>
   createJobHandlers({
@@ -190,13 +200,14 @@ test("an account at its limit before the turn: the next account of its owner ans
   expect(await notes(fx, "plan_account_moved")).toHaveLength(1);
 });
 
-test("the order: the owner's own accounts first, then others that serve everyone by their place; never an owner-only one", async () => {
+test("the order: the accounts its owner placed, by their place; never one out of the order, nor a teammate's", async () => {
   const { fx, machineId, walter, account, usage } = await world();
   await account(WALTER_ONLY, walter.id, { serves: "owner", useOrder: 0 });
   await account(WALTER_ALL, walter.id, { useOrder: 1 });
   await account(WALTER_SOLO, walter.id, { shared: false, useOrder: 0 });
   await account(OWN2, fx.owner.id, { useOrder: 7 });
   await account(OWN3, fx.owner.id, { useOrder: 3 });
+  await account(OWN4, fx.owner.id, { useOrder: null });
   // A login for one agent that another agent thinks with is that agent's.
   await fx.db.insert(schema.agents).values({
     orgId: fx.org.id,
@@ -222,19 +233,18 @@ test("the order: the owner's own accounts first, then others that serve everyone
   for (;;) {
     const next = await nextAccountPlan(deps, agent, plan, tried);
     if (!next.plan?.account) {
-      // The four it went through count as the chain, with its own account's reset.
-      expect(next).toMatchObject({ plan: null, chain: 4, resetsAt: expect.any(String) });
+      // The three it went through count as the chain, with its own account's reset.
+      expect(next).toMatchObject({ plan: null, chain: 3, resetsAt: expect.any(String) });
       break;
     }
     order.push(next.plan.account.id);
-    if (next.plan.account.id === WALTER_ALL) expect(next.lentBy).toBe(walter.id);
-    else expect(next.lentBy).toBeNull();
+    expect(next.lentBy).toBeNull();
     // A fresh session on the same computer.
     expect(next.plan.session).toMatchObject({ machineId, resume: false });
     expect(next.plan.session?.id).not.toBe("s1");
     tried = [...tried, next.plan.account.id];
   }
-  expect(order).toEqual([OWN3, OWN2, WALTER_ALL]);
+  expect(order).toEqual([OWN3, OWN2]);
 
   // Pinned to its own account ("Só esta conta"): it never moves.
   expect(await nextAccountPlan(deps, { ...agent, brainAccountPinned: true }, plan, [OWN1])).toEqual({
@@ -320,13 +330,13 @@ test("every account refusing: each is tried once, then the run waits for the pla
 });
 
 test("every account at its limit: the run waits until the first of them resets, and says how many", async () => {
-  const { fx, walter, account, usage } = await world();
+  const { fx, account, usage } = await world();
   await account(OWN2, fx.owner.id);
-  await account(WALTER_ALL, walter.id);
+  await account(OWN3, fx.owner.id);
   const first = iso(3600_000);
   await usage(OWN1, 100, iso(3 * 3600_000));
   await usage(OWN2, 100, iso(2 * 3600_000));
-  await usage(WALTER_ALL, 100, first);
+  await usage(OWN3, 100, first);
   const { brain, seen } = scripted(() => answers);
   await ask(fx);
   await drainOutbox(fx.db, handlersWith(fx, brain));
@@ -639,6 +649,7 @@ test("every account limited after the run worked: when its own resets, the fresh
 
 test("the teammate's account a run waits on stops serving it: the run wakes on its own account, told what it ran", async () => {
   const { fx, walter, account, usage } = await world();
+  await lendOwn(fx, walter.id);
   await account(WALTER_ALL, walter.id);
   await usage(OWN1, 100, iso(5 * 3600_000));
   const { brain, seen } = scripted((n) =>
@@ -657,7 +668,7 @@ test("the teammate's account a run waits on stops serving it: the run wakes on i
   expect(moveOf((await runs(fx))[0])).toMatchObject({ to: WALTER_ALL, lentBy: walter.id });
   // Two people's accounts often share a label: the line names whose it is.
   const [line] = await notes(fx, "plan_account_moved");
-  expect(line?.meta.bodyParams).toEqual({ from: "Conta a001", to: `Conta b001 (${walter.name})` });
+  expect(line?.meta.bodyParams).toEqual({ from: `Conta a001 (${walter.name})`, to: `Conta b001 (${walter.name})` });
 
   await usage(OWN1, 10);
   clearPlanLimits();
@@ -692,6 +703,7 @@ test("its own account signed out while a moved run waits on a person: the accoun
 
 test("the account a run moved to stops serving it while it waits on a person: its own account goes on, told what it ran", async () => {
   const { fx, machineId, walter, account, usage } = await world({}, { askUser: true });
+  await lendOwn(fx, walter.id);
   await account(WALTER_ALL, walter.id);
   await usage(OWN1, 100);
   const { brain, seen } = pushesThenAsks(fx, machineId);
@@ -791,11 +803,12 @@ async function scheduledSlot(fx: Fixture) {
 
 test("long work at the pause line goes on with the next account under it, quietly, and pauses on the last", async () => {
   const { fx, walter, account, usage } = await world();
-  await account(OWN2, fx.owner.id);
+  await lendOwn(fx, walter.id);
+  await account(OWN2, walter.id);
   await account(WALTER_ALL, walter.id);
   await usage(OWN1, 99);
   await usage(OWN2, 99);
-  await usage(WALTER_ALL, 40);
+  await usage(WALTER_ALL, 92);
   const { brain, seen } = scripted(() => answers);
   await longAsk(fx);
   await drainOutbox(fx.db, handlersWith(fx, brain));
@@ -916,10 +929,10 @@ function fillsTheWeek(fx: Fixture, turns = 1, extra = false) {
   return { brain, seen };
 }
 
-test("long work moved onto a teammate's account that reaches the line there goes back into its own plan's extra usage", async () => {
-  const { fx, walter, account, usage } = await world({}, goesOn);
-  await account(WALTER_ALL, walter.id);
-  await usage(WALTER_ALL, 40);
+test("long work moved onto a backup account that reaches the line there goes back into its own plan's extra usage", async () => {
+  const { fx, account, usage } = await world({}, goesOn);
+  await account(OWN2, fx.owner.id);
+  await usage(OWN2, 92);
   const extraOpen = {
     ...reading(99, iso(3 * 3600_000)),
     windows: [...reading(99, iso(3 * 3600_000)).windows, { kind: "other", label: "Extra usage", usedPercent: 10 }],
@@ -931,35 +944,36 @@ test("long work moved onto a teammate's account that reaches the line there goes
   const { brain, seen } = fillsTheWeek(fx);
   await scheduledSlot(fx);
   await drainOutbox(fx.db, handlersWith(fx, brain));
-  // A free account first, then its owner's paid extra usage, never a wait on the teammate's week.
-  expect(seen.map((t) => t.account?.id)).toEqual([WALTER_ALL, OWN1]);
+  // A free account first, then its owner's paid extra usage, never a wait on that account's week.
+  expect(seen.map((t) => t.account?.id)).toEqual([OWN2, OWN1]);
   const [run] = await runs(fx);
   expect(run?.status).toBe("done");
   expect(moveOf(run)).toBeUndefined();
 });
 
-test("long work moved onto a teammate's account that reaches the line there waits for its own account's earlier reset", async () => {
-  const { fx, walter, account, usage } = await world({}, goesOn);
-  await account(WALTER_ALL, walter.id);
-  await usage(WALTER_ALL, 40);
+test("long work moved onto a backup account that reaches the line there waits for its own account's earlier reset", async () => {
+  const { fx, account, usage } = await world({}, goesOn);
+  await account(OWN2, fx.owner.id);
+  await usage(OWN2, 92);
   await usage(OWN1, 99, iso(3 * 3600_000));
   const { brain, seen } = fillsTheWeek(fx);
   await longAsk(fx);
   await drainOutbox(fx.db, handlersWith(fx, brain));
-  expect(seen.map((t) => t.account?.id)).toEqual([WALTER_ALL]);
+  expect(seen.map((t) => t.account?.id)).toEqual([OWN2]);
   const [run] = await runs(fx);
   const waiting = (run?.transcript as { waitingForBrain?: { code: string; until?: string } } | undefined)
     ?.waitingForBrain;
   expect(waiting?.code).toBe("usage_pause");
-  // Its next claim starts on its own account, at its own reset, not at the end of the teammate's week.
+  // Its next claim starts on its own account, at its own reset, not at the end of that account's week.
   expect(moveOf(run)).toBeUndefined();
   expect(Date.parse(waiting?.until ?? "")).toBeLessThan(Date.now() + 4 * 3600_000);
 });
 
 test("long work on a teammate's account it moved to stops at that plan's line, though its paid extra usage is open", async () => {
   const { fx, walter, account, usage } = await world({}, goesOn);
+  await lendOwn(fx, walter.id);
   await account(WALTER_ALL, walter.id);
-  await usage(WALTER_ALL, 40);
+  await usage(WALTER_ALL, 92);
   await usage(OWN1, 99, iso(3 * 3600_000));
   const { brain, seen } = fillsTheWeek(fx, 1, true);
   await longAsk(fx);
@@ -1024,7 +1038,7 @@ test("the moved line is said once per run, also when the run moves again after e
   const { fx, account, usage } = await world();
   await account(OWN2, fx.owner.id);
   await usage(OWN1, 100, iso(3600_000));
-  await usage(OWN2, 10);
+  await usage(OWN2, 92);
   const refused: BrainEvent[] = [
     { type: "error", code: "plan_limit", message: "You've hit your limit", worked: false },
   ];
@@ -1048,12 +1062,13 @@ test("the moved line is said once per run, also when the run moves again after e
 test("long work at the pause line of a teammate's account says so, naming whose account it leaves and whose it takes", async () => {
   const { fx, walter, account, usage } = await world({}, goesOn);
   await account(WALTER_ALL, walter.id);
+  await account(WALTER_ONLY, walter.id);
   await fx.db
     .update(schema.agents)
     .set({ brainAccountId: WALTER_ALL, brainAccountLentBy: walter.id })
     .where(eq(schema.agents.id, fx.agent.id));
   await usage(WALTER_ALL, 40);
-  await usage(OWN1, 40);
+  await usage(WALTER_ONLY, 92);
   const { brain, seen } = fillsTheWeek(fx);
   // Ten minutes and more of work by its first turn's end: a conversation's run is long work from there.
   const long: Brain = {
@@ -1069,16 +1084,17 @@ test("long work at the pause line of a teammate's account says so, naming whose 
   } finally {
     setSystemTime();
   }
-  expect(seen.map((t) => t.account?.id)).toEqual([WALTER_ALL, OWN1]);
+  expect(seen.map((t) => t.account?.id)).toEqual([WALTER_ALL, WALTER_ONLY]);
   const [line, ...more] = await notes(fx, "plan_account_moved_line");
   expect(more).toHaveLength(0);
-  expect(line?.meta.bodyParams).toEqual({ from: `Conta b001 (${walter.name})`, to: "Conta a001" });
+  expect(line?.meta.bodyParams).toEqual({ from: `Conta b001 (${walter.name})`, to: `Conta b002 (${walter.name})` });
   expect(await notes(fx, "plan_account_moved")).toHaveLength(0);
 });
 
 test("long work on a plan lent to its agent never goes back into that plan's paid extra usage from the account it moved to", async () => {
   const { fx, walter, account, usage } = await world({}, goesOn);
   await account(WALTER_ALL, walter.id);
+  await account(WALTER_ONLY, walter.id);
   await fx.db
     .update(schema.agents)
     .set({ brainAccountId: WALTER_ALL, brainAccountLentBy: walter.id })
@@ -1091,18 +1107,18 @@ test("long work on a plan lent to its agent never goes back into that plan's pai
     .update(schema.machineAccounts)
     .set({ usage: extraOpen as never })
     .where(eq(schema.machineAccounts.id, WALTER_ALL));
-  await usage(OWN1, 40);
+  await usage(WALTER_ONLY, 92);
   const { brain, seen } = fillsTheWeek(fx);
   await longAsk(fx);
   await drainOutbox(fx.db, handlersWith(fx, brain));
-  expect(seen.map((t) => t.account?.id)).toEqual([OWN1]);
+  expect(seen.map((t) => t.account?.id)).toEqual([WALTER_ONLY]);
   const [run] = await runs(fx);
   const waiting = (
     run?.transcript as { waitingForBrain?: { code: string; until?: string; waitKey?: string } } | undefined
   )?.waitingForBrain;
   expect(waiting?.code).toBe("usage_pause");
   // Never taken back to the lent plan for its extra usage: it pauses where it ran, until that plan's earlier reset.
-  expect(waiting?.waitKey).toContain(OWN1);
+  expect(waiting?.waitKey).toContain(WALTER_ONLY);
   expect(moveOf(run)).toBeUndefined();
   expect(Date.parse(waiting?.until ?? "")).toBeLessThan(Date.now() + 4 * 3600_000);
 });
@@ -1176,7 +1192,7 @@ test("a run refused by the account it just moved to moves again with one note, n
 test("long work that would go into its owner's paid extra usage says so when it goes on with a free account", async () => {
   const { fx, account, usage } = await world({}, goesOn);
   await account(OWN2, fx.owner.id);
-  await usage(OWN2, 40);
+  await usage(OWN2, 92);
   const extraOpen = {
     ...reading(99),
     windows: [...reading(99).windows, { kind: "other", label: "Extra usage", usedPercent: 10 }],
@@ -1448,4 +1464,73 @@ test("the next account never answered a turn and its CLI fails there: the run en
   // Nothing answered for its plan, and it never waits for its own account's reset.
   expect(fx.provider.calls).toHaveLength(0);
   expect((run?.transcript as { waitingForBrain?: unknown } | undefined)?.waitingForBrain).toBeUndefined();
+});
+
+for (const [how, before] of [
+  ["found before the turn", true],
+  ["found on the turn", false],
+] as const) {
+  test(`an account nobody placed as a backup is never used in place of the chosen one: at its limit, ${how}, the agent waits`, async () => {
+    const { fx, walter, account, usage } = await world();
+    // Both have room, and both may think for this agent: what is missing is somebody's choice.
+    await account(OWN2, fx.owner.id, { useOrder: null });
+    await account(WALTER_ALL, walter.id, { useOrder: 1 });
+    await usage(OWN2, 0);
+    await usage(WALTER_ALL, 0);
+    if (before) await usage(OWN1, 100);
+    const { brain, seen } = scripted(() => [
+      { type: "error", code: "plan_limit", message: "You've hit your limit", worked: false },
+    ]);
+    await ask(fx);
+    await drainOutbox(fx.db, handlersWith(fx, brain));
+    expect(seen.map((t) => t.account?.id)).toEqual(before ? [] : [OWN1]);
+    const [run] = await runs(fx);
+    expect(run?.status).toBe("waiting_input");
+    expect(moveOf(run)).toBeUndefined();
+    expect(await notes(fx, "plan_limit_wait")).toHaveLength(1);
+    expect((await agentRow(fx))?.brainAccountId).toBe(OWN1);
+  });
+}
+
+test("a provider failing never sends the agent to an account nobody placed as a backup", async () => {
+  const { fx, account, usage } = await world();
+  await account(OWN2, fx.owner.id, { useOrder: null, lastSuccessAt: new Date() });
+  await usage(OWN2, 0);
+  const { brain, seen } = scripted(() => [
+    { type: "error", code: "claude_failed", message: "Overloaded", retryable: true },
+  ]);
+  await ask(fx);
+  await drainOutbox(fx.db, handlersWith(fx, brain)).catch(() => {});
+  expect(seen.length).toBeGreaterThan(0);
+  expect(seen.filter((t) => t.account?.id !== OWN1)).toEqual([]);
+});
+
+test("a backup picked before the turn, from 90%, is said under the reply, once per conversation, and kept on the trail", async () => {
+  const { fx, account, usage } = await world();
+  await account(OWN2, fx.owner.id);
+  await usage(OWN1, 91);
+  await usage(OWN2, 10);
+  const { brain, seen } = scripted(() => answers);
+  await ask(fx);
+  await drainOutbox(fx.db, handlersWith(fx, brain));
+  await ask(fx, "@dev e agora?");
+  await drainOutbox(fx.db, handlersWith(fx, brain));
+  expect(seen.map((t) => t.account?.id)).toEqual([OWN2, OWN2]);
+  const [line, ...more] = await notes(fx, "plan_account_moved_line");
+  expect(more).toHaveLength(0);
+  expect(line?.meta.bodyParams).toEqual({ from: "Conta a001", to: "Conta a002" });
+  // Every run says it on its steps, also the second.
+  const steps = await fx.db.select().from(schema.agentRunSteps).where(eq(schema.agentRunSteps.kind, "context"));
+  const standIns = steps.flatMap((s) => (s.data as { accountStandIn?: unknown }).accountStandIn ?? []);
+  expect(standIns).toEqual([
+    { from: "Conta a001", to: "Conta a002", why: "plan_account_moved_line" },
+    { from: "Conta a001", to: "Conta a002", why: "plan_account_moved_line" },
+  ]);
+  // On its own account again, nothing is said.
+  await usage(OWN1, 10);
+  clearPlanLimits();
+  await ask(fx, "@dev e depois?");
+  await drainOutbox(fx.db, handlersWith(fx, brain));
+  expect(seen.at(-1)?.account?.id).toBe(OWN1);
+  expect(await notes(fx, "plan_account_moved_line")).toHaveLength(1);
 });

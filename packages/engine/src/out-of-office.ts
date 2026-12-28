@@ -88,7 +88,8 @@ export async function outOfOffice(
     let room = false;
     for (const r of next) {
       if (r.machineId !== own.machineId || r.kind !== own.kind || r.id === own.id) continue;
-      if (!accountServes(r, a.ownerUserId)) continue;
+      // Only what the owner of the agent's account placed in their backup order (`chainWhere` in `spill.ts`).
+      if (r.useOrder === null || r.createdBy !== own.createdBy || !accountServes(r, a.ownerUserId)) continue;
       const limit = planLimitOf(own.machineId, brainOf(a.brain), r.id, r.usage as PlanUsage | null, ms, a.brainModel);
       if (!limit) {
         room = true;
@@ -121,6 +122,7 @@ function nextAccounts(db: Database, orgId: string, chained: { own: AccountUsage 
       usage: machineAccounts.usage,
       createdBy: machineAccounts.createdBy,
       serves: machineAccounts.serves,
+      useOrder: machineAccounts.useOrder,
     })
     .from(machineAccounts)
     .innerJoin(members, and(eq(members.orgId, machineAccounts.orgId), eq(members.userId, machineAccounts.createdBy)))
@@ -142,6 +144,7 @@ interface AccountUsage {
   machineId: string;
   kind: string;
   provider: string | null;
+  createdBy: string | null;
   usage: PlanUsage | null;
 }
 
@@ -155,6 +158,7 @@ async function accountUsages(db: Database, orgId: string, list: OutOfOfficeAgent
       machineId: machineAccounts.machineId,
       kind: machineAccounts.kind,
       provider: machineAccounts.provider,
+      createdBy: machineAccounts.createdBy,
       usage: machineAccounts.usage,
     })
     .from(machineAccounts)

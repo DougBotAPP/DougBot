@@ -46,6 +46,7 @@ import {
   type MachineHub,
   MachineOfflineError,
   MachinePausedError,
+  MachineRequestError,
   type MachineStatus,
   NotFoundError,
   noteModelLimit,
@@ -299,7 +300,7 @@ function connectedRunner(hub: MachineHub, token: string) {
   };
 }
 
-test("hello.accounts: new accounts are added as the pairer's, known ones refreshed, missing ones removed (their agents released)", async () => {
+test("hello.accounts: new accounts are added as the pairer's, known ones refreshed, a missing one nobody chose removed", async () => {
   f = await setup();
   const hub = createMachineHub({ db: f.db, pubsub: f.pubsub, replicaId: "replica-a" });
   hubs.push(hub);
@@ -317,7 +318,8 @@ test("hello.accounts: new accounts are added as the pairer's, known ones refresh
     [CODEX_ID, "codex", "ChatGPT", null, null, "signed_out", f.owner.id],
   ]);
 
-  // An agent thinks with the Claude account; the computer no longer has it.
+  // An agent thinks with the Claude account; a report without it (its runner started before the folder was there) never
+  // takes it from the agent, which would then think with whatever other account is here.
   await f.db
     .update(schema.agents)
     .set({ machineId, brain: "claude_code", brainAccountId: CLAUDE_ID })
@@ -328,9 +330,28 @@ test("hello.accounts: new accounts are added as the pairer's, known ones refresh
   rows = await accountRows(machineId);
   // The name people gave it stays; what the CLI says is refreshed.
   expect(rows.map((r) => [r.id, r.label, r.email, r.plan, r.status])).toEqual([
+    [CLAUDE_ID, "Claude", "ana@example.com", "max", "signed_out"],
     [CODEX_ID, "Pessoal", "ana@example.com", "plus", "active"],
   ]);
-  expect((await agentRow()).brainAccountId).toBeNull();
+  expect((await agentRow()).brainAccountId).toBe(CLAUDE_ID);
+  // Back in the next report: it thinks again, the agent still on it.
+  const both: RunnerAccountInfo[] = [
+    { id: CLAUDE_ID, kind: "claude_code", loggedIn: true, email: "ana@example.com", plan: "max" },
+    { id: CODEX_ID, kind: "codex", loggedIn: true, email: "ana@example.com", plan: "plus" },
+  ];
+  await runner.hello(both);
+  expect((await accountRows(machineId)).map((r) => r.status)).toEqual(["active", "active"]);
+  expect((await agentRow()).brainAccountId).toBe(CLAUDE_ID);
+  // A place in the backup order is a choice too; one nobody chose goes, as before.
+  await f.db.update(schema.machineAccounts).set({ useOrder: 1 }).where(eq(schema.machineAccounts.id, CODEX_ID));
+  await runner.hello([]);
+  expect((await accountRows(machineId)).map((r) => [r.id, r.status])).toEqual([
+    [CLAUDE_ID, "signed_out"],
+    [CODEX_ID, "signed_out"],
+  ]);
+  await f.db.update(schema.machineAccounts).set({ useOrder: null }).where(eq(schema.machineAccounts.id, CODEX_ID));
+  await runner.hello([both[0] as RunnerAccountInfo]);
+  expect((await accountRows(machineId)).map((r) => [r.id, r.status])).toEqual([[CLAUDE_ID, "active"]]);
 
   // A runner that says nothing about accounts (an older one) changes nothing.
   await runner.hello([], ACCOUNTS_PROTOCOL - 1);
@@ -2812,4 +2833,28 @@ test("getAgentBrain and listAiAccounts expose paused, and the right hand prefers
     expect(rhBrain.computer?.machineId).toBe(srv.machineId);
     expect(rhBrain.computer?.paused).toBe(false);
   }
+});
+
+test("signing in again to a kept account whose folder left the computer starts it over there, under the same id", async () => {
+  f = await setup();
+  const { machineId } = await ownedMachine();
+  await f.db.insert(schema.machineAccounts).values({
+    id: CLAUDE_ID,
+    orgId: f.org.id,
+    machineId,
+    kind: "claude_code",
+    label: "Claude",
+    status: "signed_out",
+    createdBy: f.owner.id,
+  });
+  const begun: boolean[] = [];
+  const { deps } = fakeHub(machineId, (req) => {
+    if (req.action !== "begin") return {};
+    begun.push(req.again === true);
+    if (req.again) throw new MachineRequestError("not_found", "That account is no longer on this computer");
+    return { url: "https://claude.ai/oauth/authorize?code=true", publicKey: "k".repeat(44) };
+  });
+  const login = await beginAccountLogin(deps, f.owner.id, f.org.id, machineId, "claude_code", CLAUDE_ID);
+  expect(login.loginId).toBe(CLAUDE_ID);
+  expect(begun).toEqual([true, false]);
 });
