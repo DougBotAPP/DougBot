@@ -1,7 +1,14 @@
 import { chatActivityTopic, listenResumedTopic, type PubSub, type RealtimeEvent } from "@dougbot/adapters";
 import { CACHE_TOPIC, cachesEnabled } from "@dougbot/engine";
 import type { Context, MiddlewareHandler } from "hono";
-import { type Auth, invalidateAuthSessionCache, mayHaveSession, type SessionUser, sessionUser } from "../auth";
+import {
+  type Auth,
+  authWriteHandled,
+  invalidateAuthSessionCache,
+  mayHaveSession,
+  type SessionUser,
+  sessionUser,
+} from "../auth";
 import { appClientOf } from "../routes/app/context";
 import { COMPRESS_MIN_BYTES } from "./compress";
 
@@ -34,7 +41,7 @@ const MAX_ENTRY_BYTES = 2 * 1024 * 1024;
 const utf8 = new TextDecoder();
 
 type Scope = "public" | "user" | "org";
-type OrgPartKind = "list" | "static" | "channel" | "reads" | "artifacts";
+type OrgPartKind = "list" | "static" | "people" | "channel" | "reads" | "artifacts";
 interface Rule {
   scope: Scope;
   ttlMs: number;
@@ -95,8 +102,56 @@ const READS_PATH = /^channels\/([^/]+)\/reads$/;
 const ARTIFACT_DETAIL_PATH = /^artifacts\/([0-9a-f-]{36})$/i;
 const CHANNEL_READ_WRITE = /^channels\/([^/]+)\/read$/;
 const SIDEBAR_VIEW_WRITE = /^me\/sidebar\/view$/;
-/** Ephemeral presence ping (`POST …/typing`): mutates zero DB state and must never wipe the org's read cache. */
-const WHATSAPP_TYPING_WRITE = /^whatsapp\/accounts\/[^/]+\/chats\/[^/]+\/typing$/;
+/**
+ * Pure read-only, presence, telemetry, or live-call signaling org writes that never alter any cached GET response.
+ */
+const NO_CACHE_EFFECT_ORG_WRITE =
+  /^(?:whatsapp\/accounts\/[^/]+\/chats\/[^/]+\/typing|channels\/[^/]+\/links\/check|promise-check|live-rooms\/[^/]+\/(?:signal|lines|floor|screen|next)|live-voice\/sessions\/[^/]+\/screen|local-apps\/[^/]+\/errors|roles\/[^/]+\/members\/preview|routines\/parse-(?:schedule|rule)|governance\/dlp\/test|storage\/test)$/;
+/** User-scoped read-receipt / notification-state org writes that only alter the caller's list & unread counters. */
+const USER_LIST_ORG_WRITE =
+  /^(?:channels\/[^/]+\/threads\/read|threads\/[^/]+\/read|notifications\/(?:read-all|done-all|[^/]+\/(?:read|done|snooze)))$/;
+/** WhatsApp chat read-receipt write: clears unread counts without altering org metadata, agents, or channel messages. */
+const WHATSAPP_READ_WRITE = /^whatsapp\/accounts\/[^/]+\/chats\/[^/]+\/read$/;
+/**
+ * Non-org `/api/app/*` writes that never alter any cached GET response or auth session
+ * (telemetry, unauthenticated sign-in lookup, push registration/presence/stale, WS tickets, public forms/reports).
+ */
+const NO_CACHE_EFFECT_APP_WRITE =
+  /^\/api\/app\/(?:sign-in-options|client-vitals|realtime\/ticket|phone-sign-in|telemetry|server-update|jev\/check|account\/deletion\/code|push\/(?:devices(?:\/.*)?|stale|live-activities\/(?:presence|end))|invitations\/[^/]+\/(?:code(?:\/check)?|requests(?:\/claim)?|request-new)|marketplace-share\/[^/]+\/report|companies(?:\/.*)?|feedback(?:\/files(?:\/[^/]+)?)?)$/;
+/** Non-org `/api/app/*` writes that mutate or revoke sessions/credentials of the signed-in user. */
+const USER_SESSION_APP_WRITE = /^\/api\/app\/(?:me\/password|account(?:\/(?:email|deletion))?)$/;
+/** Non-org `/api/app/*` writes that alter server-wide public config answers (`/api/instance`, `/api/app/auth-config`). */
+const PUBLIC_CONFIG_APP_WRITE =
+  /^\/api\/app\/(?:account\/tunnel-alias|gif-key|speech-key|jev(?:\/.*)?|jev-relay\/grant)$/;
+/** Auth writes that can create or delete an account and therefore change public `firstRun`/`signupOpen` answers. */
+const AUTH_PUBLIC_CONFIG_WRITE =
+  /^\/api\/auth\/(?:sign-up\/.+|owner-key|delete-user|callback\/.+|google-relay\/callback)$/;
+/** Ephemeral live streaming & signaling events that never mutate any cached HTTP read (`readCacheRule`). */
+const EPHEMERAL_EVENTS = new Set([
+  "agent.draft",
+  "agent.delta",
+  "agent.reasoning",
+  "agent.typing",
+  "agent.thinking",
+  "agent.idle",
+  "agent.plan",
+  "agent.step",
+  "agent.tool",
+  "agent.tool.output",
+  "agent.browser.waiting",
+  "agent.retrying",
+  "agent.consulting",
+  "agent.consulted",
+  "agent.progress",
+  "user.typing",
+  "message.routing",
+  "live.presence",
+  "live.signal",
+  "live.lines",
+  "live.floor",
+  "live.screen",
+]);
+const EPHEMERAL_SUFFIX = /(?:^|[._])(?:delta|draft|typing|pointer|frame)$/;
 /** Never kept, whatever a rule above says: secrets, logins and the exports of a log. */
 const NEVER = /\/(?:vault|secrets?|credentials?)(?:\/|$)|\/audit\/export/;
 
@@ -124,7 +179,14 @@ export function readCacheRule(pathname: string): MatchedRule | null {
       ttlMs: ttl,
       orgId,
       part: rest,
-      partKind: rest === "artifacts" ? "artifacts" : ORG_LIST_PARTS.has(rest) ? "list" : "static",
+      partKind:
+        rest === "artifacts"
+          ? "artifacts"
+          : rest === "people"
+            ? "people"
+            : ORG_LIST_PARTS.has(rest)
+              ? "list"
+              : "static",
     };
   }
   const artifactDetail = ARTIFACT_DETAIL_PATH.exec(rest);
@@ -249,6 +311,8 @@ export function createReadCache(options: ReadCacheOptions) {
   let publicEpoch = 0;
   const orgEpochs = new Map<string, number>();
   const orgListEpochs = new Map<string, number>();
+  /** Per-org epoch for `/people` presence/status; `member.status` bumps only this without evicting `/boot` or `/messages`. */
+  const orgPeopleEpochs = new Map<string, number>();
   const orgArtifactsEpochs = new Map<string, number>();
   const channelEpochs = new Map<string, number>();
   const channelReadEpochs = new Map<string, number>();
@@ -333,7 +397,7 @@ export function createReadCache(options: ReadCacheOptions) {
   /** What a published event changes (the 2nd layer). Moments that change no read (a draft, a pointer) pass. */
   function onEvent(topic: string, event: RealtimeEvent | undefined) {
     const type = typeof event?.type === "string" ? event.type : "";
-    if (/(?:^|[._])(?:delta|draft|typing|pointer|frame)$/.test(type)) return;
+    if (EPHEMERAL_EVENTS.has(type) || EPHEMERAL_SUFFIX.test(type)) return;
     const record = (event ?? {}) as Record<string, unknown>;
     if (type === "channel.read") {
       const ch =
@@ -354,18 +418,42 @@ export function createReadCache(options: ReadCacheOptions) {
     }
     if (topic.startsWith("org:")) {
       const orgId = topic.slice(4);
-      if (type === "agent.status" || type.startsWith("run.")) {
+      const inner =
+        type === "org.broadcast" && record.event && typeof record.event === "object"
+          ? (record.event as Record<string, unknown>)
+          : record;
+      const innerType = typeof inner.type === "string" ? inner.type : type;
+      if (EPHEMERAL_EVENTS.has(innerType) || EPHEMERAL_SUFFIX.test(innerType)) return;
+      if (innerType === "member.status") {
+        bump(orgPeopleEpochs, orgId);
+        return;
+      }
+      if (innerType === "agent.status" || innerType.startsWith("run.")) {
         bump(orgListEpochs, orgId);
-        if (type.startsWith("run.")) bump(orgArtifactsEpochs, orgId);
-        if (typeof record.channelId === "string") bump(channelEpochs, `${orgId}:${record.channelId}`);
+        if (innerType.startsWith("run.")) bump(orgArtifactsEpochs, orgId);
+        const channelId =
+          typeof inner.channelId === "string"
+            ? inner.channelId
+            : typeof record.channelId === "string"
+              ? record.channelId
+              : undefined;
+        if (channelId) bump(channelEpochs, `${orgId}:${channelId}`);
         return;
       }
       invalidateOrg(orgId);
-      if (typeof record.userId === "string") {
-        invalidateUser(record.userId);
+      const userId =
+        typeof inner.userId === "string" ? inner.userId : typeof record.userId === "string" ? record.userId : undefined;
+      if (userId) {
+        invalidateUser(userId);
         // Membership changes (a removal, a block) end what the person's cached session lets them do.
-        if (type.startsWith("membership.") || type.startsWith("member."))
-          invalidateAuthSessionCache(auth, record.userId);
+        if (
+          type.startsWith("membership.") ||
+          type.startsWith("member.") ||
+          innerType.startsWith("membership.") ||
+          innerType.startsWith("member.")
+        ) {
+          invalidateAuthSessionCache(auth, userId);
+        }
       }
       return;
     }
@@ -457,6 +545,10 @@ export function createReadCache(options: ReadCacheOptions) {
     if (rule.partKind === "list") {
       const le = epochOf(orgListEpochs, rule.orgId);
       return `l|${globalEpoch}|${globalListEpoch}|${ue}|${ule}|${oe}|${le}|${user.id}|${rule.orgId}|${tail}`;
+    }
+    if (rule.partKind === "people") {
+      const pe = epochOf(orgPeopleEpochs, rule.orgId);
+      return `q|${globalEpoch}|${ue}|${oe}|${pe}|${user.id}|${rule.orgId}|${tail}`;
     }
     return `o|${globalEpoch}|${ue}|${oe}|${user.id}|${rule.orgId}|${tail}`;
   }
@@ -624,7 +716,16 @@ export function createReadCache(options: ReadCacheOptions) {
         if (who) invalidateUser(who.id);
         return;
       }
-      if (WHATSAPP_TYPING_WRITE.test(rest)) return;
+      if (NO_CACHE_EFFECT_ORG_WRITE.test(rest)) return;
+      if (USER_LIST_ORG_WRITE.test(rest)) {
+        if (who) invalidateUserLists(who.id);
+        return;
+      }
+      if (WHATSAPP_READ_WRITE.test(rest)) {
+        bump(orgListEpochs, orgId);
+        if (who) invalidateUserLists(who.id);
+        return;
+      }
       if (SIDEBAR_VIEW_WRITE.test(rest) && who) {
         invalidateUser(who.id);
         return;
@@ -634,24 +735,56 @@ export function createReadCache(options: ReadCacheOptions) {
       return;
     }
     if (path.startsWith("/api/auth/")) {
-      // A sign-in, a sign-out, a new password or address: sessions read before it may be gone, and the server's own
-      // answers (`firstRun`, `signup`) may change with a first account.
-      invalidateAuthSessionCache(auth);
-      publicEpoch++;
+      // `authHandler` already scoped session-cache invalidation for this write; only fall back if invoked without it.
+      if (!authWriteHandled(c.req.raw)) {
+        if (user) invalidateAuthSessionCache(auth, user.id);
+        else if (c.res.status < 400) invalidateAuthSessionCache(auth);
+      }
+      // Only account-creating/deleting auth writes can change public `firstRun`/`signupOpen` answers; bumping
+      // `publicEpoch` on routine sign-ins/sign-outs would also evict every other user's `/me` and `/models`.
+      if (c.res.status < 400 && AUTH_PUBLIC_CONFIG_WRITE.test(path)) publicEpoch++;
       if (user) invalidateUser(user.id);
       return;
     }
     if (path.startsWith("/api/app/")) {
+      if (NO_CACHE_EFFECT_APP_WRITE.test(path)) return;
+      if (path === "/api/app/email-undo") {
+        if (c.res.status >= 200 && c.res.status < 400) {
+          invalidateAuthSessionCache(auth);
+          invalidateAllPrivate();
+        }
+        return;
+      }
       const who = (c.var as { user?: SessionUser }).user ?? user;
-      // Outside a workspace: the account, its sessions, invitations, a new workspace. Rare, so every kept session
-      // goes too (signing another account of the browser out, deleting the account).
-      invalidateAuthSessionCache(auth);
+      if (path === "/api/app/device-accounts/switch" || path === "/api/app/device-accounts/sign-out") {
+        // `switchDeviceAccount` and `signOutDeviceAccount` already invalidated only the browser's sessions.
+        if (who) invalidateUser(who.id);
+        return;
+      }
+      if (USER_SESSION_APP_WRITE.test(path)) {
+        if (who) {
+          invalidateAuthSessionCache(auth, who.id);
+          invalidateUser(who.id);
+        }
+        return;
+      }
+      if (PUBLIC_CONFIG_APP_WRITE.test(path)) {
+        if (who) {
+          publicEpoch++;
+          invalidateUser(who.id);
+        }
+        return;
+      }
       if (who) invalidateUser(who.id);
-      else invalidateAllPrivate();
+      else if (c.res.status >= 200 && c.res.status < 400) invalidateAllPrivate();
       return;
     }
-    // Writes elsewhere under `/api` (integration apps, webhooks): their events say what changed; else the TTL.
-    if (path.startsWith("/api/v1/")) invalidateAllPrivate();
+    // Writes elsewhere under `/api` (integration apps, webhooks): scope to the integration app's org when known.
+    if (path.startsWith("/api/v1/")) {
+      const integrationApp = (c.var as { app?: { orgId?: string } }).app;
+      if (integrationApp?.orgId) invalidateOrg(integrationApp.orgId);
+      else if (c.res.status >= 200 && c.res.status < 400) invalidateAllPrivate();
+    }
   }
 
   const middleware: MiddlewareHandler = async (c, next) => {
@@ -660,7 +793,7 @@ export function createReadCache(options: ReadCacheOptions) {
     if (method !== "GET" && method !== "HEAD") {
       // Who writes, read before the write: a sign-out ends the session it would be read from.
       const user =
-        enabled() && path.startsWith("/api/auth/") && c.req.header("cookie")
+        enabled() && path.startsWith("/api/auth/") && mayHaveSession(c.req.raw.headers)
           ? await sessionUser(auth, c.req.raw.headers).catch(() => null)
           : null;
       try {

@@ -628,6 +628,61 @@ async function signInStartedAt(): Promise<number | null> {
   return typeof flow?.expiresAt === "number" ? Math.min(startedAt, flow.expiresAt - OAUTH_STATE_MS) : startedAt;
 }
 
+/** Auth POST paths that only send an email and never modify or revoke any existing session. */
+const AUTH_NO_SESSION_MUTATION = /^\/api\/auth\/(?:request-password-reset|forget-password|send-verification-email)$/;
+/** Auth POST paths that create a new session without revoking other users' existing sessions. */
+const AUTH_SESSION_CREATE = /^\/api\/auth\/(?:sign-in\/.+|sign-up\/.+|owner-key|desktop\/redeem)$/;
+/** Auth POST paths that only mutate or revoke the signed-in caller's own sessions/account. */
+const AUTH_SELF_SESSION_MUTATION =
+  /^\/api\/auth\/(?:change-password|update-user|revoke-session|revoke-sessions|revoke-other-sessions|delete-user)$/;
+
+const authHandledWrites = new WeakSet<Request>();
+
+/** Whether `authHandler` already scoped session-cache invalidation for this write request. */
+export const authWriteHandled = (request: Request) => authHandledWrites.has(request);
+
+function pathnameOf(rawUrl: string): string {
+  const schemeEnd = rawUrl.indexOf("://");
+  const pathStart = schemeEnd >= 0 ? rawUrl.indexOf("/", schemeEnd + 3) : 0;
+  if (pathStart < 0) return "/";
+  const queryStart = rawUrl.indexOf("?", pathStart);
+  let end = queryStart >= 0 ? queryStart : rawUrl.length;
+  if (end - pathStart > 1 && rawUrl.charCodeAt(end - 1) === 47) end--;
+  return rawUrl.slice(pathStart, end);
+}
+
+function invalidateAuthWrite(
+  auth: Auth,
+  pathname: string,
+  headers: Headers,
+  beforeUser: SessionUser | null,
+  status: number | undefined,
+) {
+  if (AUTH_NO_SESSION_MUTATION.test(pathname)) return;
+  if (AUTH_SESSION_CREATE.test(pathname)) {
+    if (beforeUser) invalidateAuthSessionCache(auth, beforeUser.id);
+    return;
+  }
+  if (pathname === "/api/auth/sign-out") {
+    // Better Auth's multi-session sign-out ends every session held in `_multi-` cookies on this browser.
+    if (headers.get("cookie")?.includes("_multi-")) {
+      invalidateAuthSessionCache(auth);
+      return;
+    }
+    if (beforeUser) invalidateAuthSessionCache(auth, beforeUser.id);
+    else if (mayHaveSession(headers) && !cachesEnabled()) invalidateAuthSessionCache(auth);
+    return;
+  }
+  if (AUTH_SELF_SESSION_MUTATION.test(pathname)) {
+    if (beforeUser) invalidateAuthSessionCache(auth, beforeUser.id);
+    else if (mayHaveSession(headers) && (status === undefined || status < 400)) invalidateAuthSessionCache(auth);
+    return;
+  }
+  // Token-based or unknown auth writes (e.g. `reset-password`, `verify-email`): only invalidate on success
+  // (or an unexpected throw) so bogus 4xx probes cannot wipe all cached sessions.
+  if (status === undefined || status < 400) invalidateAuthSessionCache(auth);
+}
+
 /**
  * Better Auth's handler. Better Auth refuses a provider sign-in to an existing account as `ACCOUNT_NOT_LINKED` when
  * that account's address isn't confirmed, and also when the provider hasn't confirmed its own. The first comes back to
@@ -641,12 +696,20 @@ export function authHandler(auth: Auth, db: Database, trustedProxies?: readonly 
     else request.headers.set(AUTH_CLIENT_IP_HEADER, ip);
     const seen: { startedAt: number; email?: string } = { startedAt: Date.now() };
     return authRequest.run(seen, async () => {
-      let res: Response;
+      const isWrite = request.method !== "GET" && request.method !== "HEAD";
+      const pathname = isWrite ? pathnameOf(request.url) : "";
+      const beforeUser =
+        isWrite && cachesEnabled() && mayHaveSession(request.headers)
+          ? await sessionUser(auth, request.headers).catch(() => null)
+          : null;
+      let res: Response | undefined;
       try {
         res = await auth.handler(request);
       } finally {
-        // A sign-in, sign-out, new password or address, a session left: what was kept of any session may be gone.
-        if (request.method !== "GET" && request.method !== "HEAD") invalidateAuthSessionCache(auth);
+        if (isWrite) {
+          authHandledWrites.add(request);
+          invalidateAuthWrite(auth, pathname, request.headers, beforeUser, res?.status);
+        }
       }
       const location = res.headers.get("location");
       if (!seen.email || !location) return res;
@@ -837,7 +900,7 @@ export async function switchDeviceAccount(auth: Auth, headers: Headers, userId: 
   const moved = await auth.api
     .setActiveSession({ headers, body: { sessionToken: target.token }, returnHeaders: true })
     .catch(() => null);
-  invalidateAuthSessionCache(auth);
+  for (const a of accounts) invalidateAuthSessionCache(auth, a.user.id);
   return moved ? [...cookies, ...moved.headers.getSetCookie()] : null;
 }
 
@@ -859,7 +922,7 @@ export async function signOutDeviceAccount(
     body: { sessionToken: target.token, ...(next ? { nextToken: next.token } : {}) },
     returnHeaders: true,
   });
-  invalidateAuthSessionCache(auth);
+  invalidateAuthSessionCache(auth, target.user.id);
   // The leaving account's cookie was renewed a moment before: its removal comes after, so it wins.
   return { cookies: [...cookies, ...left.headers.getSetCookie()], signedIn: left.response.signedIn };
 }
@@ -891,21 +954,105 @@ function sessionCacheOf(auth: Auth): SessionCache {
   return cache;
 }
 
+const SESSION_COOKIE_SUFFIX = "session_token";
+const SESSION_COOKIE_SUFFIX_LEN = SESSION_COOKIE_SUFFIX.length;
+/** Cookie-name token char set per RFC 7230 §3.2.6 (matches `better-auth/cookies`). */
+const COOKIE_NAME_RE = /^[\x21\x23-\x27\x2A\x2B\x2D\x2E\x30-\x39\x41-\x5A\x5E\x5F\x60\x61-\x7A\x7C\x7E]+$/;
+/** Cookie-value char set per RFC 6265 §4.1.1 plus space and comma (matches `better-auth/cookies`). */
+const COOKIE_VALUE_RE = /^[\x20\x21\x23-\x3A\x3C-\x5B\x5D-\x7E]*$/;
+
+function tryDecodeCookieValue(value: string): string {
+  if (value.indexOf("%") === -1) return value;
+  try {
+    return decodeURIComponent(value);
+  } catch {
+    return value;
+  }
+}
+
 /**
  * What names the request's session: its session cookies' values, or a SHA-256 digest of the `Authorization` header.
+ * Linear-scans `Cookie` directly with zero `Map`/array/sort allocations for the common 0–1 session-cookie case,
+ * falling back to sorted multi-cookie formatting only when multiple distinct `*.session_token` cookies are present.
  */
-function sessionCacheKey(headers: Headers): string | null {
+export function sessionCacheKey(headers: Headers): string | null {
   const authz = headers.get("authorization");
   if (authz) {
     const hash = new Bun.CryptoHasher("sha256").update(authz).digest("hex");
     return `b:${hash}`;
   }
   const cookie = headers.get("cookie");
-  if (!cookie) return null;
+  if (!cookie || cookie.length < SESSION_COOKIE_SUFFIX_LEN + 1 || cookie.indexOf(SESSION_COOKIE_SUFFIX) === -1) {
+    return null;
+  }
+  const len = cookie.length;
+  let firstName: string | null = null;
+  let firstVal: string | null = null;
+  let multi: Map<string, string> | null = null;
+  let pos = 0;
+  while (pos < len) {
+    let semi = cookie.indexOf(";", pos);
+    if (semi === -1) semi = len;
+    const eq = cookie.indexOf("=", pos);
+    if (eq !== -1 && eq < semi) {
+      let nameStart = pos;
+      let nameEnd = eq;
+      while (nameStart < nameEnd) {
+        const ch = cookie.charCodeAt(nameStart);
+        if (ch !== 32 && ch !== 9) break;
+        nameStart++;
+      }
+      while (nameEnd > nameStart) {
+        const ch = cookie.charCodeAt(nameEnd - 1);
+        if (ch !== 32 && ch !== 9) break;
+        nameEnd--;
+      }
+      const nameLen = nameEnd - nameStart;
+      if (
+        (nameLen === SESSION_COOKIE_SUFFIX_LEN ||
+          (nameLen > SESSION_COOKIE_SUFFIX_LEN && cookie.charCodeAt(nameEnd - SESSION_COOKIE_SUFFIX_LEN - 1) === 46)) &&
+        cookie.startsWith(SESSION_COOKIE_SUFFIX, nameEnd - SESSION_COOKIE_SUFFIX_LEN)
+      ) {
+        const name = cookie.slice(nameStart, nameEnd);
+        let valStart = eq + 1;
+        let valEnd = semi;
+        while (valStart < valEnd) {
+          const ch = cookie.charCodeAt(valStart);
+          if (ch !== 32 && ch !== 9) break;
+          valStart++;
+        }
+        while (valEnd > valStart) {
+          const ch = cookie.charCodeAt(valEnd - 1);
+          if (ch !== 32 && ch !== 9) break;
+          valEnd--;
+        }
+        if (valEnd - valStart >= 2 && cookie.charCodeAt(valStart) === 34 && cookie.charCodeAt(valEnd - 1) === 34) {
+          valStart++;
+          valEnd--;
+        }
+        const rawVal = cookie.slice(valStart, valEnd);
+        if (COOKIE_NAME_RE.test(name) && COOKIE_VALUE_RE.test(rawVal)) {
+          const val = tryDecodeCookieValue(rawVal);
+          if (multi) {
+            multi.set(name, val);
+          } else if (firstName === null || firstName === name) {
+            firstName = name;
+            firstVal = val;
+          } else {
+            multi = new Map([
+              [firstName, firstVal ?? ""],
+              [name, val],
+            ]);
+          }
+        }
+      }
+    }
+    pos = semi + 1;
+  }
+  if (!multi) return firstName !== null ? `${firstName}=${firstVal}` : null;
   const tokens: string[] = [];
-  for (const [name, value] of parseCookies(cookie))
-    if (/(?:^|\.)session_token$/.test(name)) tokens.push(`${name}=${value}`);
-  return tokens.length > 0 ? tokens.sort().join("; ") : null;
+  for (const [name, value] of multi) tokens.push(`${name}=${value}`);
+  return tokens.sort().join("; ");
 }
 
 export const mayHaveSession = (headers: Headers) => headers.has("authorization") || sessionCacheKey(headers) !== null;

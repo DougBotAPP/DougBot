@@ -818,25 +818,26 @@ export type ChannelEvent =
 
 const INLINE_LIMIT = 6000;
 
-const EPHEMERAL_CHANNEL_EVENTS = new Set([
+/** Channel events that never mutate persisted messages (or maintain `caches.channelLatest` directly). */
+const EPHEMERAL_CHANNEL_EVENTS: ReadonlySet<ChannelEvent["type"]> = new Set<ChannelEvent["type"]>([
   "agent.draft",
-  "agent.delta",
   "agent.reasoning",
   "agent.typing",
   "agent.thinking",
   "agent.idle",
   "agent.plan",
   "agent.step",
-  "agent.tool.start",
+  "agent.tool",
   "agent.tool.output",
-  "agent.tool.end",
-  "agent.consult",
+  "agent.browser.waiting",
+  "agent.retrying",
+  "agent.consulting",
   "agent.consulted",
   "user.typing",
   "channel.read",
   "message.created",
-  "browser.frame",
-  "browser.pointer",
+  "message.routing",
+  "live.presence",
 ]);
 
 export async function publishChannelEvent(pubsub: PubSub | undefined, event: ChannelEvent): Promise<void> {
