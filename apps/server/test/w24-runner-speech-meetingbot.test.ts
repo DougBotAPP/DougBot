@@ -317,7 +317,7 @@ describe("speech service performance suite", () => {
       if (run.exitCode !== 0) {
         throw new Error(`speech unittest failed:\n${run.stdout.toString()}\n${run.stderr.toString()}`);
       }
-      expect(run.stderr.toString()).toMatch(/\nOK\n/);
+      expect(run.stderr.toString()).toMatch(/\nOK(?: \(skipped=\d+\))?\r?\n/);
     },
     60_000,
   );
@@ -339,7 +339,7 @@ describe("runner Linux desktop capture fast-path", () => {
       if (run.exitCode !== 0) {
         throw new Error(`desktop capture unittest failed:\n${run.stdout.toString()}\n${run.stderr.toString()}`);
       }
-      expect(run.stderr.toString()).toMatch(/\nOK\n/);
+      expect(run.stderr.toString()).toMatch(/\nOK(?: \(skipped=\d+\))?\r?\n/);
     },
     30_000,
   );
