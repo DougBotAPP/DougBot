@@ -15,9 +15,8 @@ import { isAutoModel, type ModelMessage, type ToolImage, type ToolSpec } from "@
 import type { Agent } from "../agents";
 import { type ArtifactActor, type ArtifactDeps, artifactFileAs, createFileArtifact } from "../artifacts";
 import { autoModelFor, autoProvider, orgAutoModels } from "../auto-model";
-import { MODEL_IMAGE_BYTES, sniffModelImage } from "../avatars";
 import { ValidationError } from "../errors";
-import { readForModel } from "../file-reader";
+import { prepareModelImage, readForModelAsync } from "../file-reader";
 import type { ModelGateway } from "../gateway";
 import { untrustedBlock } from "../untrusted";
 import {
@@ -228,10 +227,15 @@ async function seeVideo(
 ) {
   const glance = deps.glance ? await deps.glance(bytes).catch(() => null) : null;
   if (!glance) return null;
-  const images = glance.frames.map((frame) => ({
-    mediaType: "image/jpeg",
-    data: Buffer.from(frame).toString("base64"),
-  }));
+  const images = await Promise.all(
+    glance.frames.map(
+      async (frame) =>
+        (await prepareModelImage(frame)) ?? {
+          mediaType: "image/jpeg",
+          data: Buffer.from(frame).toString("base64"),
+        },
+    ),
+  );
   const engines = await speechEnginesFor(deps.speech?.() ?? [], agent.orgId);
   const [shows, words] = await Promise.all([
     lookAtFile(deps, agent, { images, what: `video (${images.length} frames spread over it)`, ...input }),
@@ -272,14 +276,13 @@ async function seeOne(
   const caption = row.body;
   if (row.kind === "video") return (await seeVideo(deps, agent, file.bytes, { caption, ...input })) ?? "";
   if (row.kind === "image" || row.kind === "sticker") {
-    const type = sniffModelImage(file.bytes);
-    if (!type || file.bytes.byteLength > MODEL_IMAGE_BYTES) return "";
+    const prepared = await prepareModelImage(file.bytes);
+    if (!prepared) return "";
     const what = row.kind === "sticker" ? "sticker" : "picture";
-    const images = [{ mediaType: type, data: Buffer.from(file.bytes).toString("base64") }];
-    return (await lookAtFile(deps, agent, { images, what, caption, ...input })) ?? "";
+    return (await lookAtFile(deps, agent, { images: [prepared], what, caption, ...input })) ?? "";
   }
   // A document: its own text when it has one, a PDF or a picture looked at, anything else by its name.
-  const read = readForModel({ name: whatsappFileName(row), contentType: file.mimeType, bytes: file.bytes });
+  const read = await readForModelAsync({ name: whatsappFileName(row), contentType: file.mimeType, bytes: file.bytes });
   if (read.text?.trim()) {
     const text = read.text.trim();
     return `Its text: ${text.length > DOCUMENT_TEXT_CHARS ? `${text.slice(0, DOCUMENT_TEXT_CHARS)} […]` : text}`;

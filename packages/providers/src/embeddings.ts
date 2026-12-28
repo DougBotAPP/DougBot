@@ -126,6 +126,9 @@ export function createVoyageEmbeddings(
  */
 const OPENAI_BATCH = 16;
 
+/** Concurrent batch requests in flight during bulk reindexing (`search.reindex` / memory backfill). */
+const OPENAI_BATCH_CONCURRENCY = 4;
+
 /**
  * Embeddings from any server with OpenAI's embeddings API (ADR 0167): DeepInfra, OpenAI, or one of your own
  * (text-embeddings-inference, vLLM, llama.cpp, Ollama). `url` is the API's base: requests go to `/embeddings` under
@@ -145,22 +148,35 @@ export function createOpenAIEmbeddings(options: {
     id: "openai",
     model,
     async embed(texts, { apiKey, inputType, signal }) {
+      if (texts.length === 0) return { vectors: [], tokens: 0, model };
       const prefix = inputType === "query" ? (info?.queryPrefix ?? "") : "";
-      const vectors: number[][] = [];
-      let tokens = 0;
-      for (let i = 0; i < texts.length; i += OPENAI_BATCH) {
-        const input = texts.slice(i, i + OPENAI_BATCH).map((text) => prefix + text);
+      const batchCount = Math.ceil(texts.length / OPENAI_BATCH);
+      const headers: Record<string, string> = {
+        "content-type": "application/json",
+        ...(apiKey ? { authorization: `Bearer ${apiKey}` } : {}),
+      };
+      const controller = batchCount > 1 ? new AbortController() : null;
+      const batchSignal = controller
+        ? signal
+          ? AbortSignal.any([signal, controller.signal])
+          : controller.signal
+        : signal;
+
+      const runBatch = async (batchIndex: number): Promise<{ vectors: number[][]; tokens: number }> => {
+        const start = batchIndex * OPENAI_BATCH;
+        const slice = texts.slice(start, start + OPENAI_BATCH);
+        const input = prefix ? slice.map((text) => prefix + text) : slice;
         let res: Response;
         try {
           res = await http(endpoint, {
             method: "POST",
-            headers: { "content-type": "application/json", ...(apiKey ? { authorization: `Bearer ${apiKey}` } : {}) },
+            headers,
             body: JSON.stringify({
               model,
               input,
               ...(info?.asksDimensions ? { dimensions: EMBEDDING_DIMENSIONS } : {}),
             }),
-            signal,
+            signal: batchSignal,
           });
         } catch (error) {
           throw new ProviderError(`could not reach the embeddings server: ${String(error)}`, true);
@@ -182,6 +198,7 @@ export function createOpenAIEmbeddings(options: {
           throw new ProviderError(`the embeddings server runs ${body.model}, not ${model}`, false);
         }
         const data = orderedEmbeddings(body.data, input.length);
+        const batchVectors: number[][] = [];
         for (const { embedding } of data) {
           if (embedding.length > EMBEDDING_DIMENSIONS) {
             throw new ProviderError(
@@ -189,9 +206,46 @@ export function createOpenAIEmbeddings(options: {
               false,
             );
           }
-          vectors.push(embedding.concat(new Array<number>(EMBEDDING_DIMENSIONS - embedding.length).fill(0)));
+          batchVectors.push(
+            embedding.length === EMBEDDING_DIMENSIONS
+              ? embedding
+              : embedding.concat(new Array<number>(EMBEDDING_DIMENSIONS - embedding.length).fill(0)),
+          );
         }
-        tokens += body.usage?.total_tokens ?? body.usage?.prompt_tokens ?? 0;
+        return { vectors: batchVectors, tokens: body.usage?.total_tokens ?? body.usage?.prompt_tokens ?? 0 };
+      };
+
+      if (batchCount === 1) {
+        const single = await runBatch(0);
+        return { vectors: single.vectors, tokens: single.tokens, model };
+      }
+
+      const results = new Array<{ vectors: number[][]; tokens: number }>(batchCount);
+      let nextBatch = 0;
+      let firstError: unknown;
+      const worker = async () => {
+        while (firstError === undefined) {
+          const idx = nextBatch++;
+          if (idx >= batchCount) return;
+          try {
+            results[idx] = await runBatch(idx);
+          } catch (error) {
+            if (firstError === undefined) {
+              firstError = error;
+              controller?.abort();
+            }
+            return;
+          }
+        }
+      };
+      await Promise.all(Array.from({ length: Math.min(OPENAI_BATCH_CONCURRENCY, batchCount) }, worker));
+      if (firstError !== undefined) throw firstError;
+
+      const vectors: number[][] = [];
+      let tokens = 0;
+      for (const batch of results) {
+        for (const v of batch.vectors) vectors.push(v);
+        tokens += batch.tokens;
       }
       return { vectors, tokens, model };
     },

@@ -37,22 +37,22 @@ export function createModelProviders(
     (Object.entries(PROVIDERS) as [string, ProviderInfo][]).map(([id, p]) => [
       id,
       p.protocol === "chat"
-        ? createOpenRouterProvider({ compatible: { id, baseURL: p.baseURL ?? "" } })
+        ? createOpenRouterProvider({ compatible: { id, baseURL: p.baseURL ?? "" }, maxRetries: 0 })
         : p.protocol === "custom"
-          ? createCustomProvider({ fetch: options.endpointFetch, version: options.version })
+          ? createCustomProvider({ fetch: options.endpointFetch, version: options.version, maxRetries: 0 })
           : p.protocol === "openai"
-            ? createOpenAIProvider()
+            ? createOpenAIProvider({ maxRetries: 0 })
             : p.protocol === "gemini"
               ? createGeminiProvider()
               : p.protocol === "openrouter"
-                ? createOpenRouterProvider()
+                ? createOpenRouterProvider({ maxRetries: 0 })
                 : p.protocol === "commandcode"
-                  ? createCommandCodeProvider()
+                  ? createCommandCodeProvider({ maxRetries: 0 })
                   : p.protocol === "opendesign"
-                    ? createOpenDesignProvider()
+                    ? createOpenDesignProvider({ maxRetries: 0 })
                     : p.protocol === "muse"
-                      ? createMuseProvider()
-                      : createAnthropicProvider({ id, baseURL: p.baseURL, compat: p.compat }),
+                      ? createMuseProvider({ maxRetries: 0 })
+                      : createAnthropicProvider({ id, baseURL: p.baseURL, compat: p.compat, maxRetries: 0 }),
     ]),
   );
 }

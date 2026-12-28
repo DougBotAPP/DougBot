@@ -21,6 +21,7 @@ import {
 } from "./doug-team/protected";
 import { publishMessageCreated } from "./events";
 import { copyToComputer, type StoredFile } from "./file-pulls";
+import { prepareModelImage } from "./file-reader";
 import { cutText, formatBytes } from "./format";
 import type { Judge } from "./judge";
 import { insertMessage, messageView } from "./messages";
@@ -403,13 +404,15 @@ export function createSkillToolSource(
           const about = `${skill.name}/${path} (${file.mime}, ${formatBytes(file.size)})`;
           // By its bytes: a model's API refuses an image sent under another type (a .png that is a JPEG).
           const image = sniffModelImage(file.data);
-          const fits = file.data.byteLength <= SKILL_LIMITS.imageBytes;
           // A computer brain (Claude Code, Codex, OpenCode) sees pictures with its own tools, not through ours.
-          if (image && fits && !ctx.bridge) {
-            return {
-              content: `${about}: the image is attached.`,
-              images: [{ mediaType: image, data: Buffer.from(file.data).toString("base64") }],
-            };
+          if (image && !ctx.bridge) {
+            const prepared = await prepareModelImage(file.data, { maxBytes: SKILL_LIMITS.imageBytes });
+            if (prepared) {
+              return {
+                content: `${about}: the image is attached.`,
+                images: [prepared],
+              };
+            }
           }
           const tooLarge =
             image && !ctx.bridge

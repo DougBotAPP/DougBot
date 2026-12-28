@@ -266,20 +266,52 @@ const LONG_INPUT_STRING = 300;
 const INPUT_STRING_HEAD = 200;
 
 /** Where a person's decision or answer, another agent's answer, or a skill's instructions come back: read whole. */
-const keptWhole = (name: string) =>
-  [
-    ASK_USER_TOOL,
-    ASK_PERSON_TOOL,
-    DESKTOP_ASK_PERSON_TOOL,
-    ASK_AGENT_TOOL,
-    LOAD_SKILL_TOOL,
-    ASK_CHOICES_TOOL,
-    SHOW_BLOCK_TOOL,
-    START_POLL_TOOL,
-    REQUEST_APPROVAL_TOOL,
-    REQUEST_PERMISSION_TOOL,
-    REQUEST_SECRET_TOOL,
-  ].includes(name);
+const KEPT_WHOLE = new Set<string>([
+  ASK_USER_TOOL,
+  ASK_PERSON_TOOL,
+  DESKTOP_ASK_PERSON_TOOL,
+  ASK_AGENT_TOOL,
+  LOAD_SKILL_TOOL,
+  ASK_CHOICES_TOOL,
+  SHOW_BLOCK_TOOL,
+  START_POLL_TOOL,
+  REQUEST_APPROVAL_TOOL,
+  REQUEST_PERMISSION_TOOL,
+  REQUEST_SECRET_TOOL,
+]);
+const keptWhole = (name: string) => KEPT_WHOLE.has(name);
+
+interface CutInputResult {
+  cut: Record<string, unknown>;
+  cutChars: number;
+}
+
+interface CutInputMemo {
+  id: string;
+  result: CutInputResult;
+  others?: Map<string, CutInputResult>;
+}
+
+const cutInputCache = new WeakMap<object, CutInputMemo>();
+
+/** Memoizes trimmed `tool_use.input` + its serialized length per `(input, id)` so `cutOldToolSteps` is O(T) not O(T^2). */
+function cutInputFor(input: Record<string, unknown>, id: string): CutInputResult {
+  const cached = cutInputCache.get(input);
+  if (cached) {
+    if (cached.id === id) return cached.result;
+    const other = cached.others?.get(id);
+    if (other) return other;
+  }
+  const cut = cutStrings(input, id) as Record<string, unknown>;
+  const result: CutInputResult = { cut, cutChars: JSON.stringify(cut).length };
+  if (!cached) {
+    cutInputCache.set(input, { id, result });
+  } else {
+    cached.others ??= new Map();
+    cached.others.set(id, result);
+  }
+  return result;
+}
 
 const cutStrings = (value: unknown, id: string): unknown =>
   typeof value === "string"
@@ -344,9 +376,13 @@ export function cutOldToolSteps(
   options: { cold?: boolean } = {},
 ): ModelMessage[] {
   if (!tools.some((t) => t.name === EXPAND_TOOL)) return messages;
-  const steps = messages.flatMap((m, i) =>
-    m.role === "assistant" && typeof m.content !== "string" && m.content.some((b) => b.type === "tool_use") ? [i] : [],
-  );
+  const steps: number[] = [];
+  for (let i = 0; i < messages.length; i++) {
+    const m = messages[i] as ModelMessage;
+    if (m.role === "assistant" && typeof m.content !== "string" && m.content.some((b) => b.type === "tool_use")) {
+      steps.push(i);
+    }
+  }
   if (!steps.length) return messages;
 
   // Cumulative lengths let us replay each cut decision without summing the same long history every turn.
@@ -362,16 +398,19 @@ export function cutOldToolSteps(
   for (const [n, start] of steps.entries()) {
     let full = 0;
     let saved = 0;
-    for (const m of messages.slice(start, steps[n + 1] ?? messages.length)) {
+    const stepEnd = steps[n + 1] ?? messages.length;
+    for (let mi = start; mi < stepEnd; mi++) {
+      const m = messages[mi] as ModelMessage;
       if (typeof m.content === "string") continue;
       for (const b of m.content) {
         if (b.type === "tool_use") {
           if (names.has(b.id)) ambiguous.add(b.id);
           names.set(b.id, b.name);
-          const input = JSON.stringify(b.input);
-          full += input.length;
-          if (!keptWhole(b.name) && input.length > LONG_OLD_INPUT)
-            saved += input.length - JSON.stringify(cutStrings(b.input, b.id)).length;
+          const inputLen = jsonChars(b.input);
+          full += inputLen;
+          if (!keptWhole(b.name) && inputLen > LONG_OLD_INPUT) {
+            saved += inputLen - cutInputFor(b.input, b.id).cutChars;
+          }
         } else if (b.type === "tool_result") {
           if (results.has(b.toolUseId)) ambiguous.add(b.toolUseId);
           results.add(b.toolUseId);
@@ -417,9 +456,9 @@ export function cutOldToolSteps(
       if (b.type === "tool_use") {
         const cut = i < end && !keptWhole(b.name);
         calls.set(b.id, { name: b.name, cut });
-        if (!cut || JSON.stringify(b.input).length <= LONG_OLD_INPUT) return b;
+        if (!cut || jsonChars(b.input) <= LONG_OLD_INPUT) return b;
         changed = true;
-        return { ...b, input: cutStrings(b.input, b.id) as Record<string, unknown> };
+        return { ...b, input: cutInputFor(b.input, b.id).cut };
       }
       if (b.type !== "tool_result") return b;
       const call = calls.get(b.toolUseId);
