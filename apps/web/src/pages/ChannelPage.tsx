@@ -5794,8 +5794,12 @@ const Timeline = memo(function Timeline({
   const scrollAnchorRef = useRef<{ top: number; height: number } | null>(null);
   /** The first mounted row's key: rows arriving at the end never push it out (`chat/timeline-window.ts`). */
   const keptRef = useRef<string | null>(null);
-  /** Tracks whether the previous commit was at the top of loaded rows (`from === 0`) so prepended older pages reveal a step immediately. */
-  const prevTopRef = useRef<{ atTop: boolean; firstKey: string | null }>({ atTop: false, firstKey: null });
+  /** Tracks whether the previous commit was at the top of loaded rows (`from === 0`) and its first loaded message key so prepended older pages reveal immediately. */
+  const prevTopRef = useRef<{ atTop: boolean; firstKey: string | null; firstMessageKey: string | null }>({
+    atTop: false,
+    firstKey: null,
+    firstMessageKey: null,
+  });
   /** Bumped when the window is set again (opened, trimmed at rest): the start may then move forward. */
   const [trims, setTrims] = useState(0);
 
@@ -5806,7 +5810,7 @@ const Timeline = memo(function Timeline({
     windowFor.current = { channelId, progressive };
     setLimit(initialWindow);
     keptRef.current = null;
-    prevTopRef.current = { atTop: false, firstKey: null };
+    prevTopRef.current = { atTop: false, firstKey: null, firstMessageKey: null };
     setTrims((n) => n + 1);
     scrollAnchorRef.current = null;
   }, [channelId, progressive, initialWindow]);
@@ -5829,6 +5833,7 @@ const Timeline = memo(function Timeline({
   }, [progressive, items, limit, focusMessageId, divider?.key, trims]);
   useLayoutEffect(() => {
     const firstKey = progressive ? (items[from]?.key ?? null) : null;
+    const firstMessageKey = progressive ? (items.find((i) => i.kind === "message")?.key ?? null) : null;
     const prev = prevTopRef.current;
     // Older rows just prepended while the reader was already at the top (`from === 0`) and `limit` happened to equal
     // the previous count, leaving zero of the newly fetched rows mounted: reveal one window step immediately and
@@ -5838,9 +5843,23 @@ const Timeline = memo(function Timeline({
       if (box) scrollAnchorRef.current = { top: box.scrollTop, height: box.scrollHeight };
       const mounted = items.length - from;
       setLimit((n) => Math.max(n, mounted) + WINDOW_STEP);
+    } else if (
+      // In zero-height environments (where `followScroll` fetches older pages before the sentinel runs because
+      // `IntersectionObserver` cannot fire without layout), reveal through the bottom step of the prepended page.
+      progressive &&
+      from > 0 &&
+      !scroller?.current?.clientHeight &&
+      prev.firstMessageKey !== null &&
+      firstMessageKey !== null &&
+      firstMessageKey !== prev.firstMessageKey
+    ) {
+      const prepended = items.findIndex((i) => i.key === prev.firstMessageKey);
+      if (prepended > 0) {
+        setLimit((n) => Math.max(n, items.length - prepended + WINDOW_STEP));
+      }
     }
     keptRef.current = firstKey;
-    prevTopRef.current = { atTop: progressive && from === 0, firstKey };
+    prevTopRef.current = { atTop: progressive && from === 0, firstKey, firstMessageKey };
   }, [progressive, items, from, scroller]);
   const overflows = progressive && windowOverflows(items.length, from, WINDOW_STEP);
 
