@@ -46,6 +46,10 @@ export const LEGACY_DESKTOP_LAUNCHD_PREFIX = "chat.agentes.runner.desktop.";
 export const LINE_EVENT = "runner://line";
 export const STATE_EVENT = "runner://state";
 
+/** Access control events ignored by the always-on notch window (`notchLite`), skipped before IPC send. */
+const ACCESS_EVENT_KINDS = new Set(["access.requested", "access.resolved", "access.changed", "access.allowed"]);
+const EXCLUDE_NOTCH: readonly PageLabel[] = ["notch"];
+
 const SHUTDOWN_LINE = '{"id":"app-shutdown","type":"shutdown"}\n';
 
 /** 1, 2, 4, 8, 16, 32, then 60 seconds. */
@@ -441,11 +445,15 @@ export class Runners {
     const runner = this.map.get(homeId);
     const asks = runner?.asks;
     if (asks && runner?.generation === generation && asks.take(line)) return;
-    if (line.includes('"hello"') || (line.includes('"reply"') && line.includes('"id"'))) {
+    let exclude: readonly PageLabel[] | undefined;
+    const mayBeHello = line.includes('"hello"');
+    const mayBeReply = line.includes('"reply"') && line.includes('"id"');
+    const mayBeAccess = line.includes('"access.');
+    if (mayBeHello || mayBeReply || mayBeAccess) {
       try {
         const value: unknown = JSON.parse(line);
         if (value && typeof value === "object") {
-          const msg = value as { type?: unknown; id?: unknown };
+          const msg = value as { type?: unknown; id?: unknown; event?: unknown };
           if (msg.type === "hello") {
             if (runner && runner.generation === generation) {
               runner.hello = value;
@@ -461,13 +469,16 @@ export class Runners {
                 return;
               }
             }
+          } else if (msg.type === "event" && msg.event && typeof msg.event === "object") {
+            const kind = (msg.event as { kind?: unknown }).kind;
+            if (typeof kind === "string" && ACCESS_EVENT_KINDS.has(kind)) exclude = EXCLUDE_NOTCH;
           }
         }
       } catch {
         // Ignore malformed optional routing hints and fall back to broadcast.
       }
     }
-    emit(LINE_EVENT, { homeId, line });
+    emit(LINE_EVENT, { homeId, line }, exclude);
   }
 
   private onExit(homeId: string, generation: number, code: number | null): void {

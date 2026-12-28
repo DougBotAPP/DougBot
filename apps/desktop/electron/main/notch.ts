@@ -82,6 +82,8 @@ let keyboardReturn: BrowserWindow | null = null;
 let pointerGate: PointerForwardingGate | null = null;
 let cachedBounds: Rect | null = null;
 let stopPowerWatch: (() => void) | null = null;
+let powerPaused = false;
+let hiddenForPower = false;
 let lastHapticAt = 0;
 let onLoaded: (() => void) | null = null;
 
@@ -137,6 +139,8 @@ function applyNotchBounds(made: BrowserWindow, next: Rect): void {
 function disposePointerGate(): void {
   stopPowerWatch?.();
   stopPowerWatch = null;
+  powerPaused = false;
+  hiddenForPower = false;
   pointerGate?.dispose();
   pointerGate = null;
   cachedBounds = null;
@@ -237,11 +241,18 @@ async function replace(existing: BrowserWindow): Promise<void> {
   if (existing.isDestroyed() || window() !== existing) return;
   if (next) {
     applyNotchBounds(existing, boundsFor(next, interactive || expanded || collapseTimer !== null));
-    if (!existing.isVisible()) existing.showInactive();
+    if (powerPaused) {
+      hiddenForPower = true;
+    } else if (!existing.isVisible()) {
+      existing.showInactive();
+    }
     pointerGate?.sync();
-  } else if (existing.isVisible()) {
-    existing.hide();
-    pointerGate?.sync();
+  } else {
+    hiddenForPower = false;
+    if (existing.isVisible()) {
+      existing.hide();
+      pointerGate?.sync();
+    }
   }
 }
 
@@ -377,8 +388,21 @@ async function makeWindow(): Promise<void> {
   });
   const pm = (api() as { powerMonitor?: NodeJS.EventEmitter }).powerMonitor;
   if (pm?.on && pm?.removeListener) {
-    const onPause = () => pointerGate?.setPaused(true);
-    const onResume = () => pointerGate?.setPaused(false);
+    const onPause = () => {
+      powerPaused = true;
+      pointerGate?.setPaused(true);
+      if (win === made && !made.isDestroyed() && made.isVisible()) {
+        hiddenForPower = true;
+        made.hide();
+      }
+    };
+    const onResume = () => {
+      powerPaused = false;
+      const shouldShow = hiddenForPower && wanted && win === made && !made.isDestroyed();
+      hiddenForPower = false;
+      if (shouldShow && !made.isVisible()) made.showInactive();
+      pointerGate?.setPaused(false);
+    };
     pm.on("lock-screen", onPause);
     pm.on("suspend", onPause);
     pm.on("unlock-screen", onResume);
@@ -403,6 +427,10 @@ async function makeWindow(): Promise<void> {
   });
   made.once("ready-to-show", () => {
     if (win !== made || made.isDestroyed()) return;
+    if (powerPaused) {
+      hiddenForPower = true;
+      return;
+    }
     made.showInactive();
     pointerGate?.sync();
   });
@@ -466,7 +494,8 @@ export async function setInteractive(on: boolean, keyboard = false, isExpanded =
   const needsTall = interactive || expanded;
   if (needsTall && placement) {
     applyNotchBounds(found, boundsFor(placement, true));
-    if (!found.isVisible()) found.showInactive();
+    if (powerPaused) hiddenForPower = true;
+    else if (!found.isVisible()) found.showInactive();
   }
   if (on) {
     pointerGate?.setInteractive(true);
@@ -530,11 +559,18 @@ export async function place(width: number, height: number): Promise<NotchInfo | 
     const x = leftOf(placement, w);
     const y = Math.round(placement.top);
     applyNotchBounds(found, { x, y, width: w, height: h });
-    if (!found.isVisible()) found.showInactive();
+    if (powerPaused) {
+      hiddenForPower = true;
+    } else if (!found.isVisible()) {
+      found.showInactive();
+    }
     pointerGate?.sync();
-  } else if (found.isVisible()) {
-    found.hide();
-    pointerGate?.sync();
+  } else {
+    hiddenForPower = false;
+    if (found.isVisible()) {
+      found.hide();
+      pointerGate?.sync();
+    }
   }
   return placement ? infoOf(placement) : null;
 }

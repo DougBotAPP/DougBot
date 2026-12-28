@@ -715,6 +715,56 @@ const loose: NavState = { lastStatus: null, making: false };
 let leaving = false;
 /** The first window of this run marks the opening (cover.ts `opening`); the ones after it are no opening. */
 let openedOnce = false;
+let powerLocked = false;
+let stopPowerWatch: (() => void) | null = null;
+
+function getPowerMonitor(): NodeJS.EventEmitter | null {
+  try {
+    const pm = (api() as { powerMonitor?: Partial<NodeJS.EventEmitter> }).powerMonitor;
+    return typeof pm?.on === "function" && typeof pm?.removeListener === "function"
+      ? (pm as NodeJS.EventEmitter)
+      : null;
+  } catch {
+    return null;
+  }
+}
+
+function stopPower(): void {
+  stopPowerWatch?.();
+  stopPowerWatch = null;
+  powerLocked = false;
+}
+
+/** Throttles every open server window while the OS is locked or suspended and restores visible ones on unlock/resume. */
+export function watchPower(): void {
+  if (stopPowerWatch) return;
+  const pm = getPowerMonitor();
+  if (!pm) return;
+  const onPause = () => {
+    powerLocked = true;
+    for (const entry of allServerWindows()) syncWindowHidden(entry.window, true);
+  };
+  const onResume = () => {
+    powerLocked = false;
+    for (const entry of allServerWindows()) {
+      const w = entry.window;
+      if (w.isDestroyed()) continue;
+      const visible = typeof w.isVisible === "function" ? w.isVisible() : true;
+      const minimized = typeof w.isMinimized === "function" ? w.isMinimized() : false;
+      syncWindowHidden(w, !visible || minimized);
+    }
+  };
+  pm.on("lock-screen", onPause);
+  pm.on("suspend", onPause);
+  pm.on("unlock-screen", onResume);
+  pm.on("resume", onResume);
+  stopPowerWatch = () => {
+    pm.removeListener("lock-screen", onPause);
+    pm.removeListener("suspend", onPause);
+    pm.removeListener("unlock-screen", onResume);
+    pm.removeListener("resume", onResume);
+  };
+}
 
 const heldOf = (win: BrowserWindow | null | undefined): Held | null => {
   if (!win || win.isDestroyed()) return null;
@@ -832,6 +882,8 @@ const ignoreAbort = (error: unknown): void => {
 export interface OpenOptions {
   newWindow?: boolean;
   keepWelcome?: boolean;
+  /** Opens behind the foreground window without stealing focus (deferred startup windows). */
+  background?: boolean;
 }
 
 type SetupWindow = Pick<BrowserWindow, "isDestroyed" | "isVisible" | "isMinimized"> &
@@ -1024,14 +1076,14 @@ export async function open(url?: URL | null, options: OpenOptions = {}): Promise
   if (existing) {
     const js = wanted ? goInPage(wanted) : null;
     if (js) void existing.window.webContents.executeJavaScript(js).catch(() => {});
-    front(existing.window);
+    if (!options.background) front(existing.window);
     return;
   }
-  make(wanted ?? target, origin);
+  make(wanted ?? target, origin, null, options.background === true);
 }
 
 /** A new window on `origin`, with its own cover over it, loading `start`. The first one is the first thing the app does once it is ready. */
-function make(start: URL, origin: string, welcome: BrowserWindow | null = null): void {
+function make(start: URL, origin: string, welcome: BrowserWindow | null = null, background = false): void {
   const { BrowserWindow, nativeTheme } = api();
   const dark = cover.savedTheme() ? cover.savedTheme() === "dark" : nativeTheme.shouldUseDarkColors;
   const saved = windowState.forServer(windowState.load(), origin);
@@ -1055,6 +1107,7 @@ function make(start: URL, origin: string, welcome: BrowserWindow | null = null):
   registerPage(label, contents);
   wirePage(win, state);
   wireWindow(win, state);
+  watchPower();
   rememberOpen();
   // The server's page starts loading before anything else is made around it.
   // `making` holds across the navigation's own start (an event of its own, after this function ends) and goes with it.
@@ -1082,8 +1135,13 @@ function make(start: URL, origin: string, welcome: BrowserWindow | null = null):
     revealed = true;
     if (saved.maximized) win.maximize();
     own.syncBounds();
-    win.show();
-    front(win);
+    if (background) {
+      if (typeof win.showInactive === "function") win.showInactive();
+      else win.show();
+    } else {
+      win.show();
+      front(win);
+    }
     own.revealed();
   };
   const ready = () => revealAfterSetup(welcome, reveal);
@@ -1247,8 +1305,8 @@ function wireWindow(win: BrowserWindow, state: Held): void {
   win.on("focus", () => focused(win));
   win.on("hide", () => syncWindowHidden(win, true));
   win.on("minimize", () => syncWindowHidden(win, true));
-  win.on("show", () => syncWindowHidden(win, false));
-  win.on("restore", () => syncWindowHidden(win, false));
+  win.on("show", () => syncWindowHidden(win, powerLocked));
+  win.on("restore", () => syncWindowHidden(win, powerLocked));
   win.on("blur", () => {
     // Read there, a note the notch still holds goes now rather than at the next minute's read.
     if (island.holdsNote()) workspaces.trigger();
@@ -1291,6 +1349,7 @@ function wireWindow(win: BrowserWindow, state: Held): void {
     unregisterPage(state.entry.label as ServerWindowLabel);
     held.delete(id);
     removeServerWindow(id);
+    if (allServerWindows().length === 0) stopPower();
     island.clearWorking(state.entry.serverOrigin);
     island.clearAgents(state.entry.serverOrigin);
     menus.windowClosed(id);
@@ -1345,15 +1404,50 @@ export async function openApp(): Promise<void> {
   }
 }
 
-/** At start: a window for each server that had one at the last quit, the one last chosen in front. */
-export async function openAtStart(page: URL | null): Promise<void> {
-  const first = page && servers.get().servers.includes(page.origin) ? page.origin : (site()?.origin ?? null);
-  const others = servers.get().open?.filter((origin) => origin !== first) ?? [];
-  for (const origin of others) {
-    const url = parseUrl(origin);
-    if (url && servers.get().servers.includes(origin)) await open(url).catch(() => {});
-  }
+/** Max time `openAtStart` waits for the foreground window's first paint before opening deferred server windows. */
+export const START_DEFER_FALLBACK_MS = 800;
+
+function waitForFirstPaint(win: BrowserWindow | null, fallbackMs: number): Promise<void> {
+  if (!win || win.isDestroyed()) return Promise.resolve();
+  return new Promise<void>((resolve) => {
+    let settled = false;
+    const contents = win.webContents;
+    const finish = () => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      win.removeListener?.("ready-to-show", finish);
+      win.removeListener?.("closed", finish);
+      contents?.removeListener?.("did-finish-load", finish);
+      resolve();
+    };
+    const timer = setTimeout(finish, fallbackMs);
+    timer.unref?.();
+    win.once?.("ready-to-show", finish);
+    win.once?.("closed", finish);
+    contents?.once?.("did-finish-load", finish);
+  });
+}
+
+/** At start: opens the active foreground window first, deferring other saved server windows until after its first paint. */
+export async function openAtStart(page: URL | null, fallbackMs: number = START_DEFER_FALLBACK_MS): Promise<void> {
+  const allServers = servers.get().servers;
+  const first = page && allServers.includes(page.origin) ? page.origin : (site()?.origin ?? null);
+  const others = (servers.get().open ?? []).filter((origin) => origin !== first && allServers.includes(origin));
   await open(page);
+  if (others.length === 0 || leaving) return;
+  const foreground = first ? serverWindowForOrigin(first) : currentServerWindow();
+  await waitForFirstPaint(foreground?.window ?? null, fallbackMs);
+  if (leaving) return;
+  const keepFrontId = foreground && !foreground.window.isDestroyed() ? foreground.webContentsId : null;
+  for (const origin of others) {
+    if (leaving) return;
+    const url = parseUrl(origin);
+    if (url && servers.get().servers.includes(origin)) {
+      await open(url, { background: true }).catch(() => {});
+    }
+  }
+  if (keepFrontId !== null && serverWindowFor({ id: keepFrontId })) noteFocused(keepFrontId);
 }
 
 /** The badge's counts, every window's together, on the window in front or the popover (the taskbar's button on Windows). */
@@ -1848,6 +1942,7 @@ export function resetMainWindow(): void {
   notices.sent.length = 0;
   leaving = false;
   openedOnce = false;
+  stopPower();
   held.clear();
   loose.lastStatus = null;
   loose.making = false;
