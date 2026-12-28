@@ -122,7 +122,15 @@ export function approvalEndedAt(
 }
 
 /** The values that name where an action runs: only these say it goes to production. */
-const ENV_KEYS = new Set(["environment", "env", "stage", "target_env", "deploy_env", "deployment_environment"]);
+const ENV_KEYS = /* @__PURE__ */ new Set([
+  "environment",
+  "env",
+  "stage",
+  "target_env",
+  "deploy_env",
+  "deployment_environment",
+]);
+const PROD_ENV = /^prod(uction)?$/i;
 
 /**
  * What the action touches: only what the request itself says. Production comes from the action (a deploy, a
@@ -132,12 +140,19 @@ const ENV_KEYS = new Set(["environment", "env", "stage", "target_env", "deploy_e
 export function approvalTraits(a: Pick<Approval, "tool" | "scope" | "params">): ApprovalTrait[] {
   const action = approvalAction(a);
   if (action === "draft") return ["unsent", "deletable"];
-  const toProduction = Object.entries(a.params ?? {}).some(
-    ([key, value]) =>
-      ENV_KEYS.has(key.toLowerCase()) && typeof value === "string" && /^prod(uction)?$/i.test(value.trim()),
-  );
+  let toProduction = action === "deploy" || action === "rollback";
+  if (!toProduction && a.params) {
+    for (const key in a.params) {
+      if (!Object.hasOwn(a.params, key)) continue;
+      const value = a.params[key];
+      if (ENV_KEYS.has(key.toLowerCase()) && typeof value === "string" && PROD_ENV.test(value.trim())) {
+        toProduction = true;
+        break;
+      }
+    }
+  }
   const traits: ApprovalTrait[] = [];
-  if (action === "deploy" || action === "rollback" || toProduction) traits.push("production");
+  if (toProduction) traits.push("production");
   if (action === "delete" || action === "send") traits.push("irreversible");
   else if (action === "merge" || action === "deploy") traits.push("reversible");
   if (action === "send" || action === "publish") traits.push("external");

@@ -31,7 +31,19 @@ const RULES: readonly (readonly [RegExp, ModelBrand])[] = [
   [/qwen|\bwan[-_ ]?\d|happy[-_ ]?wan/i, "qwen"],
 ];
 
-const BRANDS: readonly string[] = RULES.map(([, brand]) => brand);
+const BRANDS: readonly string[] = [
+  "zim",
+  "meta",
+  "bytedance",
+  "google",
+  "minimax",
+  "kling",
+  "recraft",
+  "ideogram",
+  "xai",
+  "openai",
+  "qwen",
+] satisfies readonly ModelBrand[];
 
 /**
  * The brand of a model: a catalog v2's `brand` when this app has its logo (docs/adr/doug-0168-media-catalog-in-the-cloud.md),

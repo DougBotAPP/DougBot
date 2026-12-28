@@ -127,10 +127,15 @@ export function delegateGroups(
 ): { orgId: string; name: string; color: DougColor | null; count: number }[] {
   const byOrg = new Map<string, number>();
   for (const d of decisions) if (d.actions.includes("delegate")) byOrg.set(d.orgId, (byOrg.get(d.orgId) ?? 0) + 1);
-  return [...byOrg].map(([orgId, count]) => {
-    const w = workspaces.find((x) => x.orgId === orgId);
-    return { orgId, name: w?.name ?? "", color: w?.color ?? null, count };
-  });
+  if (byOrg.size === 0) return [];
+  const wsById = new Map<string, Pick<DougCentralWorkspace, "orgId" | "name" | "color">>();
+  for (const w of workspaces) if (!wsById.has(w.orgId)) wsById.set(w.orgId, w);
+  const out: { orgId: string; name: string; color: DougColor | null; count: number }[] = [];
+  for (const [orgId, count] of byOrg) {
+    const w = wsById.get(orgId);
+    out.push({ orgId, name: w?.name ?? "", color: w?.color ?? null, count });
+  }
+  return out;
 }
 
 /** The overview with one Doug's color as the person just picked it, before the server answers (null: its default). */
@@ -148,10 +153,41 @@ export function withDougColor<T extends DougCentralOverview | undefined>(
   };
 }
 
+function countWords(text: string): number {
+  let count = 0;
+  let inWord = false;
+  for (let i = 0; i < text.length; i++) {
+    const code = text.charCodeAt(i);
+    const space =
+      code === 32 ||
+      (code >= 9 && code <= 13) ||
+      (code >= 0xa0 &&
+        (code === 0xa0 ||
+          code === 0x1680 ||
+          (code >= 0x2000 && code <= 0x200a) ||
+          code === 0x2028 ||
+          code === 0x2029 ||
+          code === 0x202f ||
+          code === 0x205f ||
+          code === 0x3000 ||
+          code === 0xfeff));
+    if (space) {
+      inWord = false;
+    } else if (!inWord) {
+      inWord = true;
+      count++;
+    }
+  }
+  return count;
+}
+
 /** About how long the round takes read aloud, in seconds (a calm voice reads about 2.5 words a second). */
 export function briefingSeconds(briefing: Pick<DougCentralBriefing, "chapters"> | undefined): number {
   if (!briefing) return 0;
-  const words = briefing.chapters.reduce((n, c) => n + c.text.split(/\s+/).filter(Boolean).length, 0);
+  let words = 0;
+  for (let i = 0; i < briefing.chapters.length; i++) {
+    words += countWords((briefing.chapters[i] as DougCentralBriefing["chapters"][number]).text);
+  }
   return Math.round(words / 2.5);
 }
 

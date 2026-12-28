@@ -5,6 +5,7 @@
  * this module loads no code.
  */
 export type { CanvasPreview } from "./canvas/types";
+export type { LiveKind } from "./limits";
 export type { RichAlign, RichDoc, RichList, RichParagraph, RichRun } from "./rich/types";
 export type {
   DeckData,
@@ -25,4 +26,6 @@ export type {
   SlideView,
   ThemeId,
 } from "./slides/types";
-export type { CellStyle, SheetData, SheetPreview, WorkbookData } from "./spreadsheet";
+export type { SheetData, WorkbookData } from "./spreadsheet/data";
+export type { CellStyle } from "./spreadsheet/doc";
+export type { SheetPreview } from "./spreadsheet/preview";

@@ -73,13 +73,16 @@ export function issueEventText(
   return t(`issues.event.${a.textCode}`, { ...p, ...extra, defaultValue: a.text });
 }
 
+const CRITERIA_LINE = /^\s*(?:[-*]\s*(?:\[[ x]?\]\s*)?|\[[ x]?\]\s*)(.+)$/i;
+
 /** Description text → description + acceptance criteria (lines starting with "-", "*" or "[ ]"). */
 export function splitCriteria(text: string) {
   const criteria: string[] = [];
   const rest: string[] = [];
   for (const line of text.split("\n")) {
-    const m = line.match(/^\s*(?:[-*]\s*(?:\[[ x]?\]\s*)?|\[[ x]?\]\s*)(.+)$/i);
-    if (m?.[1]?.trim()) criteria.push(m[1].trim());
+    const m = CRITERIA_LINE.exec(line);
+    const body = m?.[1]?.trim();
+    if (body) criteria.push(body);
     else rest.push(line);
   }
   return { description: rest.join("\n").trim(), criteria };
@@ -180,12 +183,19 @@ export interface HandedTask extends IssueWorkRef {
 
 /** `meta.tasks`: the tasks a reply handed on (ADR 0137 §13), one chip each. */
 export function handedTasksOf(meta: Record<string, unknown> | null | undefined): HandedTask[] {
-  const list = Array.isArray(meta?.tasks) ? (meta.tasks as unknown[]) : [];
-  return list.flatMap((v) => {
+  const list = meta?.tasks;
+  if (!Array.isArray(list) || list.length === 0) return [];
+  const out: HandedTask[] = [];
+  for (let i = 0; i < list.length; i++) {
+    const v = list[i];
     const ref = workRef(v);
+    if (!ref) continue;
     const { rootId, channelId } = v as { rootId?: unknown; channelId?: unknown };
-    return ref && typeof rootId === "string" && typeof channelId === "string" ? [{ ...ref, channelId, rootId }] : [];
-  });
+    if (typeof rootId === "string" && typeof channelId === "string") {
+      out.push({ ...ref, channelId, rootId });
+    }
+  }
+  return out;
 }
 
 /**

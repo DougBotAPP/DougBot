@@ -37,7 +37,7 @@ import type { LiveFileState } from "./types";
  */
 
 /** The server's own changes (another person, an agent, a restore), as one origin. */
-export const FAKE_SERVER_ORIGIN = Object.freeze({ kind: "fake-server" as const });
+export const FAKE_SERVER_ORIGIN = /* @__PURE__ */ Object.freeze({ kind: "fake-server" as const });
 
 export interface FakeLiveFile {
   id: string;

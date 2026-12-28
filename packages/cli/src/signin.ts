@@ -39,6 +39,12 @@ export function openBrowser(url: string, env = process.env, platform: string = p
 const page = (title: string, body: string) =>
   `<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>DougBot</title><style>body{font:18px/1.5 system-ui;display:grid;place-content:center;min-height:90vh;margin:0 24px;text-align:center;color-scheme:light dark}h1{font-size:28px;margin:0 0 8px}p{margin:0;opacity:.7}</style><h1>${title}</h1><p>${body}</p>`;
 
+function stripTrailingSlashes(value: string): string {
+  let end = value.length;
+  while (end > 0 && value.charCodeAt(end - 1) === 47) end--;
+  return end === value.length ? value : value.slice(0, end);
+}
+
 /** What the browser came back with. */
 export function answerOf(address: string, state: string, issuer: string): { code: string } | { error: string } | null {
   let q: URLSearchParams;
@@ -50,7 +56,7 @@ export function answerOf(address: string, state: string, issuer: string): { code
   // Another sign-in's answer, or one that isn't this server's (RFC 9207), is no answer to this one.
   if (q.get("state") !== state) return null;
   const iss = q.get("iss");
-  if (iss && iss.replace(/\/+$/, "") !== issuer) return null;
+  if (iss && stripTrailingSlashes(iss) !== issuer) return null;
   const error = q.get("error");
   if (error) return { error };
   const code = q.get("code");

@@ -3,7 +3,7 @@ import type { AppLocale } from "./locale";
 export type LocaleStrings = { [key: string]: string | LocaleStrings };
 
 /** Where CLDR's `many` only covers round millions ("1 000 000 de personnes"), the same words as `other`. */
-const MANY_IS_OTHER = new Set<AppLocale>(["es", "fr", "it", "pt-BR"]);
+const MANY_IS_OTHER = /* @__PURE__ */ new Set<AppLocale>(["es", "fr", "it", "pt-BR"]);
 
 /**
  * A language's plural forms its translators may leave out, filled in from `_other`: `_many` where it reads the same,

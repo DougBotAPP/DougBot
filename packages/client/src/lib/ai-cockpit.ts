@@ -15,14 +15,15 @@ export function canAssignAccount(account: MachineAccount) {
 
 export function accountAgents(account: AiAccounts["accounts"][number], agents: readonly AiCockpitAgent[]) {
   if (!canAssignAccount(account)) return [];
-  const allowed = account.policy?.allowedAgentIds;
+  const usedBy = account.usedByIds?.length ? new Set(account.usedByIds) : null;
+  const allowed = account.policy?.allowedAgentIds ? new Set(account.policy.allowedAgentIds) : null;
   return agents.filter(
     (agent) =>
       agent.canEdit &&
       (agent.canUsePlans || (agent.canConnectPlans === true && account.serves !== "owner")) &&
       agent.account !== account.id &&
-      !account.usedByIds?.includes(agent.agentId) &&
-      (!allowed || allowed.includes(agent.agentId)) &&
+      !usedBy?.has(agent.agentId) &&
+      (!allowed || allowed.has(agent.agentId)) &&
       (agent.rightHand && !agent.computer
         ? !agent.account
         : agent.computer?.machineId === account.machineId &&
@@ -53,55 +54,39 @@ export interface AccountSlotsPartition<T extends MachineAccount = MachineAccount
  * `isolated` (manual/dedicated only), and `paused` (`docs/adr/doug-0171-surgical-plan-control.md`).
  */
 export function partitionAccountSlots<T extends MachineAccount>(accounts: readonly T[]): AccountSlotsPartition<T> {
-  const queuePlaced = accounts
-    .filter((a) => (a.accountRole ?? "queue") === "queue" && typeof a.useOrder === "number")
-    .sort((a, b) => (a.useOrder ?? 0) - (b.useOrder ?? 0))
-    .map((account): SlottedAccount<T> => {
-      // Filtering to one computer must never promote its first visible reserve.
-      const position = account.useOrder ?? 1;
-      return { account, role: "queue", queueSlot: position, reserveIndex: position > 1 ? position - 1 : null };
-    });
-
-  const placedIds = new Set(queuePlaced.map((s) => s.account.id));
-  const unplacedQueue = accounts
-    .filter((a) => (a.accountRole ?? "queue") === "queue" && !placedIds.has(a.id))
-    .map(
-      (account): SlottedAccount<T> => ({
-        account,
-        role: "queue",
-        queueSlot: null,
-        reserveIndex: null,
-      }),
-    );
-
-  const isolated = accounts
-    .filter((a) => a.accountRole === "isolated")
-    .map(
-      (account): SlottedAccount<T> => ({
-        account,
-        role: "isolated",
-        queueSlot: null,
-        reserveIndex: null,
-      }),
-    );
-
-  const paused = accounts
-    .filter((a) => a.accountRole === "paused")
-    .map(
-      (account): SlottedAccount<T> => ({
-        account,
-        role: "paused",
-        queueSlot: null,
-        reserveIndex: null,
-      }),
-    );
-
+  const placedRaw: T[] = [];
+  const unplacedQueue: SlottedAccount<T>[] = [];
+  const isolated: SlottedAccount<T>[] = [];
+  const paused: SlottedAccount<T>[] = [];
+  for (let i = 0; i < accounts.length; i++) {
+    const account = accounts[i] as T;
+    const role = account.accountRole ?? "queue";
+    if (role === "queue") {
+      if (typeof account.useOrder === "number") {
+        placedRaw.push(account);
+      } else {
+        unplacedQueue.push({ account, role: "queue", queueSlot: null, reserveIndex: null });
+      }
+    } else if (role === "isolated") {
+      isolated.push({ account, role: "isolated", queueSlot: null, reserveIndex: null });
+    } else if (role === "paused") {
+      paused.push({ account, role: "paused", queueSlot: null, reserveIndex: null });
+    }
+  }
+  placedRaw.sort((a, b) => (a.useOrder ?? 0) - (b.useOrder ?? 0));
+  const queue: SlottedAccount<T>[] = new Array(placedRaw.length);
+  for (let i = 0; i < placedRaw.length; i++) {
+    const account = placedRaw[i] as T;
+    // Filtering to one computer must never promote its first visible reserve.
+    const position = account.useOrder ?? 1;
+    queue[i] = { account, role: "queue", queueSlot: position, reserveIndex: position > 1 ? position - 1 : null };
+  }
   return {
-    queue: queuePlaced,
+    queue,
     unplacedQueue,
     isolated,
     paused,
-    all: [...queuePlaced, ...unplacedQueue, ...isolated, ...paused],
+    all: [...queue, ...unplacedQueue, ...isolated, ...paused],
   };
 }
 

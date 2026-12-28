@@ -23,7 +23,9 @@ export function homesHere(env: Env = process.env, home = homedir()): Home[] {
   const bases = named ? [named] : [join(home, ".dougbot-runner"), join(home, ".agentes-runner")];
   const inside = (dir: string) => {
     try {
-      return readdirSync(dir).map((name) => join(dir, name));
+      return readdirSync(dir, { withFileTypes: true })
+        .filter((d) => d.isDirectory() || d.isSymbolicLink())
+        .map((d) => join(dir, d.name));
     } catch {
       return [];
     }
@@ -45,14 +47,19 @@ const plain = (name: string) =>
     .replace(/\.(local|lan|home)$/, "")
     .replace(/[^a-z0-9]/g, "");
 
+let cachedHost: string | undefined;
+const defaultHost = () => (cachedHost ??= hostname());
+
 /** Whether an agent's computer is this one: its id in a home here, else its name (a runner of root's hides its home). */
 export function isHere(
   computer: { id: string; name: string } | null,
   homes: Home[] = homesHere(),
-  host = hostname(),
+  host?: string,
 ): boolean {
   if (!computer) return false;
-  return homes.some((h) => h.machineId === computer.id) || (plain(host) !== "" && plain(computer.name) === plain(host));
+  if (homes.some((h) => h.machineId === computer.id)) return true;
+  const localHost = plain(host ?? defaultHost());
+  return localHost !== "" && plain(computer.name) === localHost;
 }
 
 /** What runs the runner here: the desktop app's own program, or the one the terminal's installer left. */

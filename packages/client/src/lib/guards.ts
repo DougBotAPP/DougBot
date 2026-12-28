@@ -2,11 +2,13 @@ import type { Me } from "../api/types";
 
 const SAME_ORIGIN = "https://x.invalid";
 /** Control characters (browsers drop tabs and newlines, so `/\t/evil.com` becomes `//evil.com`) or a backslash. */
-const unsafeChars = (text: string) =>
-  [...text].some((ch) => {
-    const code = ch.charCodeAt(0);
-    return code < 0x20 || code === 0x7f || ch === "\\";
-  });
+function unsafeChars(text: string): boolean {
+  for (let i = 0; i < text.length; i++) {
+    const code = text.charCodeAt(i);
+    if (code < 0x20 || code === 0x7f || code === 92) return true;
+  }
+  return false;
+}
 
 /**
  * Only same-site relative redirects (no open redirect to other hosts): parsed against a placeholder origin that

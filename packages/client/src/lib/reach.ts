@@ -27,10 +27,12 @@ export interface ReachEntry {
   routine?: { id: string; name: string; creatorUserId: string | null; access: RoutineAccess };
 }
 
+const EMPTY_HANDOFFS: ReadonlySet<string> = /* @__PURE__ */ new Set();
+
 /** `meta.reach`, read safely. */
 export function reachOf(meta: Record<string, unknown> | null | undefined): ReachEntry[] {
   const list = meta?.reach;
-  if (!Array.isArray(list)) return [];
+  if (!Array.isArray(list) || list.length === 0) return [];
   return list.filter(
     (e): e is ReachEntry =>
       !!e && typeof e === "object" && typeof e.agentId === "string" && typeof e.handle === "string",
@@ -47,8 +49,26 @@ export const reachOpens = (e: ReachEntry) => !!e.consultationId && e.reason === 
  * The hand-offs by direct message a message's reach lines show as the two agents' pair row (`reachOpens`): the
  * reply's own pair row leaves them out, so none shows twice.
  */
-export const reachHandoffs = (meta: Record<string, unknown> | null | undefined): ReadonlySet<string> =>
-  new Set(reachOf(meta).flatMap((e) => (reachOpens(e) && e.consultationId ? [e.consultationId] : [])));
+export function reachHandoffs(meta: Record<string, unknown> | null | undefined): ReadonlySet<string> {
+  const list = meta?.reach;
+  if (!Array.isArray(list) || list.length === 0) return EMPTY_HANDOFFS;
+  let out: Set<string> | null = null;
+  for (let i = 0; i < list.length; i++) {
+    const e = list[i];
+    if (
+      e &&
+      typeof e === "object" &&
+      typeof (e as ReachEntry).agentId === "string" &&
+      typeof (e as ReachEntry).handle === "string" &&
+      reachOpens(e as ReachEntry) &&
+      (e as ReachEntry).consultationId
+    ) {
+      out ??= new Set();
+      out.add((e as ReachEntry).consultationId as string);
+    }
+  }
+  return out ?? EMPTY_HANDOFFS;
+}
 
 /** The line's text key: handed (or consulted for someone outside its audience), a routine's message, no AI, kept private, the routine only looks, or who couldn't call it. */
 export const reachKey = (e: ReachEntry) =>

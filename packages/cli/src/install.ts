@@ -2,11 +2,14 @@ import {
   accessSync,
   appendFileSync,
   chmodSync,
+  closeSync,
   constants,
   copyFileSync,
   existsSync,
   mkdirSync,
+  openSync,
   readFileSync,
+  readSync,
   renameSync,
   rmSync,
   writeFileSync,
@@ -35,6 +38,8 @@ export const programDir = (env: Env = process.env) =>
     ? join(env.LOCALAPPDATA || join(homedir(), "AppData", "Local"), "Programs", "doug")
     : join(env.XDG_DATA_HOME || join(env.HOME || homedir(), ".local", "share"), "doug");
 
+const MARK_HEAD_BYTES = 512;
+
 const read = (path: string) => {
   try {
     return readFileSync(path, "utf8");
@@ -42,7 +47,20 @@ const read = (path: string) => {
     return null;
   }
 };
-const ours = (path: string) => read(path)?.includes(MARK) === true;
+const readHead = (path: string) => {
+  let fd: number | undefined;
+  try {
+    fd = openSync(path, "r");
+    const buf = Buffer.allocUnsafe(MARK_HEAD_BYTES);
+    const bytes = readSync(fd, buf, 0, MARK_HEAD_BYTES, 0);
+    return buf.toString("utf8", 0, bytes);
+  } catch {
+    return null;
+  } finally {
+    if (fd !== undefined) closeSync(fd);
+  }
+};
+const ours = (path: string) => readHead(path)?.includes(MARK) === true;
 
 const writable = (dir: string) => {
   try {

@@ -1,4 +1,4 @@
-import { deflateSync } from "node:zlib";
+import { crc32, deflateSync } from "node:zlib";
 
 /**
  * Pictures for tests of live files (ADR 0196 §8): a small valid PNG in the aspect asked, the same for the same prompt
@@ -12,20 +12,6 @@ const aspectRatio = (aspect: FakeAspect) => {
   return (w ?? 1) / (h ?? 1);
 };
 
-const CRC_TABLE = (() => {
-  const table = new Uint32Array(256);
-  for (let n = 0; n < 256; n++) {
-    let c = n;
-    for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1;
-    table[n] = c >>> 0;
-  }
-  return table;
-})();
-function crc32(bytes: Uint8Array): number {
-  let c = 0xffffffff;
-  for (const b of bytes) c = (CRC_TABLE[(c ^ b) & 0xff] as number) ^ (c >>> 8);
-  return (c ^ 0xffffffff) >>> 0;
-}
 /** One PNG chunk: its length, type, data and CRC. */
 function pngChunk(type: string, data: Uint8Array): Uint8Array {
   const out = new Uint8Array(12 + data.length);
@@ -50,7 +36,6 @@ function hsl(h: number, s: number, l: number): [number, number, number] {
   const f = (n: number) => l - a * Math.max(-1, Math.min(k(n) - 3, Math.min(9 - k(n), 1)));
   return [Math.round(f(0) * 255), Math.round(f(8) * 255), Math.round(f(4) * 255)];
 }
-const mix = (a: number[], b: number[], t: number) => a.map((v, i) => Math.round(v + ((b[i] ?? 0) - v) * t));
 
 export function fakeImagePng(prompt: string, aspect: FakeAspect = "1:1", index = 0): Uint8Array {
   const ratio = aspectRatio(aspect);
@@ -60,28 +45,67 @@ export function fakeImagePng(prompt: string, aspect: FakeAspect = "1:1", index =
   const seed = hashOf(`${prompt}#${index}`);
   const hue = seed % 360;
   const hue2 = (hue + 30 + ((seed >>> 9) % 90)) % 360;
-  const top = hsl(hue, 0.65, 0.82);
-  const bottom = hsl(hue2, 0.55, 0.6);
-  const sun = hsl((hue + 180) % 360, 0.85, 0.72);
-  const far = hsl(hue2, 0.35, 0.45);
-  const near = hsl((hue2 + 20) % 360, 0.45, 0.3);
+  const [topR, topG, topB] = hsl(hue, 0.65, 0.82);
+  const [botR, botG, botB] = hsl(hue2, 0.55, 0.6);
+  const [sunRCol, sunGCol, sunBCol] = hsl((hue + 180) % 360, 0.85, 0.72);
+  const [farR, farG, farB] = hsl(hue2, 0.35, 0.45);
+  const [nearR, nearG, nearB] = hsl((hue2 + 20) % 360, 0.45, 0.3);
   const sunX = w * (0.25 + ((seed >>> 3) % 50) / 100);
   const sunY = h * (0.22 + ((seed >>> 5) % 20) / 100);
   const sunR = Math.min(w, h) * 0.14;
+  const sunLimit = sunR + 1;
+  const sunBoxSq = (sunLimit + 1e-6) * (sunLimit + 1e-6);
   const phase = ((seed >>> 13) % 628) / 100;
+  const farLines = new Float64Array(w);
+  const nearLines = new Float64Array(w);
+  for (let x = 0; x < w; x++) {
+    const xw = x / w;
+    farLines[x] = h * (0.62 + 0.07 * Math.sin(xw * Math.PI * 2 + phase));
+    nearLines[x] = h * (0.78 + 0.06 * Math.sin(xw * Math.PI * 3 + phase * 1.7));
+  }
+  const hDenom = Math.max(1, h - 1);
   const raw = new Uint8Array(h * (1 + w * 3));
   for (let y = 0; y < h; y++) {
-    const row = y * (1 + w * 3);
-    raw[row] = 0;
+    let p = y * (1 + w * 3);
+    raw[p++] = 0;
+    const ty = y / hDenom;
+    const skyR = Math.round(topR + (botR - topR) * ty);
+    const skyG = Math.round(topG + (botG - topG) * ty);
+    const skyB = Math.round(topB + (botB - topB) * ty);
+    const dy = y - sunY;
+    const dy2 = dy * dy;
+    const nearSunRow = dy2 <= sunBoxSq;
     for (let x = 0; x < w; x++) {
-      let px = mix(top, bottom, y / Math.max(1, h - 1));
-      const d = Math.hypot(x - sunX, y - sunY);
-      if (d < sunR + 1) px = mix(px, sun, Math.max(0, Math.min(1, sunR + 1 - d)));
-      const farLine = h * (0.62 + 0.07 * Math.sin((x / w) * Math.PI * 2 + phase));
-      if (y >= farLine) px = far;
-      const nearLine = h * (0.78 + 0.06 * Math.sin((x / w) * Math.PI * 3 + phase * 1.7));
-      if (y >= nearLine) px = mix(near, bottom, (y - nearLine) / Math.max(1, h - nearLine) / 3);
-      raw.set(px, row + 1 + x * 3);
+      const nearLine = nearLines[x] as number;
+      if (y >= nearLine) {
+        const t = (y - nearLine) / Math.max(1, h - nearLine) / 3;
+        raw[p++] = Math.round(nearR + (botR - nearR) * t);
+        raw[p++] = Math.round(nearG + (botG - nearG) * t);
+        raw[p++] = Math.round(nearB + (botB - nearB) * t);
+        continue;
+      }
+      if (y >= (farLines[x] as number)) {
+        raw[p++] = farR;
+        raw[p++] = farG;
+        raw[p++] = farB;
+        continue;
+      }
+      if (nearSunRow) {
+        const dx = x - sunX;
+        if (dx * dx + dy2 <= sunBoxSq) {
+          const d = Math.hypot(dx, dy);
+          if (d < sunLimit) {
+            const t = Math.max(0, Math.min(1, sunLimit - d));
+            raw[p++] = Math.round(skyR + (sunRCol - skyR) * t);
+            raw[p++] = Math.round(skyG + (sunGCol - skyG) * t);
+            raw[p++] = Math.round(skyB + (sunBCol - skyB) * t);
+            continue;
+          }
+        }
+      }
+      raw[p++] = skyR;
+      raw[p++] = skyG;
+      raw[p++] = skyB;
     }
   }
   const header = new Uint8Array(13);

@@ -1,4 +1,4 @@
-import { existsSync, readdirSync } from "node:fs";
+import { type Dirent, existsSync, readdirSync } from "node:fs";
 import { resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { z } from "zod";
@@ -23,8 +23,14 @@ const CLIENT_FOLDER = /^(\d{3})(?:-[a-z0-9]+(?:-[a-z0-9]+)*)?$/;
 
 /** The one folder under `root` whose name starts with `code`, or null: the code alone, or the code and its slug. */
 function folderOf(root: string, code: string): string | null {
-  if (!existsSync(root)) return null;
-  const found = readdirSync(root, { withFileTypes: true })
+  let entries: Dirent[];
+  try {
+    entries = readdirSync(root, { withFileTypes: true });
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === "ENOENT") return null;
+    throw error;
+  }
+  const found = entries
     .filter((entry) => entry.isDirectory() && CLIENT_FOLDER.exec(entry.name)?.[1] === code)
     .map((entry) => entry.name)
     .sort();
@@ -62,11 +68,14 @@ export function locateClient(code: string | undefined, root?: string | null): Cl
 /** A color the apps may paint: `#rrggbb`. */
 const HEX = /^#[0-9a-fA-F]{6}$/;
 
-/** A control character: what a log, a title bar or a push notification can't show, by code point (C0 and DEL). */
-const isControl = (char: string): boolean => {
-  const code = char.codePointAt(0) ?? 0;
-  return code <= 0x1f || code === 0x7f;
-};
+/** A control character: what a log, a title bar or a push notification can't show, by code unit (C0 and DEL). */
+function hasControl(text: string): boolean {
+  for (let i = 0; i < text.length; i++) {
+    const code = text.charCodeAt(i);
+    if (code <= 0x1f || code === 0x7f) return true;
+  }
+  return false;
+}
 
 /**
  * What a client's name may not hold, and why: `{{` is an i18next variable a string would try to fill (`{{name}}`), `$t(`
@@ -78,7 +87,7 @@ const NAME_REFUSALS: readonly [RegExp | ((name: string) => boolean), string][] =
   [/\{\{/, "must not hold `{{` (a string's variable)"],
   [/\$t\(/, "must not hold `$t(` (a translation call)"],
   [/[<>]/, "must not hold `<` or `>` (markup)"],
-  [(name) => [...name].some(isControl), "must not hold a control character"],
+  [hasControl, "must not hold a control character"],
 ];
 
 /**
@@ -101,8 +110,10 @@ function luminance(hex: string): number {
 
 /** How many times lighter the lighter of two `#rrggbb` colors is than the darker (WCAG's contrast ratio, 1 to 21). */
 export function contrastRatio(a: string, b: string): number {
-  const light = Math.max(luminance(a), luminance(b));
-  const dark = Math.min(luminance(a), luminance(b));
+  const la = luminance(a);
+  const lb = luminance(b);
+  const light = la >= lb ? la : lb;
+  const dark = la >= lb ? lb : la;
   return (light + 0.05) / (dark + 0.05);
 }
 
@@ -122,55 +133,56 @@ const notYet = (key: string) =>
  * `config.json`: every override a client may declare. Strict: a misspelled key is a boot error, never a silent no-op.
  * Today that is the product's name and the color the apps highlight, and nothing else (§2).
  */
-export const clientConfigSchema = z
-  .object({
-    /**
-     * What the apps call this workspace and the color they highlight (ADR doug-0032 §3). Both optional: without them
-     * the apps say the build's own name and paint its own green.
-     */
-    product: z
-      .object({
-        /**
-         * Shown where the apps sign the product (the signature and the tab's title). A line, at most 40 characters, and
-         * text only: no `{{`, `$t(`, `<`, or a control character (see `NAME_REFUSALS`).
-         */
-        name: z
-          .string()
-          .trim()
-          .min(1)
-          .max(40)
-          .superRefine((value, ctx) => {
-            const refused = NAME_REFUSALS.find(([pattern]) =>
-              typeof pattern === "function" ? pattern(value) : pattern.test(value),
-            );
-            if (refused) ctx.addIssue({ code: "custom", message: refused[1] });
-          })
-          .optional(),
-        /**
-         * The highlight's color: `#rrggbb`. It paints the highlighted words (`--accent-text`) and the focus ring
-         * (`--focus-color`), and nothing else, on both of the identity's stages. A color that falls under 3:1 on
-         * either of them (black, white) is refused: it would make the app's highlight unreadable in one theme or make
-         * the focus ring vanish.
-         */
-        accent: z
-          .string()
-          .regex(HEX, "must be a color such as #C2410C")
-          .refine(
-            accentLegible,
-            `must stand at least ${ACCENT_MIN_CONTRAST}:1 against both stages (${ACCENT_STAGES.join(" and ")})`,
-          )
-          .optional(),
-      })
-      .strict()
-      .optional(),
-    /** A sidebar tool's switch: not supported yet, and a boot error rather than a setting nobody honors. */
-    features: z.never({ error: notYet("features") }).optional(),
-    /** The handles a client leaves out of its apps' lists: not supported yet (see `features`). */
-    teamAgentsHidden: z.never({ error: notYet("teamAgentsHidden") }).optional(),
-    /** The client's own line in the onboarding: not supported yet (see `features`). */
-    onboarding: z.never({ error: notYet("onboarding") }).optional(),
-  })
-  .strict();
+export const clientConfigSchema = /* @__PURE__ */ (() =>
+  z
+    .object({
+      /**
+       * What the apps call this workspace and the color they highlight (ADR doug-0032 §3). Both optional: without them
+       * the apps say the build's own name and paint its own green.
+       */
+      product: z
+        .object({
+          /**
+           * Shown where the apps sign the product (the signature and the tab's title). A line, at most 40 characters, and
+           * text only: no `{{`, `$t(`, `<`, or a control character (see `NAME_REFUSALS`).
+           */
+          name: z
+            .string()
+            .trim()
+            .min(1)
+            .max(40)
+            .superRefine((value, ctx) => {
+              const refused = NAME_REFUSALS.find(([pattern]) =>
+                typeof pattern === "function" ? pattern(value) : pattern.test(value),
+              );
+              if (refused) ctx.addIssue({ code: "custom", message: refused[1] });
+            })
+            .optional(),
+          /**
+           * The highlight's color: `#rrggbb`. It paints the highlighted words (`--accent-text`) and the focus ring
+           * (`--focus-color`), and nothing else, on both of the identity's stages. A color that falls under 3:1 on
+           * either of them (black, white) is refused: it would make the app's highlight unreadable in one theme or make
+           * the focus ring vanish.
+           */
+          accent: z
+            .string()
+            .regex(HEX, "must be a color such as #C2410C")
+            .refine(
+              accentLegible,
+              `must stand at least ${ACCENT_MIN_CONTRAST}:1 against both stages (${ACCENT_STAGES.join(" and ")})`,
+            )
+            .optional(),
+        })
+        .strict()
+        .optional(),
+      /** A sidebar tool's switch: not supported yet, and a boot error rather than a setting nobody honors. */
+      features: z.never({ error: notYet("features") }).optional(),
+      /** The handles a client leaves out of its apps' lists: not supported yet (see `features`). */
+      teamAgentsHidden: z.never({ error: notYet("teamAgentsHidden") }).optional(),
+      /** The client's own line in the onboarding: not supported yet (see `features`). */
+      onboarding: z.never({ error: notYet("onboarding") }).optional(),
+    })
+    .strict())();
 
 export type ClientConfig = z.infer<typeof clientConfigSchema>;
 

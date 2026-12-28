@@ -95,39 +95,58 @@ export function createPhonePushSender(senders: { android?: PushSender | null; io
     id: "phones",
     async send(messages) {
       const out = new Array<PushResult>(messages.length);
+      const androidIdx: number[] = [];
+      const androidMsgs: PushMessage[] = [];
+      const iosIdx: number[] = [];
+      const iosMsgs: PushMessage[] = [];
+      for (let i = 0; i < messages.length; i++) {
+        const m = messages[i] as PushMessage;
+        if (m.platform === "android") {
+          androidIdx.push(i);
+          androidMsgs.push(m);
+        } else if (m.platform === "ios") {
+          iosIdx.push(i);
+          iosMsgs.push(m);
+        }
+      }
       const thrown: { at: number[]; error: unknown }[] = [];
-      await Promise.all(
-        (["android", "ios"] as const).map(async (platform) => {
-          const at = messages.flatMap((m, i) => (m.platform === platform ? [i] : []));
-          if (at.length === 0) return;
-          const sender = of(platform);
-          if (!sender) {
-            for (const i of at) {
-              out[i] = {
-                token: messages[i]?.to ?? "",
-                ok: false,
-                unregistered: false,
-                skipped: true,
-                error: `this server sends no ${platform} push`,
-              };
-            }
-            return;
+      const deliver = async (platform: PushPlatform, at: number[], batch: PushMessage[]) => {
+        const sender = of(platform);
+        if (!sender) {
+          for (let k = 0; k < at.length; k++) {
+            const i = at[k] as number;
+            out[i] = {
+              token: messages[i]?.to ?? "",
+              ok: false,
+              unregistered: false,
+              skipped: true,
+              error: `this server sends no ${platform} push`,
+            };
           }
-          try {
-            const results = await sender.send(at.map((i) => messages[i] as PushMessage));
-            at.forEach((i, n) => {
-              out[i] = results[n] ?? {
-                token: messages[i]?.to ?? "",
-                ok: false,
-                unregistered: false,
-                error: "no result",
-              };
-            });
-          } catch (error) {
-            thrown.push({ at, error });
+          return;
+        }
+        try {
+          const results = await sender.send(batch);
+          for (let k = 0; k < at.length; k++) {
+            const i = at[k] as number;
+            out[i] = results[k] ?? {
+              token: messages[i]?.to ?? "",
+              ok: false,
+              unregistered: false,
+              error: "no result",
+            };
           }
-        }),
-      );
+        } catch (error) {
+          thrown.push({ at, error });
+        }
+      };
+      if (androidIdx.length > 0 && iosIdx.length > 0) {
+        await Promise.all([deliver("android", androidIdx, androidMsgs), deliver("ios", iosIdx, iosMsgs)]);
+      } else if (androidIdx.length > 0) {
+        await deliver("android", androidIdx, androidMsgs);
+      } else if (iosIdx.length > 0) {
+        await deliver("ios", iosIdx, iosMsgs);
+      }
       const first = thrown.find((t) => mayRetry(t.error)) ?? thrown[0];
       if (first && !out.some((r) => r?.ok)) throw first.error;
       for (const { at, error } of thrown) {

@@ -236,8 +236,16 @@ export const returnsHere = (all: readonly PendingReturn[] | undefined, threadId:
   (all ?? []).filter((r) => r.threadId === threadId);
 
 /** The faces the bar opens with: one per agent, the soonest return's first, three at most. */
-export const returnFaces = (returns: readonly PendingReturn[]) =>
-  [...new Set(returns.map((r) => r.agentId))].slice(0, 3);
+export function returnFaces(returns: readonly PendingReturn[]): string[] {
+  const out: string[] = [];
+  for (let i = 0; i < returns.length; i++) {
+    const id = (returns[i] as PendingReturn).agentId;
+    if (out.includes(id)) continue;
+    out.push(id);
+    if (out.length === 3) break;
+  }
+  return out;
+}
 
 /**
  * The bar's sentence for the soonest return (names marked by `mark`): "Ada retorna às 00:32", or held on an answer,

@@ -40,12 +40,24 @@ export const RAIL_DEFAULT: readonly RailPage[] = [
   "widgets",
 ];
 
+const RAIL_DEFAULT_TECHNICAL: readonly RailPage[] = [
+  "home",
+  "review",
+  "portal",
+  "issues",
+  "dev",
+  "whatsapp",
+  "marketplace",
+  "apps",
+  "widgets",
+];
+
 /**
  * The default for this person: DEV (docs/adr/doug-0217-dev-area.md) is everyone's, under "…", and stands on the bar,
  * after Tarefas, for who has Modo técnico on.
  */
 export const railDefault = (technical: boolean): readonly RailPage[] =>
-  technical ? RAIL_DEFAULT.flatMap((id) => (id === "issues" ? [id, "dev" as const] : [id])) : RAIL_DEFAULT;
+  technical ? RAIL_DEFAULT_TECHNICAL : RAIL_DEFAULT;
 
 /** The page that is always on the bar, first. */
 export const RAIL_FIXED: RailPage = "home";
@@ -61,13 +73,33 @@ export function railSplit<T extends { id: string }>(
   byDefault: readonly string[] = RAIL_DEFAULT,
 ): { bar: T[]; more: T[] } {
   const chosen = saved ?? byDefault;
-  const byId = new Map(available.map((p) => [p.id, p]));
+  const byId = new Map<string, T>();
+  for (let i = 0; i < available.length; i++) {
+    const p = available[i] as T;
+    byId.set(p.id, p);
+  }
+  const bar: T[] = [];
+  const inBar = new Set<T>();
   const fixed = byId.get(RAIL_FIXED);
-  const bar = [
-    ...(fixed ? [fixed] : []),
-    ...chosen.flatMap((id) => (id === RAIL_FIXED ? [] : (byId.get(id) ?? []))),
-  ].filter((p, i, all) => all.indexOf(p) === i);
-  return { bar, more: available.filter((p) => !bar.includes(p)) };
+  if (fixed) {
+    bar.push(fixed);
+    inBar.add(fixed);
+  }
+  for (let i = 0; i < chosen.length; i++) {
+    const id = chosen[i] as string;
+    if (id === RAIL_FIXED) continue;
+    const item = byId.get(id);
+    if (item && !inBar.has(item)) {
+      bar.push(item);
+      inBar.add(item);
+    }
+  }
+  const more: T[] = [];
+  for (let i = 0; i < available.length; i++) {
+    const p = available[i] as T;
+    if (!inBar.has(p)) more.push(p);
+  }
+  return { bar, more };
 }
 
 /** What is saved now: the person's choice, or the default written out (so a first change starts from it). */

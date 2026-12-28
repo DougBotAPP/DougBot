@@ -57,22 +57,25 @@ export type LocaleInfo = (typeof LOCALES)[number];
 export type AppLocale = LocaleInfo["code"];
 export const DEFAULT_LOCALE: AppLocale = "en";
 /** Every code, for `z.enum` and i18next's `supportedLngs`. */
-export const LOCALE_CODES = LOCALES.map((l) => l.code) as [AppLocale, ...AppLocale[]];
+export const LOCALE_CODES = /* @__PURE__ */ LOCALES.map((l) => l.code) as [AppLocale, ...AppLocale[]];
 
-const BY_CODE = new Map<string, LocaleInfo>(LOCALES.map((l) => [l.code, l]));
+const BY_CODE = /* @__PURE__ */ new Map<string, LocaleInfo>(/* @__PURE__ */ LOCALES.map((l) => [l.code, l]));
 
 export const localeInfo = (code: AppLocale): LocaleInfo => BY_CODE.get(code) ?? LOCALES[0];
 
 export const isAppLocale = (v: unknown): v is AppLocale => typeof v === "string" && BY_CODE.has(v);
 
+const READY_LOCALES: LocaleInfo[] = /* @__PURE__ */ LOCALES.filter((l) => l.ready);
+
 /** The languages people can pick, in the registry's order. */
-export const readyLocales = (): LocaleInfo[] => LOCALES.filter((l) => l.ready);
+export const readyLocales = (): LocaleInfo[] => READY_LOCALES;
 
 /**
  * One tag's language: pt-PT → pt-BR, es-MX → es, the old Android `in` → id, every Chinese tag → zh-Hans (Traditional
  * Chinese has no translation of its own, and Simplified reads closer than English).
  */
 function tagLocale(tag: string): AppLocale | null {
+  if (BY_CODE.has(tag)) return tag as AppLocale;
   const base = tag.trim().replace(/_/g, "-").toLowerCase().split("-")[0] ?? "";
   if (base === "pt") return "pt-BR";
   if (base === "zh") return "zh-Hans";
