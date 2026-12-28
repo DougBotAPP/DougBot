@@ -163,7 +163,7 @@ pre,
   background:
     radial-gradient(80% 50% at 50% -18%, color-mix(in srgb, var(--dg-luz) 4.5%, transparent), transparent 70%),
     var(--bg);
-  background-attachment: fixed;
+  background-attachment: scroll;
 }
 [data-theme] .shell__work:not(.shell__work--bare) {
   background: transparent;

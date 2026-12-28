@@ -39,7 +39,7 @@ import { useDirectory } from "@/hooks/useDirectory";
 import { useToast } from "@/lib/toast";
 import "./chat-notices.css";
 
-const LazyProviderLogo = lazy(() => import("@dougbot/ui").then((m) => ({ default: m.ProviderLogo })));
+const LazyProviderLogo = lazy(() => import("@dougbot/ui/provider-logo").then((m) => ({ default: m.ProviderLogo })));
 const LazyConsultPairRow = lazy(() => import("@/components/ConsultGroup").then((m) => ({ default: m.ConsultPairRow })));
 const LazyRoutineReportCard = lazy(() =>
   import("@/components/RoutineReportCard").then((m) => ({ default: m.RoutineReportCard })),

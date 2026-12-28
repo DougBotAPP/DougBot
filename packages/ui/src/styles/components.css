@@ -12983,13 +12983,13 @@ html:not([data-pointer]) .ac-setmore__toggle:focus-visible {
     background:
       linear-gradient(
         115deg,
-        transparent 30%,
-        color-mix(in srgb, var(--appup-lime) 85%, transparent) 46%,
+        transparent 15%,
+        color-mix(in srgb, var(--appup-lime) 85%, transparent) 44%,
         color-mix(in srgb, #ffffff 80%, transparent) 50%,
-        color-mix(in srgb, #c9ced6 70%, transparent) 54%,
-        transparent 70%
+        color-mix(in srgb, #c9ced6 70%, transparent) 56%,
+        transparent 85%
       )
-      0 0 / 300% 100% no-repeat;
+      0 0 / 100% 100% no-repeat;
     -webkit-mask:
       linear-gradient(#000 0 0) content-box,
       linear-gradient(#000 0 0);
@@ -13020,7 +13020,6 @@ html:not([data-pointer]) .ac-setmore__toggle:focus-visible {
 @keyframes ac-appup-rim {
   0% {
     opacity: 0;
-    background-position: 100% 0;
   }
   15% {
     opacity: 1;
@@ -13030,7 +13029,6 @@ html:not([data-pointer]) .ac-setmore__toggle:focus-visible {
   }
   100% {
     opacity: 0;
-    background-position: 0 0;
   }
 }
 @keyframes ac-appup-sheen {

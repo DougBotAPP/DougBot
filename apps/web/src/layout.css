@@ -12506,14 +12506,27 @@ html:not([data-pointer]) .agp-chipbtn:focus-visible {
 }
 @media (prefers-reduced-motion: no-preference) {
   :is(.agp-mem, .memory-item).is-landed {
+    position: relative;
+    isolation: isolate;
+  }
+  :is(.agp-mem, .memory-item).is-landed::before {
+    content: "";
+    position: absolute;
+    inset: calc(-1 * var(--landed-out, 0px));
+    border-radius: inherit;
+    background: var(--plate);
+    pointer-events: none;
+    z-index: -1;
     animation: item-landed 2.4s var(--out) forwards;
   }
 }
 @keyframes item-landed {
   0%,
   40% {
-    background-color: var(--plate);
-    box-shadow: 0 0 0 var(--landed-out, 0) var(--plate);
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
   }
 }
 /* A learned item's technical detail, folded under its plain summary */

@@ -16,6 +16,12 @@ test("identifies critical selectors across login, home, channel, and global root
   expect(isCriticalSelector(".video-review-modal")).toBe(false);
   expect(isCriticalSelector("html[data-surface=extension] .shell")).toBe(false);
   expect(isCriticalSelector("[data-text-size=lg] body")).toBe(false);
+  expect(isCriticalSelector("html[data-simple-mode] .shell")).toBe(false);
+  expect(isCriticalSelector("html[data-desktop] .shell")).toBe(false);
+  expect(isCriticalSelector("html[data-desktop-renderer=cpu] *")).toBe(false);
+  expect(isCriticalSelector(".sidebar[data-rail=true]")).toBe(false);
+  expect(isCriticalSelector("html:not([data-desktop]) .shell .sidebar")).toBe(true);
+  expect(isCriticalSelector(".sidebar:not([data-rail=true]) .sidebar__scroll")).toBe(true);
 });
 
 test("the first layout reserves the entire chat and its dock before deferred styles arrive", () => {
@@ -72,7 +78,7 @@ test("keeps Inter Variable @font-face subsets in critical without splitting, def
   expect(deferred).toContain(".unused-page{animation:unused-spin 1s linear}");
 });
 
-test("adds no layer: the deferred file is the bundle's whole sequence, the critical rules again, so the cascade is the bundle's", () => {
+test("adds no layer and omits non-conflicting critical rules from deferred while preserving cascade ties", () => {
   // A page's rule before the kit's layer and a kit rule after it with less specificity (vidro.css's `:where`): in the
   // bundle the page's rule wins. In a layer of its own it would lose to every unlayered rule.
   const sampleCss = [
@@ -88,7 +94,15 @@ test("adds no layer: the deferred file is the bundle's whole sequence, the criti
 
   for (const file of [critical, deferred]) expect(file).not.toContain("boot-deferred");
   expect(critical).toBe("@layer base;.sidebar{color:gray}@layer base{.ac-btn{padding:4px}}.shell{color:white}");
-  expect(deferred).toBe(sampleCss);
+  // None of `.sidebar`, `.ac-btn`, or `.shell` has a same-layer, same-specificity preceding deferred conflict.
+  expect(deferred).toBe("@layer base;.arrival-chat .ai-panel{border:0}:where([data-theme] .ac-card){border:1px solid}");
+
+  // When an earlier deferred rule CAN tie on specificity + property in the same layer, the critical declaration is
+  // preserved in deferred at its original position so the final cascade matches the unsplit bundle.
+  const tieCss = ".rare-card{color:red;margin:4px}.shell{color:white;padding:8px}";
+  const tie = splitCriticalCss(tieCss);
+  expect(tie.critical).toBe(".shell{color:white;padding:8px}");
+  expect(tie.deferred).toBe(".rare-card{color:red;margin:4px}.shell{color:white}");
 });
 
 test("handles semicolons and braces inside strings cleanly", () => {

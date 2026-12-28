@@ -162,7 +162,7 @@
 [data-theme] .shell,
 [data-theme] .auth {
   background: var(--vd-ground-art), var(--vd-ground);
-  background-attachment: fixed;
+  background-attachment: scroll;
 }
 
 /* ── Glass: a translucent gradient over the ground's base, the rim as a gradient border, an inner highlight ── */
@@ -6008,7 +6008,7 @@ html[data-theme]
 [data-theme="dark"] .shell,
 [data-theme="dark"] .auth {
   background: linear-gradient(rgba(0, 0, 0, 0.28), rgba(0, 0, 0, 0.28)), var(--vd-ground-art), var(--vd-ground);
-  background-attachment: fixed;
+  background-attachment: scroll;
 }
 
 /* Squarer (the owner, 24 November 2026: "reduz o arredondado, deixa mais quadrada", and the dropdowns redone): the

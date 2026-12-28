@@ -3,6 +3,7 @@ import {
   type CSSProperties,
   type HTMLAttributes,
   lazy,
+  type ReactNode,
   type Ref,
   Suspense,
   useEffect,
@@ -21,8 +22,6 @@ import { type AgenteParaBot, botDoAgente, corDoBot } from "../brand/dougbot-time
 import { cx } from "../cx";
 import { useDocumentFundo } from "../hooks/useDocumentFundo";
 import { initialsOf } from "../names";
-import { recipeOfUrl } from "../person/engine.js";
-import { canDrawPortraits, PersonPortrait } from "../person/PersonPortrait";
 import { type AgentAppearance, appearanceStyle, pickedLook } from "./AgentLook";
 import { markLoaded, watchAvatarMotion } from "./avatar-motion";
 import { BotFace } from "./BotFace";
@@ -36,6 +35,50 @@ import { type BadgePresence, PresenceBadge } from "./PresenceBadge";
  * they are in, a bot is the still face it starts from (BotFace), in the same box, so nothing moves when it swaps.
  */
 const BotVivo = lazy(() => import("./BotVivo").then((m) => ({ default: m.BotVivo })));
+
+const PORTRAIT_MARK = "#px=";
+
+function hasPortraitRecipe(url: string): boolean {
+  const at = url.indexOf(PORTRAIT_MARK);
+  return at >= 0 && url.startsWith("1.", at + PORTRAIT_MARK.length);
+}
+
+let cachedCanvasGetContext: unknown;
+let cachedCanDraw2d = false;
+/** Whether this environment has a 2D canvas, keyed by prototype `getContext` so test mocks stay in sync. */
+function canDraw2dCanvas(): boolean {
+  if (typeof document === "undefined") return false;
+  try {
+    const proto = typeof HTMLCanvasElement !== "undefined" ? HTMLCanvasElement.prototype : null;
+    const protoGet = proto?.getContext;
+    if (protoGet && protoGet === cachedCanvasGetContext) return cachedCanDraw2d;
+    const canvas = document.createElement("canvas");
+    const fn = canvas.getContext;
+    if (fn === cachedCanvasGetContext) return cachedCanDraw2d;
+    cachedCanvasGetContext = fn;
+    cachedCanDraw2d = Boolean(fn?.call(canvas, "2d"));
+    return cachedCanDraw2d;
+  } catch {
+    return false;
+  }
+}
+
+/*
+ * Pixel person portraits (`person/engine.js`, ~35 kB) load only for avatars whose address carries a `#px=` recipe.
+ * While the chunk arrives, the person's initials hold the same box so nothing shifts.
+ */
+const LazyPersonPortraitFromUrl = lazy(async () => {
+  const [{ recipeOfUrl }, { PersonPortrait }] = await Promise.all([
+    import("../person/engine.js"),
+    import("../person/PersonPortrait"),
+  ]);
+  return {
+    default: function PersonPortraitFromUrl({ url, fallback }: { url: string; fallback: ReactNode }) {
+      const recipe = recipeOfUrl(url);
+      return recipe ? <PersonPortrait recipe={recipe} /> : <>{fallback}</>;
+    },
+  };
+});
 
 function isCpuDesktopRenderer(): boolean {
   return typeof document !== "undefined" && document.documentElement.dataset.desktopRenderer === "cpu";
@@ -341,7 +384,8 @@ export function Avatar({
   // Small faces, resting faces and processor-drawn screens use the kit’s portrait in the selected material
   // (`BotPortrait`): moving, it had the page drawn again 60 times a second with nobody at work (ADR doug-0223). The SVG
   // only where the kit can't draw at all or the face is a dot of text.
-  const svgOnly = staticSvg || !bot || size === "xs" || !canDrawPortraits();
+  const drawable2d = canDraw2dCanvas();
+  const svgOnly = staticSvg || !bot || size === "xs" || !drawable2d;
   const stillOnly =
     !svgOnly &&
     parado !== false &&
@@ -365,7 +409,7 @@ export function Avatar({
       : undefined;
   const photoUrl = moodUrl && moodUrl !== moodFailed ? moodUrl : imageUrl;
   // A person's photo that is a drawn portrait (ADR 0166) is drawn here from its recipe, crisp at this size.
-  const portrait = !agent && imageUrl && canDrawPortraits() ? recipeOfUrl(imageUrl) : null;
+  const portraitUrl = !agent && imageUrl && drawable2d && hasPortraitRecipe(imageUrl) ? imageUrl : null;
   // A bot's loops (its breath, its work) pause while it is off screen: one shared observer, no render (doug-0084).
   const own = useRef<HTMLSpanElement | null>(null);
   useEffect(() => {
@@ -409,7 +453,7 @@ export function Avatar({
       {...rest}
     >
       {bot ? (
-        logo && spec.bot === "doug" && !imageUrl && !canDrawPortraits() ? (
+        logo && spec.bot === "doug" && !imageUrl && !drawable2d ? (
           // The Doug's own avatar is the official logo (docs/adr/doug-0055-redesign-vidro.md); where a canvas draws, the
           // kit's Doug is that same green piece, alive (docs/adr/doug-0083-bot-alive.md).
           <DougLogoImage className="ac-bot ac-bot--logo" />
@@ -438,8 +482,13 @@ export function Avatar({
           reactionKey={reactionKey}
           framed={tile}
         />
-      ) : portrait ? (
-        <PersonPortrait recipe={portrait} />
+      ) : portraitUrl ? (
+        <Suspense fallback={<span className="ac-avatar__initials">{initials ?? initialsOf(name)}</span>}>
+          <LazyPersonPortraitFromUrl
+            url={portraitUrl}
+            fallback={<span className="ac-avatar__initials">{initials ?? initialsOf(name)}</span>}
+          />
+        </Suspense>
       ) : imageUrl && !photoFailed ? (
         // The initials hold the place while the photo loads, and it fades in over them (doug-0084). A photo that
         // doesn't load (gone, or none behind the address) leaves the initials, never a broken image.
