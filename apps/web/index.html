@@ -69,15 +69,26 @@
             const orgId = orgMatch[1];
             const boot = `/api/app/organizations/${orgId}/boot`;
             if (window.parent === window) fire(boot);
-            // A direct conversation is addressed by who it is with: its messages leave as soon as the boot says which it
-            // is, not once the app has loaded and run (the same address the app asks, `fastMessagesQuery`).
+            // A direct conversation is addressed by who it is with: fire its messages at T=0 when we have a cached
+            // channel id in `agentes.dmChannels`, otherwise (or if the id changed) fire as soon as `/boot` answers.
             const dmMatch = /^\/org\/[^/?#]+\/dm\/(agent|person)\/([^/?#]+)\/?$/.exec(location.pathname);
             if (dmMatch && early[boot]) {
+              let cachedDm = null;
+              try {
+                const map = JSON.parse(localStorage.getItem("agentes.dmChannels") || "null");
+                const id = map && typeof map === "object" ? map[`${orgId}:${dmMatch[1]}:${dmMatch[2]}`] : null;
+                if (typeof id === "string" && /^[A-Za-z0-9_-]{1,128}$/.test(id)) cachedDm = id;
+              } catch {}
+              if (cachedDm) {
+                fire(`/api/app/organizations/${orgId}/channels/${cachedDm}/messages?limit=100&include=cards`);
+              }
               Promise.resolve(early[boot])
                 .then((r) => (r.ok ? r.clone().json() : null))
                 .then((b) => {
                   const dm = b?.parts?.dms?.body?.dms?.find((d) => d.with?.type === dmMatch[1] && d.with?.id === dmMatch[2]);
-                  if (dm) fire(`/api/app/organizations/${orgId}/channels/${dm.channelId}/messages?limit=100&include=cards`);
+                  if (dm && dm.channelId !== cachedDm) {
+                    fire(`/api/app/organizations/${orgId}/channels/${dm.channelId}/messages?limit=100&include=cards`);
+                  }
                 })
                 .catch(() => {});
             }
@@ -183,6 +194,7 @@
               // The stylesheet that uses it is a `crossorigin` link (Vite's): the same credentials mode, or the
               // browser warns the preload was not used and fetches the file twice.
               link.crossOrigin = "";
+              link.fetchPriority = "low";
             } else {
               link.rel = "modulepreload";
               link.fetchPriority = "low";
@@ -277,6 +289,7 @@
       /* The Doug and the name on the workspace's row, where the app puts the workspace's logo and name. */
       .boot__doug { position: absolute; top: 30px; left: 30px; display: flex; align-items: center; gap: 8px; }
       .boot__logo { display: block; width: 26px; height: 26px; overflow: visible; }
+      .boot__logo [filter="url(#btg)"], .boot__logo [filter="url(#btf)"] { display: none; }
       .boot__name { font: 800 17px/1 "Inter Variable", Inter, system-ui, -apple-system, "Segoe UI", sans-serif; letter-spacing: -0.02em; color: #f2f3ef; }
       html[data-theme="light"] .boot__name { color: #0d0e0c; }
       /* A phone: the conversation alone, edge to edge, the Doug in its header. */

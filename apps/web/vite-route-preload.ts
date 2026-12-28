@@ -93,7 +93,7 @@ export function preloadRoutes(): Plugin {
         const routes: [string, number[]][] = [];
         for (const chunk of chunks.values()) {
           const file = chunk.facadeModuleId ? routeFileOf(chunk.facadeModuleId) : null;
-          if (!file) continue;
+          if (!file || file === "dev.gallery.tsx") continue;
           const pattern = routePattern(file);
           if (!pattern) continue;
           const own = new Set<string>();
@@ -103,8 +103,8 @@ export function preloadRoutes(): Plugin {
             // to the server, unless it is on its way already.
             for (const [name, page] of chunks)
               if (PAGE_OF[pageOf(page.facadeModuleId) ?? ""]?.test(file)) walk(name, own, first);
-          } else if (own.size > 45) {
-            // Limit the inline route table for the other pages with hundreds of imports.
+          } else if (own.size > 16) {
+            // Limit the inline route table for secondary pages; org.$orgId already preloads the shared shell chunks.
             own.clear();
             own.add(chunk.fileName);
           }

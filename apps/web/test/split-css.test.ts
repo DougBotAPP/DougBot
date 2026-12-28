@@ -29,7 +29,7 @@ test("the first layout reserves the entire chat and its dock before deferred sty
     expect(isCriticalSelector(selector)).toBe(true);
 });
 
-test("keeps Inter Variable @font-face subsets in critical without splitting, defers secondary fonts and grain, and deduplicates @keyframes", () => {
+test("keeps all @font-face declarations in critical CSS, defers grain and unused rules, and deduplicates @keyframes", () => {
   const sampleCss = [
     "@layer base;",
     "@font-face{font-family:Inter Variable;src:url(/assets/inter-latin.woff2) format('woff2');unicode-range:U+??,U+2000;}",
@@ -53,18 +53,19 @@ test("keeps Inter Variable @font-face subsets in critical without splitting, def
   expect(critical).toContain(".boot{animation:boot-pulse 1s infinite}");
   expect(critical).toContain("inter-latin.woff2");
   expect(critical).toContain("inter-cyrillic.woff2");
+  expect(critical).toContain("manrope-latin.woff2");
+  expect(critical).toContain("jb-latin.woff2");
 
-  expect(critical).not.toContain("manrope-latin.woff2");
-  expect(critical).not.toContain("jb-latin.woff2");
   expect(critical).not.toContain("grain.png");
   expect(critical).not.toContain(".rare-widget");
   expect(critical).not.toContain("unused-spin");
   expect(critical).not.toContain(".unused-page");
 
+  expect(deferred).not.toContain("@font-face");
   expect(deferred).not.toContain("inter-latin.woff2");
   expect(deferred).not.toContain("inter-cyrillic.woff2");
-  expect(deferred).toContain("manrope-latin.woff2");
-  expect(deferred).toContain("jb-latin.woff2");
+  expect(deferred).not.toContain("manrope-latin.woff2");
+  expect(deferred).not.toContain("jb-latin.woff2");
   expect(deferred).not.toContain("@keyframes boot-pulse");
   expect(deferred).toContain('@media (min-width:769px){:root,[data-theme=dark]{--vd-grain:url("/assets/grain.png")}}');
   expect(deferred).toContain(".rare-widget{color:red}");

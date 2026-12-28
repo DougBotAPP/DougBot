@@ -19,6 +19,7 @@ import { RefetchBar } from "@/components/LoadingPrimitives";
 import { LayoutContext, useCustomLayout, useLayoutEditor } from "@/components/lab/custom-layout";
 import { railClass } from "@/components/lab/rail-class";
 import { NavDrawerProvider, NavScrim, ShellBar, useNavDrawer } from "@/components/NavDrawer";
+import { COMPACT_QUERY } from "@/components/nav-id";
 import { NewAgentProvider } from "@/components/new-agent/NewAgentDialog";
 import { OrgProvider } from "@/components/org-context";
 import { PlacesTabBar } from "@/components/PlacesTabBar";
@@ -232,7 +233,16 @@ export const Route = createFileRoute("/org/$orgId")({
       return { me, membership };
     };
     // The workspace's first screen draws whole, with no skeleton of a page whose code is arriving beside this answer.
-    const pages = allReady([conversationReady(location.pathname), LazyLabSidebar.ready(), LazyPageRail.ready()]);
+    // Compact viewports keep LabSidebar in a closed drawer and omit PageRail, so skip awaiting desktop-only chunks.
+    const compact =
+      typeof window !== "undefined" &&
+      typeof window.matchMedia === "function" &&
+      window.matchMedia(COMPACT_QUERY).matches;
+    const pages = allReady(
+      compact
+        ? [conversationReady(location.pathname)]
+        : [conversationReady(location.pathname), LazyLabSidebar.ready(), LazyPageRail.ready()],
+    );
     const me = requireUserIn(context, location.href, params.orgId);
     if (pages) return Promise.all([me, pages]).then(([m]) => opened(m));
     return me instanceof Promise ? me.then(opened) : opened(me);
