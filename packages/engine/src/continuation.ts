@@ -11,6 +11,7 @@ import { publishDelivery } from "./delivery";
 import { isAgentOnlyDm } from "./dms";
 import { decisionNudge, FOLLOW_THROUGH_NUDGE, FOLLOW_THROUGH_NUDGE_DM, MISSION_ASK_NUDGE } from "./follow-through";
 import { cutText, cutTextEnd } from "./format";
+import { ASK_REPLY_QUESTION, type AskVerdict, parsePiggybackedAskVerdict } from "./hand-off";
 import { asksGatedAction, INSTINCT_NUDGE, LEAVE_CRITERION } from "./instinct";
 import { askWithOptionalText, type Judge } from "./judge";
 import type { LooseEnd } from "./loose-ends";
@@ -511,12 +512,17 @@ export async function continuationVerdict(
     onLearn?: (signal: LearnSignal) => void;
     /** The call with the `learn` question failed and the verdict was asked again without it (error reports). */
     onLearnFailed?: (error: unknown) => void;
+    /**
+     * Piggybacks `ask_check` onto the same `follow_through` judge call (when `reply` has a question mark) so `ask` /
+     * `ask_card` endings avoid a second serial judge RTT.
+     */
+    onAsk?: (verdict: AskVerdict) => void;
     /** When the LLM judge sees a concrete missing item or unsupported claim, passes that gap back for the nudge. */
     onGap?: (gap: string) => void;
   },
 ): Promise<ContinuationVerdict> {
   const llmSignal = AbortSignal.timeout(REVIEW_MS);
-  const ask = (learn: boolean) =>
+  const ask = (learn: boolean, askCheck: boolean) =>
     askWithOptionalText(judge, {
       orgId: input.orgId,
       agentId: input.agentId,
@@ -557,6 +563,7 @@ export async function continuationVerdict(
           },
         },
         ...(learn ? { learn: input.personal ? LEARN_QUESTION_PERSONAL : LEARN_QUESTION } : {}),
+        ...(askCheck ? { ask_check: ASK_REPLY_QUESTION } : {}),
       },
       llmOnly: input.onGap
         ? {
@@ -570,21 +577,28 @@ export async function continuationVerdict(
         : undefined,
     });
   let learned = input.onLearn !== undefined;
+  let asked = input.onAsk !== undefined;
   let answers: Awaited<ReturnType<typeof ask>>;
   try {
-    answers = await ask(learned);
+    answers = await ask(learned, asked);
   } catch (error) {
     // Some providers' filters refuse a wording (a Claude subscription sign-in's misleading 400): the follow-through
-    // verdict must never fail because of the extra question, so it is asked again alone. A judge that ran out of time
+    // verdict must never fail because of an extra question, so it is asked again alone. A judge that ran out of time
     // is not a refusal: asking it again would only wait out the deadline twice.
-    if (!learned || llmSignal.aborted || judgeTimedOut(error)) throw error;
+    if ((!learned && !asked) || llmSignal.aborted || judgeTimedOut(error)) throw error;
+    const hadLearn = learned;
     learned = false;
-    input.onLearnFailed?.(error);
-    answers = await ask(false);
+    asked = false;
+    if (hadLearn) input.onLearnFailed?.(error);
+    answers = await ask(false, false);
   }
   if (input.onLearn) {
     const choice = learned ? answers.learn?.choice : undefined;
     input.onLearn(LEARN_SIGNALS.includes(choice as LearnSignal) ? (choice as LearnSignal) : "none");
+  }
+  if (input.onAsk && asked) {
+    const parsedAsk = parsePiggybackedAskVerdict(answers.ask_check, input.reply);
+    if (parsedAsk) input.onAsk(parsedAsk);
   }
   if (input.onGap && answers.missing?.text) {
     input.onGap(answers.missing.text);

@@ -1,11 +1,22 @@
 import { and, type Database, desc, eq, gt, isNull, ne, or, schema } from "@dougbot/db";
+import {
+  AUTO_MODEL_TIMEOUT_MS,
+  type AutoChoice,
+  type AutoModelInput,
+  applyAutoModelPolicy,
+  autoModelQuestions,
+  autoModelState,
+  chooseAutoModel,
+  fallbackChoice,
+  parseAutoModelAnswers,
+} from "./auto-model";
 import { caches, cachesEnabled } from "./cache";
 import type { Channel } from "./channels";
 import { inSessionSql, sessionWindowOfRun } from "./conversation-sessions";
 import { isAgentOnlyDm } from "./dms";
 import { cutText, pairFormat, singleValueFormat } from "./format";
 import { tunedBar } from "./jev-tuning";
-import { type Judge, judgeIsCalibrated } from "./judge";
+import { type Judge, type JudgeAnswer, judgeIsCalibrated } from "./judge";
 import { postedBySql } from "./message-place";
 import type { Message } from "./messages";
 import { isPanelSession, mainTimelineSql } from "./run-scope";
@@ -64,7 +75,8 @@ export interface ToolGroupChoice {
     | "local_checks"
     | "supplied_text"
     | "answer"
-    | "burst";
+    | "burst"
+    | "warm";
   /** Groups loaded without asking (`keptToolGroups`). */
   kept: string[];
 }
@@ -379,6 +391,36 @@ const describeGroup = (g: ToolGroup) =>
     .map((t) => t.name)
     .join(", ")}${g.tools.length > NAMES_PER_GROUP ? `, and ${g.tools.length - NAMES_PER_GROUP} more` : ""}`;
 
+const toolGroupQuestions = (groups: ToolGroup[]) =>
+  Object.fromEntries(
+    groups.map((g, i) => [
+      `g${i}`,
+      {
+        type: "noul" as const,
+        instructions: `An AI agent of a team (\`agent\`) is about to answer \`message\` in a chat thread (\`recent\` is what was said before it). Will it need these tools to do what the message asks, or to look into it before answering? ${describeGroup(g)}`,
+        criteria: {
+          true: "It will likely use these tools for this message: the message (or the thread it continues) is about what they do.",
+          false: "It won't need them for this message.",
+        },
+      },
+    ]),
+  );
+
+function parseToolGroupAnswers(
+  groups: ToolGroup[],
+  kept: string[],
+  answers: Record<string, JudgeAnswer>,
+): ToolGroupChoice {
+  const scores: Record<string, number> = {};
+  const chosen = [...kept];
+  groups.forEach((g, i) => {
+    const p = answers[`g${i}`]?.noul ?? 0;
+    scores[g.key] = Math.round(p * 1000) / 1000;
+    if (p >= tunedBar("tool_groups", TOOL_GROUP_THRESHOLD)) chosen.push(g.key);
+  });
+  return { groups: chosen, scores, source: "judge", kept };
+}
+
 /**
  * The tool groups a run loads up front: `keep`, and one calibrated yes/no per
  * other group the agent may use ("will it need these for this message?"), all
@@ -411,19 +453,7 @@ export async function chooseToolGroups(
   if (groups.length === 0) return none("none");
   // Only a calibrated Jev answers this; a common model would be asked and time out after the run already waited.
   if (!judgeIsCalibrated(judge, input.orgId)) return none("none");
-  const questions = Object.fromEntries(
-    groups.map((g, i) => [
-      `g${i}`,
-      {
-        type: "noul" as const,
-        instructions: `An AI agent of a team (\`agent\`) is about to answer \`message\` in a chat thread (\`recent\` is what was said before it). Will it need these tools to do what the message asks, or to look into it before answering? ${describeGroup(g)}`,
-        criteria: {
-          true: "It will likely use these tools for this message: the message (or the thread it continues) is about what they do.",
-          false: "It won't need them for this message.",
-        },
-      },
-    ]),
-  );
+  const questions = toolGroupQuestions(groups);
   let timer: ReturnType<typeof setTimeout> | undefined;
   const timeout = new Promise<"timeout">((resolve) => {
     timer = setTimeout(() => resolve("timeout"), input.timeoutMs ?? TOOL_GROUPS_TIMEOUT_MS);
@@ -451,16 +481,79 @@ export async function chooseToolGroups(
       timeout,
     ]);
     if (answers === "timeout") return none("timeout");
-    const scores: Record<string, number> = {};
-    const chosen = [...kept];
-    groups.forEach((g, i) => {
-      const p = answers[`g${i}`]?.noul ?? 0;
-      scores[g.key] = Math.round(p * 1000) / 1000;
-      if (p >= tunedBar("tool_groups", TOOL_GROUP_THRESHOLD)) chosen.push(g.key);
-    });
-    return { groups: chosen, scores, source: "judge", kept };
+    return parseToolGroupAnswers(groups, kept, answers);
   } catch {
     return none("error");
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+/**
+ * Coalesces `auto_model` (`tier`, `effort`) and `tool_groups` (`g0..gN`) into ONE calibrated Jev `judge.ask()` request
+ * sharing a single `state` payload when both run on the same turn with identical prerequisites. Preserves `jev-tuning`
+ * (`kind: "tool_groups"`, `keys` only for `g0..gN`), falls back cleanly to standalone `chooseAutoModel` if Jev errors
+ * (so LLM-fallback judges still size the model), and keeps standalone callers untouched.
+ */
+export async function choosePreTurnJudges(
+  judge: Judge,
+  input: {
+    auto: AutoModelInput;
+    tools: ToolDefinition[];
+    keep?: string[];
+    timeoutMs?: number;
+  },
+): Promise<{ auto: AutoChoice; toolGroups: ToolGroupChoice }> {
+  const all = deferrableGroups(input.tools);
+  const kept = all.filter((g) => input.keep?.includes(g.key)).map((g) => g.key);
+  const groups = all.filter((g) => !kept.includes(g.key));
+  const none = (source: ToolGroupChoice["source"]): ToolGroupChoice => ({ groups: kept, scores: {}, source, kept });
+  if (groups.length === 0 || !judgeIsCalibrated(judge, input.auto.orgId)) {
+    return {
+      auto: await chooseAutoModel(judge, input.auto),
+      toolGroups: none("none"),
+    };
+  }
+  const questions = { ...autoModelQuestions(), ...toolGroupQuestions(groups) };
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const timeout = new Promise<"timeout">((resolve) => {
+    timer = setTimeout(
+      () => resolve("timeout"),
+      input.timeoutMs ?? Math.max(AUTO_MODEL_TIMEOUT_MS, TOOL_GROUPS_TIMEOUT_MS),
+    );
+  });
+  try {
+    const answers = await Promise.race([
+      judge.ask({
+        orgId: input.auto.orgId,
+        agentId: input.auto.agentId,
+        runId: input.auto.runId,
+        kind: "tool_groups",
+        calibrated: true,
+        keys: Object.fromEntries(groups.map((g, i) => [`g${i}`, g.key])),
+        state: autoModelState(input.auto),
+        questions,
+      }),
+      timeout,
+    ]);
+    if (answers === "timeout") {
+      return {
+        auto: applyAutoModelPolicy(fallbackChoice("timeout"), input.auto),
+        toolGroups: none("timeout"),
+      };
+    }
+    return {
+      auto: applyAutoModelPolicy(parseAutoModelAnswers(answers), input.auto),
+      toolGroups: parseToolGroupAnswers(groups, kept, answers),
+    };
+  } catch {
+    // Jev failed on the calibrated request: `tool_groups` stays on `kept` while `auto_model` still gets its LLM fallback.
+    return {
+      auto: await chooseAutoModel(judge, input.auto).catch(() =>
+        applyAutoModelPolicy(fallbackChoice("error"), input.auto),
+      ),
+      toolGroups: none("error"),
+    };
   } finally {
     clearTimeout(timer);
   }
@@ -539,6 +632,15 @@ export async function recentForJudge(
  */
 export const aboutStrategy = (message: string) =>
   /strat[eé]g|\bverbas?\b|or[cç]amento|budget|戦略|战略|전략/i.test(message);
+
+/**
+ * The message names the approval portal, Gestão de projetos, a schedule/plan, or carries a card link: load `portal`
+ * tools without waiting on the judge so turn 1 has them in hand even without Jev.
+ */
+export const aboutPortal = (message: string) =>
+  /[?&]card=|\b(?:portal|gest[aã]o de projetos|gest[aã]o|cronograma|pauta|nova vers[aã]o|aprova[cç][aã]o do cliente|enviar para aprova[cç][aã]o|approval portal)\b/i.test(
+    message,
+  );
 
 /**
  * The tools the message's own words call for (`WORD_GROUPS`), with or without a judge: a yes to waiting cards, a

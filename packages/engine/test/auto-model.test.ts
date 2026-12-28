@@ -794,27 +794,32 @@ describe("a floor under the judge (doug-0052, addendum 2026-11-24)", () => {
       toolsOnDemand: true,
       issueTools: true,
       contextTools: true,
-      judge: (kind, id) => (kind === "auto_model" ? (id === "tier" ? "large" : "high") : undefined),
+      judge: (kind, id) =>
+        kind === "auto_model" || (kind === "tool_groups" && (id === "tier" || id === "effort"))
+          ? id === "tier"
+            ? "large"
+            : "high"
+          : undefined,
       reply: () => ({ chunks: ["Quinta."] }),
     });
     await updateAgent(f.db, f.owner.id, f.org.id, f.agent.id, { model: AUTO_MODEL });
     const judge = f.context.judge as ReturnType<typeof createFakeJudge>;
 
-    // Direct factual answer from chat/memory: 0 auto_model judge calls, small tier + low effort.
+    // Direct factual answer from chat/memory: 0 model-sizing judge calls, small tier + low effort.
     await postPersonMessage({ db: f.db, pubsub: f.pubsub }, f.owner.id, f.org.id, f.general.id, {
       body: "@dev Qual é o prazo do piloto? Só o dia.",
     });
     await drainOutbox(f.db, f.handlers);
     expect(f.provider.calls.at(-1)?.request).toMatchObject({ model: "claude-haiku-5-5", effort: "low" });
-    expect(judge.calls.filter((c) => c.kind === "auto_model")).toHaveLength(0);
+    expect(judge.calls.filter((c) => "tier" in c.questions)).toHaveLength(0);
 
-    // Question naming an external store (`issues`): keeps full auto_model judge and medium+ floor.
+    // Question naming an external store (`issues`): keeps full model-sizing judge (coalesced with tool_groups on Jev) and medium+ floor.
     await postPersonMessage({ db: f.db, pubsub: f.pubsub }, f.owner.id, f.org.id, f.general.id, {
       body: "@dev Quais issues estão abertas?",
     });
     await drainOutbox(f.db, f.handlers);
     expect(f.provider.calls.at(-1)?.request).toMatchObject({ model: "claude-opus-5-6", effort: "high" });
-    expect(judge.calls.filter((c) => c.kind === "auto_model")).toHaveLength(1);
+    expect(judge.calls.filter((c) => "tier" in c.questions)).toHaveLength(1);
   });
 
   test("Claude Code on Automático thinks less on a short question than on work, with the same model", async () => {

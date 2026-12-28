@@ -16,7 +16,7 @@ import type { BrainKind } from "./brains/types";
 import { caches } from "./cache";
 import { defaultCredentials, usableCredentialRow } from "./credentials";
 import { cutText } from "./format";
-import type { Judge } from "./judge";
+import type { Judge, JudgeAnswer, JudgeQuestion } from "./judge";
 import { missionOfThread } from "./missions";
 import { cacheLifeMs } from "./prompt-cache-ttl";
 import { isRightHand, thinkingAgent } from "./right-hand";
@@ -239,48 +239,54 @@ const TIER_REASON: Record<ModelTier, string> = {
 
 const percent = (p: number | undefined) => (typeof p === "number" ? ` (${Math.round(p * 100)}%)` : "");
 
+export type AutoModelInput = {
+  orgId: string;
+  agentId?: string;
+  runId?: string;
+  agent: { name: string; role: string; instructions: string };
+  message: string;
+  /** The latest messages where it answers, oldest first ("person: text"). */
+  recent: string[];
+  /** Started by a routine (background work, nobody waiting on the answer). */
+  routine: boolean;
+  /** Part of a mission (its main session works through a plan). */
+  mission: boolean;
+  /** Thinks on a computer (Claude Code, Codex), with files and a shell. */
+  computer: boolean;
+  /** It has tools beyond the conversation. */
+  tools: boolean;
+  /**
+   * The least tier the run may get (docs/adr/doug-0052-smart-routing.md, addendum 2026-11-24): work that acts with
+   * tools, and the right hand coordinating the team, never thinks on the smallest model. A judge's lower pick is raised.
+   */
+  floor?: ModelTier;
+  /** The thread's previous pick: kept while its cache is warm, unless the difference is clear (`stickyChoice`). */
+  previous?: ThreadAutoPick | null;
+  /** How long Claude's API keeps the prompt of this run's conversation (`promptCacheTtl`). */
+  cacheTtl?: "1h";
+  /** Now, in ms (tests). */
+  now?: number;
+  timeoutMs?: number;
+};
+
 /**
  * The tier and effort for a run, in one judge request. Inputs: what the run
  * answers, the last messages, the agent's role, and what kind of run it is (a
  * routine's background work, a mission, a computer brain with code tools).
  * Never throws: without an answer in time it is the medium tier, medium effort.
  */
-export async function chooseAutoModel(
-  judge: Judge,
-  input: {
-    orgId: string;
-    agentId?: string;
-    runId?: string;
-    agent: { name: string; role: string; instructions: string };
-    message: string;
-    /** The latest messages where it answers, oldest first ("person: text"). */
-    recent: string[];
-    /** Started by a routine (background work, nobody waiting on the answer). */
-    routine: boolean;
-    /** Part of a mission (its main session works through a plan). */
-    mission: boolean;
-    /** Thinks on a computer (Claude Code, Codex), with files and a shell. */
-    computer: boolean;
-    /** It has tools beyond the conversation. */
-    tools: boolean;
-    /**
-     * The least tier the run may get (docs/adr/doug-0052-smart-routing.md, addendum 2026-11-24): work that acts with
-     * tools, and the right hand coordinating the team, never thinks on the smallest model. A judge's lower pick is raised.
-     */
-    floor?: ModelTier;
-    /** The thread's previous pick: kept while its cache is warm, unless the difference is clear (`stickyChoice`). */
-    previous?: ThreadAutoPick | null;
-    /** How long Claude's API keeps the prompt of this run's conversation (`promptCacheTtl`). */
-    cacheTtl?: "1h";
-    /** Now, in ms (tests). */
-    now?: number;
-    timeoutMs?: number;
-  },
-): Promise<AutoChoice> {
+export async function chooseAutoModel(judge: Judge, input: AutoModelInput): Promise<AutoChoice> {
+  return applyAutoModelPolicy(await judgeAutoModel(judge, input), input);
+}
+
+/** Applies floor before and after `stickyChoice` so warm caches stay sticky without dropping below `floor`. */
+export function applyAutoModelPolicy(
+  judged: AutoChoice,
+  input: Pick<AutoModelInput, "floor" | "previous" | "cacheTtl" | "now">,
+): AutoChoice {
   // Apply the floor BEFORE `stickyChoice` so a `small` verdict raised to `floor: "medium"` stays on a warm `large`
   // prompt cache (gap = 1), AND enforce the floor AFTER `stickyChoice` so a kept `small` previous pick never falls
   // below `floor`.
-  const judged = await judgeAutoModel(judge, input);
   const floored = input.floor ? atLeast(judged, input.floor) : judged;
   const sticky = stickyChoice(floored, input.previous, {
     cacheTtl: input.cacheTtl,
@@ -295,9 +301,67 @@ export function atLeast(choice: AutoChoice, floor: ModelTier): AutoChoice {
   return { ...choice, tier: floor, reason: `${choice.reason} Raised to the ${floor} tier: the run acts with tools.` };
 }
 
-async function judgeAutoModel(judge: Judge, input: Parameters<typeof chooseAutoModel>[1]): Promise<AutoChoice> {
-  const about =
-    "An AI agent of a team (`agent`) is about to work on `message` (`recent` is what was said before it; `run` says whether a routine started it in the background, whether it is part of a mission, whether it works on a computer with files and a shell, and whether it has tools). Missions and code work usually need more; greetings and quick questions the least.";
+const AUTO_MODEL_ABOUT =
+  "An AI agent of a team (`agent`) is about to work on `message` (`recent` is what was said before it; `run` says whether a routine started it in the background, whether it is part of a mission, whether it works on a computer with files and a shell, and whether it has tools). Missions and code work usually need more; greetings and quick questions the least.";
+
+/** Shared `tier` and `effort` judge questions for standalone `auto_model` and coalesced pre-turn Jev calls. */
+export function autoModelQuestions(): Record<"tier" | "effort", JudgeQuestion> {
+  return {
+    tier: {
+      type: "choice",
+      instructions: `${AUTO_MODEL_ABOUT} How capable a model does this task need?`,
+      criteria: TIER_CRITERIA,
+    },
+    effort: {
+      type: "choice",
+      instructions: `${AUTO_MODEL_ABOUT} How hard should it think before and while answering?`,
+      criteria: EFFORT_CRITERIA,
+    },
+  };
+}
+
+/** Shared `state` payload for `auto_model` (also reused when coalescing with `tool_groups`). */
+export function autoModelState(
+  input: Pick<AutoModelInput, "agent" | "message" | "recent" | "routine" | "mission" | "computer" | "tools">,
+) {
+  return {
+    agent: {
+      name: input.agent.name,
+      role: input.agent.role,
+      instructions: cutText(input.agent.instructions, 1500),
+    },
+    message: cutText(input.message, 2000),
+    recent: input.recent.map((m) => cutText(m, 400)).join("\n"),
+    run: {
+      started_by_a_routine: input.routine,
+      part_of_a_mission: input.mission,
+      works_on_a_computer: input.computer,
+      has_tools: input.tools,
+    },
+  };
+}
+
+/** Parses `tier` and `effort` answers from a judge response into an `AutoChoice`. */
+export function parseAutoModelAnswers(answers: Record<string, JudgeAnswer>): AutoChoice {
+  const tier = answers.tier?.choice as ModelTier | undefined;
+  const effort = answers.effort?.choice as AutoEffort | undefined;
+  if (!tier || !MODEL_TIERS.includes(tier) || !effort || !AUTO_EFFORTS.includes(effort)) {
+    return fallbackChoice("error");
+  }
+  const tierP = percent(answers.tier?.probabilities?.[tier]);
+  const effortP = percent(answers.effort?.probabilities?.[effort]);
+  const reason = `${TIER_REASON[tier]}${tierP}; ${effort} effort${effortP}.`;
+  const p = answers.tier?.probabilities?.[tier];
+  return {
+    tier,
+    effort,
+    reason: reason.charAt(0).toUpperCase() + reason.slice(1),
+    source: "judge",
+    ...(typeof p === "number" ? { p } : {}),
+  };
+}
+
+async function judgeAutoModel(judge: Judge, input: AutoModelInput): Promise<AutoChoice> {
   let timer: ReturnType<typeof setTimeout> | undefined;
   const timeout = new Promise<"timeout">((resolve) => {
     timer = setTimeout(() => resolve("timeout"), input.timeoutMs ?? AUTO_MODEL_TIMEOUT_MS);
@@ -309,53 +373,13 @@ async function judgeAutoModel(judge: Judge, input: Parameters<typeof chooseAutoM
         agentId: input.agentId,
         runId: input.runId,
         kind: "auto_model",
-        state: {
-          agent: {
-            name: input.agent.name,
-            role: input.agent.role,
-            instructions: cutText(input.agent.instructions, 1500),
-          },
-          message: cutText(input.message, 2000),
-          recent: input.recent.map((m) => cutText(m, 400)).join("\n"),
-          run: {
-            started_by_a_routine: input.routine,
-            part_of_a_mission: input.mission,
-            works_on_a_computer: input.computer,
-            has_tools: input.tools,
-          },
-        },
-        questions: {
-          tier: {
-            type: "choice",
-            instructions: `${about} How capable a model does this task need?`,
-            criteria: TIER_CRITERIA,
-          },
-          effort: {
-            type: "choice",
-            instructions: `${about} How hard should it think before and while answering?`,
-            criteria: EFFORT_CRITERIA,
-          },
-        },
+        state: autoModelState(input),
+        questions: autoModelQuestions(),
       }),
       timeout,
     ]);
     if (answers === "timeout") return fallbackChoice("timeout");
-    const tier = answers.tier?.choice as ModelTier | undefined;
-    const effort = answers.effort?.choice as AutoEffort | undefined;
-    if (!tier || !MODEL_TIERS.includes(tier) || !effort || !AUTO_EFFORTS.includes(effort)) {
-      return fallbackChoice("error");
-    }
-    const tierP = percent(answers.tier?.probabilities?.[tier]);
-    const effortP = percent(answers.effort?.probabilities?.[effort]);
-    const reason = `${TIER_REASON[tier]}${tierP}; ${effort} effort${effortP}.`;
-    const p = answers.tier?.probabilities?.[tier];
-    return {
-      tier,
-      effort,
-      reason: reason.charAt(0).toUpperCase() + reason.slice(1),
-      source: "judge",
-      ...(typeof p === "number" ? { p } : {}),
-    };
+    return parseAutoModelAnswers(answers);
   } catch {
     return fallbackChoice("error");
   } finally {

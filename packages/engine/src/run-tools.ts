@@ -1,5 +1,6 @@
 import { MCP_TOOLS_MAX, PERMISSION_TOOL, type PubSub } from "@dougbot/adapters";
 import { and, type Database, type Executor, eq, inArray, isNotNull, isNull, type SQL, schema, sql } from "@dougbot/db";
+import type { ToolImage } from "@dougbot/providers";
 import { linkRunActions, publishMessageActions } from "./agent-actions";
 import { announceAgentStatus, followWork } from "./agent-status";
 import { openApprovalCard, publishApproval, supersedeApprovals } from "./approvals";
@@ -538,6 +539,83 @@ async function recordBridgeEffects(
   if (update) await publishChannelEvent(deps.pubsub, { type: "memory.updated", ...where, update });
 }
 
+/** A `ToolImage` backed by a Drive artifact blob, allowing `storedTranscript` to strip inline base64 `data`. */
+export type StoredToolImage = ToolImage & {
+  artifactId?: string;
+  artifactVersion?: number;
+};
+
+function stripImageList(images: unknown): unknown {
+  if (!Array.isArray(images) || images.length === 0) return images;
+  let changed = false;
+  const next = images.map((raw) => {
+    if (!raw || typeof raw !== "object") return raw;
+    const img = raw as Partial<StoredToolImage>;
+    if (typeof img.artifactId !== "string" || !img.artifactId || !img.data) return raw;
+    changed = true;
+    const { data: _data, ...meta } = img;
+    return meta;
+  });
+  return changed ? next : images;
+}
+
+/**
+ * Returns a copy of `transcript` with inline base64 `data` omitted from artifact-backed `ToolImage`s (`artifactId`
+ * present), eliminating O(S²) multi-MB JSONB re-serialization across tool steps while leaving the in-memory copy
+ * untouched and preserving inline `data` for ephemeral screenshots.
+ */
+export function stripArtifactImageData<T extends Record<string, unknown>>(transcript: T): T {
+  let changed = false;
+  let nextMessages = transcript.messages;
+  if (Array.isArray(transcript.messages)) {
+    let msgChanged = false;
+    const mapped = transcript.messages.map((m) => {
+      if (!m || typeof m !== "object" || !Array.isArray((m as { content?: unknown }).content)) return m;
+      const blocks = (m as { content: unknown[] }).content;
+      let blockChanged = false;
+      const nextBlocks = blocks.map((b) => {
+        if (!b || typeof b !== "object" || (b as { type?: unknown }).type !== "tool_result") return b;
+        const imgs = (b as { images?: unknown }).images;
+        const stripped = stripImageList(imgs);
+        if (stripped === imgs) return b;
+        blockChanged = true;
+        return { ...(b as Record<string, unknown>), images: stripped };
+      });
+      if (!blockChanged) return m;
+      msgChanged = true;
+      return { ...(m as Record<string, unknown>), content: nextBlocks };
+    });
+    if (msgChanged) {
+      nextMessages = mapped;
+      changed = true;
+    }
+  }
+  let nextPending = transcript.pending;
+  const pending = transcript.pending as { calls?: unknown[] } | undefined;
+  if (pending && typeof pending === "object" && Array.isArray(pending.calls)) {
+    let pendChanged = false;
+    const mappedCalls = pending.calls.map((c) => {
+      if (!c || typeof c !== "object") return c;
+      const res = (c as { result?: { images?: unknown } }).result;
+      if (!res || typeof res !== "object" || !Array.isArray(res.images)) return c;
+      const stripped = stripImageList(res.images);
+      if (stripped === res.images) return c;
+      pendChanged = true;
+      return { ...(c as Record<string, unknown>), result: { ...res, images: stripped } };
+    });
+    if (pendChanged) {
+      nextPending = { ...pending, calls: mappedCalls };
+      changed = true;
+    }
+  }
+  if (!changed) return transcript;
+  return {
+    ...transcript,
+    ...(nextMessages !== transcript.messages ? { messages: nextMessages } : {}),
+    ...(nextPending !== transcript.pending ? { pending: nextPending } : {}),
+  };
+}
+
 /**
  * The run's transcript to store from the engine's own copy. The bridge keeps a
  * computer brain's side effects on the row (`bridgeEffects`) while the engine
@@ -547,7 +625,8 @@ async function recordBridgeEffects(
  */
 export function storedTranscript(t: object): SQL {
   const { [BRIDGE_EFFECTS]: _kept, [BRIDGE_CALLS]: _calls, ...rest } = t as Record<string, unknown>;
-  return sql`(${pgSafeStringify(rest)}::jsonb || jsonb_strip_nulls(jsonb_build_object(
+  const compact = stripArtifactImageData(rest);
+  return sql`(${pgSafeStringify(compact)}::jsonb || jsonb_strip_nulls(jsonb_build_object(
     ${BRIDGE_EFFECTS}::text, ${agentRuns.transcript} -> ${BRIDGE_EFFECTS}::text,
     ${BRIDGE_CALLS}::text, ${agentRuns.transcript} -> ${BRIDGE_CALLS}::text,
     ${USAGE_GRANT}::text, ${agentRuns.transcript} -> ${USAGE_GRANT}::text
