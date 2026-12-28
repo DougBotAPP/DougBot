@@ -17,7 +17,19 @@ export interface VideoGlance {
   seconds: number | null;
 }
 
-export type GlanceVideo = (video: Uint8Array, options?: { frames?: number }) => Promise<VideoGlance>;
+export interface GlanceOptions {
+  frames?: number;
+  /** Whether to extract the MP3 audio track (default `true`). Pass `false` for posters/thumbnails. */
+  audio?: boolean;
+}
+
+export type GlanceVideo = ((video: Uint8Array, options?: GlanceOptions) => Promise<VideoGlance>) & {
+  /**
+   * Extracts a single frame directly from an HTTP(S) URL (e.g. a signed S3 URL via Range requests) or a local file
+   * path without buffering the whole video into JS memory.
+   */
+  frameFromInput?: (input: string, at?: number) => Promise<Uint8Array | null>;
+};
 
 /** Frames taken by default: enough to tell what happens in a phone's clip, few enough for one look. */
 export const GLANCE_FRAMES = 4;
@@ -79,6 +91,7 @@ export function frameArgs(input: string, at: number, output: string): string[] {
     String(at),
     "-i",
     input,
+    "-an",
     "-frames:v",
     "1",
     "-vf",
@@ -132,14 +145,39 @@ const readOrNull = (path: string) =>
     () => null,
   );
 
+/** Extracts a single JPEG frame directly from a local file path or HTTP(S) URL without decoding audio. */
+export async function extractVideoFrame(
+  input: string,
+  options: { at?: number; binary?: string | null } = {},
+): Promise<Uint8Array | null> {
+  const binary = options.binary === undefined ? findFfmpeg() : options.binary;
+  if (!binary) return null;
+  const dir = await mkdtemp(join(tmpdir(), "glance-frame-"));
+  try {
+    const out = join(dir, "f0.jpg");
+    await run(binary, frameArgs(input, options.at ?? 0, out));
+    return await readOrNull(out);
+  } finally {
+    await rm(dir, { recursive: true, force: true }).catch(() => undefined);
+  }
+}
+
 /** ffmpeg on this server's path, or null: without it a video stays a file nobody here watches. */
 export function createFfmpegVideoGlance(binary = findFfmpeg()): GlanceVideo | null {
   if (!binary) return null;
-  return async (video, options = {}) => {
+  const glance: GlanceVideo = async (video, options = {}) => {
+    const wantAudio = options.audio !== false;
     const dir = await mkdtemp(join(tmpdir(), "glance-"));
     try {
       const input = join(dir, "in");
       await writeFile(input, video);
+      // Thumbnail/poster fast-path: one frame at t=0, no audio transcode, no duration probe.
+      if (!wantAudio && options.frames === 1) {
+        const out = join(dir, "f0.jpg");
+        await run(binary, frameArgs(input, 0, out));
+        const frame = await readOrNull(out);
+        return { frames: frame ? [frame] : [], audio: null, seconds: null };
+      }
       // Opening it with no output prints its length and ends with an error: only the length is read.
       // A file that doesn't say it (a browser's recording) is read through once, copied, never decoded, to find it.
       const seconds =
@@ -154,12 +192,18 @@ export function createFfmpegVideoGlance(binary = findFfmpeg()): GlanceVideo | nu
         const frame = await readOrNull(out);
         if (frame) frames.push(frame);
       }
-      const sound = join(dir, "sound.mp3");
-      // A video with no sound ends with an error and writes nothing: no audio.
-      await run(binary, soundArgs(input, sound));
-      return { frames, audio: await readOrNull(sound), seconds };
+      let audio: Uint8Array | null = null;
+      if (wantAudio) {
+        const sound = join(dir, "sound.mp3");
+        // A video with no sound ends with an error and writes nothing: no audio.
+        await run(binary, soundArgs(input, sound));
+        audio = await readOrNull(sound);
+      }
+      return { frames, audio, seconds };
     } finally {
       await rm(dir, { recursive: true, force: true }).catch(() => undefined);
     }
   };
+  glance.frameFromInput = (input, at = 0) => extractVideoFrame(input, { at, binary });
+  return glance;
 }

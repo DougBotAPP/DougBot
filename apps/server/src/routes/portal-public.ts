@@ -9,7 +9,7 @@ import {
   ConflictError,
   clientApprove,
   clientDecision,
-  clientDownload,
+  clientDownloadStream,
   clientGeneralRequest,
   clientNoteFile,
   clientOpenedPost,
@@ -34,6 +34,7 @@ import {
 import type { OpenAPIHono } from "@hono/zod-openapi";
 import type { Context } from "hono";
 import { z } from "zod";
+import { rangedResponse } from "../http/byte-range";
 import { requestLimitIp } from "../http/client-ip";
 import { apiError } from "../http/errors";
 import type { AppDeps } from "./app/context";
@@ -223,23 +224,42 @@ export function registerPortalPublicRoutes(app: OpenAPIHono, deps: AppDeps) {
     return c.json(result, 200, { "cache-control": "no-store" });
   });
 
+  const etagMatches = (header: string | undefined, etag: string): boolean => {
+    if (!header) return false;
+    return header.split(",").some((tag) => tag.trim().replace(/^W\//, "") === etag);
+  };
+
   // A post's file, read through the same token: the client whose link it is owns it, and nothing else.
   app.get("/p/api/:token/files/:fileId", async (c) => {
     if (!TOKEN.safeParse(c.req.param("token")).success) return notFound();
     // A file's id is one of the database's own: anything else names no file, and is answered as a link that names
     // none is, before a query or a store sees it.
-    if (!z.string().uuid().safeParse(c.req.param("fileId")).success) return notFound();
+    const fileId = c.req.param("fileId");
+    if (!z.string().uuid().safeParse(fileId).success) return notFound();
     if (await limited(c, PORTAL_FILE_PER_IP, "file")) return apiError(c, 429, "rate_limited", "Slow down");
     const client = await portalClientOfToken(db, c.req.param("token"), config.DOUGBOT_SECRET);
     if (!client) return notFound();
     const shut = await closed(c, client.orgId);
     if (shut) return shut;
+    const etag = `"pf-${fileId}"`;
+    // A file's bytes never change under its id: clients cache them immutably and revalidate with 304 without reading
+    // blob bytes from storage.
+    const cacheControl = "private, max-age=31536000, immutable";
+    const rangeHeader = c.req.header("range");
+    if (!rangeHeader && etagMatches(c.req.header("if-none-match"), etag)) {
+      const size = await clientPortalFileSize(db, client, fileId);
+      if (size === null) return notFound();
+      return new Response(null, {
+        status: 304,
+        headers: { etag, "cache-control": cacheControl, "x-robots-tag": "noindex" },
+      });
+    }
     // The `Range` is worked out from the file's own size, and the store then reads only the part a player asks for
     // (`clientPortalFileRange`): a jump into an hour-long video never pulls the whole of it into memory.
-    const read = await clientPortalFileRange(blobs, client, c.req.param("fileId"), c.req.header("range"));
+    const read = await clientPortalFileRange(blobs, client, fileId, rangeHeader, { stream: true });
     if (read === "bad") {
       // A part off the end: `416` with the file's whole size (`bytes */size`), so a player rewinds to what exists.
-      const size = await clientPortalFileSize(db, client, c.req.param("fileId"));
+      const size = await clientPortalFileSize(db, client, fileId);
       const headers: Record<string, string> = { "cache-control": "no-store" };
       if (size !== null) headers["content-range"] = `bytes */${size}`;
       return new Response(null, { status: 416, headers });
@@ -247,13 +267,28 @@ export function registerPortalPublicRoutes(app: OpenAPIHono, deps: AppDeps) {
     if (!read) return notFound();
     const headers = {
       "content-type": read.contentType,
-      // A file's bytes never change under its id: the page keeps them.
-      "cache-control": "private, max-age=3600",
+      etag,
+      "cache-control": cacheControl,
       "content-disposition": contentDisposition(read.name),
       "accept-ranges": "bytes",
       "x-content-type-options": "nosniff",
       "x-robots-tag": "noindex",
     };
+    if ("stream" in read) {
+      if (!read.part) {
+        return new Response(read.stream, {
+          headers: { ...headers, "content-length": String(read.size) },
+        });
+      }
+      return new Response(read.stream, {
+        status: 206,
+        headers: {
+          ...headers,
+          "content-length": String(read.part.end - read.part.start + 1),
+          "content-range": `bytes ${read.part.start}-${read.part.end}/${read.size}`,
+        },
+      });
+    }
     if (!read.part) {
       return new Response(read.body as Uint8Array<ArrayBuffer>, {
         headers: { ...headers, "content-length": String(read.body.length) },
@@ -481,42 +516,54 @@ export function registerPortalPublicRoutes(app: OpenAPIHono, deps: AppDeps) {
     return done(c);
   });
 
-  // A voice note or a print of the client's own marks.
+  // A voice note or a print of the client's own marks: supports Range (206) for Safari/iOS <audio> playback and
+  // ETag/304 immutable caching.
   app.get("/p/api/:token/marks/:noteId/files/:fileId", async (c) => {
     const got = await clientOf(c, PORTAL_FILE_PER_IP, "markfile");
     if (got.refused) return got.refused;
+    const noteId = c.req.param("noteId");
     const fileId = c.req.param("fileId");
     if (fileId !== "voice" && !z.string().uuid().safeParse(fileId).success) return notFound();
-    const file = await clientNoteFile({ db, blobs: adapters.platformBlobs }, got.client, c.req.param("noteId"), fileId);
+    const file = await clientNoteFile({ db, blobs: adapters.platformBlobs }, got.client, noteId, fileId);
     if (!file) return notFound();
-    return new Response(file.body as Uint8Array<ArrayBuffer>, {
-      headers: {
-        "content-type": file.contentType,
-        "content-length": String(file.body.length),
-        "cache-control": "private, max-age=3600",
-        "content-disposition": contentDisposition(file.name),
-        "x-content-type-options": "nosniff",
-        "x-robots-tag": "noindex",
-      },
+    const etag = `"pm-${noteId}-${fileId}"`;
+    const cacheControl = "private, max-age=31536000, immutable";
+    const rangeHeader = c.req.header("range");
+    if (!rangeHeader && etagMatches(c.req.header("if-none-match"), etag)) {
+      return new Response(null, {
+        status: 304,
+        headers: { etag, "cache-control": cacheControl, "x-robots-tag": "noindex" },
+      });
+    }
+    return rangedResponse(file.body, rangeHeader, {
+      "content-type": file.contentType,
+      etag,
+      "cache-control": cacheControl,
+      "content-disposition": contentDisposition(file.name),
+      "x-content-type-options": "nosniff",
+      "x-robots-tag": "noindex",
     });
   });
 
-  // A post's final files: one file as it is, a carousel's slides in one zip.
+  // A post's final files: one file streamed as it is, a carousel's slides streamed as one zip.
   app.get("/p/api/:token/posts/:postId/download", async (c) => {
     const got = await clientOf(c, PORTAL_FILE_PER_IP, "download");
     if (got.refused) return got.refused;
     try {
-      const file = await clientDownload({ db, blobs: adapters.platformBlobs }, got.client, c.req.param("postId"));
-      return new Response(file.body as Uint8Array<ArrayBuffer>, {
-        headers: {
-          "content-type": file.contentType,
-          "content-length": String(file.body.length),
-          "cache-control": "no-store",
-          "content-disposition": contentDisposition(file.name).replace(/^inline/, "attachment"),
-          "x-content-type-options": "nosniff",
-          "x-robots-tag": "noindex",
-        },
-      });
+      const file = await clientDownloadStream({ db, blobs: adapters.platformBlobs }, got.client, c.req.param("postId"));
+      const headers: Record<string, string> = {
+        "content-type": file.contentType,
+        "cache-control": "no-store",
+        "content-disposition": contentDisposition(file.name).replace(/^inline/, "attachment"),
+        "x-content-type-options": "nosniff",
+        "x-robots-tag": "noindex",
+      };
+      if ("stream" in file) {
+        if (file.size !== undefined) headers["content-length"] = String(file.size);
+        return new Response(file.stream, { headers });
+      }
+      headers["content-length"] = String(file.body.length);
+      return new Response(file.body as Uint8Array<ArrayBuffer>, { headers });
     } catch (error) {
       return refusal(c, error);
     }

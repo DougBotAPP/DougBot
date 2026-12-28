@@ -1,5 +1,9 @@
 import { createHash } from "node:crypto";
+import { mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import {
+  type BlobStore,
   type BlobStoreResolver,
   firstWords,
   type GlanceVideo,
@@ -4914,6 +4918,42 @@ export const thumbKindOf = (contentType: string): "picture" | "video" | null => 
 };
 
 /**
+ * Extracts a single poster/thumbnail frame from a stored video without transcoding audio or buffering multi-GB videos
+ * into JS memory: prefers direct HTTP(S) Range input via `signedUrl()` when supported, else streams to a temporary
+ * disk spool, falling back to `store.get` + `glance(bytes, { frames: 1, audio: false })` for in-memory stores.
+ */
+export async function extractVideoPosterFrame(
+  store: BlobStore,
+  blobKey: string,
+  glance: GlanceVideo | null | undefined,
+): Promise<Uint8Array | "missing" | null> {
+  if (!glance) return null;
+  if (glance.frameFromInput) {
+    const signed = await store.signedUrl(blobKey, { expiresInSeconds: 60 }).catch(() => null);
+    if (signed && /^https?:\/\//i.test(signed)) {
+      const frame = await glance.frameFromInput(signed, 0).catch(() => null);
+      if (frame) return frame;
+    }
+    if (store.stream) {
+      const stream = await store.stream(blobKey);
+      if (!stream) return "missing";
+      const dir = await mkdtemp(join(tmpdir(), "poster-"));
+      try {
+        const input = join(dir, "in");
+        await Bun.write(input, new Response(stream));
+        return await glance.frameFromInput(input, 0).catch(() => null);
+      } finally {
+        await rm(dir, { recursive: true, force: true }).catch(() => undefined);
+      }
+    }
+  }
+  const object = await store.get(blobKey);
+  if (!object) return "missing";
+  const result = await glance(object.body, { frames: 1, audio: false }).catch(() => null);
+  return result?.frames[0] ?? null;
+}
+
+/**
  * A file's thumbnail for a list (a decision row's 52-point square, `picture.ts` `thumb`): a picture's light copy, or a
  * video's first frame (`ArtifactDeps.glance`, ffmpeg). `tile` is the same at a tile's size: the poster a video shows on
  * the phone before it plays. Read only by whoever reads the file, as its full copy is (`readable`); null when the file
@@ -4940,9 +4980,9 @@ export async function artifactThumbnail(
     const store = await deps.blobs.forConfig(a.orgId, v.storageConfigId);
     const stored = await store.get(sidecar).catch(() => null);
     if (stored) return { body: stored.body, contentType: stored.contentType };
-    const object = await store.get(v.blobKey);
-    if (!object) throw new NotFoundError("The stored file is missing");
     if (kind === "picture") {
+      const object = await store.get(v.blobKey);
+      if (!object) throw new NotFoundError("The stored file is missing");
       const original = { body: object.body, contentType };
       const out = await renderPicture(original, size);
       if (out && out !== original) {
@@ -4950,8 +4990,8 @@ export async function artifactThumbnail(
       }
       return out;
     }
-    const glance = await deps.glance?.(object.body, { frames: 1 }).catch(() => null);
-    const frame = glance?.frames[0];
+    const frame = await extractVideoPosterFrame(store, v.blobKey, deps.glance);
+    if (frame === "missing") throw new NotFoundError("The stored file is missing");
     if (!frame) return null;
     const out = await renderPicture({ body: frame, contentType: "image/jpeg" }, size);
     if (out) void store.put(sidecar, out.body, { contentType: out.contentType }).catch(() => undefined);

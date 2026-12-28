@@ -34,6 +34,8 @@ export const INTERACTIVE = {
 } as const;
 export const OVERLAP_MS = 300;
 export const DRIFT_CORRECTION_MS = 200;
+/** Chunks up to this duration (all interactive turns + short passive turns) use a zero-FFmpeg 44-byte WAV header. */
+export const WAV_FAST_PATH_MAX_MS = INTERACTIVE.max + OVERLAP_MS;
 
 export interface AudioChunkReady {
   bytes: Uint8Array;
@@ -57,6 +59,27 @@ export function hasSpeechEnergy(pcm: Uint8Array, threshold = 180): boolean {
   }
   const rms = Math.sqrt(sumSq / Math.max(1, Math.ceil(count / 4)));
   return rms >= threshold;
+}
+
+/** Wraps raw 16 kHz mono s16le PCM in a 44-byte RIFF/WAV header in-memory (no subprocess). */
+export function encodePcmToWav(pcm: Uint8Array, sampleRate = SAMPLE_RATE): Uint8Array {
+  const out = new Uint8Array(44 + pcm.byteLength);
+  const view = new DataView(out.buffer);
+  view.setUint32(0, 0x52494646, false); // "RIFF"
+  view.setUint32(4, 36 + pcm.byteLength, true);
+  view.setUint32(8, 0x57415645, false); // "WAVE"
+  view.setUint32(12, 0x666d7420, false); // "fmt "
+  view.setUint32(16, 16, true); // PCM fmt chunk size
+  view.setUint16(20, 1, true); // PCM format
+  view.setUint16(22, 1, true); // mono
+  view.setUint32(24, sampleRate, true);
+  view.setUint32(28, sampleRate * BYTES_PER_SAMPLE, true);
+  view.setUint16(32, BYTES_PER_SAMPLE, true);
+  view.setUint16(34, BYTES_PER_SAMPLE * 8, true);
+  view.setUint32(36, 0x64617461, false); // "data"
+  view.setUint32(40, pcm.byteLength, true);
+  out.set(pcm, 44);
+  return out;
 }
 
 /** Encodes raw 16 kHz mono s16le PCM to WebM/Opus (24 kbps) using ffmpeg. */
@@ -339,13 +362,14 @@ export class SpeakerAudioCapturer {
     const durationMs = Math.round(combined.length / BYTES_PER_MS);
     const endMs = Math.round(this.totalSamplesMs);
     const startMs = Math.max(0, endMs - durationMs);
+    const useWav = Boolean(this.options.interactive) || durationMs <= WAV_FAST_PATH_MAX_MS;
     this.pending = this.pending
       .then(async () => {
-        const bytes = await encodePcmToWebmOpus(combined);
+        const bytes = useWav ? encodePcmToWav(combined) : await encodePcmToWebmOpus(combined);
         if (!bytes.length) throw new Error("empty audio encode");
         this.callbacks.onChunk({
           bytes,
-          contentType: "audio/webm",
+          contentType: useWav ? "audio/wav" : "audio/webm",
           startMs,
           endMs,
           durationMs,

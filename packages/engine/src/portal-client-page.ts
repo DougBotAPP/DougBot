@@ -11,7 +11,7 @@ import { ConflictError, NotFoundError, ValidationError } from "./errors";
 import { notArchivedSql } from "./portal-archive";
 import { projectManagementOnSql } from "./project-management";
 import { fireRoutineEvent } from "./routines";
-import { zip } from "./zip";
+import { zip, zipAsRead } from "./zip";
 
 /**
  * The client's page of the installation's portal in the team portal's structure (docs/adr/doug-0105-client-portal-loop.md
@@ -827,6 +827,115 @@ export async function sendForgottenMarks(deps: { db: Database; wake?: () => void
  * A post's final files for the client to keep: the current version's one file as it is, or every file of a carousel in
  * one `.zip`, in the slides' order (docs/adr/doug-0105-client-portal-loop.md §4, Postados).
  */
+const DOWNLOAD_PREFETCH = 3;
+
+function downloadBaseName(clientName: string, postTitle: string): string {
+  return (
+    `${clientName}-${postTitle}`
+      .normalize("NFD")
+      .replace(/\p{M}/gu, "")
+      .replace(/[^\w.-]+/g, "-")
+      .replace(/-+/g, "-")
+      .replace(/^-|-$/g, "")
+      .slice(0, 80) || "post"
+  );
+}
+
+export type ClientDownloadStream =
+  | { name: string; contentType: string; stream: ReadableStream<Uint8Array>; size?: number }
+  | { name: string; contentType: string; body: Uint8Array };
+
+/**
+ * Streams a post's final files for HTTP download: a single file streams straight from `blobs.stream()` without
+ * buffering the whole video/image in RAM; a multi-file carousel streams a stored ZIP via `zipAsRead()` with bounded
+ * prefetch of 3 slides so TTFB is bounded by slide 1 and peak RAM stays O(prefetch) instead of 2x the whole carousel.
+ */
+export async function clientDownloadStream(
+  deps: { db: Database; blobs: BlobStore },
+  row: ClientRow,
+  postId: string,
+): Promise<ClientDownloadStream> {
+  const post = await clientPost(deps.db, row, postId);
+  const files = await deps.db
+    .select()
+    .from(portalPostFiles)
+    .where(
+      and(
+        eq(portalPostFiles.postId, post.id),
+        eq(portalPostFiles.version, post.version),
+        eq(portalPostFiles.role, "media"),
+      ),
+    )
+    .orderBy(asc(portalPostFiles.position));
+  if (files.length === 0) throw new NotFoundError("This post has no file yet");
+  const base = downloadBaseName(row.name, post.title);
+  if (files.length === 1) {
+    const [file] = files;
+    if (!file) throw new NotFoundError("The file is no longer kept");
+    const ext = file.name.includes(".") ? file.name.slice(file.name.lastIndexOf(".")) : "";
+    const name = `${base}-v${post.version}${ext}`;
+    if (deps.blobs.stream) {
+      const stream = await deps.blobs.stream(file.blobKey);
+      if (!stream) throw new NotFoundError("The file is no longer kept");
+      return { name, contentType: file.contentType, stream, size: file.size };
+    }
+    const object = await deps.blobs.get(file.blobKey);
+    if (!object) throw new NotFoundError("The file is no longer kept");
+    return { name, contentType: file.contentType, body: object.body };
+  }
+  const fetchSlide = async (i: number): Promise<[string, Uint8Array] | null> => {
+    const file = files[i];
+    if (!file) return null;
+    const object = await deps.blobs.get(file.blobKey);
+    if (!object) return null;
+    const ext = file.name.includes(".") ? file.name.slice(file.name.lastIndexOf(".")) : "";
+    return [`${String(i + 1).padStart(2, "0")}${ext}`, object.body];
+  };
+  let nextIndex = 0;
+  const inflight: Promise<[string, Uint8Array] | null>[] = [];
+  const fill = () => {
+    while (inflight.length < DOWNLOAD_PREFETCH && nextIndex < files.length) {
+      inflight.push(fetchSlide(nextIndex++));
+    }
+  };
+  fill();
+  // Ensure at least one file exists before sending 200 headers.
+  let first: [string, Uint8Array] | null = null;
+  while (inflight.length > 0) {
+    const next = inflight.shift();
+    const entry = next ? await next : null;
+    fill();
+    if (entry) {
+      first = entry;
+      break;
+    }
+  }
+  if (!first) throw new NotFoundError("The files are no longer kept");
+  const firstEntry = first;
+  const archive = zipAsRead(
+    (async function* () {
+      yield firstEntry;
+      while (inflight.length > 0) {
+        const next = inflight.shift();
+        const entry = next ? await next : null;
+        fill();
+        if (entry) yield entry;
+      }
+    })(),
+  );
+  const stream = new ReadableStream<Uint8Array>({
+    async pull(controller) {
+      const part = await archive.next();
+      if (part.done) controller.close();
+      else controller.enqueue(part.value);
+    },
+    async cancel() {
+      await archive.return(undefined);
+    },
+  });
+  return { name: `${base}-v${post.version}.zip`, contentType: "application/zip", stream };
+}
+
 export async function clientDownload(deps: { db: Database; blobs: BlobStore }, row: ClientRow, postId: string) {
   const post = await clientPost(deps.db, row, postId);
   const files = await deps.db
@@ -841,14 +950,7 @@ export async function clientDownload(deps: { db: Database; blobs: BlobStore }, r
     )
     .orderBy(asc(portalPostFiles.position));
   if (files.length === 0) throw new NotFoundError("This post has no file yet");
-  const base =
-    `${row.name}-${post.title}`
-      .normalize("NFD")
-      .replace(/\p{M}/gu, "")
-      .replace(/[^\w.-]+/g, "-")
-      .replace(/-+/g, "-")
-      .replace(/^-|-$/g, "")
-      .slice(0, 80) || "post";
+  const base = downloadBaseName(row.name, post.title);
   if (files.length === 1) {
     const [file] = files;
     const object = file ? await deps.blobs.get(file.blobKey) : null;
@@ -857,11 +959,15 @@ export async function clientDownload(deps: { db: Database; blobs: BlobStore }, r
     return { name: `${base}-v${post.version}${ext}`, contentType: file.contentType, body: object.body };
   }
   const entries: [string, Uint8Array][] = [];
-  for (const [i, file] of files.entries()) {
-    const object = await deps.blobs.get(file.blobKey);
-    if (!object) continue;
-    const ext = file.name.includes(".") ? file.name.slice(file.name.lastIndexOf(".")) : "";
-    entries.push([`${String(i + 1).padStart(2, "0")}${ext}`, object.body]);
+  for (let start = 0; start < files.length; start += DOWNLOAD_PREFETCH) {
+    const slice = files.slice(start, start + DOWNLOAD_PREFETCH);
+    const objects = await Promise.all(slice.map((file) => deps.blobs.get(file.blobKey)));
+    for (const [offset, object] of objects.entries()) {
+      const file = slice[offset];
+      if (!file || !object) continue;
+      const ext = file.name.includes(".") ? file.name.slice(file.name.lastIndexOf(".")) : "";
+      entries.push([`${String(start + offset + 1).padStart(2, "0")}${ext}`, object.body]);
+    }
   }
   if (entries.length === 0) throw new NotFoundError("The files are no longer kept");
   // Pictures and videos are compressed already: kept as they are, so the zip is made at once.

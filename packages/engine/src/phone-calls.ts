@@ -1,10 +1,18 @@
 import { createHash, randomBytes, randomUUID } from "node:crypto";
-import type { BlobStoreResolver, KeyWrapper, PubSub, ZimMedia } from "@dougbot/adapters";
+import {
+  type BlobStore,
+  type BlobStoreResolver,
+  type KeyWrapper,
+  type PubSub,
+  StorageError,
+  type ZimMedia,
+} from "@dougbot/adapters";
 import { and, asc, type Database, eq, inArray, isNotNull, isNull, schema } from "@dougbot/db";
 import { getAgent } from "./agents";
 import { recordAudit } from "./audit";
 import { actingFor } from "./audit-chain";
 import { runPerson } from "./authority";
+import { rangePart } from "./byte-range";
 import { channelHasAgent, requireChannelAccess } from "./channels";
 import { openSecret, sealSecret } from "./crypto";
 import { deliverNotice, publishDelivery } from "./delivery";
@@ -1654,13 +1662,210 @@ export async function takeOverPhoneCall(
   return { transport: "phone", to: bridgeTo as string, call: view };
 }
 
-/** Reads the stored recording audio bytes for a call in this conversation. */
+const RECORDING_SIZE_CACHE_MAX = 1024;
+const recordingSizesByStore = new WeakMap<BlobStore, Map<string, number>>();
+
+function rememberRecordingSize(store: BlobStore, key: string, size: number) {
+  if (!Number.isFinite(size) || size < 0) return;
+  let map = recordingSizesByStore.get(store);
+  if (!map) {
+    map = new Map();
+    recordingSizesByStore.set(store, map);
+  }
+  if (map.has(key)) map.delete(key);
+  else if (map.size >= RECORDING_SIZE_CACHE_MAX) {
+    const oldest = map.keys().next().value;
+    if (oldest !== undefined) map.delete(oldest);
+  }
+  map.set(key, size);
+}
+
+function closedRecordingRange(header: string | undefined): { start: number; end: number } | null {
+  if (!header || header.includes(",")) return null;
+  const match = /^bytes=(\d+)-(\d+)$/.exec(header.trim());
+  if (!match) return null;
+  const start = Number(match[1]);
+  const end = Number(match[2]);
+  if (!Number.isInteger(start) || !Number.isInteger(end) || start < 0 || end < start) return null;
+  return { start, end };
+}
+
+export type PhoneCallRecordingRange =
+  | {
+      stream: ReadableStream<Uint8Array>;
+      contentType: string;
+      size: number;
+      part: { start: number; end: number } | null;
+    }
+  | {
+      bytes: Uint8Array;
+      contentType: string;
+      size: number;
+      part: { start: number; end: number } | null;
+    }
+  | { bad: true; size: number };
+
+/**
+ * Streams a stored phone call recording (whole or `Range` 206) directly from the blob store via `streamRange()` /
+ * `stream()` so seeking through a 15–25 MB recording does not buffer the entire audio file on every Range request.
+ */
+export async function phoneCallRecordingRange(
+  deps: PhoneDeps,
+  userId: string,
+  orgId: string,
+  callId: string,
+  range: string | undefined,
+): Promise<PhoneCallRecordingRange> {
+  const [call] = await deps.db
+    .select()
+    .from(schema.phoneCalls)
+    .where(and(eq(schema.phoneCalls.orgId, orgId), eq(schema.phoneCalls.id, callId)));
+  if (!call) throw new NotFoundError("Call not found");
+  await requireChannelAccess(deps.db, userId, orgId, call.channelId);
+  if (!call.recordingBlobKey || !deps.blobs) throw new NotFoundError("Recording not found");
+  const store = await deps.blobs.forConfig(orgId, call.recordingStorageConfigId);
+  const key = call.recordingBlobKey;
+  let knownSize = recordingSizesByStore.get(store)?.get(key);
+
+  const probeSize = async () => {
+    if (!store.getRange) return null;
+    const probe = await store.getRange(key, 0, 0).catch(() => null);
+    if (!probe) return null;
+    rememberRecordingSize(store, key, probe.total);
+    return probe.total;
+  };
+
+  if (range && store.streamRange) {
+    if (knownSize === undefined) {
+      const closed = closedRecordingRange(range);
+      if (closed) {
+        const read = await store.streamRange(key, closed.start, closed.end).catch((error: unknown) => {
+          if (error instanceof StorageError && error.code === "range_not_satisfiable") return "bad" as const;
+          return null;
+        });
+        if (read && read !== "bad") {
+          rememberRecordingSize(store, key, read.total);
+          return {
+            stream: read.stream,
+            contentType: call.recordingMime ?? read.contentType,
+            size: read.total,
+            part: { start: closed.start, end: Math.min(closed.end, read.total - 1) },
+          };
+        }
+      }
+      const probed = await probeSize();
+      if (probed !== null) knownSize = probed;
+      else if (store.getRange) throw new NotFoundError("Recording not found");
+    }
+    if (knownSize !== undefined) {
+      const asked = rangePart(range, knownSize, Number.POSITIVE_INFINITY);
+      if (asked === "bad") return { bad: true, size: knownSize };
+      if (asked) {
+        const read = await store.streamRange(key, asked.start, asked.end).catch((error: unknown) => {
+          if (error instanceof StorageError && error.code === "range_not_satisfiable") return "bad" as const;
+          throw error;
+        });
+        if (read === "bad") return { bad: true, size: knownSize };
+        if (read) {
+          rememberRecordingSize(store, key, read.total);
+          return {
+            stream: read.stream,
+            contentType: call.recordingMime ?? read.contentType,
+            size: read.total,
+            part: { start: asked.start, end: Math.min(asked.end, read.total - 1) },
+          };
+        }
+      }
+    }
+  }
+  if (range && store.getRange) {
+    if (knownSize === undefined) {
+      const probed = await probeSize();
+      if (probed === null) throw new NotFoundError("Recording not found");
+      knownSize = probed;
+    }
+    const part = rangePart(range, knownSize);
+    if (part === "bad") return { bad: true, size: knownSize };
+    if (part) {
+      const read = await store.getRange(key, part.start, part.end).catch((error: unknown) => {
+        if (error instanceof StorageError && error.code === "range_not_satisfiable") return "bad" as const;
+        throw error;
+      });
+      if (read === "bad") return { bad: true, size: knownSize };
+      if (!read) throw new NotFoundError("Recording not found");
+      rememberRecordingSize(store, key, read.total);
+      return {
+        bytes: read.body,
+        contentType: call.recordingMime ?? read.contentType,
+        size: read.total,
+        part,
+      };
+    }
+  }
+  if (store.stream) {
+    if (knownSize === undefined && store.getRange) {
+      const probed = await probeSize();
+      if (probed === null) throw new NotFoundError("Recording not found");
+      knownSize = probed;
+    }
+    if (knownSize !== undefined) {
+      const stream = await store.stream(key);
+      if (!stream) throw new NotFoundError("Recording not found");
+      return {
+        stream,
+        contentType: call.recordingMime ?? "audio/mpeg",
+        size: knownSize,
+        part: null,
+      };
+    }
+  }
+  const found = await store.get(key);
+  if (!found) throw new NotFoundError("Recording not found");
+  rememberRecordingSize(store, key, found.body.length);
+  if (range) {
+    const part = rangePart(range, found.body.length, Number.POSITIVE_INFINITY);
+    if (part === "bad") return { bad: true, size: found.body.length };
+    if (part) {
+      return {
+        bytes: found.body.subarray(part.start, part.end + 1),
+        contentType: call.recordingMime ?? found.contentType,
+        size: found.body.length,
+        part,
+      };
+    }
+  }
+  return {
+    bytes: found.body,
+    contentType: call.recordingMime ?? found.contentType,
+    size: found.body.length,
+    part: null,
+  };
+}
+
+/** Reads the stored recording audio bytes for a call in this conversation (or streams a `Range` when passed). */
 export async function phoneCallRecording(
   deps: PhoneDeps,
   userId: string,
   orgId: string,
   callId: string,
-): Promise<{ bytes: Uint8Array; contentType: string }> {
+): Promise<{ bytes: Uint8Array; contentType: string }>;
+export async function phoneCallRecording(
+  deps: PhoneDeps,
+  userId: string,
+  orgId: string,
+  callId: string,
+  options: { range?: string },
+): Promise<PhoneCallRecordingRange>;
+export async function phoneCallRecording(
+  deps: PhoneDeps,
+  userId: string,
+  orgId: string,
+  callId: string,
+  options?: { range?: string },
+): Promise<{ bytes: Uint8Array; contentType: string } | PhoneCallRecordingRange> {
+  if (options !== undefined) {
+    return phoneCallRecordingRange(deps, userId, orgId, callId, options.range);
+  }
   const [call] = await deps.db
     .select()
     .from(schema.phoneCalls)
@@ -1671,6 +1876,7 @@ export async function phoneCallRecording(
   const store = await deps.blobs.forConfig(orgId, call.recordingStorageConfigId);
   const found = await store.get(call.recordingBlobKey);
   if (!found) throw new NotFoundError("Recording not found");
+  rememberRecordingSize(store, call.recordingBlobKey, found.body.length);
   return { bytes: found.body, contentType: call.recordingMime ?? found.contentType };
 }
 
