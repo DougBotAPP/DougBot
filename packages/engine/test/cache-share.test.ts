@@ -1,6 +1,6 @@
 import { afterEach, expect, test } from "bun:test";
 import { createMemoryPubSub, listenResumedTopic } from "@dougbot/adapters";
-import { CACHE_TOPIC, caches, enableCaches, shareCacheInvalidations } from "../src";
+import { CACHE_TOPIC, caches, enableCaches, invalidateOrg, shareCacheInvalidations } from "../src";
 
 afterEach(() => enableCaches(false));
 
@@ -65,4 +65,40 @@ test("a process whose LISTEN came back after a gap forgets what it cached: inval
   } finally {
     stop();
   }
+});
+
+test("invalidateOrg coalesces into one org broadcast and peer replicas apply op=org across all org-prefixed caches", async () => {
+  enableCaches();
+  const pubsub = createMemoryPubSub();
+  const seen: unknown[] = [];
+  pubsub.subscribe(CACHE_TOPIC, (event) => void seen.push(event));
+  const stop = shareCacheInvalidations(pubsub);
+  try {
+    caches.agents.set("org1:a1", { id: "a1" });
+    caches.membership.set("org1:u1", { role: "owner" });
+    caches.orgs.set("org1:row", { id: "org1" });
+    caches.agents.set("org2:a2", { id: "a2" });
+    caches.membership.set("org2:u2", { role: "member" });
+
+    invalidateOrg("org1");
+    expect(caches.agents.get("org1:a1")).toBeUndefined();
+    expect(caches.membership.get("org1:u1")).toBeUndefined();
+    expect(caches.orgs.get("org1:row")).toBeUndefined();
+    expect(caches.agents.get("org2:a2")).toEqual({ id: "a2" });
+    expect(caches.membership.get("org2:u2")).toEqual({ role: "member" });
+    expect(seen).toEqual([{ type: "cache.invalidate", op: "org", key: "org1:" }]);
+
+    // Peer replica receives a remote op=org invalidation for org2 without echoing or affecting org3.
+    caches.agents.set("org3:a3", { id: "a3" });
+    await pubsub.publish(CACHE_TOPIC, { type: "cache.invalidate", op: "org", key: "org2:" });
+    expect(caches.agents.get("org2:a2")).toBeUndefined();
+    expect(caches.membership.get("org2:u2")).toBeUndefined();
+    expect(caches.agents.get("org3:a3")).toEqual({ id: "a3" });
+    expect(seen).toHaveLength(2);
+  } finally {
+    stop();
+  }
+  invalidateOrg("org3");
+  expect(caches.agents.get("org3:a3")).toBeUndefined();
+  expect(seen).toHaveLength(2);
 });

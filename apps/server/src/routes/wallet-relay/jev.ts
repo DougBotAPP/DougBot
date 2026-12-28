@@ -111,11 +111,45 @@ export function walletRelayJevHints(deps: WalletRelayDeps): WalletRelayHints {
   return { jev: { costNanoUsd: jevCostOf({ input_tokens: 1 }), unit: "input_token", model: "jev-latest" } };
 }
 
+/** Size above which inserting a new hold sweeps expired installation holds from memory. */
+export const WALLET_RELAY_JEV_HELD_SWEEP_THRESHOLD = 64;
+/** Hard cap on concurrent per-installation holds kept in memory. */
+const HELD_MAX_ENTRIES = 10_000;
+
+export interface InstallationHold {
+  until: number;
+  why: "rate_limited" | "refused";
+}
+
+/** Records a per-installation hold while sweeping expired abandoned holds once the map passes `sweepThreshold`. */
+export function recordInstallationHold(
+  held: Map<string, InstallationHold>,
+  installation: string,
+  hold: InstallationHold,
+  now = Date.now(),
+  sweepThreshold = WALLET_RELAY_JEV_HELD_SWEEP_THRESHOLD,
+  maxEntries = HELD_MAX_ENTRIES,
+) {
+  if (held.size >= sweepThreshold) {
+    for (const [id, entry] of held) {
+      if (entry.until <= now) held.delete(id);
+    }
+    if (held.size >= maxEntries && !held.has(installation)) {
+      const oldest = held.keys().next().value;
+      if (oldest !== undefined) held.delete(oldest);
+    }
+  }
+  held.set(installation, hold);
+}
+
 export function walletRelayJevRoutes(deps: WalletRelayDeps) {
   const app = walletRelayRouter();
   const models = walletRelayJevModels(deps.config);
   /** Per installation: until when its calls aren't made, and whether for a limit (429) or a refusal (503). */
-  const held = new Map<string, { until: number; why: "rate_limited" | "refused" }>();
+  const held = new Map<string, InstallationHold>();
+  const setHold = (installation: string, until: number, why: "rate_limited" | "refused") => {
+    recordInstallationHold(held, installation, { until, why });
+  };
   app.use("/jev/*", requireOrg);
   app.use(
     "/jev/*",
@@ -221,7 +255,7 @@ export function walletRelayJevRoutes(deps: WalletRelayDeps) {
       // This installation's own: remembered for it alone, never in the key's memory every workspace reads.
       const said = outcome.state;
       if (said === "invalid" || said === "no_credit") {
-        held.set(installation, { until: Date.now() + WALLET_RELAY_JEV_REFUSED_HOLD_MS, why: "refused" });
+        setHold(installation, Date.now() + WALLET_RELAY_JEV_REFUSED_HOLD_MS, "refused");
       }
       // The request's own fault (an image of the wrong size, a malformed question) is the installation's: nothing is
       // charged, and it never reads as an outage there.
@@ -231,7 +265,7 @@ export function walletRelayJevRoutes(deps: WalletRelayDeps) {
       }
       if (said === "rate_limited") {
         const until = Date.now() + (outcome.retryAfterMs ?? RATE_LIMITED_HOLD_MS);
-        held.set(installation, { until, why: "rate_limited" });
+        setHold(installation, until, "rate_limited");
         return limited(c, new Date(until));
       }
       // Our own key's trouble, or this installation's refusal held: it reads as an outage and its next step decides.
