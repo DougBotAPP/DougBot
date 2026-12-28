@@ -307,8 +307,11 @@ export async function createMcpEventStream(
     );
   };
 
+  let followSeq = 0;
+
   /** What the subscribed resources need: each channel's topic (access checked again), the tasks', the org's. */
   const follow = async (uris: string[]) => {
+    const seq = ++followSeq;
     const wanted = new Map<string, { uri: string | null; tasks: boolean }>();
     for (const uri of uris) {
       const channelId = CHANNEL_URI.exec(uri)?.[1]?.toLowerCase();
@@ -326,6 +329,8 @@ export async function createMcpEventStream(
         const at = wanted.get(topic);
         wanted.set(topic, { uri: at?.uri ?? null, tasks: true });
       }
+    // Stream closed or superseded by a newer `resubscribe` while checking access: don't attach stale listeners.
+    if (closed || seq !== followSeq) return;
     for (const [topic, off] of offs)
       if (topic.startsWith("channel:") && !wanted.has(topic)) {
         off();
@@ -336,12 +341,18 @@ export async function createMcpEventStream(
       offs.delete(topic);
       listen(topic, (event) => channelNotice(issuer, p.orgId, watching, event, notify));
     }
-    if (uris.includes("dougbot://agents") || uris.includes("dougbot://channels"))
-      listen(orgTopic(p.orgId), (event) => {
+    const orgT = orgTopic(p.orgId);
+    const watchAgents = uris.includes("dougbot://agents");
+    const watchChannels = uris.includes("dougbot://channels");
+    // Always replace the orgTopic listener so `resubscribe` never keeps a stale closure over earlier URIs.
+    offs.get(orgT)?.();
+    offs.delete(orgT);
+    if (watchAgents || watchChannels)
+      listen(orgT, (event) => {
         const inner = event.type === "org.broadcast" ? (event.event as { type?: string } | undefined) : undefined;
-        if ((inner?.type === "agent.status" || inner?.type === "agents.changed") && uris.includes("dougbot://agents"))
+        if ((inner?.type === "agent.status" || inner?.type === "agents.changed") && watchAgents)
           notify("notifications/resources/updated", { uri: "dougbot://agents" });
-        if (event.type === "channel.archived" && uris.includes("dougbot://channels"))
+        if (event.type === "channel.archived" && watchChannels)
           notify("notifications/resources/updated", { uri: "dougbot://channels" });
       });
   };

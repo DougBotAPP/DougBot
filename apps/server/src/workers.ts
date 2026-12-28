@@ -124,6 +124,7 @@ import {
   settleHouseAiCharges,
   signCheckpoints,
   startCooledRoutineRuns,
+  subscribeOutboxEnqueue,
   sweepCompanyRequests,
   sweepEndedInboxes,
   sweepExpiredVoice,
@@ -546,19 +547,78 @@ export function startWorkers(deps: WorkerDeps) {
     }
   };
 
+  // Coalesced cross-replica wakeup so worker-enqueued jobs (cross-role like `push.send`, or overflow when local
+  // slots are saturated) wake idle peers in <5 ms instead of waiting for the 1,000 ms outbox poll interval.
+  let peerWakeTimer: ReturnType<typeof setTimeout> | null = null;
+  let localWakeTimer: ReturnType<typeof setTimeout> | null = null;
+  const wakePeers = () => {
+    if (stopped || peerWakeTimer !== null) return;
+    peerWakeTimer = setTimeout(() => {
+      peerWakeTimer = null;
+      if (stopped) return;
+      void deps.pubsub.publish(WAKE_TOPIC, { type: "wake", from: workerId }).catch(() => {});
+    }, 2);
+    peerWakeTimer.unref?.();
+  };
+  const wakeLocalSoon = () => {
+    if (stopped || localWakeTimer !== null) return;
+    localWakeTimer = setTimeout(() => {
+      localWakeTimer = null;
+      if (stopped) return;
+      localWorkEnqueued = false;
+      void ticks.get("outbox")?.();
+    }, 2);
+    localWakeTimer.unref?.();
+  };
+  const skipKinds = new Set(deps.outbox?.skipKinds ?? []);
+  let localWorkEnqueued = false;
+  let peerWakePending = false;
+
   // A pool, not batches: a slow job (a long agent run) doesn't hold back the ones claimed after it, and quick jobs
   // keep slots of their own.
   const outboxPump = createOutboxPump(db, deps.handlers, {
     ...deps.outbox,
     ...(deps.holdLong ? { holdLong: deps.holdLong } : {}),
     workerId,
-    onSlotFree: () => void ticks.get("outbox")?.(),
+    onSlotFree: (info) => {
+      const shouldWakeLocal = info.wasFull || localWorkEnqueued || info.long || info.kind === "voice.transcribe";
+      if (peerWakePending || info.wasFull) {
+        peerWakePending = false;
+        wakePeers();
+      }
+      if (shouldWakeLocal) {
+        localWorkEnqueued = false;
+        if (localWakeTimer !== null) {
+          clearTimeout(localWakeTimer);
+          localWakeTimer = null;
+        }
+        void ticks.get("outbox")?.();
+      }
+    },
     onError: (job, error, outcome) => logJobFailure(log, job, error, outcome),
     // How long each job waited to be claimed (ADR 0053 §10): a person's run should never queue behind routines.
     onTiming: (name, ms, attrs) => log.debug(name, { ms, ...attrs }),
   });
+  const offEnqueue = subscribeOutboxEnqueue((kind, immediate) => {
+    if (stopped || !immediate) return;
+    if (skipKinds.has(kind)) {
+      peerWakePending = true;
+      wakePeers();
+      return;
+    }
+    localWorkEnqueued = true;
+    if (outboxPump.saturated(kind)) {
+      peerWakePending = true;
+      wakePeers();
+    } else {
+      wakeLocalSoon();
+    }
+  });
   every("outbox", WORKER_INTERVALS_MS.outbox, async () => {
-    while (!stopped && (await outboxPump.pump()) > 0) {}
+    localWorkEnqueued = false;
+    do {
+      if ((await outboxPump.pump()) === 0) break;
+    } while (!stopped && outboxPump.mayHaveMore());
   });
   // Beats that fired late since the last look at the slots, each beat a long block swallowed included: a busy
   // processor keeps them from growing. A count, so one pause (a full collection) doesn't hold them for a step.
@@ -1193,11 +1253,28 @@ export function startWorkers(deps: WorkerDeps) {
     },
     /** Wake this instance and every other one (after a commit that enqueued work). */
     wakeAll() {
+      if (peerWakeTimer !== null) {
+        clearTimeout(peerWakeTimer);
+        peerWakeTimer = null;
+      }
+      if (localWakeTimer !== null) {
+        clearTimeout(localWakeTimer);
+        localWakeTimer = null;
+      }
       void ticks.get("outbox")?.();
       void deps.pubsub.publish(WAKE_TOPIC, { type: "wake", from: workerId }).catch(() => {});
     },
     stop() {
       stopped = true;
+      if (peerWakeTimer !== null) {
+        clearTimeout(peerWakeTimer);
+        peerWakeTimer = null;
+      }
+      if (localWakeTimer !== null) {
+        clearTimeout(localWakeTimer);
+        localWakeTimer = null;
+      }
+      offEnqueue();
       offWake();
       offCancel();
       for (const timer of timers) clearInterval(timer);

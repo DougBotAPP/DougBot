@@ -15,21 +15,48 @@ export interface RateLimiter {
   consume(key: string, rule: { limit: number; windowMs: number }): Promise<RateLimitResult>;
   /** Gives back one take of `key` in its current window, never below none (a reset that didn't start, ADR 0201). */
   release(key: string): Promise<void>;
+  /** Drops an ephemeral bucket (e.g. a closed WebSocket connection's key) without waiting for expiry sweep. */
+  forget?(key: string): void | Promise<void>;
 }
+
+const SWEEP_SOFT_THRESHOLD = 4_096;
+const SWEEP_HARD_THRESHOLD = 50_000;
+const SWEEP_SOFT_BUDGET = 16;
+const SWEEP_HARD_BUDGET = 256;
 
 export function createMemoryRateLimiter(now: () => number = Date.now): RateLimiter {
   const windows = new Map<string, { count: number; resetAt: number }>();
+  let sweepIter: MapIterator<[string, { count: number; resetAt: number }]> | null = null;
+  const sweepIncremental = (t: number, budget: number) => {
+    if (!sweepIter) sweepIter = windows.entries();
+    for (let i = 0; i < budget; i++) {
+      const step = sweepIter.next();
+      if (step.done) {
+        sweepIter = null;
+        break;
+      }
+      if (step.value[1].resetAt <= t) windows.delete(step.value[0]);
+    }
+  };
   return {
     async consume(key, rule) {
       const t = now();
       let w = windows.get(key);
       if (!w || w.resetAt <= t) {
+        if (w) windows.delete(key);
         w = { count: 0, resetAt: t + rule.windowMs };
         windows.set(key, w);
       }
       w.count++;
-      if (windows.size > 50_000) {
-        for (const [k, v] of windows) if (v.resetAt <= t) windows.delete(k);
+      // Incremental amortized eviction prevents a single multi-millisecond synchronous sweep stall at 50k keys.
+      if (windows.size > SWEEP_HARD_THRESHOLD) {
+        sweepIncremental(t, SWEEP_HARD_BUDGET);
+        if (windows.size > SWEEP_HARD_THRESHOLD) {
+          const oldest = windows.keys().next().value;
+          if (oldest !== undefined && oldest !== key) windows.delete(oldest);
+        }
+      } else if (windows.size > SWEEP_SOFT_THRESHOLD) {
+        sweepIncremental(t, SWEEP_SOFT_BUDGET);
       }
       return {
         allowed: w.count <= rule.limit,
@@ -40,6 +67,10 @@ export function createMemoryRateLimiter(now: () => number = Date.now): RateLimit
     async release(key) {
       const w = windows.get(key);
       if (w && w.resetAt > now() && w.count > 0) w.count--;
+    },
+    forget(key) {
+      windows.delete(key);
+      if (windows.size === 0) sweepIter = null;
     },
   };
 }

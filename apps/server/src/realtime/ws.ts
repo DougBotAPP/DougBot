@@ -3,6 +3,7 @@ import {
   BROWSER_VIEW,
   channelTopic,
   chatActivityTopic,
+  isPresenceConnected,
   listenResumedTopic,
   MAX_FRAME_BYTES,
   orgTopic,
@@ -29,7 +30,6 @@ import {
   getMembership,
   HOUSE_RELAY_PATH,
   houseRelayWaiting,
-  isConnected,
   type LiveVoiceDeps,
   type LiveWatch,
   NotFoundError,
@@ -554,6 +554,18 @@ export function createRealtime(deps: RealtimeDeps) {
     }
   }
 
+  /** Per-socket ephemeral rate-limiter keys tracked so `close()` drops them immediately instead of filling 50k buckets. */
+  const socketRateKeys = new WeakMap<BrowserSocket, Set<string>>();
+  const consumeSocketRate = (ws: BrowserSocket, key: string, rule: { limit: number; windowMs: number }) => {
+    let keys = socketRateKeys.get(ws);
+    if (!keys) {
+      keys = new Set();
+      socketRateKeys.set(ws, keys);
+    }
+    keys.add(key);
+    return deps.rateLimiter.consume(key, rule);
+  };
+
   /** Each socket's last input frame on its way into the live view (`browserInput`). */
   const inputLanes = new WeakMap<BrowserSocket, Promise<unknown>>();
 
@@ -570,7 +582,7 @@ export function createRealtime(deps: RealtimeDeps) {
     const { orgId, user } = ws.data;
     const entered = (inputLanes.get(ws) ?? Promise.resolve()).then(async () => {
       if (!(await liveSession(ws))) return null;
-      const t = await deps.rateLimiter.consume(`ws-browser:${ws.data.connectionId}`, {
+      const t = await consumeSocketRate(ws, `ws-browser:${ws.data.connectionId}`, {
         limit: BROWSER_INPUT_PER_SECOND,
         windowMs: 1000,
       });
@@ -808,7 +820,7 @@ export function createRealtime(deps: RealtimeDeps) {
       return;
     }
     if (frame.type !== "browser.watch") return;
-    const limit = await deps.rateLimiter.consume(`ws:${ws.data.connectionId}`, { limit: 60, windowMs: 10_000 });
+    const limit = await consumeSocketRate(ws, `ws:${ws.data.connectionId}`, { limit: 60, windowMs: 10_000 });
     if (!limit.allowed) return send(ws, { type: "error", code: "rate_limited", agentId });
     const previous = ws.data.browsers.get(agentId);
     // Still starting: a second `browser.watch` meanwhile only changes the rate (the client sends no `browser.fps`
@@ -1092,13 +1104,16 @@ export function createRealtime(deps: RealtimeDeps) {
             if (ws.readyState === 1) sendEvent(ws, event, { scope: "user" });
           }),
         );
-        const wasConnected = await isConnected(deps.presence, orgId, user.id);
+        const wasConnected = await isPresenceConnected(deps.presence, orgId, user.id);
         await deps.presence.connect(ws.data.orgId, ws.data.user.id, ws.data.connectionId);
         // Closed while it connected: `close` found nothing to disconnect, so nobody stays online for this socket.
         if (ws.readyState !== 1) return void (await deps.presence.disconnect(orgId, user.id, ws.data.connectionId));
-        await touchLastSeenThrottled(orgId, user.id);
-        if (!wasConnected) await announcePresence(deps, orgId, user.id).catch(() => {});
         send(ws, { type: "ready", orgId: ws.data.orgId, userId: ws.data.user.id });
+        // Last-seen update and org-wide presence announcement run concurrently without holding up `ready`.
+        void Promise.all([
+          touchLastSeenThrottled(orgId, user.id),
+          !wasConnected ? announcePresence(deps, orgId, user.id).catch(() => {}) : Promise.resolve(),
+        ]);
       },
       async message(socket: Bun.ServerWebSocket<SocketData>, raw: string | Buffer): Promise<void> {
         if (isFrames(socket)) return frameSocket.message(socket, raw);
@@ -1130,7 +1145,7 @@ export function createRealtime(deps: RealtimeDeps) {
             }
           });
         }
-        const limit = await deps.rateLimiter.consume(`ws:${ws.data.connectionId}`, { limit: 60, windowMs: 10_000 });
+        const limit = await consumeSocketRate(ws, `ws:${ws.data.connectionId}`, { limit: 60, windowMs: 10_000 });
         if (!limit.allowed) return send(ws, { type: "error", code: "rate_limited" });
         const frame = parseClientFrame(rawText);
         if (!frame) return send(ws, { type: "error", code: "bad_frame" });
@@ -1142,11 +1157,11 @@ export function createRealtime(deps: RealtimeDeps) {
           // send one every 3 s, and one more when a new message starts).
           if (!ws.data.subscriptions.has(channelId)) return;
           const t = frame.hintOnly
-            ? await deps.rateLimiter.consume(`typing-hint:${ws.data.connectionId}:${channelId}`, {
+            ? await consumeSocketRate(ws, `typing-hint:${ws.data.connectionId}:${channelId}`, {
                 limit: 1,
                 windowMs: 3000,
               })
-            : await deps.rateLimiter.consume(`typing:${ws.data.connectionId}:${channelId}`, {
+            : await consumeSocketRate(ws, `typing:${ws.data.connectionId}:${channelId}`, {
                 limit: 2,
                 windowMs: 2000,
               });
@@ -1226,13 +1241,29 @@ export function createRealtime(deps: RealtimeDeps) {
         ws.data.browsers.clear();
         for (const agentId of [...ws.data.frameSockets.keys()]) closeFrameSocket(ws, agentId);
         ws.data.browserFps.clear();
+        // Release any unredeemed frame tickets owned by this socket (plus expired ones) so closed sockets aren't pinned.
+        if (frameTickets.size > 0) {
+          const now = Date.now();
+          for (const [ticket, held] of frameTickets) {
+            if (held.owner === ws || held.expires <= now) frameTickets.delete(ticket);
+          }
+        }
+        // Drop ephemeral per-connection rate-limiter keys immediately instead of letting them build up to 50k.
+        const rateKeys = socketRateKeys.get(ws);
+        if (rateKeys) {
+          socketRateKeys.delete(ws);
+          if (deps.rateLimiter.forget) {
+            for (const key of rateKeys) void deps.rateLimiter.forget(key);
+          }
+        }
         for (const off of ws.data.system) off();
         ws.data.system = [];
         await deps.presence.disconnect(ws.data.orgId, ws.data.user.id, ws.data.connectionId);
-        await touchLastSeenThrottled(ws.data.orgId, ws.data.user.id);
-        if (!(await isConnected(deps.presence, ws.data.orgId, ws.data.user.id))) {
-          await announcePresence(deps, ws.data.orgId, ws.data.user.id).catch(() => {});
-        }
+        const stillConnected = await isPresenceConnected(deps.presence, ws.data.orgId, ws.data.user.id);
+        await Promise.all([
+          touchLastSeenThrottled(ws.data.orgId, ws.data.user.id),
+          !stillConnected ? announcePresence(deps, ws.data.orgId, ws.data.user.id).catch(() => {}) : Promise.resolve(),
+        ]);
       },
     },
   };

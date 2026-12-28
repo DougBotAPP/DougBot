@@ -107,6 +107,125 @@ const MENTION_NEEDED = "mention_needed";
 
 export type ReceiptsState = Record<string, MessageReceipt>;
 
+/** Maximum message receipts retained in a session (bounds memory and spread cost while keeping active runs). */
+export const MAX_RECEIPTS = 500;
+const RECEIPT_EVICT_TARGET = Math.floor(MAX_RECEIPTS * 0.9);
+
+interface StateMeta {
+  size: number;
+  runIndex: Map<string, string[]> | null;
+  owner: ReceiptsState;
+}
+
+const stateMetaCache = new WeakMap<ReceiptsState, StateMeta>();
+
+const isSettledReceipt = (r: MessageReceipt | undefined): boolean => {
+  if (!r) return true;
+  if (r.picking && !r.routed) return false;
+  if (r.agents.length === 0) return r.routed;
+  return r.agents.every(([, p]) => RANK[p] >= 3 || p === "seen");
+};
+
+function addRunToIndex(index: Map<string, string[]>, runId: string, messageId: string) {
+  const list = index.get(runId);
+  if (!list) {
+    index.set(runId, [messageId]);
+  } else if (!list.includes(messageId)) {
+    index.set(runId, [...list, messageId]);
+  }
+}
+
+function removeRunFromIndex(index: Map<string, string[]>, runId: string, messageId: string) {
+  const list = index.get(runId);
+  if (!list?.includes(messageId)) return;
+  if (list.length === 1) index.delete(runId);
+  else
+    index.set(
+      runId,
+      list.filter((id) => id !== messageId),
+    );
+}
+
+function syncRunsInIndex(
+  index: Map<string, string[]>,
+  messageId: string,
+  prevRuns: readonly string[] | undefined,
+  nextRuns: readonly string[] | undefined,
+) {
+  if (prevRuns === nextRuns) return;
+  if (prevRuns) {
+    for (const r of prevRuns) {
+      if (!nextRuns?.includes(r)) removeRunFromIndex(index, r, messageId);
+    }
+  }
+  if (nextRuns) {
+    for (const r of nextRuns) {
+      if (!prevRuns?.includes(r)) addRunToIndex(index, r, messageId);
+    }
+  }
+}
+
+/**
+ * Returns a new `ReceiptsState` with `messageId` set to `receipt`, capping retention at `MAX_RECEIPTS` and
+ * maintaining the incremental `runId -> messageIds[]` index in O(1) across linear state transitions (copy-on-branch
+ * safe if an older state reference is ever reused).
+ */
+function putReceipt(state: ReceiptsState, messageId: string, receipt: MessageReceipt): ReceiptsState {
+  const prevReceipt = state[messageId];
+  const existed = prevReceipt !== undefined;
+  const existingMeta = stateMetaCache.get(state);
+  const owned = existingMeta !== undefined && existingMeta.owner === state;
+  const prevSize = owned ? existingMeta.size : Object.keys(state).length;
+
+  let next: ReceiptsState;
+  let nextSize: number;
+  let evictedIds: string[] | null = null;
+
+  if (!existed && prevSize >= MAX_RECEIPTS) {
+    const keys = Object.keys(state);
+    const needToDrop = Math.max(1, keys.length - RECEIPT_EVICT_TARGET + 1);
+    const dropSet = new Set<string>();
+    // Prefer evicting settled receipts first so active/in-flight runs remain indexed.
+    for (let i = 0; i < keys.length && dropSet.size < needToDrop; i++) {
+      const k = keys[i] as string;
+      if (isSettledReceipt(state[k])) dropSet.add(k);
+    }
+    for (let i = 0; i < keys.length && dropSet.size < needToDrop; i++) {
+      const k = keys[i] as string;
+      dropSet.add(k);
+    }
+    next = {};
+    for (let i = 0; i < keys.length; i++) {
+      const k = keys[i] as string;
+      if (!dropSet.has(k)) next[k] = state[k] as MessageReceipt;
+    }
+    next[messageId] = receipt;
+    nextSize = keys.length - dropSet.size + 1;
+    evictedIds = [...dropSet];
+  } else {
+    next = { ...state, [messageId]: receipt };
+    nextSize = existed ? prevSize : prevSize + 1;
+  }
+
+  if (owned) {
+    if (existingMeta.runIndex) {
+      if (evictedIds) {
+        for (const id of evictedIds) {
+          const oldRuns = state[id]?.runs;
+          if (oldRuns) for (const r of oldRuns) removeRunFromIndex(existingMeta.runIndex, r, id);
+        }
+      }
+      syncRunsInIndex(existingMeta.runIndex, messageId, prevReceipt?.runs, receipt.runs);
+    }
+    existingMeta.owner = next;
+    existingMeta.size = nextSize;
+    stateMetaCache.set(next, existingMeta);
+  } else {
+    stateMetaCache.set(next, { size: nextSize, runIndex: null, owner: next });
+  }
+  return next;
+}
+
 const phaseOf = (
   status: RunStatus | "done" | "failed" | "waiting_approval" | "waiting_input" | "canceled",
   outage?: boolean,
@@ -171,7 +290,7 @@ function set(
   if (existing && !force && RANK[phase] < RANK[existing[1]]) {
     return nextConfirmed === base?.confirmed
       ? state
-      : { ...state, [messageId]: { ...(base as MessageReceipt), confirmed: nextConfirmed } };
+      : putReceipt(state, messageId, { ...(base as MessageReceipt), confirmed: nextConfirmed });
   }
   const current = base
     ? { ...base, confirmed: nextConfirmed }
@@ -179,7 +298,7 @@ function set(
   const agents = existing
     ? current.agents.map(([id, p]) => [id, id === agentId ? phase : p] as [string, ReceiptPhase])
     : [...current.agents, [agentId, phase] as [string, ReceiptPhase]];
-  return { ...state, [messageId]: { ...current, agents } };
+  return putReceipt(state, messageId, { ...current, agents });
 }
 
 /** Sets or clears the quota behind an agent's outage on these messages (a park without one: the provider is down). */
@@ -191,7 +310,7 @@ function withQuota(state: ReceiptsState, ids: string[], agentId: string, quota: 
     const held = receipt.quota?.[agentId];
     if (quota ? held && held.until === quota.until : !held) continue;
     const { [agentId]: _before, ...rest } = receipt.quota ?? {};
-    next = { ...next, [id]: { ...receipt, quota: quota ? { ...rest, [agentId]: quota } : rest } };
+    next = putReceipt(next, id, { ...receipt, quota: quota ? { ...rest, [agentId]: quota } : rest });
   }
   return next;
 }
@@ -206,7 +325,7 @@ function withFailure(
   const receipt = state[messageId];
   if (!failure.errorCode || !receipt) return state;
   const why = { code: failure.errorCode, ...(failure.errorParams ? { params: failure.errorParams } : {}) };
-  return { ...state, [messageId]: { ...receipt, failures: { ...receipt.failures, [agentId]: why } } };
+  return putReceipt(state, messageId, { ...receipt, failures: { ...receipt.failures, [agentId]: why } });
 }
 
 /**
@@ -224,13 +343,16 @@ function linkRun(
   const runs = base.runs?.includes(runId) ? base.runs : [...(base.runs ?? []), runId];
   const runOf = agentId && base.runOf?.[agentId] !== runId ? { ...base.runOf, [agentId]: runId } : base.runOf;
   if (runs === base.runs && runOf === base.runOf) return state;
-  return { ...state, [messageId]: { ...base, runs, ...(runOf ? { runOf } : {}) } };
+  return putReceipt(state, messageId, { ...base, runs, ...(runOf ? { runOf } : {}) });
 }
 
-const runIndexCache = new WeakMap<ReceiptsState, Map<string, string[]>>();
-
 function messageIdsForRun(state: ReceiptsState, runId: string): string[] {
-  let idx = runIndexCache.get(state);
+  let meta = stateMetaCache.get(state);
+  if (!meta || meta.owner !== state) {
+    meta = { size: Object.keys(state).length, runIndex: null, owner: state };
+    stateMetaCache.set(state, meta);
+  }
+  let idx = meta.runIndex;
   if (!idx) {
     idx = new Map();
     for (const id in state) {
@@ -245,7 +367,7 @@ function messageIdsForRun(state: ReceiptsState, runId: string): string[] {
         list.push(id);
       }
     }
-    runIndexCache.set(state, idx);
+    meta.runIndex = idx;
   }
   return idx.get(runId) ?? [];
 }
@@ -294,7 +416,7 @@ export function seedReceipt(state: ReceiptsState, message: Message, fresh = fals
       next.referenced === current.referenced &&
       next.byAgent === current.byAgent
       ? s
-      : { ...s, [message.id]: next };
+      : putReceipt(s, message.id, next);
   };
   // The list seeds again each time it changes: a read already seeded changes nothing (events may be ahead of it).
   if (existing && (!r || existing.server === r)) return withMentions(state);
@@ -309,10 +431,10 @@ export function seedReceipt(state: ReceiptsState, message: Message, fresh = fals
       next = linkRun(set(next, message.id, h.agentId, phase), message.id, h.runId, h.agentId);
       next = withFailure(next, message.id, h.agentId, h);
     }
-    return withMentions({ ...next, [message.id]: { ...(next[message.id] ?? existing), server: r } });
+    return withMentions(putReceipt(next, message.id, { ...(next[message.id] ?? existing), server: r }));
   }
   let next: ReceiptsState = existing
-    ? { ...state, [message.id]: { routed: false, agents: [], ...(existing.runs ? { runs: existing.runs } : {}) } }
+    ? putReceipt(state, message.id, { routed: false, agents: [], ...(existing.runs ? { runs: existing.runs } : {}) })
     : state;
   if (r) {
     for (const id of r.seenBy) next = set(next, message.id, id, "seen");
@@ -333,9 +455,8 @@ export function seedReceipt(state: ReceiptsState, message: Message, fresh = fals
     const current = next[message.id] ?? { routed: false, agents: [] };
     const decided =
       r.seenBy.length > 0 || r.handled.length > 0 || Boolean(r.noAi || r.platformCap || r.reason || r.decidedBy);
-    return withMentions({
-      ...next,
-      [message.id]: {
+    return withMentions(
+      putReceipt(next, message.id, {
         ...current,
         routed: decided,
         ...(!decided && existing?.picking ? { picking: true as const } : {}),
@@ -346,8 +467,8 @@ export function seedReceipt(state: ReceiptsState, message: Message, fresh = fals
         ...(r.decidedBy ? { decidedBy: r.decidedBy } : {}),
         ...(r.reason === MENTION_NEEDED ? { mentionNeeded: true as const } : {}),
         server: r,
-      },
-    });
+      }),
+    );
   }
   // A person's mention: the server resolved it, so that agent will answer (unless the message only references it). An
   // agent's waits for the judge.
@@ -396,20 +517,17 @@ function applyPhase(
     case "message.routing": {
       const current = state[event.messageId] ?? { routed: false, agents: [] };
       if (current.routed || current.picking) return state;
-      return { ...state, [event.messageId]: { ...current, picking: true } };
+      return putReceipt(state, event.messageId, { ...current, picking: true });
     }
     case "message.routed": {
       // The router's decision wins over any guess: agents not picked only "saw" it.
       const picked = new Set(event.pickedBy);
       const before = state[event.messageId];
       let next: ReceiptsState = before
-        ? {
-            ...state,
-            [event.messageId]: {
-              ...before,
-              agents: before.agents.map(([id, p]) => [id, p === "picked" && !picked.has(id) ? "seen" : p]),
-            },
-          }
+        ? putReceipt(state, event.messageId, {
+            ...before,
+            agents: before.agents.map(([id, p]) => [id, p === "picked" && !picked.has(id) ? "seen" : p]),
+          })
         : state;
       for (const id of event.seenBy) next = set(next, event.messageId, id, "seen");
       for (const id of event.pickedBy) next = set(next, event.messageId, id, "picked");
@@ -425,21 +543,18 @@ function applyPhase(
       // Mentioned agents that got nothing: said explicitly, or the whole decision was "nobody".
       const blocked = event.blocked ?? (event.strategy === "none" ? event.seenBy : current.blocked);
       const referenced = event.referenced ?? current.referenced;
-      return {
-        ...next,
-        [event.messageId]: {
-          ...current,
-          routed: true,
-          confirmed: true,
-          ...(blocked ? { blocked } : {}),
-          ...(referenced ? { referenced } : {}),
-          // Routed again once an AI is connected: the decision that replaces it says what happens now.
-          ...(event.reason === NO_AI ? { noAi: { intent: event.intent, provider: event.provider } } : {}),
-          ...(event.reason === PLATFORM_CAP ? { platformCap: true as const } : {}),
-          ...(event.decidedBy ? { decidedBy: event.decidedBy } : {}),
-          ...(event.reason === MENTION_NEEDED ? { mentionNeeded: true as const } : {}),
-        },
-      };
+      return putReceipt(next, event.messageId, {
+        ...current,
+        routed: true,
+        confirmed: true,
+        ...(blocked ? { blocked } : {}),
+        ...(referenced ? { referenced } : {}),
+        // Routed again once an AI is connected: the decision that replaces it says what happens now.
+        ...(event.reason === NO_AI ? { noAi: { intent: event.intent, provider: event.provider } } : {}),
+        ...(event.reason === PLATFORM_CAP ? { platformCap: true as const } : {}),
+        ...(event.decidedBy ? { decidedBy: event.decidedBy } : {}),
+        ...(event.reason === MENTION_NEEDED ? { mentionNeeded: true as const } : {}),
+      });
     }
     case "message.claimed":
       // A run the receipt didn't follow yet (Tentar de novo starts a new one on the same message): it is the news.
@@ -480,14 +595,11 @@ function applyPhase(
       if (!base) return state;
       const runOf = base.runOf?.[event.agentId] === event.runId ? { ...base.runOf } : base.runOf;
       if (runOf && runOf !== base.runOf) delete runOf[event.agentId];
-      const unlinked = {
-        ...state,
-        [event.messageId]: {
-          ...base,
-          ...(base.runs ? { runs: base.runs.filter((r) => r !== event.runId) } : {}),
-          ...(runOf ? { runOf } : {}),
-        },
-      };
+      const unlinked = putReceipt(state, event.messageId, {
+        ...base,
+        ...(base.runs ? { runs: base.runs.filter((r) => r !== event.runId) } : {}),
+        ...(runOf ? { runOf } : {}),
+      });
       return set(unlinked, event.messageId, event.agentId, "seen", true);
     }
     case "agent.run":

@@ -536,6 +536,37 @@ type StreamEvent =
   | RunContinuedEvent;
 
 const MAX_LIVE_REASONING = 8000;
+/** Maximum finished / background run ids retained to ignore late deltas without O(R²) growth across long sessions. */
+export const MAX_FINISHED_RUNS = 200;
+
+const recordSize = new WeakMap<object, number>();
+
+function cappedRecord<T>(prev: Record<string, T>, key: string, value: T, max: number): Record<string, T> {
+  const hadKey = Object.hasOwn(prev, key);
+  const prevSize = recordSize.get(prev) ?? Object.keys(prev).length;
+  const nextSize = hadKey ? prevSize : prevSize + 1;
+  if (nextSize <= max) {
+    const next = { ...prev, [key]: value };
+    recordSize.set(next, nextSize);
+    return next;
+  }
+  // Batch-trim down by 25% so subsequent insertions stay O(1) spread without per-event Object.keys() rebuilds.
+  const keys = Object.keys(prev);
+  const keep = Math.max(1, max - Math.max(1, max >> 2));
+  const start = Math.max(0, keys.length - (keep - 1));
+  const next: Record<string, T> = {};
+  let count = 0;
+  for (let i = start; i < keys.length; i++) {
+    const k = keys[i] as string;
+    if (k !== key) {
+      next[k] = prev[k] as T;
+      count++;
+    }
+  }
+  next[key] = value;
+  recordSize.set(next, count + 1);
+  return next;
+}
 
 /**
  * A routine's background run holds no conversation: the events that say so (`background: true`)
@@ -549,7 +580,7 @@ function backgroundRun(state: StreamsState, event: StreamEvent): StreamsState | 
   // Announced at post time (no run yet): no "pensando…" for it either.
   if (!runId || state.background?.[runId]) return state;
   const { [runId]: _row, ...runs } = state.runs;
-  return { ...state, runs, background: { ...state.background, [runId]: true } };
+  return { ...state, runs, background: cappedRecord(state.background ?? {}, runId, true, MAX_FINISHED_RUNS) };
 }
 
 export function applyChannelEvent(state: StreamsState, event: StreamEvent, now = Date.now()): StreamsState {
@@ -880,7 +911,7 @@ function applyEvent(state: StreamsState, event: StreamEvent, now: number): Strea
 
 function finish(state: StreamsState, runId: string): StreamsState {
   const { [runId]: _done, ...runs } = state.runs;
-  return { ...state, runs, finished: { ...state.finished, [runId]: Date.now() } };
+  return { ...state, runs, finished: cappedRecord(state.finished, runId, Date.now(), MAX_FINISHED_RUNS) };
 }
 
 /**
