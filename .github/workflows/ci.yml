@@ -444,7 +444,11 @@ jobs:
           key: bun-web-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('bun.lock') }}
           restore-keys: bun-web-${{ runner.os }}-${{ runner.arch }}-
       - &install-web
-        run: bun install --frozen-lockfile --filter '!@dougbot/mobile' --filter '!@dougbot/desktop'
+        run: |
+          bun install --frozen-lockfile --filter '!@dougbot/mobile' --filter '!@dougbot/desktop'
+          # `apps/web/test/proposed-routine-cron.test.ts` imports `apps/mobile/src/features/routines/rule.ts`,
+          # which only uses `@dougbot/*` workspace packages; link them without installing Expo/React Native.
+          mkdir -p apps/mobile/node_modules && ln -sfn ../../web/node_modules/@dougbot apps/mobile/node_modules/@dougbot
       - name: Test (web and design system)
         timeout-minutes: 20
         # The preload saves every screen the tests reach, for the geometry check below. It costs a few percent.
@@ -517,7 +521,8 @@ jobs:
           path: ~/.bun/install/cache
           key: bun-apps-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('bun.lock') }}
           restore-keys: bun-apps-${{ runner.os }}-${{ runner.arch }}-
-      - run: bun install --frozen-lockfile --filter '@dougbot/mobile' --filter '@dougbot/desktop' --filter '@dougbot/ui'
+      # Include `@dougbot/server` because `apps/mobile/test/features/app-links.test.ts` imports `apps/server/src/app-links.ts`.
+      - run: bun install --frozen-lockfile --filter '@dougbot/mobile' --filter '@dougbot/desktop' --filter '@dougbot/ui' --filter '@dougbot/server'
       - name: Test (phone and desktop apps)
         # 4,016 tests took 4m23s on GitHub's runner. Keep the individual test timeouts below.
         timeout-minutes: 10
