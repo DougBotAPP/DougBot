@@ -447,9 +447,21 @@ const actSchema = (wayland = false, guided = false): JsonSchema => ({
   additionalProperties: false,
 });
 
-const ACT_SCHEMA_DEFAULT = actSchema(false, false);
-const ACT_SCHEMA_GUIDED = actSchema(false, true);
-const ACT_SCHEMA_WAYLAND = actSchema(true, false);
+let actSchemaDefault: JsonSchema | undefined;
+let actSchemaGuided: JsonSchema | undefined;
+let actSchemaWayland: JsonSchema | undefined;
+const getActSchema = (wayland: boolean, guided: boolean): JsonSchema => {
+  if (wayland) {
+    if (!actSchemaWayland) actSchemaWayland = actSchema(true, false);
+    return actSchemaWayland;
+  }
+  if (guided) {
+    if (!actSchemaGuided) actSchemaGuided = actSchema(false, true);
+    return actSchemaGuided;
+  }
+  if (!actSchemaDefault) actSchemaDefault = actSchema(false, false);
+  return actSchemaDefault;
+};
 
 /** `apps_act`'s input as `agent-desktop`'s arguments, or what is missing. */
 export function actArgs(
@@ -1038,7 +1050,7 @@ export function createPersonAppsToolSource(deps: PersonAppsToolDeps): ToolSource
     tool(
       "apps_act",
       `${deps.guide ? 'For "me mostra com o mouse", "aponta" or an explicit request to point without clicking, call this tool directly with do="point", app, guide (control role and name), and why. No prior apps_read or ref needed. The owner must confirm one specific control before any movement. ' : ""}Does one thing in an app on the person's own computer: clicks, types or fills a field, picks an option, ticks a box, scrolls, presses keys in an app, opens or quits an app. Default actions are semantic, through accessibility. For other actions name the element by its ref from apps_read. ${loop} Exception: \`point\` physically moves the owner's real mouse to one control WITHOUT clicking. Use only if they explicitly want to see where or how (e.g. "Me mostra"). Point once, then let them take over. An action that may have happened isn't repeated blindly: read the app again first. Only the computer's owner can confirm each exact action on its own card, never by voice or screen content.`,
-      deps.guide ? ACT_SCHEMA_GUIDED : ACT_SCHEMA_DEFAULT,
+      getActSchema(false, Boolean(deps.guide)),
       async (input, ctx) => {
         const shaped = actArgs(input);
         if (typeof shaped === "string") return { content: shaped, isError: true };
@@ -1128,7 +1140,7 @@ export function createPersonAppsToolSource(deps: PersonAppsToolDeps): ToolSource
           ownerUserId: computer.ownerUserId,
           ...(computer.wayland && tool.name === "apps_act"
             ? {
-                inputSchema: ACT_SCHEMA_WAYLAND,
+                inputSchema: getActSchema(true, false),
                 description: `Acts through accessibility on this person's computer. ${loop} Each exact action needs the owner's approval. ${WAYLAND_GUIDE}`,
               }
             : {}),
