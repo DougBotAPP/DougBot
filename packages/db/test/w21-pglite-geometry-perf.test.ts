@@ -14,13 +14,14 @@ import {
 import { templateEntries } from "./template-fs";
 
 const ROOT = resolve(import.meta.dir, "../../..");
+const isServerDb = Boolean(process.env.TEST_DATABASE_URL);
 
 afterAll(async () => {
   await closePooledTestDatabase();
 });
 
 describe("PGlite template WAL pruning and fast single-instance reuse", () => {
-  test("cached template archive strips dead pg_wal segments and stays under 55 MB", async () => {
+  test.skipIf(isServerDb)("cached template archive strips dead pg_wal segments and stays under 55 MB", async () => {
     const ctx = await createTestDatabase();
     await ctx.close();
     const tarPath = templateCachePath();
@@ -73,111 +74,117 @@ describe("PGlite template WAL pruning and fast single-instance reuse", () => {
     expect(parsed[1]?.data?.[248]).toBe(0xcd);
   });
 
-  test("sequential reuse isolates data across public tables, partitions, and session GUCs", async () => {
-    const first = await createTestDatabase();
-    try {
-      const [org] = await first.db.insert(schema.organizations).values({ name: "Alpha" }).returning();
-      if (!org) throw new Error("missing org");
-      const [channel] = await first.db.insert(schema.channels).values({ orgId: org.id, name: "general" }).returning();
-      if (!channel) throw new Error("missing channel");
-      await first.db.insert(schema.messages).values([
-        { orgId: org.id, channelId: channel.id, authorType: "person", body: "current" },
-        {
-          orgId: org.id,
-          channelId: channel.id,
-          authorType: "person",
-          body: "default-partition",
-          createdAt: new Date("2001-01-01T00:00:00Z"),
-        },
-      ]);
-      await first.db.execute(sql`SET timezone = 'Pacific/Honolulu'`);
-      const [tz] = rowsOf<{ tz: string }>(await first.db.execute(sql`SELECT current_setting('TimeZone') AS tz`));
-      expect(tz?.tz).toBe("Pacific/Honolulu");
-    } finally {
-      await first.close();
-    }
-
-    const second = await createTestDatabase();
-    try {
-      expect(await second.db.select().from(schema.organizations)).toEqual([]);
-      expect(await second.db.select().from(schema.channels)).toEqual([]);
-      expect(await second.db.select().from(schema.messages)).toEqual([]);
-      const [tz] = rowsOf<{ tz: string }>(await second.db.execute(sql`SELECT current_setting('TimeZone') AS tz`));
-      expect(tz?.tz).not.toBe("Pacific/Honolulu");
-      // Same underlying PGlite instance reused when no DDL/LISTEN occurred.
-      expect(second.pglite).toBe(first.pglite);
-    } finally {
-      await second.close();
-    }
-  });
-
-  test("DDL, partition creation, drizzle metadata changes, temp tables, and LISTEN force fresh instances", async () => {
-    // 1. Direct DDL (`CREATE TABLE`)
-    const ddlDb = await createTestDatabase();
-    try {
-      await ddlDb.db.execute(sql`CREATE TABLE scratch_only_here (id int)`);
-    } finally {
-      await ddlDb.close();
-    }
-    const afterDdl = await createTestDatabase();
-    try {
-      expect(afterDdl.pglite).not.toBe(ddlDb.pglite);
-      const [found] = rowsOf<{ reg: string | null }>(
-        await afterDdl.db.execute(sql`SELECT to_regclass('public.scratch_only_here')::text AS reg`),
-      );
-      expect(found?.reg).toBeNull();
-    } finally {
-      await afterDdl.close();
-    }
-
-    // 2. DDL inside a stored function (`ensureMessagePartitions`)
-    const partDb = await createTestDatabase();
-    try {
-      expect(await ensureMessagePartitions(partDb.db, 3)).toBe(1);
-    } finally {
-      await partDb.close();
-    }
-    const afterPart = await createTestDatabase();
-    try {
-      expect(afterPart.pglite).not.toBe(partDb.pglite);
-      expect(await ensureMessagePartitions(afterPart.db, 3)).toBe(1);
-    } finally {
-      await afterPart.close();
-    }
-
-    // 3. `drizzle.__extra_schema` mutation
-    const extraDb = await createTestDatabase();
-    try {
-      await applyExtraSchema(extraDb.db, "mutated-journal-hash", { statements: [] });
-    } finally {
-      await extraDb.close();
-    }
-    const afterExtra = await createTestDatabase();
-    try {
-      expect(afterExtra.pglite).not.toBe(extraDb.pglite);
-    } finally {
-      await afterExtra.close();
-    }
-
-    // 4. `LISTEN` taints and never leaks callbacks
-    const listenDb = await createTestDatabase();
-    try {
-      if (listenDb.pglite) {
-        const unsub = await listenDb.pglite.listen("w21_test_chan", () => {});
-        await unsub();
+  test.skipIf(isServerDb)(
+    "sequential reuse isolates data across public tables, partitions, and session GUCs",
+    async () => {
+      const first = await createTestDatabase();
+      try {
+        const [org] = await first.db.insert(schema.organizations).values({ name: "Alpha" }).returning();
+        if (!org) throw new Error("missing org");
+        const [channel] = await first.db.insert(schema.channels).values({ orgId: org.id, name: "general" }).returning();
+        if (!channel) throw new Error("missing channel");
+        await first.db.insert(schema.messages).values([
+          { orgId: org.id, channelId: channel.id, authorType: "person", body: "current" },
+          {
+            orgId: org.id,
+            channelId: channel.id,
+            authorType: "person",
+            body: "default-partition",
+            createdAt: new Date("2001-01-01T00:00:00Z"),
+          },
+        ]);
+        await first.db.execute(sql`SET timezone = 'Pacific/Honolulu'`);
+        const [tz] = rowsOf<{ tz: string }>(await first.db.execute(sql`SELECT current_setting('TimeZone') AS tz`));
+        expect(tz?.tz).toBe("Pacific/Honolulu");
+      } finally {
+        await first.close();
       }
-    } finally {
-      await listenDb.close();
-    }
-    const afterListen = await createTestDatabase();
-    try {
-      expect(afterListen.pglite).not.toBe(listenDb.pglite);
-    } finally {
-      await afterListen.close();
-    }
-  });
 
-  test("concurrent databases stay isolated and double close tracks open count cleanly", async () => {
+      const second = await createTestDatabase();
+      try {
+        expect(await second.db.select().from(schema.organizations)).toEqual([]);
+        expect(await second.db.select().from(schema.channels)).toEqual([]);
+        expect(await second.db.select().from(schema.messages)).toEqual([]);
+        const [tz] = rowsOf<{ tz: string }>(await second.db.execute(sql`SELECT current_setting('TimeZone') AS tz`));
+        expect(tz?.tz).not.toBe("Pacific/Honolulu");
+        // Same underlying PGlite instance reused when no DDL/LISTEN occurred.
+        expect(second.pglite).toBe(first.pglite);
+      } finally {
+        await second.close();
+      }
+    },
+  );
+
+  test.skipIf(isServerDb)(
+    "DDL, partition creation, drizzle metadata changes, temp tables, and LISTEN force fresh instances",
+    async () => {
+      // 1. Direct DDL (`CREATE TABLE`)
+      const ddlDb = await createTestDatabase();
+      try {
+        await ddlDb.db.execute(sql`CREATE TABLE scratch_only_here (id int)`);
+      } finally {
+        await ddlDb.close();
+      }
+      const afterDdl = await createTestDatabase();
+      try {
+        expect(afterDdl.pglite).not.toBe(ddlDb.pglite);
+        const [found] = rowsOf<{ reg: string | null }>(
+          await afterDdl.db.execute(sql`SELECT to_regclass('public.scratch_only_here')::text AS reg`),
+        );
+        expect(found?.reg).toBeNull();
+      } finally {
+        await afterDdl.close();
+      }
+
+      // 2. DDL inside a stored function (`ensureMessagePartitions`)
+      const partDb = await createTestDatabase();
+      try {
+        expect(await ensureMessagePartitions(partDb.db, 3)).toBe(1);
+      } finally {
+        await partDb.close();
+      }
+      const afterPart = await createTestDatabase();
+      try {
+        expect(afterPart.pglite).not.toBe(partDb.pglite);
+        expect(await ensureMessagePartitions(afterPart.db, 3)).toBe(1);
+      } finally {
+        await afterPart.close();
+      }
+
+      // 3. `drizzle.__extra_schema` mutation
+      const extraDb = await createTestDatabase();
+      try {
+        await applyExtraSchema(extraDb.db, "mutated-journal-hash", { statements: [] });
+      } finally {
+        await extraDb.close();
+      }
+      const afterExtra = await createTestDatabase();
+      try {
+        expect(afterExtra.pglite).not.toBe(extraDb.pglite);
+      } finally {
+        await afterExtra.close();
+      }
+
+      // 4. `LISTEN` taints and never leaks callbacks
+      const listenDb = await createTestDatabase();
+      try {
+        if (listenDb.pglite) {
+          const unsub = await listenDb.pglite.listen("w21_test_chan", () => {});
+          await unsub();
+        }
+      } finally {
+        await listenDb.close();
+      }
+      const afterListen = await createTestDatabase();
+      try {
+        expect(afterListen.pglite).not.toBe(listenDb.pglite);
+      } finally {
+        await afterListen.close();
+      }
+    },
+  );
+
+  test.skipIf(isServerDb)("concurrent databases stay isolated and double close tracks open count cleanly", async () => {
     const beforeOpen = openTestDatabases().count;
     const [a, b] = await Promise.all([createTestDatabase(), createTestDatabase()]);
     try {
@@ -194,24 +201,27 @@ describe("PGlite template WAL pruning and fast single-instance reuse", () => {
     expect(openTestDatabases().count).toBe(beforeOpen);
   });
 
-  test("10 sequential database lifecycles with writes complete in under 1 second via reuse", async () => {
-    // Ensure warm instance is in the pool.
-    const warm = await createTestDatabase();
-    await warm.close();
+  test.skipIf(isServerDb)(
+    "10 sequential database lifecycles with writes complete in under 1 second via reuse",
+    async () => {
+      // Ensure warm instance is in the pool.
+      const warm = await createTestDatabase();
+      await warm.close();
 
-    const start = performance.now();
-    for (let i = 0; i < 10; i++) {
-      const ctx = await createTestDatabase();
-      try {
-        expect(await ctx.db.select().from(schema.organizations)).toEqual([]);
-        await ctx.db.insert(schema.organizations).values({ name: `Bench ${i}` });
-      } finally {
-        await ctx.close();
+      const start = performance.now();
+      for (let i = 0; i < 10; i++) {
+        const ctx = await createTestDatabase();
+        try {
+          expect(await ctx.db.select().from(schema.organizations)).toEqual([]);
+          await ctx.db.insert(schema.organizations).values({ name: `Bench ${i}` });
+        } finally {
+          await ctx.close();
+        }
       }
-    }
-    const elapsedMs = performance.now() - start;
-    expect(elapsedMs).toBeLessThan(1_000);
-  });
+      const elapsedMs = performance.now() - start;
+      expect(elapsedMs).toBeLessThan(1_000);
+    },
+  );
 });
 
 describe("geometry harness and Dockerfile optimizations", () => {
