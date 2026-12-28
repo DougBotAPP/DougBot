@@ -14,7 +14,7 @@ import { errorCode, errorText } from "@dougbot/client/lib/errors";
 import { formatShortDate, joinNames } from "@dougbot/client/lib/format";
 import { settingUp } from "@dougbot/client/lib/guards";
 import { typedCode } from "@dougbot/client/lib/join-requests";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ActivityIndicator, ScrollView, StyleSheet, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -83,9 +83,6 @@ export function DeleteAccountScreen({ onClose }: { onClose?: () => void } = {}) 
   const legacy = plan.isError && preflightMissing(plan.error);
   const proof = legacy ? null : deletionProof(config, me?.user.hasPassword);
   const blockers = plan.data?.soleOwner ?? [];
-  const left = sent ? Math.max(0, sent.resendAt - Date.now()) : 0;
-  // A repaint every second while the countdown runs; the time itself is read just above.
-  useNow(left > 0 ? 1000 : 60_000);
   const toSend = proof ? proofToSend(proof, { sent: sent !== null, code, password }) : null;
   const ready = toSend === null || toSend.ready;
   const notes = workspaceNotes(t, i18n.language, me?.organizations ?? []);
@@ -360,13 +357,11 @@ export function DeleteAccountScreen({ onClose }: { onClose?: () => void } = {}) 
                 <Text variant="small" tone="muted">
                   {t("proof.sent", { email: sent.email })}
                 </Text>
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  label={left > 0 ? t("proof.resendIn", { time: formatTimeLeft(left) }) : t("proof.resend")}
-                  disabled={left > 0 || busy}
-                  loading={sending}
-                  onPress={() => void sendCode()}
+                <ResendCodeButton
+                  resendAt={sent.resendAt}
+                  busy={busy}
+                  sending={sending}
+                  onResend={() => void sendCode()}
                 />
               </View>
             ) : null}
@@ -402,6 +397,62 @@ export function DeleteAccountScreen({ onClose }: { onClose?: () => void } = {}) 
         )}
       </ScrollView>
     </View>
+  );
+}
+
+/** Isolated resend countdown leaf: ticks at 1s only while cooling down, zero timers once ready. */
+function ResendCodeButton({
+  resendAt,
+  busy,
+  sending,
+  onResend,
+}: {
+  resendAt: number;
+  busy: boolean;
+  sending: boolean;
+  onResend: () => void;
+}) {
+  const { t } = useTranslation();
+  const [waiting, setWaiting] = useState(() => resendAt > Date.now());
+  useEffect(() => {
+    setWaiting(resendAt > Date.now());
+  }, [resendAt]);
+  if (waiting) {
+    return (
+      <ResendCodeTick resendAt={resendAt} sending={sending} onResend={onResend} onDone={() => setWaiting(false)} />
+    );
+  }
+  return (
+    <Button variant="ghost" size="sm" label={t("proof.resend")} disabled={busy} loading={sending} onPress={onResend} />
+  );
+}
+
+function ResendCodeTick({
+  resendAt,
+  sending,
+  onResend,
+  onDone,
+}: {
+  resendAt: number;
+  sending: boolean;
+  onResend: () => void;
+  onDone: () => void;
+}) {
+  const { t } = useTranslation();
+  const now = useNow(1000);
+  const left = Math.max(0, resendAt - now);
+  useEffect(() => {
+    if (left === 0) onDone();
+  }, [left, onDone]);
+  return (
+    <Button
+      variant="ghost"
+      size="sm"
+      label={left > 0 ? t("proof.resendIn", { time: formatTimeLeft(left) }) : t("proof.resend")}
+      disabled
+      loading={sending}
+      onPress={onResend}
+    />
   );
 }
 

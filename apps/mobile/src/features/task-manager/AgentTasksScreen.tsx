@@ -8,7 +8,7 @@ import {
   taskTime,
   taskTitle,
 } from "@dougbot/client/lib/task-manager";
-import { memo } from "react";
+import { memo, useMemo } from "react";
 import { useTranslation } from "react-i18next";
 import { Alert, Pressable, RefreshControl, StyleSheet, View } from "react-native";
 import Animated, { LayoutAnimationConfig } from "react-native-reanimated";
@@ -44,19 +44,24 @@ export function AgentTasksScreen({ agentId, from }: { agentId: string; from: Pla
 function AgentTasks({ agentId, from }: { agentId: string; from: Place | null }) {
   const { t } = useTranslation();
   const dir = useDirectory();
-  const now = useNow(10_000);
   const { stopping, stop } = useStopper();
   const { view, doneToday, query } = useAgentTasks(agentId, { here: from, stopping });
   const pull = usePullRefresh(query.refetch);
   // Tasks that start or end while the person watches fade, and the rest slide into place on the open spring.
   const moves = useOpenMotion();
-  const fade = { entering: moves.in, exiting: moves.out };
+  const fade = useMemo(() => ({ entering: moves.in, exiting: moves.out }), [moves.in, moves.out]);
   const layout = moves.slide;
   const name = dir.nameOf({ type: "agent", id: agentId }) || t("channel.unknownAgent");
-  const rows = view?.rows ?? [];
+  const rows = view?.rows;
   const hidden = hiddenCount(query.data?.hidden, agentId);
-  const stoppable = view?.stoppable ?? [];
-  const helpers = helpersOf(rows.map((r) => r.task).filter((task) => stoppable.includes(task.runId)));
+  const stoppable = view?.stoppable;
+  const tasks = useMemo(() => (rows ? rows.map((r) => r.task) : []), [rows]);
+  const helpers = useMemo(() => {
+    if (!stoppable?.length || !tasks.length) return 0;
+    const stoppableSet = new Set(stoppable);
+    return helpersOf(tasks.filter((task) => stoppableSet.has(task.runId)));
+  }, [tasks, stoppable]);
+  const stoppableIds = stoppable ?? [];
   const summary =
     [
       view && view.working > 0 ? t("taskManager.working", { count: view.working }) : null,
@@ -70,16 +75,16 @@ function AgentTasks({ agentId, from }: { agentId: string; from: Place | null }) 
     Alert.alert(
       helpers > 0
         ? t("taskManager.confirm.chainTitle", { name, count: helpers })
-        : t("taskManager.confirm.title", { name, count: stoppable.length }),
+        : t("taskManager.confirm.title", { name, count: stoppableIds.length }),
       helpers > 0 ? t("taskManager.confirm.chainBody") : t("taskManager.confirm.body", agentGrammar(name)),
       [
         { text: t("common.cancel"), style: "cancel" },
         {
-          text: t("taskManager.confirm.stop", { count: stoppable.length }),
+          text: t("taskManager.confirm.stop", { count: stoppableIds.length }),
           style: "destructive",
           onPress: () => {
             haptics.medium();
-            stop(stoppable, undefined, helpers > 0);
+            stop(stoppableIds, undefined, helpers > 0);
           },
         },
       ],
@@ -105,15 +110,8 @@ function AgentTasks({ agentId, from }: { agentId: string; from: Place | null }) 
             <Text variant="subhead" tone="muted" style={styles.summary}>
               {summary}
             </Text>
-            {view ? (
-              <>
-                <WaitLines tasks={rows.map((r) => r.task)} now={now} />
-                {rows.map(({ task, here }, i) => (
-                  <Animated.View key={task.runId} {...fade} layout={layout}>
-                    <TaskRow task={task} here={here} state={rowState(task, stopping)} now={now} divider={i > 0} />
-                  </Animated.View>
-                ))}
-              </>
+            {view && rows ? (
+              <AgentTaskList rows={rows} tasks={tasks} stopping={stopping} fade={fade} layout={layout} />
             ) : (
               <EmptyState
                 size="panel"
@@ -124,7 +122,7 @@ function AgentTasks({ agentId, from }: { agentId: string; from: Place | null }) 
             )}
             <View style={styles.actions}>
               <ActionRow label={t("taskManager.actions.openManager")} onPress={() => router.push("/task-manager")} />
-              {stoppable.length > 1 ? (
+              {stoppableIds.length > 1 ? (
                 <ActionRow label={t("taskManager.actions.stopAll")} danger divider onPress={askStopAll} />
               ) : null}
             </View>
@@ -132,6 +130,33 @@ function AgentTasks({ agentId, from }: { agentId: string; from: Place | null }) 
         </Animated.View>
       )}
     </PushedLargeTitle>
+  );
+}
+
+/** Ticking list subtree: only mounted when the agent has active rows, so empty states never subscribe to `useNow`. */
+function AgentTaskList({
+  rows,
+  tasks,
+  stopping,
+  fade,
+  layout,
+}: {
+  rows: readonly { task: ManagedTask; here: boolean }[];
+  tasks: ManagedTask[];
+  stopping: ReadonlySet<string>;
+  fade: { entering: ReturnType<typeof useOpenMotion>["in"]; exiting: ReturnType<typeof useOpenMotion>["out"] };
+  layout: ReturnType<typeof useOpenMotion>["slide"];
+}) {
+  const now = useNow(10_000);
+  return (
+    <>
+      <WaitLines tasks={tasks} now={now} />
+      {rows.map(({ task, here }, i) => (
+        <Animated.View key={task.runId} {...fade} layout={layout}>
+          <TaskRow task={task} here={here} state={rowState(task, stopping)} now={now} divider={i > 0} />
+        </Animated.View>
+      ))}
+    </>
   );
 }
 

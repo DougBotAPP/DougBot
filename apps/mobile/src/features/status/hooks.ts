@@ -1,6 +1,7 @@
 import {
   type AgentStatus,
   type AgentWork,
+  type Channel,
   type MemberPresence,
   type MemberStatus,
   type Person,
@@ -24,9 +25,10 @@ import {
   type LIMIT_ICON,
 } from "@dougbot/client/lib/presence";
 import type { TFunction } from "i18next";
-import { useMemo } from "react";
+import { useCallback, useMemo, useSyncExternalStore } from "react";
 import { useTranslation } from "react-i18next";
-import { useDirectory, useMeId, useNow, useOrgId } from "../shared/hooks";
+import { AppState } from "react-native";
+import { createClockHub, useDirectory, useMeId, useOrgId } from "../shared/hooks";
 import { lineText, personLine } from "./logic";
 
 /**
@@ -63,12 +65,47 @@ type PresenceInputs = [
 
 const presences = new Map<string, { inputs: PresenceInputs; presence: PresenceOf }>();
 
+const personMapCache = new WeakMap<readonly Person[], Map<string, Person>>();
+function personMapOf(people: readonly Person[] | undefined): Map<string, Person> | null {
+  if (!people) return null;
+  let map = personMapCache.get(people);
+  if (!map) {
+    map = new Map(people.map((p) => [p.userId, p]));
+    personMapCache.set(people, map);
+  }
+  return map;
+}
+
+const channelNameMapCache = new WeakMap<readonly Channel[], Map<string, string>>();
+function channelNameMapOf(channels: readonly Channel[] | undefined): Map<string, string> | null {
+  if (!channels) return null;
+  let map = channelNameMapCache.get(channels);
+  if (!map) {
+    map = new Map(channels.map((c) => [c.id, c.name]));
+    channelNameMapCache.set(channels, map);
+  }
+  return map;
+}
+
+const workClock = createClockHub({
+  now: () => Date.now(),
+  setInterval: (fn, ms) => setInterval(fn, ms),
+  clearInterval: (timer) => clearInterval(timer as ReturnType<typeof setInterval>),
+  active: () => AppState.currentState === "active",
+  watchActive: (listener) => {
+    AppState.addEventListener("change", (state) => listener(state === "active"));
+  },
+});
+
+const noop = () => {};
+const idleNow = () => 0;
+
 function buildPresence([, peopleData, agentsData, aiData, t, language]: PresenceInputs): PresenceOf {
-  const byUser = new Map((peopleData ?? []).map((p) => [p.userId, p]));
+  const byUser = personMapOf(peopleData);
   const byAgent = new Map((agentsData ?? []).map((a) => [a.agentId, a]));
   return {
     person: (userId) => {
-      const p = byUser.get(userId);
+      const p = byUser?.get(userId);
       return p ? { presence: p.presence, status: p.status } : null;
     },
     agent: (agentId) => {
@@ -116,15 +153,22 @@ export function useAgentWorkLine(agentId: string | null | undefined, here?: stri
   const dir = useDirectory();
   const channels = useChannels(orgId).data;
   const work = usePresenceOf().agent(agentId ?? "")?.work ?? null;
-  const now = useNow(WORK_TICK_MS);
-  return agentId
+  const active = Boolean(agentId && work);
+  const subscribe = useCallback(
+    (listener: () => void) => (active ? workClock.subscribe(WORK_TICK_MS, listener) : noop),
+    [active],
+  );
+  const read = useCallback(() => (active ? workClock.read(WORK_TICK_MS) : 0), [active]);
+  const now = useSyncExternalStore(subscribe, read, idleNow);
+  const channelNames = channelNameMapOf(channels);
+  return active
     ? workLine(
         t,
         i18n.language,
         work,
         {
           agentName: (id) => dir.agentById.get(id)?.name,
-          channelName: (id) => channels?.find((c) => c.id === id)?.name,
+          channelName: (id) => channelNames?.get(id),
           here: here ?? null,
         },
         now,
@@ -137,7 +181,7 @@ export function useMyPerson(): Person | undefined {
   const orgId = useOrgId();
   const meId = useMeId();
   const people = usePeople(orgId);
-  return meId ? people.data?.find((p) => p.userId === meId) : undefined;
+  return meId ? personMapOf(people.data)?.get(meId) : undefined;
 }
 
 /**
@@ -189,6 +233,7 @@ export function useAgentProfileStatus(agentId: string, name: string): AgentProfi
   const shown = usePresenceOf().agent(agentId);
   if (!shown) return null;
   const key = agentWhyKey(shown.presence, shown.noAi);
+  const channelNames = channelNameMapOf(channels);
   const why = key
     ? t(`presence.agentWhy.${key}`)
     : workDetail(
@@ -196,7 +241,7 @@ export function useAgentProfileStatus(agentId: string, name: string): AgentProfi
         shown.work,
         {
           agentName: (id) => dir.agentById.get(id)?.name,
-          channelName: (id) => channels?.find((c) => c.id === id)?.name,
+          channelName: (id) => channelNames?.get(id),
         },
         i18n.language,
       );

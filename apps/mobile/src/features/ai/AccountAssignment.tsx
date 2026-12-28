@@ -5,7 +5,7 @@ import { errorText } from "@dougbot/client/lib/errors";
 import { namesText } from "@dougbot/client/lib/format";
 import { shownName } from "@dougbot/client/lib/shown-name";
 import { usePreventRemove } from "expo-router";
-import { useRef } from "react";
+import { useMemo, useRef } from "react";
 import { useTranslation } from "react-i18next";
 import { ActivityIndicator, ScrollView, StyleSheet, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -37,6 +37,7 @@ export function AccountAssignment({
     onClose();
   });
   const { account, canPick, many, ids, saving, limit, loading, unavailable } = assignment;
+  const selectedIds = useMemo(() => new Set(ids), [ids]);
   usePreventRemove(saving, ({ repeat }) => {
     if (leaving.current) repeat();
   });
@@ -115,7 +116,7 @@ export function AccountAssignment({
             {assignment.visible.length ? (
               <GroupedList>
                 {assignment.visible.map((agent) => {
-                  const checked = ids.includes(agent.agentId);
+                  const checked = selectedIds.has(agent.agentId);
                   return (
                     <GroupedRow
                       key={agent.agentId}

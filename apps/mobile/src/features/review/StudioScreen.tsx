@@ -4,7 +4,7 @@ import type { StudioApi, StudioProject } from "@dougbot/ui/app-api";
 import { matchesWords } from "@dougbot/ui/search";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useIsFocused } from "expo-router";
-import { useState } from "react";
+import { useDeferredValue, useMemo, useState } from "react";
 import { RefreshControl, View } from "react-native";
 import { useOrg } from "@/providers/org";
 import { Button, Chip, GroupedHeader, GroupedList, GroupedRow, SearchField, SkeletonList, Text } from "@/ui";
@@ -74,8 +74,12 @@ function StudioHome({
   const focused = useIsFocused();
   const reviews = useVideoReviews(orgId, focused);
   const [query, setQuery] = useState("");
+  const deferredQuery = useDeferredValue(query);
   const [limit, setLimit] = useState(8);
-  const films = reviews.data?.filter((r) => r.medium === "video" && r.artifactId && r.status !== "archived") ?? [];
+  const films = useMemo(
+    () => reviews.data?.filter((r) => r.medium === "video" && r.artifactId && r.status !== "archived") ?? [],
+    [reviews.data],
+  );
   const projects = useQuery({
     queryKey,
     queryFn: () => studio.list(orgId),
@@ -86,9 +90,12 @@ function StudioHome({
   const pull = usePullRefresh(async () => {
     await Promise.all([projects.refetch(), reviews.refetch()]);
   });
-  const find = (r: { title: string; client: string }) => matchesWords(`${r.title} ${r.client}`, query);
-  const videos = films.filter(find);
-  const rows = projects.data?.filter(find) ?? [];
+  const { videos, rows } = useMemo(() => {
+    const trimmed = deferredQuery.trim();
+    if (!trimmed) return { videos: films, rows: projects.data ?? [] };
+    const find = (r: { title: string; client: string }) => matchesWords(`${r.title} ${r.client}`, trimmed);
+    return { videos: films.filter(find), rows: projects.data?.filter(find) ?? [] };
+  }, [films, projects.data, deferredQuery]);
   const more = videos.length > limit || rows.length > limit;
   return (
     <PushedLargeTitle

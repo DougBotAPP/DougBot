@@ -37,14 +37,15 @@ export function closeEditRoles() {
   set(null);
 }
 
+const subscribe = (listener: () => void) => {
+  listeners.add(listener);
+  return () => {
+    listeners.delete(listener);
+  };
+};
+
+const currentPick = (): EditRolesPick | null => current;
+
 export function useEditRolesPick(): EditRolesPick | null {
-  return useSyncExternalStore(
-    (listener) => {
-      listeners.add(listener);
-      return () => {
-        listeners.delete(listener);
-      };
-    },
-    () => current,
-  );
+  return useSyncExternalStore(subscribe, currentPick, currentPick);
 }

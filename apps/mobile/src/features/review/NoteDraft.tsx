@@ -13,7 +13,7 @@ import {
 import { errorText } from "@dougbot/client/lib/errors";
 import { Image } from "expo-image";
 import * as ImagePicker from "expo-image-picker";
-import { useEffect, useRef, useState } from "react";
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ActivityIndicator, Pressable, StyleSheet, TextInput, View } from "react-native";
 import { Button, Icon, Text, useFieldText, useToast } from "@/ui";
@@ -226,6 +226,10 @@ export function NoteDraft({
     }
   };
 
+  const removeItem = useCallback((key: string) => {
+    setItems((all) => all.filter((x) => x.key !== key));
+  }, []);
+
   const at = design
     ? draft.page === null || draft.page === undefined
       ? w.design.wholeTitle
@@ -333,32 +337,13 @@ export function NoteDraft({
       {items.length > 0 ? (
         <View style={styles.items}>
           {items.map((i) => (
-            <View key={i.key} style={[styles.item, { backgroundColor: c.sunken }]}>
-              {i.type === "file" && i.image ? (
-                <Image source={{ uri: i.uri }} style={styles.thumb} contentFit="cover" />
-              ) : (
-                <View style={[styles.thumb, styles.icon, { backgroundColor: c.plate }]}>
-                  <Icon name={i.type === "link" ? "link" : "play"} size={16} color={c.muted} />
-                </View>
-              )}
-              <Text variant="footnote" numberOfLines={1} style={styles.grow}>
-                {i.type === "link" ? i.url : i.name}
-              </Text>
-              {i.type === "file" && i.state === "up" ? <ActivityIndicator size="small" color={c.muted} /> : null}
-              {i.type === "file" && i.state === "failed" ? (
-                <Text variant="caption" tone="danger">
-                  {w.uploadFailed}
-                </Text>
-              ) : null}
-              <Pressable
-                onPress={() => setItems((all) => all.filter((x) => x.key !== i.key))}
-                accessibilityRole="button"
-                accessibilityLabel={w.removeAttachment}
-                hitSlop={10}
-              >
-                <Icon name="x" size={16} color={c.muted} />
-              </Pressable>
-            </View>
+            <DraftAttachmentRow
+              key={i.key}
+              item={i}
+              uploadFailedLabel={w.uploadFailed}
+              removeLabel={w.removeAttachment}
+              onRemove={removeItem}
+            />
           ))}
         </View>
       ) : null}
@@ -415,6 +400,53 @@ export function NoteDraft({
     </View>
   );
 }
+
+const DraftThumb = memo(function DraftThumb({ uri }: { uri: string }) {
+  const source = useMemo(() => ({ uri }), [uri]);
+  return <Image source={source} style={styles.thumb} contentFit="cover" recyclingKey={uri} transition={0} />;
+});
+
+const DraftAttachmentRow = memo(function DraftAttachmentRow({
+  item: i,
+  uploadFailedLabel,
+  removeLabel,
+  onRemove,
+}: {
+  item: Item;
+  uploadFailedLabel: string;
+  removeLabel: string;
+  onRemove: (key: string) => void;
+}) {
+  const c = useColors();
+  return (
+    <View style={[styles.item, { backgroundColor: c.sunken }]}>
+      {i.type === "file" && i.image ? (
+        <DraftThumb uri={i.uri} />
+      ) : (
+        <View style={[styles.thumb, styles.icon, { backgroundColor: c.plate }]}>
+          <Icon name={i.type === "link" ? "link" : "play"} size={16} color={c.muted} />
+        </View>
+      )}
+      <Text variant="footnote" numberOfLines={1} style={styles.grow}>
+        {i.type === "link" ? i.url : i.name}
+      </Text>
+      {i.type === "file" && i.state === "up" ? <ActivityIndicator size="small" color={c.muted} /> : null}
+      {i.type === "file" && i.state === "failed" ? (
+        <Text variant="caption" tone="danger">
+          {uploadFailedLabel}
+        </Text>
+      ) : null}
+      <Pressable
+        onPress={() => onRemove(i.key)}
+        accessibilityRole="button"
+        accessibilityLabel={removeLabel}
+        hitSlop={10}
+      >
+        <Icon name="x" size={16} color={c.muted} />
+      </Pressable>
+    </View>
+  );
+});
 
 const styles = StyleSheet.create({
   box: { borderRadius: 20, padding: 12, gap: 10 },

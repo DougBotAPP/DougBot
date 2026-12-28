@@ -170,7 +170,7 @@ export function useDougEyes({
     cancelAnimation(breath);
     autoLookX.value = 0;
     breath.value = 0;
-    if (!moving || paused) return;
+    if (!moving || paused || !inFront) return;
     const soft = Easing.inOut(Easing.sin);
     if (face === "thinking") {
       autoLookX.value = withSequence(
@@ -183,7 +183,7 @@ export function useDougEyes({
       cancelAnimation(autoLookX);
       cancelAnimation(breath);
     };
-  }, [moving, paused, face, autoLookX, breath]);
+  }, [moving, paused, inFront, face, autoLookX, breath]);
 
   const dLookX = drive?.lookX;
   const dLookY = drive?.lookY;

@@ -12,7 +12,7 @@ import {
   usageQueueWhere,
   usageQueueWho,
 } from "@dougbot/client/lib/usage-queue";
-import { type ReactNode, useState } from "react";
+import { memo, type ReactNode, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ActivityIndicator, Pressable, StyleSheet, View } from "react-native";
 import { Button, EmptyState, PixelOrbit, Segmented, Text } from "@/ui";
@@ -38,13 +38,11 @@ export type UsageQueueTab = "queued" | "skipped";
  * "skipped" from a skip.
  */
 export function UsageQueueSheet({ agentId, tab: initialTab = "queued" }: { agentId: string; tab?: UsageQueueTab }) {
-  const { t, i18n } = useTranslation();
+  const { t } = useTranslation();
   const orgId = useOrgId();
   const dir = useDirectory();
   const c = useColors();
-  const now = useNow(60_000);
   const q = useUsageQueue(orgId, agentId);
-  const [chosen, setChosen] = useState<UsageQueueTab>(initialTab);
   const agent = dir.anyAgent(agentId)?.name ?? t("channel.unknownAgent");
   if (!q.data)
     return q.isError ? (
@@ -60,8 +58,6 @@ export function UsageQueueSheet({ agentId, tab: initialTab = "queued" }: { agent
   const queue = q.data;
   const waiting = queue.rows.length + queue.hidden;
   const skipped = queue.closed.length;
-  // The switch only when both lists have something: otherwise the one that does.
-  const tab: UsageQueueTab = waiting === 0 ? "skipped" : skipped === 0 ? "queued" : chosen;
   // Behind the ⓘ: every account of its order at its limit (the title's time is the first reset), then who shares the line.
   const shared = [
     usageQueueChain(t, queue),
@@ -74,40 +70,114 @@ export function UsageQueueSheet({ agentId, tab: initialTab = "queued" }: { agent
     .filter(Boolean)
     .join(" ");
   const resuming = usageQueueResuming(queue);
-  const queuedList = (
+  if (waiting === 0 && skipped === 0) {
+    return <UsageQueueEmpty agentId={agentId} agent={agent} queue={queue} shared={shared} resuming={resuming} />;
+  }
+  return (
+    <UsageQueueContent
+      agentId={agentId}
+      agent={agent}
+      queue={queue}
+      shared={shared}
+      resuming={resuming}
+      initialTab={initialTab}
+    />
+  );
+}
+
+function UsageQueueEmpty({
+  agentId,
+  agent,
+  queue,
+  shared,
+  resuming,
+}: {
+  agentId: string;
+  agent: string;
+  queue: NonNullable<ReturnType<typeof useUsageQueue>["data"]>;
+  shared: string;
+  resuming: boolean;
+}) {
+  const { t, i18n } = useTranslation();
+  return (
     <>
-      <View>
-        {queue.rows.map((row, i) => (
-          <WaitingRow key={row.runId} n={i + 1} row={row} agentId={agentId} now={now} />
-        ))}
-        {queue.hidden > 0 ? (
-          <Text variant="footnote" tone="faint" style={styles.hidden}>
-            {t("usageQueue.hidden", { count: queue.hidden })}
-          </Text>
-        ) : null}
-      </View>
-      {queue.mayStopAll ? (
-        <View style={styles.owner}>
-          {usageQueueStoppable(queue) > 0 ? <StopAll agentId={agentId} count={usageQueueStoppable(queue)} /> : null}
-          <View style={styles.ghostActs}>
-            <Button
-              variant="ghost"
-              size="sm"
-              label={t("usageQueue.switchAi", agentGrammar(agent))}
-              onPress={() => openAgentAi(agentId)}
-            />
-          </View>
-        </View>
-      ) : null}
+      <SheetTitle
+        leading={
+          <OpensAgent agentId={agentId}>
+            <AgentFace agentId={agentId} size={32} mode={resuming ? "run" : queue.reason ? "sleep" : "idle"} />
+          </OpensAgent>
+        }
+        title={usageQueueTitle(t, i18n.language, agent, queue, new Date())}
+        hint={shared || undefined}
+      />
+      <EmptyState size="inline" title={t("usageQueue.empty")} />
     </>
   );
-  const skippedList = (
-    <View>
-      {queue.closed.map((row) => (
-        <SkippedRow key={row.runId} row={row} agentId={agentId} now={now} />
-      ))}
-    </View>
+}
+
+function UsageQueueContent({
+  agentId,
+  agent,
+  queue,
+  shared,
+  resuming,
+  initialTab,
+}: {
+  agentId: string;
+  agent: string;
+  queue: NonNullable<ReturnType<typeof useUsageQueue>["data"]>;
+  shared: string;
+  resuming: boolean;
+  initialTab: UsageQueueTab;
+}) {
+  const { t, i18n } = useTranslation();
+  const now = useNow(60_000);
+  const [chosen, setChosen] = useState<UsageQueueTab>(initialTab);
+  const waiting = queue.rows.length + queue.hidden;
+  const skipped = queue.closed.length;
+  // The switch only when both lists have something: otherwise the one that does.
+  const tab: UsageQueueTab = waiting === 0 ? "skipped" : skipped === 0 ? "queued" : chosen;
+  const queuedList = useMemo(
+    () => (
+      <>
+        <View>
+          {queue.rows.map((row, i) => (
+            <WaitingRow key={row.runId} n={i + 1} row={row} agentId={agentId} now={now} />
+          ))}
+          {queue.hidden > 0 ? (
+            <Text variant="footnote" tone="faint" style={styles.hidden}>
+              {t("usageQueue.hidden", { count: queue.hidden })}
+            </Text>
+          ) : null}
+        </View>
+        {queue.mayStopAll ? (
+          <View style={styles.owner}>
+            {usageQueueStoppable(queue) > 0 ? <StopAll agentId={agentId} count={usageQueueStoppable(queue)} /> : null}
+            <View style={styles.ghostActs}>
+              <Button
+                variant="ghost"
+                size="sm"
+                label={t("usageQueue.switchAi", agentGrammar(agent))}
+                onPress={() => openAgentAi(agentId)}
+              />
+            </View>
+          </View>
+        ) : null}
+      </>
+    ),
+    [queue, agentId, agent, now, t],
   );
+  const skippedList = useMemo(
+    () => (
+      <View>
+        {queue.closed.map((row) => (
+          <SkippedRow key={row.runId} row={row} agentId={agentId} now={now} />
+        ))}
+      </View>
+    ),
+    [queue.closed, agentId, now],
+  );
+  const measureKey = `${tab}:${queue.rows.length}:${queue.hidden}:${queue.closed.length}`;
   return (
     <>
       <SheetTitle
@@ -131,12 +201,11 @@ export function UsageQueueSheet({ agentId, tab: initialTab = "queued" }: { agent
           ]}
         />
       ) : null}
-      {waiting === 0 && skipped === 0 ? (
-        <EmptyState size="inline" title={t("usageQueue.empty")} />
-      ) : waiting > 0 && skipped > 0 ? (
+      {waiting > 0 && skipped > 0 ? (
         <SameHeight
           shown={tab === "queued" ? queuedList : skippedList}
           other={tab === "queued" ? skippedList : queuedList}
+          measureKey={measureKey}
         />
       ) : tab === "queued" ? (
         queuedList
@@ -148,23 +217,27 @@ export function UsageQueueSheet({ agentId, tab: initialTab = "queued" }: { agent
 }
 
 /**
- * The list shown, with the other laid out unseen under it: the sheet keeps the taller one's height, so its top stays
- * put between the two lists.
+ * The list shown, with the other measured once unseen under it: the sheet keeps the taller one's height, so its top
+ * stays put between the two lists without double-rendering the hidden list on every minute tick.
  */
-function SameHeight({ shown, other }: { shown: ReactNode; other: ReactNode }) {
-  const [minHeight, setMinHeight] = useState(0);
+function SameHeight({ shown, other, measureKey }: { shown: ReactNode; other: ReactNode; measureKey: string }) {
+  const [measured, setMeasured] = useState<{ key: string; height: number } | null>(null);
+  const minHeight = measured?.key === measureKey ? measured.height : 0;
+  const needsMeasure = measured?.key !== measureKey;
   return (
     <View style={[styles.lists, { minHeight }]}>
       {shown}
-      <View
-        style={[styles.lists, styles.unseen]}
-        pointerEvents="none"
-        accessibilityElementsHidden
-        importantForAccessibility="no-hide-descendants"
-        onLayout={(e) => setMinHeight(e.nativeEvent.layout.height)}
-      >
-        {other}
-      </View>
+      {needsMeasure ? (
+        <View
+          style={[styles.lists, styles.unseen]}
+          pointerEvents="none"
+          accessibilityElementsHidden
+          importantForAccessibility="no-hide-descendants"
+          onLayout={(e) => setMeasured({ key: measureKey, height: e.nativeEvent.layout.height })}
+        >
+          {other}
+        </View>
+      ) : null}
     </View>
   );
 }
@@ -179,7 +252,17 @@ function useOpenConversation() {
 }
 
 /** "1 #suporte · Ana e Bruno · há 40 min", then "Não rodar" where the viewer may, or "Respondendo". */
-function WaitingRow({ n, row, agentId, now }: { n: number; row: UsageQueueRow; agentId: string; now: number }) {
+const WaitingRow = memo(function WaitingRow({
+  n,
+  row,
+  agentId,
+  now,
+}: {
+  n: number;
+  row: UsageQueueRow;
+  agentId: string;
+  now: number;
+}) {
   const { t, i18n } = useTranslation();
   const meId = useMeId() ?? "";
   const dir = useDirectory();
@@ -220,10 +303,18 @@ function WaitingRow({ n, row, agentId, now }: { n: number; row: UsageQueueRow; a
       ) : null}
     </View>
   );
-}
+});
 
 /** "#financeiro · há 4 min" over "Nina já cuidou disso", then "Responder mesmo assim" for who may. */
-function SkippedRow({ row, agentId, now }: { row: UsageQueueClosedRow; agentId: string; now: number }) {
+const SkippedRow = memo(function SkippedRow({
+  row,
+  agentId,
+  now,
+}: {
+  row: UsageQueueClosedRow;
+  agentId: string;
+  now: number;
+}) {
   const { t, i18n } = useTranslation();
   const open = useOpenConversation();
   const where = usageQueueSkippedWhere(t, row);
@@ -256,7 +347,7 @@ function SkippedRow({ row, agentId, now }: { row: UsageQueueClosedRow; agentId: 
       ) : null}
     </View>
   );
-}
+});
 
 /** "Don't run any", asked once in place. */
 function StopAll({ agentId, count }: { agentId: string; count: number }) {

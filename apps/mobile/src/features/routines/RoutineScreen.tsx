@@ -37,7 +37,7 @@ import {
   whereItRuns,
 } from "@dougbot/client/lib/routine-view";
 import { routineBrainSummary } from "@dougbot/client/lib/routines";
-import type { ReactNode } from "react";
+import { memo, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { ActivityIndicator, Pressable, RefreshControl, ScrollView, StyleSheet, View } from "react-native";
 import Animated, { LayoutAnimationConfig } from "react-native-reanimated";
@@ -175,11 +175,9 @@ function Details({ routine: r, refetch }: { routine: Routine; refetch: () => Pro
   const runs = useRoutineRuns(orgId, r.id);
   const targetLabel = useTargetLabel();
   const whenText = useWhenText();
-  const nextText = useNextText();
   const words = useRunWords();
-  const models = useModels();
+  const models = useModels(r.canManage || Boolean(r.brain.own));
   const ownAiSummary = routineBrainSummary(t, r.brain, models.data?.models ?? [], { onlyOwn: true });
-  const at = new Date(useNow(60_000));
   const outages = useMachineOutages();
   const pull = usePullRefresh(() => Promise.all([refetch(), runs.refetch()]));
   const agentName = dir.nameOf({ type: "agent", id: r.agentId });
@@ -243,7 +241,6 @@ function Details({ routine: r, refetch }: { routine: Routine; refetch: () => Pro
       ? chatHref(whereChannel, r.target.type === "conversation" ? r.target.threadId : null)
       : null;
   const list = runs.data ?? r.recentRuns;
-  const next = done ? "" : nextText(r, at);
   // A run that starts, or a prepared action withdrawn, while the person watches fades; the rest slide into place.
   const moves = useOpenMotion();
   const fade = { entering: moves.in, exiting: moves.out };
@@ -362,9 +359,7 @@ function Details({ routine: r, refetch }: { routine: Routine; refetch: () => Pro
                   running={running}
                   label={words.label(r)}
                 />
-                <Text variant="caption" tone="faint" style={styles.shrink}>
-                  {words.caption(r, at)}
-                </Text>
+                <RoutineStripCaption routine={r} done={done} />
               </View>
             </Block>
           </Section>
@@ -410,11 +405,7 @@ function Details({ routine: r, refetch }: { routine: Routine; refetch: () => Pro
               ) : nexts.length > 0 && !done ? (
                 <UpcomingRuns runs={nexts} zone={routineZone(r.trigger)} />
               ) : null}
-              {next ? (
-                <Text variant="footnote" tone={running ? "ink2" : "muted"}>
-                  {next}
-                </Text>
-              ) : null}
+              {done ? null : <RoutineNextLine routine={r} running={running} />}
               {busy ? (
                 <View style={styles.note}>
                   {/* On the note's first line, not above its letters at the row's top. */}
@@ -606,6 +597,42 @@ function Details({ routine: r, refetch }: { routine: Routine; refetch: () => Pro
   );
 }
 
+/** Ticks at 60s only while the routine is not finished; a finished one-shot routine reads once with zero timer. */
+function RoutineStripCaption({ routine: r, done }: { routine: Routine; done: boolean }) {
+  const words = useRunWords();
+  if (done) {
+    return (
+      <Text variant="caption" tone="faint" style={styles.shrink}>
+        {words.caption(r, new Date())}
+      </Text>
+    );
+  }
+  return <TickingStripCaption routine={r} />;
+}
+
+function TickingStripCaption({ routine: r }: { routine: Routine }) {
+  const words = useRunWords();
+  const at = new Date(useNow(60_000));
+  return (
+    <Text variant="caption" tone="faint" style={styles.shrink}>
+      {words.caption(r, at)}
+    </Text>
+  );
+}
+
+/** Isolated 60s clock leaf for the "next run" line; skipped when the routine is done. */
+function RoutineNextLine({ routine: r, running }: { routine: Routine; running: boolean }) {
+  const nextText = useNextText();
+  const at = new Date(useNow(60_000));
+  const next = nextText(r, at);
+  if (!next) return null;
+  return (
+    <Text variant="footnote" tone={running ? "ink2" : "muted"}>
+      {next}
+    </Text>
+  );
+}
+
 /** A section of the screen: its header over a grouped card. */
 function Section({ title, children }: { title: string; children: ReactNode }) {
   return (
@@ -649,8 +676,8 @@ function RoutineAiSection({ routine: r, agentName }: { routine: Routine; agentNa
   const orgId = useOrgId();
   const toast = useToast();
   const failed = useFailed();
-  const models = useModels();
   const editable = r.canManage && !hasFired(r);
+  const models = useModels(editable || Boolean(r.brain.own));
   const brain = useRoutineBrain(orgId, r.id, editable);
   const setBrain = useSetRoutineBrain(orgId, r.id);
   const allModels = models.data?.models ?? [];
@@ -859,7 +886,7 @@ function RoutineAiSection({ routine: r, agentName }: { routine: Routine; agentNa
  * An action prepared for one of its runs (`schedule_action`): what it does and when, opening its request; the
  * "x" withdraws it (it won't run) for whoever may.
  */
-function AheadItem({ action: a }: { action: RoutineAhead }) {
+const AheadItem = memo(function AheadItem({ action: a }: { action: RoutineAhead }) {
   const { t, i18n } = useTranslation();
   const c = useColors();
   const cancel = useCancelAhead();
@@ -895,7 +922,7 @@ function AheadItem({ action: a }: { action: RoutineAhead }) {
       ) : null}
     </View>
   );
-}
+});
 
 /** A run's mark on the timeline, as the web's: done, nothing new (a dash), failed, skipped, at work. */
 function useNode(run: RoutineRun): { bg: string; ink: string; icon: IconName | null } {
@@ -914,7 +941,15 @@ function useNode(run: RoutineRun): { bg: string; ink: string; icon: IconName | n
  * por Ana"), the agent's words when the viewer may read them, and where it goes: the approval it waits for, or
  * the agent's message ("Abrir na conversa").
  */
-function RunItem({ run: x, routine: r, last }: { run: RoutineRun; routine: Routine; last: boolean }) {
+const RunItem = memo(function RunItem({
+  run: x,
+  routine: r,
+  last,
+}: {
+  run: RoutineRun;
+  routine: Routine;
+  last: boolean;
+}) {
   const { t, i18n } = useTranslation();
   const c = useColors();
   const dir = useDirectory();
@@ -967,7 +1002,7 @@ function RunItem({ run: x, routine: r, last }: { run: RoutineRun; routine: Routi
       </Text>
     </View>
   );
-}
+});
 
 const styles = StyleSheet.create({
   screen: { flex: 1 },

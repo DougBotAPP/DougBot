@@ -4,6 +4,7 @@ import { settingsFrozen } from "@dougbot/client/lib/deletion";
 import { errorText } from "@dougbot/client/lib/errors";
 import { can } from "@dougbot/client/lib/permissions";
 import { storageUsageLine } from "@dougbot/client/lib/storage";
+import { useIsFocused } from "expo-router";
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ActivityIndicator, StyleSheet, TextInput, View } from "react-native";
@@ -201,8 +202,9 @@ function CopyFiles({ config, place }: { config: StorageConfig; place: string }) 
   const { t } = useTranslation();
   const toast = useToast();
   const { orgId } = useOrg();
+  const focused = useIsFocused();
   const start = useStartMigration(orgId);
-  const status = useStorageMigration(orgId, true);
+  const status = useStorageMigration(orgId, focused);
   const m = status.data ?? config.migration;
   const run = () => start.mutate(undefined, { onError: (err) => toast({ title: errorText(t, err), icon: "x" }) });
   if (!m) {

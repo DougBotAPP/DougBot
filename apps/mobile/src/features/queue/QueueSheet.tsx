@@ -25,7 +25,7 @@ import {
 } from "@dougbot/client/lib/computer-queue";
 import { errorText } from "@dougbot/client/lib/errors";
 import { devicePlanName } from "@dougbot/client/lib/no-ai";
-import { type ReactNode, useCallback, useMemo } from "react";
+import { memo, type ReactNode, useCallback, useMemo } from "react";
 import { useTranslation } from "react-i18next";
 import { ActivityIndicator, Pressable, StyleSheet, View } from "react-native";
 import Animated, { FadeIn, FadeOut, LayoutAnimationConfig, LinearTransition } from "react-native-reanimated";
@@ -127,14 +127,17 @@ export function QueueSheet({ machineId, computer }: { machineId: string; compute
   const words = useQueueWords();
   const { stopping, stop } = useStopper();
   const sheet = useSheet();
-  const act: RowActions = {
-    stopping,
-    stop: (runId) => stop([runId], undefined, true),
-    open: (runId) => {
-      sheet.close();
-      router.push(`/task-manager/${runId}` as const);
-    },
-  };
+  const act = useMemo<RowActions>(
+    () => ({
+      stopping,
+      stop: (runId) => stop([runId], undefined, true),
+      open: (runId) => {
+        sheet.close();
+        router.push(`/task-manager/${runId}` as const);
+      },
+    }),
+    [stopping, stop, sheet],
+  );
   const reduced = useReducedMotion();
   if (!q.data) {
     return q.isError ? (
@@ -203,7 +206,7 @@ export function QueueSheet({ machineId, computer }: { machineId: string; compute
  * "More computers, shorter line": my other online computers, each with its switch for my replies to start there while
  * this one is full (`spill.own`). Nothing when I have none.
  */
-function SpillHere({ machineId }: { machineId: string }) {
+const SpillHere = memo(function SpillHere({ machineId }: { machineId: string }) {
   const { t } = useTranslation();
   const c = useColors();
   const meId = useMeId();
@@ -213,8 +216,12 @@ function SpillHere({ machineId }: { machineId: string }) {
   const spill = useDeviceMutation((api, orgId, input: { id: string; own: boolean }) =>
     api.devices.updateComputer(orgId, input.id, { spill: { own: input.own } }),
   );
-  const mine = (devices.data?.devices ?? []).filter(
-    (d) => d.id !== machineId && d.ownerUserId === meId && d.machineKind === "connected" && !d.systemMode,
+  const mine = useMemo(
+    () =>
+      (devices.data?.devices ?? []).filter(
+        (d) => d.id !== machineId && d.ownerUserId === meId && d.machineKind === "connected" && !d.systemMode,
+      ),
+    [devices.data?.devices, machineId, meId],
   );
   if (mine.length === 0) return null;
   const plan = (name: string | null) => (name ? t("queue.spill.plan", { plan: name }) : undefined);
@@ -245,7 +252,7 @@ function SpillHere({ machineId }: { machineId: string }) {
       </Text>
     </View>
   );
-}
+});
 
 interface OpenComputerProps {
   agentId: string;
@@ -287,13 +294,21 @@ function useQueueWords() {
       agent: (id) => dir.anyAgent(id)?.name,
       person: (id) => dir.memberById.get(id)?.name,
     };
+    const channelById = new Map((channels.data ?? []).map((ch) => [ch.id, [ch]] as const));
+    const dmByChannelId = new Map<string, readonly NonNullable<typeof dms.data>[number][]>();
+    for (const dm of dms.data ?? []) {
+      const pair = [dm] as const;
+      dmByChannelId.set(dm.channelId, pair);
+      for (const tab of dm.tabs ?? []) dmByChannelId.set(tab.channelId, pair);
+    }
     return {
       names,
       agentName: (id: string) => names.agent(id) ?? t("channel.unknownAgent"),
-      line: (r: QueueWorking | QueueWaiting) =>
-        [queuePurposeText(t, r.purpose, names), queueWhereText(t, queuePlace(r.where, channels.data, dms.data))].join(
-          " · ",
-        ),
+      line: (r: QueueWorking | QueueWaiting) => {
+        const ch = r.where.channelId ? channelById.get(r.where.channelId) : undefined;
+        const dm = r.where.channelId ? dmByChannelId.get(r.where.channelId) : undefined;
+        return [queuePurposeText(t, r.purpose, names), queueWhereText(t, queuePlace(r.where, ch, dm))].join(" · ");
+      },
     };
   }, [t, meId, dir, channels.data, dms.data]);
 }
@@ -347,7 +362,7 @@ function ActiveLine({
   );
 }
 
-function WorkingRow({
+const WorkingRow = memo(function WorkingRow({
   row: w,
   words,
   now,
@@ -360,22 +375,23 @@ function WorkingRow({
 }) {
   const { t } = useTranslation();
   const elapsed = durationText(t, Math.max(0, now - Date.parse(w.startedAt)));
+  const onOpen = useMemo(() => (w.canOpen ? () => act.open(w.runId) : undefined), [w.canOpen, w.runId, act]);
   return (
     <ActiveLine row={w} act={act}>
-      <QueueLine
+      <QueueLineMemo
         agentId={w.agentId}
         position={null}
         name={words.agentName(w.agentId)}
         line={`${words.line(w)} · ${elapsed}`}
         time={queueLeftText(t, w, now)}
         mine={w.mine}
-        onOpen={w.canOpen ? () => act.open(w.runId) : undefined}
+        onOpen={onOpen}
       />
     </ActiveLine>
   );
-}
+});
 
-function WaitingRow({
+const WaitingRow = memo(function WaitingRow({
   row: w,
   words,
   now,
@@ -387,9 +403,10 @@ function WaitingRow({
   act: RowActions;
 }) {
   const { t } = useTranslation();
+  const onOpen = useMemo(() => (w.canOpen ? () => act.open(w.runId) : undefined), [w.canOpen, w.runId, act]);
   return (
     <ActiveLine row={w} act={act}>
-      <QueueLine
+      <QueueLineMemo
         agentId={w.agentId}
         position={w.position}
         name={words.agentName(w.agentId)}
@@ -397,11 +414,11 @@ function WaitingRow({
         time={queueStartText(t, w, words.names.agent, now)}
         mine={w.mine}
         first={w.mine && w.people}
-        onOpen={w.canOpen ? () => act.open(w.runId) : undefined}
+        onOpen={onOpen}
       />
     </ActiveLine>
   );
-}
+});
 
 /**
  * One turn, two lines: the agent's face and name, its place in line ("1º") and the time, then what for and where
@@ -470,6 +487,8 @@ export function QueueLine({
     </View>
   );
 }
+
+const QueueLineMemo = memo(QueueLine);
 
 const ROW_IN = FadeIn.duration(160);
 const ROW_OUT = FadeOut.duration(120);

@@ -1,4 +1,4 @@
-import type { PortalBoardCard, PortalItem, PortalPlan } from "@dougbot/client";
+import type { PlanCard, PortalBoardCard, PortalItem, PortalPlan } from "@dougbot/client";
 import {
   isPortalOff,
   usePortalBoard,
@@ -17,7 +17,7 @@ import {
   portalWhen,
 } from "@dougbot/client/lib/portal";
 import { Stack } from "expo-router";
-import { type ReactElement, useState } from "react";
+import { memo, type ReactElement, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import {
   KeyboardAvoidingView,
@@ -44,7 +44,7 @@ import { showActionSheet } from "../shared/PickerSheet";
 import { RetryLine } from "../shared/TeamSkyEmpty";
 import { GlassSegment } from "./glass-parts";
 import { usePortalRights, usePortalTurnedOff, usePortalWords } from "./hooks";
-import { cardOfItem, glassBoardPaint, stageDot, toScheduleOf } from "./model";
+import { glassBoardPaint, stageDot, toScheduleOf } from "./model";
 import { PlanBoard } from "./PlanBoard";
 import { PlanCalendar } from "./PlanCalendar";
 import { PortalTurnedOff } from "./PortalTurnedOff";
@@ -244,15 +244,23 @@ export function ClientScreen({ client, initialTab = "plan" }: { client: string; 
  * The redesign's head over a board: back, the client's mark and name, what this view is in green under it, and "···"
  * in a round glass plate.
  */
-function ClientHead({ client, subtitle, onMore }: { client: string; subtitle: string; onMore: () => void }) {
+const ClientHead = memo(function ClientHead({
+  client,
+  subtitle,
+  onMore,
+}: {
+  client: string;
+  subtitle: string;
+  onMore: () => void;
+}) {
   const { t } = useTranslation();
   const orgId = useOrgId();
   const { scheme } = useTheme();
   const ink = glassInk(scheme);
   const clients = usePortalOverview(orgId).data?.clients;
-  const summary = clients?.find((x) => x.client === client);
-  const logo = portalClientLogos(clients).get(client);
-  const color = portalClientColors(clients).get(client);
+  const summary = useMemo(() => clients?.find((x) => x.client === client), [clients, client]);
+  const logo = useMemo(() => (summary ? portalClientLogos([summary]).get(client) : undefined), [summary, client]);
+  const color = useMemo(() => (summary ? portalClientColors([summary]).get(client) : undefined), [summary, client]);
   const name = summary?.name || portalClientName(client);
   const { changes } = usePortalRights();
   const e = usePortalWords().clientEdit;
@@ -305,10 +313,10 @@ function ClientHead({ client, subtitle, onMore }: { client: string; subtitle: st
       </PressScale>
     </View>
   );
-}
+});
 
 /** What went out or was delivered manually, newest first under the month it went out. */
-function Posted({
+const Posted = memo(function Posted({
   w,
   client,
   items,
@@ -330,10 +338,20 @@ function Posted({
   const ink = glassInk(scheme);
   const insets = useSafeAreaInsets();
   const paint = glassBoardPaint(scheme === "dark");
+  const groups = useMemo(() => portalPostedEntriesByMonth(items, cards), [items, cards]);
+  const cardByItemId = useMemo(() => {
+    const map = new Map<string, PlanCard>();
+    if (!plan) return map;
+    for (const list of plan.lists) {
+      for (const c of list.cards) if (c.item && !map.has(c.item)) map.set(c.item, c);
+    }
+    for (const c of plan.unlisted) if (c.item && !map.has(c.item)) map.set(c.item, c);
+    return map;
+  }, [plan]);
   if (items.length === 0 && cards.length === 0) return <EmptyState size="page" icon="check" title={w.noPosted} />;
   return (
     <ScrollView refreshControl={refresh} contentContainerStyle={[styles.posted, { paddingBottom: insets.bottom + 24 }]}>
-      {portalPostedEntriesByMonth(items, cards).map((group) => (
+      {groups.map((group) => (
         <GlassCard key={group.month ?? "none"} radius={20} style={styles.month}>
           <View>
             <View style={styles.monthHead} accessibilityRole="header">
@@ -353,7 +371,7 @@ function Posted({
                     w={w}
                     client={client}
                     item={entry.item}
-                    card={cardOfItem(plan, entry.item.id)}
+                    card={cardByItemId.get(entry.item.id) ?? null}
                     column="posted"
                     paint={paint}
                     numbers={numbers}
@@ -389,7 +407,7 @@ function Posted({
       ))}
     </ScrollView>
   );
-}
+});
 
 const styles = StyleSheet.create({
   screen: { flex: 1 },

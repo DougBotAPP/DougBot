@@ -10,8 +10,8 @@ import Animated, {
   withRepeat,
   withTiming,
 } from "react-native-reanimated";
-import { useLivePaused } from "@/agent/live";
-import { useReducedMotion, useTheme } from "@/ui/theme";
+import { useStillMotion } from "@/ui/motion/still";
+import { useTheme } from "@/ui/theme";
 import { type DitherKind, shaderSource } from "./shaders";
 
 const effects = new Map<DitherKind, SkRuntimeEffect | null>();
@@ -112,9 +112,7 @@ export function LineBar({
  * when `active` is false. Returns the animated style for an `Animated.View`.
  */
 export function usePulse(active: boolean) {
-  const reduced = useReducedMotion();
-  const paused = useLivePaused();
-  const moving = active && !reduced && !paused;
+  const moving = !useStillMotion(!active);
   const k = useSharedValue(1);
   useEffect(() => {
     if (!moving) {

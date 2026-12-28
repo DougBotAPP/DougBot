@@ -3,7 +3,7 @@ import { makesAgents } from "@dougbot/client/lib/permissions";
 import { useQueryClient } from "@tanstack/react-query";
 import { Image } from "expo-image";
 import { type NativeStackNavigationOptions, useNavigation } from "expo-router";
-import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
+import { memo, type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Keyboard, Pressable, ScrollView, StyleSheet, TextInput, View } from "react-native";
 import Animated, {
@@ -302,14 +302,20 @@ function CatchingFace({ agentId, catching }: { agentId: string; catching: boolea
 }
 
 /** What came: up to four thumbnails ("+N" on the last), the other files as named lines, then the text. */
-function Preview({ shared }: { shared: Shared }) {
+const Preview = memo(function Preview({ shared }: { shared: Shared }) {
   const { t } = useTranslation();
   const { colors } = useTheme();
-  const files = shared.files.slice(0, SHARE_MAX_FILES);
-  const pictures = files.filter((f) => f.type.startsWith("image/") || f.type.startsWith("video/"));
-  const others = files.filter((f) => !pictures.includes(f));
-  const shown = pictures.slice(0, THUMBS);
-  const extra = pictures.length - shown.length;
+  const { shown, extra, others } = useMemo(() => {
+    const files = shared.files.slice(0, SHARE_MAX_FILES);
+    const pictures: SharedFile[] = [];
+    const rest: SharedFile[] = [];
+    for (const f of files) {
+      if (f.type.startsWith("image/") || f.type.startsWith("video/")) pictures.push(f);
+      else rest.push(f);
+    }
+    const visible = pictures.slice(0, THUMBS);
+    return { shown: visible, extra: pictures.length - visible.length, others: rest };
+  }, [shared.files]);
   return (
     <View style={[styles.preview, { backgroundColor: colors.raised }]}>
       {shown.length > 0 ? (
@@ -339,14 +345,21 @@ function Preview({ shared }: { shared: Shared }) {
       ) : null}
     </View>
   );
-}
+});
 
-function Thumb({ file, more }: { file: SharedFile; more: number }) {
+const Thumb = memo(function Thumb({ file, more }: { file: SharedFile; more: number }) {
   const { t } = useTranslation();
   const { colors } = useTheme();
+  const source = useMemo(() => ({ uri: file.uri }), [file.uri]);
   return (
     <View style={[styles.thumb, { backgroundColor: colors.sunken }]}>
-      <Image source={{ uri: file.uri }} contentFit="cover" transition={0} style={StyleSheet.absoluteFill} />
+      <Image
+        source={source}
+        recyclingKey={file.uri}
+        contentFit="cover"
+        transition={0}
+        style={StyleSheet.absoluteFill}
+      />
       {file.type.startsWith("video/") ? (
         <View style={styles.play}>
           <Icon name="play" size={14} color="#fff" />
@@ -361,7 +374,7 @@ function Thumb({ file, more }: { file: SharedFile; more: number }) {
       ) : null}
     </View>
   );
-}
+});
 
 const styles = StyleSheet.create({
   fill: { flex: 1 },

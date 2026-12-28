@@ -1,4 +1,13 @@
-import { type InviteLinkTtl, useChannelCategories, useChannels, useRoles } from "@dougbot/client";
+import {
+  type Agent,
+  type Channel,
+  type ChannelCategory,
+  type InviteLinkTtl,
+  type OrgRole,
+  useChannelCategories,
+  useChannels,
+  useRoles,
+} from "@dougbot/client";
 import { formatShortDate } from "@dougbot/client/lib/format";
 import { agentGrammar } from "@dougbot/client/lib/grammar";
 import { INVITE_LINK_MAX_USES, INVITE_LINK_TTLS } from "@dougbot/client/lib/invite-start";
@@ -8,7 +17,7 @@ import { everyoneOf, ROLES_SEARCH_FROM } from "@dougbot/client/lib/roles";
 import { isPersonal, modeKey } from "@dougbot/client/lib/workspace-mode";
 import { matchesWords } from "@dougbot/ui/search";
 import { useLocalSearchParams } from "expo-router";
-import { useState } from "react";
+import { memo, useDeferredValue, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { StyleSheet, View } from "react-native";
 import { useOrg } from "@/providers/org";
@@ -92,12 +101,21 @@ function CargoPick({ draft, change }: PickProps) {
   const { t } = useTranslation();
   const { orgId, org } = useOrg();
   const [query, setQuery] = useState("");
+  const deferredQuery = useDeferredValue(query);
   const [held] = useState(draft.roleIds);
-  const roles = useRoles(orgId).data?.roles ?? [];
+  const rolesData = useRoles(orgId).data?.roles;
+  const roles = useMemo(() => rolesData ?? [], [rolesData]);
+  const roleById = useMemo(() => new Map(roles.map((r) => [r.id, r])), [roles]);
   const personal = isPersonal(org);
-  const everyone = everyoneOf(roles);
-  const picks = cargoPicks(t, roles, draft.roleIds, personal, held);
-  const shown = picks.filter((p) => matchesWords(p.label, query));
+  const everyone = useMemo(() => everyoneOf(roles), [roles]);
+  const picks = useMemo(
+    () => cargoPicks(t, roles, draft.roleIds, personal, held),
+    [t, roles, draft.roleIds, personal, held],
+  );
+  const shown = useMemo(
+    () => (deferredQuery.trim() ? picks.filter((p) => matchesWords(p.label, deferredQuery)) : picks),
+    [picks, deferredQuery],
+  );
   const flip = (id: string | null) =>
     change((d) => ({
       ...d,
@@ -116,7 +134,7 @@ function CargoPick({ draft, change }: PickProps) {
           <Gap />
           <GroupedList>
             {shown.map((p) => {
-              const role = p.id === null ? everyone : roles.find((r) => r.id === p.id);
+              const role = p.id === null ? everyone : roleById.get(p.id);
               return (
                 <GroupedRow
                   key={p.id ?? "member"}
@@ -147,20 +165,67 @@ function ChannelsPick({ draft, change }: PickProps) {
   const { t } = useTranslation();
   const { orgId, org } = useOrg();
   const [query, setQuery] = useState("");
-  const roles = useRoles(orgId).data?.roles ?? [];
-  const channels = useChannels(orgId).data ?? [];
-  const categories = useChannelCategories(orgId).data ?? [];
-  const all = channelPicks(t, { channels, categories, roles, draft });
-  const groups = query ? channelPicks(t, { channels, categories, roles, draft, query }) : all;
-  const flip = (id: string) => change((d) => ({ ...d, ...flipStart(roles, d, "channelIds", id) }));
+  const deferredQuery = useDeferredValue(query);
+  const rolesData = useRoles(orgId).data?.roles;
+  const channelsData = useChannels(orgId).data;
+  const categoriesData = useChannelCategories(orgId).data;
+  const roles = useMemo(() => rolesData ?? [], [rolesData]);
+  const channels = useMemo(() => channelsData ?? [], [channelsData]);
+  const categories = useMemo(() => categoriesData ?? [], [categoriesData]);
+  const all = useMemo(
+    () => channelPicks(t, { channels, categories, roles, draft }),
+    [t, channels, categories, roles, draft],
+  );
+  const totalPicks = useMemo(() => all.reduce((n, g) => n + g.picks.length, 0), [all]);
   return (
     <SettingsPage
       title={isPersonal(org) ? t("shell.channelsPersonal") : t("invites.channels")}
       action={{ label: t("mobile.invitePeople.ok"), onPress: goBack }}
     >
-      {all.flatMap((g) => g.picks).length > ROLES_SEARCH_FROM ? (
+      {totalPicks > ROLES_SEARCH_FROM ? (
         <PickSearch value={query} onChange={setQuery} label={t("rolesPage.channels.search")} />
       ) : null}
+      <ChannelsResults
+        query={deferredQuery}
+        setQuery={setQuery}
+        all={all}
+        channels={channels}
+        categories={categories}
+        roles={roles}
+        draft={draft}
+        change={change}
+      />
+    </SettingsPage>
+  );
+}
+
+const ChannelsResults = memo(function ChannelsResults({
+  query,
+  setQuery,
+  all,
+  channels,
+  categories,
+  roles,
+  draft,
+  change,
+}: {
+  query: string;
+  setQuery: (q: string) => void;
+  all: ReturnType<typeof channelPicks>;
+  channels: Channel[];
+  categories: ChannelCategory[];
+  roles: OrgRole[];
+  draft: InviteDraft;
+  change: PickProps["change"];
+}) {
+  const { t } = useTranslation();
+  const groups = useMemo(
+    () => (query ? channelPicks(t, { channels, categories, roles, draft, query }) : all),
+    [t, channels, categories, roles, draft, query, all],
+  );
+  const flip = (id: string) => change((d) => ({ ...d, ...flipStart(roles, d, "channelIds", id) }));
+  return (
+    <>
       {query && groups.length === 0 ? (
         <NoMatch text={t("rolesPage.channels.noMatch", { q: query.trim() })} clear={() => setQuery("")} />
       ) : null}
@@ -184,9 +249,9 @@ function ChannelsPick({ draft, change }: PickProps) {
           </GroupedList>
         </View>
       ))}
-    </SettingsPage>
+    </>
   );
-}
+});
 
 /**
  * Agentes: what the picked cargos bring first, then the team with the right hand on top (everyone has it), each row
@@ -197,11 +262,52 @@ function AgentsPick({ draft, change }: PickProps) {
   const { orgId } = useOrg();
   const dir = useDirectory();
   const [query, setQuery] = useState("");
-  const roles = useRoles(orgId).data?.roles ?? [];
-  const listed = listedAgents(dir.agents);
-  const right = dir.agents.find(isRightHand);
+  const deferredQuery = useDeferredValue(query);
+  const rolesData = useRoles(orgId).data?.roles;
+  const roles = useMemo(() => rolesData ?? [], [rolesData]);
+  const listed = useMemo(() => listedAgents(dir.agents), [dir.agents]);
+  const right = useMemo(() => dir.agents.find(isRightHand), [dir.agents]);
+  return (
+    <SettingsPage title={t("members.agents")} action={{ label: t("mobile.invitePeople.ok"), onPress: goBack }}>
+      {listed.length + (right ? 1 : 0) > ROLES_SEARCH_FROM ? (
+        <PickSearch value={query} onChange={setQuery} label={t("rolesPage.agents.search")} />
+      ) : null}
+      <AgentsResults
+        query={deferredQuery}
+        setQuery={setQuery}
+        listed={listed}
+        right={right}
+        roles={roles}
+        draft={draft}
+        change={change}
+      />
+    </SettingsPage>
+  );
+}
+
+const AgentsResults = memo(function AgentsResults({
+  query,
+  setQuery,
+  listed,
+  right,
+  roles,
+  draft,
+  change,
+}: {
+  query: string;
+  setQuery: (q: string) => void;
+  listed: Agent[];
+  right: Agent | undefined;
+  roles: OrgRole[];
+  draft: InviteDraft;
+  change: PickProps["change"];
+}) {
+  const { t } = useTranslation();
   const rightShown = right && agentMatches(right, query) ? right : undefined;
-  const { fromCargo, others } = agentPicks(t, { agents: listed, roles, draft, query });
+  const { fromCargo, others } = useMemo(
+    () => agentPicks(t, { agents: listed, roles, draft, query }),
+    [t, listed, roles, draft, query],
+  );
   const flip = (id: string) => change((d) => ({ ...d, ...flipStart(roles, d, "agentIds", id) }));
   const row = (p: (typeof others)[number]) => (
     <GroupedRow
@@ -215,10 +321,7 @@ function AgentsPick({ draft, change }: PickProps) {
     />
   );
   return (
-    <SettingsPage title={t("members.agents")} action={{ label: t("mobile.invitePeople.ok"), onPress: goBack }}>
-      {listed.length + (right ? 1 : 0) > ROLES_SEARCH_FROM ? (
-        <PickSearch value={query} onChange={setQuery} label={t("rolesPage.agents.search")} />
-      ) : null}
+    <>
       {fromCargo.length > 0 ? (
         <>
           <GroupedHeader>{fromCargosTitle(t, roles, draft.roleIds)}</GroupedHeader>
@@ -248,9 +351,9 @@ function AgentsPick({ draft, change }: PickProps) {
       {query && !rightShown && fromCargo.length + others.length === 0 ? (
         <NoMatch text={t("rolesPage.agents.noMatch", { q: query.trim() })} clear={() => setQuery("")} />
       ) : null}
-    </SettingsPage>
+    </>
   );
-}
+});
 
 /** Validade: how long the link works, from when it is made or saved; Editar link's own date first. */
 function TtlPick({ draft, change }: PickProps) {

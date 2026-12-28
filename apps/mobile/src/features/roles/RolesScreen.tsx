@@ -2,9 +2,9 @@ import type { OrgRole } from "@dougbot/client";
 import { useReorderRoles } from "@dougbot/client";
 import { formatInt } from "@dougbot/client/lib/format";
 import { can } from "@dougbot/client/lib/permissions";
-import { isEveryone, peopleWith, roleName, sortRoles } from "@dougbot/client/lib/roles";
+import { isEveryone, roleName, sortRoles } from "@dougbot/client/lib/roles";
 import { matchesWords } from "@dougbot/ui/search";
-import { useEffect, useState } from "react";
+import { useDeferredValue, useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ActivityIndicator, Pressable, StyleSheet, View } from "react-native";
 import { GroupedFooter, GroupedHeader, GroupedList, GroupedRow, SearchField, Text, useToast } from "@/ui";
@@ -31,6 +31,7 @@ export function RolesScreen() {
   const { orgId, org, data, everyone, people, failed, error, retry } = useRolesData();
   const reorder = useReorderRoles(orgId);
   const [query, setQuery] = useState("");
+  const deferredQuery = useDeferredValue(query);
   const [draft, setDraft] = useState<OrgRole[] | null>(null);
   const [saved, setSaved] = useState(false);
   useEffect(() => {
@@ -38,17 +39,28 @@ export function RolesScreen() {
     const timer = setTimeout(() => setSaved(false), SAVED_MS);
     return () => clearTimeout(timer);
   }, [saved]);
+  const list = useMemo(() => (data ? sortRoles(data.roles.filter((r) => !isEveryone(r))) : []), [data]);
+  const countByRoleId = useMemo(() => {
+    const counts = new Map<string, number>();
+    if (!people) return counts;
+    for (const p of people) {
+      const ids = p.roleIds;
+      if (!ids?.length) continue;
+      for (const id of new Set(ids)) counts.set(id, (counts.get(id) ?? 0) + 1);
+    }
+    return counts;
+  }, [people]);
+  const ownersCount = useMemo(() => (people ? people.filter((p) => p.role === "owner").length : 0), [people]);
+  const order = draft ?? list;
+  const trimmed = deferredQuery.trim();
+  const shown = useMemo(() => (trimmed ? order.filter((r) => matchesWords(r.name, trimmed)) : order), [order, trimmed]);
   const title = t("settings.section.roles");
   if (!data || !people) return <Waiting title={title} failed={failed} error={error} retry={retry} />;
 
-  const list = sortRoles(data.roles.filter((r) => !isEveryone(r)));
-  const order = draft ?? list;
   const manages = can(org, "manage_roles");
   const movable = manages && list.filter((r) => r.editable).length > 1;
-  const owners = people.filter((p) => p.role === "owner");
   const ownerName = t("roles.owner");
-  const shown = query.trim() ? order.filter((r) => matchesWords(r.name, query)) : order;
-  const showOwner = !query.trim() || matchesWords(ownerName, query);
+  const showOwner = !trimmed || matchesWords(ownerName, trimmed);
   const full = list.length >= ROLES_MAX;
   const ordering = draft !== null;
 
@@ -133,7 +145,7 @@ export function RolesScreen() {
                 : [],
             }
           : {
-              value: formatInt(i18n.language, peopleWith(role, people).length),
+              value: formatInt(i18n.language, countByRoleId.get(role.id) ?? 0),
               chevron: true,
               onPress: () => router.push(rolesHref.role(role.id)),
             })}
@@ -165,7 +177,7 @@ export function RolesScreen() {
           />
         </View>
       ) : null}
-      {everyone && !query.trim() ? (
+      {everyone && !trimmed ? (
         <>
           <GroupedHeader
             hint={{ name: t("common.about", { label: t("rolesPage.base") }), text: t("mobile.roles.baseHint") }}
@@ -201,7 +213,7 @@ export function RolesScreen() {
             sub={t("mobile.roles.reach.owner")}
             subLines={2}
             media
-            value={formatInt(i18n.language, owners.length)}
+            value={formatInt(i18n.language, ownersCount)}
             chevron={!ordering}
             disabled={ordering}
             onPress={() => router.push(rolesHref.role(OWNER_ROLE))}
@@ -210,9 +222,9 @@ export function RolesScreen() {
         {shown.map(row)}
       </GroupedList>
       {list.length === 0 ? <GroupedFooter>{t("mobile.roles.none")}</GroupedFooter> : null}
-      {query.trim() && shown.length === 0 && !showOwner ? (
+      {trimmed && shown.length === 0 && !showOwner ? (
         <>
-          <GroupedFooter>{t("mobile.roles.noMatch", { q: query.trim() })}</GroupedFooter>
+          <GroupedFooter>{t("mobile.roles.noMatch", { q: trimmed })}</GroupedFooter>
           <GroupedList>
             <GroupedRow icon="x" label={t("filters.clearSearch")} onPress={() => setQuery("")} />
           </GroupedList>

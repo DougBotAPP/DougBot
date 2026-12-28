@@ -1,7 +1,7 @@
 import { ApiError, useSetRowHolders, useUpdateRole } from "@dougbot/client";
 import { errorText } from "@dougbot/client/lib/errors";
 import { COMPUTERS_ROW, isEveryone, levelOn, peopleWith, roleLock, roleName } from "@dougbot/client/lib/roles";
-import { useState } from "react";
+import { useDeferredValue, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { StyleSheet, View } from "react-native";
 import { GroupedFooter, GroupedHeader, GroupedList, GroupedRow, SearchField, useToast } from "@/ui";
@@ -40,14 +40,19 @@ export function RolePermissionsScreen({ roleId }: { roleId: string }) {
   const { orgId, org, data, everyone, people, failed, error, retry, viewer } = useRolesData();
   const update = useUpdateRole(orgId);
   const [query, setQuery] = useState("");
+  const deferredQuery = useDeferredValue(query);
+  const role = useMemo(() => data?.roles.find((r) => r.id === roleId), [data, roleId]);
+  const groups = useMemo(
+    () => (role && data ? permissionGroups(t, role, data, viewer, deferredQuery) : []),
+    [t, role, data, viewer, deferredQuery],
+  );
   const title = t("mobile.roles.tabs.permissions");
   if (!data || !people) return <Waiting title={title} failed={failed} error={error} retry={retry} />;
-  const role = data.roles.find((r) => r.id === roleId);
   if (!role) return <Gone title={title} />;
   const name = roleName(t, role);
   const locked = roleLock(org ?? { role: "member" }, role);
   const admin = !isEveryone(role) && role.permissions.includes("administrator");
-  const groups = permissionGroups(t, role, data, viewer, query);
+  const trimmed = deferredQuery.trim();
   const save = (permissions: string[]) =>
     update.mutate(
       { roleId: role.id, patch: { permissions } },
@@ -155,7 +160,7 @@ export function RolePermissionsScreen({ roleId }: { roleId: string }) {
           returnKeyType="search"
         />
       </View>
-      {admin && !query.trim() ? (
+      {admin && !trimmed ? (
         <View style={styles.note}>
           <Note icon="shield">{t("mobile.roles.admin.note", { name })}</Note>
         </View>
@@ -168,7 +173,7 @@ export function RolePermissionsScreen({ roleId }: { roleId: string }) {
       ))}
       {groups.length === 0 ? (
         <>
-          <GroupedFooter>{t("mobile.roles.noPermissionMatch", { q: query.trim() })}</GroupedFooter>
+          <GroupedFooter>{t("mobile.roles.noPermissionMatch", { q: trimmed })}</GroupedFooter>
           <GroupedList>
             <GroupedRow icon="x" label={t("filters.clearSearch")} onPress={() => setQuery("")} />
           </GroupedList>
@@ -192,6 +197,20 @@ export function WhoCanScreen({ roleId, row, step }: { roleId: string; row: strin
   const setRow = useSetRowHolders(orgId);
   const [edit, setEdit] = useState<Partial<Pick<WhoCan, "mode" | "ticked">>>({});
   const [error, setError] = useState<unknown>(null);
+  const roles = useMemo(
+    () => (data ? data.roles.filter((r) => !isEveryone(r)).sort((a, b) => a.position - b.position) : []),
+    [data],
+  );
+  const countByRoleId = useMemo(() => {
+    const counts = new Map<string, number>();
+    if (!people) return counts;
+    for (const p of people) {
+      const ids = p.roleIds;
+      if (!ids?.length) continue;
+      for (const id of new Set(ids)) counts.set(id, (counts.get(id) ?? 0) + 1);
+    }
+    return counts;
+  }, [people]);
   const title = t("mobile.roles.whoCan");
   if (!data || !people) return <Waiting title={title} failed={failed} error={loadError} retry={retry} />;
   const from = data.roles.find((r) => r.id === roleId);
@@ -200,7 +219,6 @@ export function WhoCanScreen({ roleId, row, step }: { roleId: string; row: strin
   const who: WhoCan = { ...start, ...edit };
   const computers = row === COMPUTERS_ROW;
   const heading = computers ? t(stepKey(start.keep)) : t(`permissions.${row}.title` as "permissions.post.title");
-  const roles = data.roles.filter((r) => !isEveryone(r)).sort((a, b) => a.position - b.position);
   const changed = whoCanChanged(data.roles, who);
   const save = () =>
     setRow.mutate(
@@ -253,7 +271,7 @@ export function WhoCanScreen({ roleId, row, step }: { roleId: string; row: strin
             <GroupedList>
               {roles.map((r) => {
                 const isAdmin = r.permissions.includes("administrator");
-                const count = people.filter((p) => (p.roleIds ?? []).includes(r.id)).length;
+                const count = countByRoleId.get(r.id) ?? 0;
                 const fixed = isAdmin || !r.editable;
                 return (
                   <GroupedRow

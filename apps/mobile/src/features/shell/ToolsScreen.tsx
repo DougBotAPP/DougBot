@@ -1,6 +1,6 @@
 import { useIssues, useOverview, useRoutines } from "@dougbot/client";
 import { labShape } from "@dougbot/client/lib/simple-mode";
-import { memo, useCallback, useMemo, useState } from "react";
+import { memo, useCallback, useDeferredValue, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Text as RNText, StyleSheet, View } from "react-native";
 import { DB_FONTES } from "@/brand/tokens";
@@ -43,31 +43,43 @@ export function ToolsScreen() {
     () => (agenda.query.data ? todayGlance(agenda.scheduleItems, agenda.today, new Date()).count : null),
     [agenda.query.data, agenda.scheduleItems, agenda.today],
   );
-  const facts = {
-    today: todayCount,
-    doing: issues ? issues.filter((i) => i.status === "in_progress").length : null,
-    automatic: routines ? routines.filter((r) => r.state === "active" || r.state === "running").length : null,
-    agents: overview?.agents ?? null,
-    people: overview?.people ?? null,
-  };
+  const facts = useMemo(
+    () => ({
+      today: todayCount,
+      doing: issues ? issues.filter((i) => i.status === "in_progress").length : null,
+      automatic: routines ? routines.filter((r) => r.state === "active" || r.state === "running").length : null,
+      agents: overview?.agents ?? null,
+      people: overview?.people ?? null,
+    }),
+    [todayCount, issues, routines, overview?.agents, overview?.people],
+  );
   // Procurar in place: the tiles whose name or line holds the words.
   const [query, setQuery] = useState("");
+  const deferredQuery = useDeferredValue(query);
   // The lab's shape: Memória's notes in place of the wiki, and no Quadros or Propostas (`LAB_OUT`).
   const lab = labShape(useOrg().org);
-  const shown: ToolShown[] = lab
-    ? [...tools, { key: "memory", href: "/notes", icon: "brain", label: t("lab.memory"), count: 0 }]
-    : tools;
-  const tiles = toolTiles(shown, lab)
-    .map((tool) => ({ tool, line: toolLiveLine(t, tool, facts) ?? t(`mobile.vidro.toolLine.${tool.key}`) }))
-    .filter(({ tool, line }) => matches(query, tool.label, line));
+  const baseTiles = useMemo(() => {
+    const shown: ToolShown[] = lab
+      ? [...tools, { key: "memory", href: "/notes", icon: "brain", label: t("lab.memory"), count: 0 }]
+      : tools;
+    return toolTiles(shown, lab).map((tool) => ({
+      tool,
+      line: toolLiveLine(t, tool, facts) ?? t(`mobile.vidro.toolLine.${tool.key}`),
+    }));
+  }, [tools, lab, t, facts]);
+  const tiles = useMemo(
+    () =>
+      deferredQuery.trim() ? baseTiles.filter(({ tool, line }) => matches(deferredQuery, tool.label, line)) : baseTiles,
+    [baseTiles, deferredQuery],
+  );
   const pane = usePane();
   const room = pane.width - 2 * SCREEN_X;
   const columns = Math.max(2, columnsIn(room, TILE_MIN, TILE_GAP, 6));
   const cell = Math.floor((room - TILE_GAP * (columns - 1)) / columns);
   return (
     <TabScreen title={t("mobile.vidro.place.tools")} find={{ query, onQuery: setQuery }}>
-      {tiles.length === 0 && query.trim() ? (
-        <EmptyState size="inline" title={t("mobile.find.nothing", { q: query.trim() })} />
+      {tiles.length === 0 && deferredQuery.trim() ? (
+        <EmptyState size="inline" title={t("mobile.find.nothing", { q: deferredQuery.trim() })} />
       ) : (
         <View style={styles.grid}>
           {tiles.map(({ tool, line }) => (

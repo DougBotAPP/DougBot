@@ -1,4 +1,4 @@
-import { useSyncExternalStore } from "react";
+import { useCallback, useSyncExternalStore } from "react";
 import type { SharedFile } from "./inbox";
 
 /**
@@ -37,5 +37,7 @@ const subscribe = (listener: () => void) => {
 };
 
 /** The handoff waiting for this conversation, if any. */
-export const useShareHandoff = (channelId: string): ShareHandoff | null =>
-  useSyncExternalStore(subscribe, () => (pending?.channelId === channelId ? pending : null));
+export function useShareHandoff(channelId: string): ShareHandoff | null {
+  const getSnapshot = useCallback(() => (pending?.channelId === channelId ? pending : null), [channelId]);
+  return useSyncExternalStore(subscribe, getSnapshot, getSnapshot);
+}

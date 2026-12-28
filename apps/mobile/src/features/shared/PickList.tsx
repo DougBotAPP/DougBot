@@ -1,6 +1,6 @@
 import { type BrainPickOption, brainPickText, pickGroups } from "@dougbot/client/lib/brain-picker";
 import { matchesWords } from "@dougbot/ui/search";
-import { Fragment, type ReactNode, useMemo, useState } from "react";
+import { Fragment, type ReactNode, useDeferredValue, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { StyleSheet, View } from "react-native";
 import { GroupedHeader, GroupedList, GroupedRow, type IconName, ProviderLogo, SearchField, Text } from "@/ui";
@@ -34,10 +34,15 @@ export function PickList<O extends PickRow>({
 }) {
   const { t } = useTranslation();
   const [q, setQ] = useState("");
-  const groups = useMemo(
-    () => pickGroups(q.trim() ? options.filter((o) => matchesWords(brainPickText(o), q)) : options),
-    [options, q],
-  );
+  const deferredQ = useDeferredValue(q);
+  const indexed = useMemo(() => options.map((option) => ({ option, haystack: brainPickText(option) })), [options]);
+  const groups = useMemo(() => {
+    const trimmed = deferredQ.trim();
+    if (!trimmed) return pickGroups(options);
+    const matched: O[] = [];
+    for (const item of indexed) if (matchesWords(item.haystack, trimmed)) matched.push(item.option);
+    return pickGroups(matched);
+  }, [options, indexed, deferredQ]);
   return (
     <>
       <SearchField

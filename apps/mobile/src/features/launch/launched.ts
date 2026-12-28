@@ -18,4 +18,6 @@ const subscribe = (listener: () => void) => {
   return () => void listeners.delete(listener);
 };
 
-export const useLaunched = (): boolean => useSyncExternalStore(subscribe, () => launched);
+const isLaunched = (): boolean => launched;
+
+export const useLaunched = (): boolean => useSyncExternalStore(subscribe, isLaunched, isLaunched);

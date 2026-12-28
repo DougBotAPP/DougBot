@@ -1,4 +1,5 @@
 import {
+  type Agent,
   useAgentAccess,
   useAgentBrain,
   useAgentSkills,
@@ -80,15 +81,6 @@ export function AgentInfoSheet({ id }: { id: string }) {
   const picksAi = manages || mine;
   // Its name and title: who edits it (its "Quem pode editar", ADR 0085 addendum of 2026-11-17); never the right hand's.
   const edits = !rightHand && (mine || managesAgent(agent) || editsAgent(agent));
-  const models = useModels().data?.models;
-  const aiStatus = useAiStatus(orgId).data;
-  const brain = useAgentBrain(orgId, id, details && (picksAi || rightHand)).data;
-  const platform = usePlatformKey(orgId).data === true;
-  const access = useAgentAccess(orgId, id, details && manages);
-  const skills = useAgentSkills(orgId, id, details && !rightHand);
-  const routines = useRoutines(orgId);
-  const memory = useMemory(orgId, id);
-  const editorsLine = useEditorsSummary();
   const liveEstado = useAgentLiveBotState(id);
   const { removing, chooseRemove } = useRemoveAgent(id, agent?.name ?? "", () => {});
 
@@ -99,23 +91,6 @@ export function AgentInfoSheet({ id }: { id: string }) {
       </View>
     );
 
-  const known = memory.data?.length;
-  const perms = permissionsSummary(access.data);
-  const enabledSkills = enabledSkillsCount(skills.data);
-  const routinesCount = agentRoutinesCount(routines.data, id);
-  const fallbackAi = aiValue(
-    t,
-    exactAi(agent, {
-      t,
-      ...(models ? { models } : {}),
-      ...(aiStatus ? { status: aiStatus } : {}),
-      effort: brain?.effort ?? null,
-    }),
-  );
-  const ai = rightHand
-    ? (rightHandAiLabel(t, brain, meId ?? "", platform, agent) ??
-      (agent.brain && agent.brain.kind !== "model" ? fallbackAi : ""))
-    : fallbackAi;
   const instructions = (agent.instructions ?? "").trim();
   const settings = () => leaveFor(() => (rightHand ? openRightHandSettings() : openAgentSettings(id)));
   return (
@@ -167,102 +142,25 @@ export function AgentInfoSheet({ id }: { id: string }) {
       </GroupedList>
 
       {details ? (
+        <AgentDetailsSections
+          id={id}
+          orgId={orgId}
+          meId={meId}
+          agent={agent}
+          details={details}
+          rightHand={rightHand}
+          manages={manages}
+          picksAi={picksAi}
+          settings={settings}
+        />
+      ) : (
         <>
-          <GroupedHeader>{t("mobile.vidro.places.brainSection")}</GroupedHeader>
+          <GroupedHeader>{t("mobile.vidro.places.rulesSection")}</GroupedHeader>
           <GroupedList>
-            <GroupedRow
-              icon="cpu"
-              label={t("agentPage.fields.model")}
-              {...(ai ? { sub: ai } : {})}
-              {...(rightHand || picksAi
-                ? {
-                    chevron: true,
-                    onPress: () => leaveFor(() => (rightHand ? openRightHandSettings() : openChangeAi(id))),
-                  }
-                : {})}
-            />
-            {picksAi && !rightHand ? (
-              <GroupedRow
-                icon="sliders"
-                label={t("mobile.agentInfo.aiMore")}
-                chevron
-                onPress={() => leaveFor(() => openAgentAi(id))}
-              />
-            ) : null}
-          </GroupedList>
-
-          <GroupedHeader>{t("mobile.vidro.places.knowsSection")}</GroupedHeader>
-          <GroupedList>
-            <GroupedRow
-              icon="book"
-              label={t("mobile.vidro.places.memories")}
-              {...(known !== undefined ? { value: t("mobile.vidro.places.things", { count: known }) } : {})}
-              chevron
-              onPress={() => leaveFor(() => router.push(`/memory?agent=${id}`))}
-            />
-            <GroupedRow
-              icon="puzzle"
-              label={t("agentPage.fields.skills")}
-              {...(enabledSkills > 0 ? { value: String(enabledSkills) } : {})}
-              chevron
-              onPress={() => leaveFor(() => openAgentSkills(id))}
-            />
-            <GroupedRow
-              icon="drive"
-              label={t("agentPage.tabs.files")}
-              chevron
-              onPress={() => leaveFor(() => router.push({ pathname: "/drive", params: { agent: id } }))}
-            />
-          </GroupedList>
-
-          <GroupedHeader>{t("mobile.vidro.places.doesSection")}</GroupedHeader>
-          <GroupedList>
-            <GroupedRow
-              icon="issue"
-              label={t("mobile.agentLite.tasks")}
-              chevron
-              onPress={() => leaveFor(() => router.push(agentTasksHref(id, null)))}
-            />
-            <GroupedRow
-              icon="calendar"
-              label={t("routines.title")}
-              {...(routinesCount > 0 ? { value: String(routinesCount) } : {})}
-              chevron
-              onPress={() => leaveFor(() => router.push({ pathname: "/routines", params: { agent: id } }))}
-            />
-            <GroupedRow
-              icon="gauge"
-              label={t("agentPage.tabs.usage")}
-              chevron
-              onPress={() => leaveFor(() => openAgentUsage(id))}
-            />
+            <GroupedRow icon="sliders" label={t("mobile.agentLite.settings")} chevron onPress={settings} />
           </GroupedList>
         </>
-      ) : null}
-
-      <GroupedHeader>{t("mobile.vidro.places.rulesSection")}</GroupedHeader>
-      <GroupedList>
-        {details && manages ? (
-          <GroupedRow
-            icon="shield"
-            label={t("mobile.vidro.places.permissions")}
-            {...(perms.total > 0 ? { value: String(perms.total) } : {})}
-            chevron
-            onPress={() => leaveFor(() => openAgentPermissions(id))}
-          />
-        ) : null}
-        {details && !rightHand ? (
-          <GroupedRow
-            icon="pen"
-            label={t("editors.section")}
-            value={editorsLine(agent)}
-            {...(setsEditors(agent, meId ?? "")
-              ? { chevron: true, onPress: () => leaveFor(() => openAgentEditors(id)) }
-              : {})}
-          />
-        ) : null}
-        <GroupedRow icon="sliders" label={t("mobile.agentLite.settings")} chevron onPress={settings} />
-      </GroupedList>
+      )}
 
       <GroupedList>
         <GroupedRow
@@ -285,6 +183,154 @@ export function AgentInfoSheet({ id }: { id: string }) {
         </GroupedList>
       ) : null}
     </ScrollView>
+  );
+}
+
+/** Mounted only when `seesDetails(agent)` holds so regular members never trigger these queries or subscriptions. */
+function AgentDetailsSections({
+  id,
+  orgId,
+  meId,
+  agent,
+  details,
+  rightHand,
+  manages,
+  picksAi,
+  settings,
+}: {
+  id: string;
+  orgId: string;
+  meId: string | null;
+  agent: Agent;
+  details: boolean;
+  rightHand: boolean;
+  manages: boolean;
+  picksAi: boolean;
+  settings: () => void;
+}) {
+  const { t } = useTranslation();
+  const models = useModels().data?.models;
+  const aiStatus = useAiStatus(orgId).data;
+  const brain = useAgentBrain(orgId, id, details && (picksAi || rightHand)).data;
+  const platform = usePlatformKey(orgId).data === true;
+  const access = useAgentAccess(orgId, id, manages);
+  const skills = useAgentSkills(orgId, id, !rightHand);
+  const routines = useRoutines(orgId);
+  const memory = useMemory(orgId, id);
+  const editorsLine = useEditorsSummary();
+  const known = memory.data?.length;
+  const perms = permissionsSummary(access.data);
+  const enabledSkills = enabledSkillsCount(skills.data);
+  const routinesCount = agentRoutinesCount(routines.data, id);
+  const fallbackAi = aiValue(
+    t,
+    exactAi(agent, {
+      t,
+      ...(models ? { models } : {}),
+      ...(aiStatus ? { status: aiStatus } : {}),
+      effort: brain?.effort ?? null,
+    }),
+  );
+  const ai = rightHand
+    ? (rightHandAiLabel(t, brain, meId ?? "", platform, agent) ??
+      (agent.brain && agent.brain.kind !== "model" ? fallbackAi : ""))
+    : fallbackAi;
+  return (
+    <>
+      <GroupedHeader>{t("mobile.vidro.places.brainSection")}</GroupedHeader>
+      <GroupedList>
+        <GroupedRow
+          icon="cpu"
+          label={t("agentPage.fields.model")}
+          {...(ai ? { sub: ai } : {})}
+          {...(rightHand || picksAi
+            ? {
+                chevron: true,
+                onPress: () => leaveFor(() => (rightHand ? openRightHandSettings() : openChangeAi(id))),
+              }
+            : {})}
+        />
+        {picksAi && !rightHand ? (
+          <GroupedRow
+            icon="sliders"
+            label={t("mobile.agentInfo.aiMore")}
+            chevron
+            onPress={() => leaveFor(() => openAgentAi(id))}
+          />
+        ) : null}
+      </GroupedList>
+
+      <GroupedHeader>{t("mobile.vidro.places.knowsSection")}</GroupedHeader>
+      <GroupedList>
+        <GroupedRow
+          icon="book"
+          label={t("mobile.vidro.places.memories")}
+          {...(known !== undefined ? { value: t("mobile.vidro.places.things", { count: known }) } : {})}
+          chevron
+          onPress={() => leaveFor(() => router.push(`/memory?agent=${id}`))}
+        />
+        <GroupedRow
+          icon="puzzle"
+          label={t("agentPage.fields.skills")}
+          {...(enabledSkills > 0 ? { value: String(enabledSkills) } : {})}
+          chevron
+          onPress={() => leaveFor(() => openAgentSkills(id))}
+        />
+        <GroupedRow
+          icon="drive"
+          label={t("agentPage.tabs.files")}
+          chevron
+          onPress={() => leaveFor(() => router.push({ pathname: "/drive", params: { agent: id } }))}
+        />
+      </GroupedList>
+
+      <GroupedHeader>{t("mobile.vidro.places.doesSection")}</GroupedHeader>
+      <GroupedList>
+        <GroupedRow
+          icon="issue"
+          label={t("mobile.agentLite.tasks")}
+          chevron
+          onPress={() => leaveFor(() => router.push(agentTasksHref(id, null)))}
+        />
+        <GroupedRow
+          icon="calendar"
+          label={t("routines.title")}
+          {...(routinesCount > 0 ? { value: String(routinesCount) } : {})}
+          chevron
+          onPress={() => leaveFor(() => router.push({ pathname: "/routines", params: { agent: id } }))}
+        />
+        <GroupedRow
+          icon="gauge"
+          label={t("agentPage.tabs.usage")}
+          chevron
+          onPress={() => leaveFor(() => openAgentUsage(id))}
+        />
+      </GroupedList>
+
+      <GroupedHeader>{t("mobile.vidro.places.rulesSection")}</GroupedHeader>
+      <GroupedList>
+        {manages ? (
+          <GroupedRow
+            icon="shield"
+            label={t("mobile.vidro.places.permissions")}
+            {...(perms.total > 0 ? { value: String(perms.total) } : {})}
+            chevron
+            onPress={() => leaveFor(() => openAgentPermissions(id))}
+          />
+        ) : null}
+        {!rightHand ? (
+          <GroupedRow
+            icon="pen"
+            label={t("editors.section")}
+            value={editorsLine(agent)}
+            {...(setsEditors(agent, meId ?? "")
+              ? { chevron: true, onPress: () => leaveFor(() => openAgentEditors(id)) }
+              : {})}
+          />
+        ) : null}
+        <GroupedRow icon="sliders" label={t("mobile.agentLite.settings")} chevron onPress={settings} />
+      </GroupedList>
+    </>
   );
 }
 

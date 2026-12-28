@@ -1,4 +1,4 @@
-import { useSyncExternalStore } from "react";
+import { useCallback, useSyncExternalStore } from "react";
 
 /**
  * Text another screen hands to a conversation's composer: "Falar com o Theo" in two agents' conversation goes
@@ -45,5 +45,7 @@ const subscribe = (listener: () => void) => {
   return () => void listeners.delete(listener);
 };
 
-export const useComposerRequest = (channelId: string): ComposerRequest | null =>
-  useSyncExternalStore(subscribe, () => composerRequestFor(currentComposerRequest(), channelId));
+export function useComposerRequest(channelId: string): ComposerRequest | null {
+  const getSnapshot = useCallback(() => composerRequestFor(currentComposerRequest(), channelId), [channelId]);
+  return useSyncExternalStore(subscribe, getSnapshot, getSnapshot);
+}

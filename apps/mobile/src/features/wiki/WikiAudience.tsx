@@ -18,7 +18,7 @@ import {
   wikiBaseLevels,
   wikiRowCap,
 } from "@dougbot/client/lib/wiki";
-import { useMemo, useState } from "react";
+import { useCallback, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ScrollView, StyleSheet, View } from "react-native";
 import { Locked, RoleMark, Row, SCREEN_X, Text, useToast } from "@/ui";
@@ -115,62 +115,117 @@ function Form({
       );
     }
   };
-  const levelName = (level: WikiLevel) =>
-    t(
-      level === "edit"
-        ? "wiki.audienceLevelEdit"
-        : level === "view"
-          ? "wiki.audienceLevelView"
-          : "wiki.audienceLevelNone",
-    );
-  const row = (
-    group: "roles" | "users" | "agentRows",
-    base: WikiLevel,
-    rowCap: WikiLevel,
-    key: string,
-    icon: "shield" | "person",
-    label: string,
-    hint?: string,
-  ): AccessListRow<WikiLevel> => {
-    const level = draft[group][key] ?? "none";
-    const baseKey = group === "agentRows" ? "agents" : "people";
-    // With everyone editing, a tap adds them, and adding someone means limiting it: "everyone" drops until Salvar.
-    if (base === "edit") {
+  const levelName = useCallback(
+    (level: WikiLevel) =>
+      t(
+        level === "edit"
+          ? "wiki.audienceLevelEdit"
+          : level === "view"
+            ? "wiki.audienceLevelView"
+            : "wiki.audienceLevelNone",
+      ),
+    [t],
+  );
+  const makeRow = useCallback(
+    (
+      group: "roles" | "users" | "agentRows",
+      values: Record<string, WikiLevel>,
+      base: WikiLevel,
+      rowCap: WikiLevel,
+      key: string,
+      icon: "shield" | "person",
+      label: string,
+      hint?: string,
+    ): AccessListRow<WikiLevel> => {
+      const level = values[key] ?? "none";
+      const baseKey = group === "agentRows" ? "agents" : "people";
+      // With everyone editing, a tap adds them, and adding someone means limiting it: "everyone" drops until Salvar.
+      if (base === "edit") {
+        return {
+          key,
+          icon,
+          label,
+          ...(hint ? { hint } : {}),
+          level: "none",
+          levels: ["none", rowCap === "edit" ? "edit" : "view"],
+          action: t("wiki.audienceAddRow"),
+          onChange: (next) => setDraft((d) => ({ ...d, [baseKey]: "none", [group]: { ...d[group], [key]: next } })),
+        };
+      }
       return {
         key,
         icon,
         label,
         ...(hint ? { hint } : {}),
-        level: "none",
-        levels: ["none", rowCap === "edit" ? "edit" : "view"],
-        action: t("wiki.audienceAddRow"),
-        onChange: (next) => setDraft((d) => ({ ...d, [baseKey]: "none", [group]: { ...d[group], [key]: next } })),
+        // With everyone viewing, a row is only "this one edits too".
+        level: base === "view" && level !== "edit" ? "view" : level,
+        levels: rowLevels(base, rowCap),
+        onChange: (next) => setDraft((d) => ({ ...d, [group]: { ...d[group], [key]: next } })),
       };
-    }
-    return {
+    },
+    [t],
+  );
+  const roleList = useMemo(
+    () =>
+      sortRoles((roles.data?.roles ?? []).filter((r) => !isEveryone(r))).filter(
+        (r) => wikiRowCap(cap.people, cap.roles[r.id]) !== "none",
+      ),
+    [roles.data?.roles, cap.people, cap.roles],
+  );
+  const members = useMemo(() => [...dir.memberById.values()], [dir.memberById]);
+  const agents = useMemo(
+    () => dir.agents.filter((a) => wikiRowCap(cap.agents, cap.agentRows[a.id]) !== "none"),
+    [dir.agents, cap.agents, cap.agentRows],
+  );
+  const baseRows = useMemo<AccessListRow<WikiLevel>[]>(() => {
+    const base = (
+      key: "people" | "agents",
+      level: WikiLevel,
+      capLevel: WikiLevel,
+      label: string,
+      hint: string,
+      icon: "person",
+    ): AccessListRow<WikiLevel> => ({
       key,
       icon,
       label,
-      ...(hint ? { hint } : {}),
-      // With everyone viewing, a row is only "this one edits too".
-      level: base === "view" && level !== "edit" ? "view" : level,
-      levels: rowLevels(base, rowCap),
-      onChange: (next) => setDraft((d) => ({ ...d, [group]: { ...d[group], [key]: next } })),
-    };
-  };
-  const base = (key: "people" | "agents", label: string, hint: string, icon: "person"): AccessListRow<WikiLevel> => ({
-    key,
-    icon,
-    label,
-    hint,
-    level: draft[key],
-    levels: [...wikiBaseLevels(cap[key])].reverse(),
-    onChange: (next) => setDraft((d) => ({ ...d, [key]: next })),
-  });
-  const roleList = sortRoles((roles.data?.roles ?? []).filter((r) => !isEveryone(r))).filter(
-    (r) => wikiRowCap(cap.people, cap.roles[r.id]) !== "none",
+      hint,
+      level,
+      levels: [...wikiBaseLevels(capLevel)].reverse(),
+      onChange: (next) => setDraft((d) => ({ ...d, [key]: next })),
+    });
+    return [
+      base("people", draft.people, cap.people, t("wiki.audienceEveryone"), t("wiki.audienceEveryoneText"), "person"),
+      base("agents", draft.agents, cap.agents, t("wiki.audienceAgentsAll"), t("wiki.audienceAgentsAllText"), "person"),
+    ];
+  }, [draft.people, draft.agents, cap.people, cap.agents, t]);
+  const roleRows = useMemo(
+    () =>
+      roleList.map((r) => ({
+        ...makeRow("roles", draft.roles, draft.people, wikiRowCap(cap.people, cap.roles[r.id]), r.id, "shield", r.name),
+        leading: <RoleMark color={r.color} icon={r.icon} size={24} />,
+      })),
+    [roleList, makeRow, draft.roles, draft.people, cap.people, cap.roles],
   );
-  const agents = dir.agents.filter((a) => wikiRowCap(cap.agents, cap.agentRows[a.id]) !== "none");
+  const peopleRows = useMemo(
+    () => members.map((m) => makeRow("users", draft.users, draft.people, "edit", m.userId, "person", m.name, m.email)),
+    [members, makeRow, draft.users, draft.people],
+  );
+  const agentRows = useMemo(
+    () =>
+      agents.map((a) =>
+        makeRow(
+          "agentRows",
+          draft.agentRows,
+          draft.agents,
+          wikiRowCap(cap.agents, cap.agentRows[a.id]),
+          a.id,
+          "person",
+          a.name,
+        ),
+      ),
+    [agents, makeRow, draft.agentRows, draft.agents, cap.agents, cap.agentRows],
+  );
   return (
     // Who sees and edits, as every access screen: groups on the grouped gray.
     <View style={[styles.fill, { backgroundColor: c.grouped }]}>
@@ -193,35 +248,10 @@ function Form({
               {above.folder ? t("wiki.audienceInFolder", { folder: above.folder }) : t("wiki.audienceInRoot")}
             </Text>
           ) : null}
-          <AccessList
-            levelName={levelName}
-            rows={[
-              base("people", t("wiki.audienceEveryone"), t("wiki.audienceEveryoneText"), "person"),
-              base("agents", t("wiki.audienceAgentsAll"), t("wiki.audienceAgentsAllText"), "person"),
-            ]}
-          />
-          <AccessList
-            title={t("wiki.audienceRoles")}
-            levelName={levelName}
-            rows={roleList.map((r) => ({
-              ...row("roles", draft.people, wikiRowCap(cap.people, cap.roles[r.id]), r.id, "shield", r.name),
-              leading: <RoleMark color={r.color} icon={r.icon} size={24} />,
-            }))}
-          />
-          <AccessList
-            title={t("wiki.audiencePeople")}
-            levelName={levelName}
-            rows={[...dir.memberById.values()].map((m) =>
-              row("users", draft.people, "edit", m.userId, "person", m.name, m.email),
-            )}
-          />
-          <AccessList
-            title={t("wiki.audienceAgents")}
-            levelName={levelName}
-            rows={agents.map((a) =>
-              row("agentRows", draft.agents, wikiRowCap(cap.agents, cap.agentRows[a.id]), a.id, "person", a.name),
-            )}
-          />
+          <AccessList levelName={levelName} rows={baseRows} />
+          <AccessList title={t("wiki.audienceRoles")} levelName={levelName} rows={roleRows} />
+          <AccessList title={t("wiki.audiencePeople")} levelName={levelName} rows={peopleRows} />
+          <AccessList title={t("wiki.audienceAgents")} levelName={levelName} rows={agentRows} />
           <Text variant="footnote" tone="faint" style={styles.lead}>
             {t("wiki.audienceEditNote")}
           </Text>

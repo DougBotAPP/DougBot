@@ -1,6 +1,6 @@
 import { type Memory, useOrgMemories, useWikiTree } from "@dougbot/client";
 import { can } from "@dougbot/client/lib/permissions";
-import { useMemo, useState } from "react";
+import { useDeferredValue, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { StyleSheet, View } from "react-native";
 import { useOrg } from "@/providers/org";
@@ -28,9 +28,16 @@ export function MemoryNotesScreen() {
   const tree = useWikiTree(orgId);
   const memories = useOrgMemories(orgId);
   const [query, setQuery] = useState("");
+  const deferredQuery = useDeferredValue(query);
   const notes = useMemo(
-    () => memoryNotes(tree.data ?? [], memories.data ?? NO_MEMORIES, (id) => dir.agentById.get(id)?.name ?? "", query),
-    [tree.data, memories.data, dir.agentById, query],
+    () =>
+      memoryNotes(
+        tree.data ?? [],
+        memories.data ?? NO_MEMORIES,
+        (id) => dir.agentById.get(id)?.name ?? "",
+        deferredQuery,
+      ),
+    [tree.data, memories.data, dir.agentById, deferredQuery],
   );
   const writes = can(org, "edit_wiki");
   return (
@@ -49,7 +56,7 @@ export function MemoryNotesScreen() {
       {tree.isLoading ? (
         <SkeletonList rows={3} />
       ) : notes.pages.length === 0 ? (
-        <EmptyState size="inline" title={query.trim() ? t("lab.noMatch") : t("lab.memoryNoNotes")} />
+        <EmptyState size="inline" title={deferredQuery.trim() ? t("lab.noMatch") : t("lab.memoryNoNotes")} />
       ) : (
         <View style={styles.in}>
           <GroupedList>

@@ -9,7 +9,7 @@ import type {
 import { useApi } from "@dougbot/client";
 import { portalClientInitials } from "@dougbot/client/lib/portal";
 import { Image } from "expo-image";
-import { useState } from "react";
+import { memo, useMemo, useState } from "react";
 import { Pressable, Text as RNText, ScrollView, StyleSheet, View } from "react-native";
 import { Chip, Icon, systemText, Text, useTheme, weights } from "@/ui";
 import { BUTTON_LABEL, BUTTON_SIZES } from "@/ui/Button";
@@ -176,56 +176,63 @@ export function FileStrip({
    */
   inReview?: readonly PortalCardReviewFile[];
 }) {
-  const api = useApi();
   const orgId = useOrgId();
-  const c = useColors();
   const w = usePortalWords();
-  const attached = new Set(files.map((f) => f.id));
-  const pending = inReview.filter((f) => f.status !== "approved" && !attached.has(f.id));
-  const all: (PortalCardFile & { tag?: string })[] = [
-    ...pending.map((f) => ({ id: f.id, name: f.name, tag: w.inReview[f.status] })),
-    ...files,
-  ];
+  const all = useMemo<(PortalCardFile & { tag?: string })[]>(() => {
+    const attached = new Set(files.map((f) => f.id));
+    const pending = inReview.filter((f) => f.status !== "approved" && !attached.has(f.id));
+    return [...pending.map((f) => ({ id: f.id, name: f.name, tag: w.inReview[f.status] })), ...files];
+  }, [files, inReview, w.inReview]);
   if (all.length === 0) return null;
   return (
     <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.strip}>
-      {all.map((file) => {
-        const kind = fileKind(file);
-        return (
-          <Pressable
-            key={file.id}
-            onPress={() => router.push(`/file/${file.id}`)}
-            accessibilityRole="imagebutton"
-            accessibilityLabel={file.tag ? `${file.name}, ${file.tag}` : file.name}
-            style={({ pressed }) => [styles.stripTile, { backgroundColor: c.sunken, opacity: pressed ? 0.8 : 1 }]}
-          >
-            {kind === "image" ? (
-              <Image
-                source={ownSource(api.artifacts.fileUrl(orgId, file.id))}
-                style={styles.stripImage}
-                contentFit="cover"
-                recyclingKey={file.id}
-                accessibilityIgnoresInvertColors
-              />
-            ) : (
-              <View style={styles.stripOther}>
-                <Icon name={kind === "video" ? "play" : "file"} size={28} color={c.muted} />
-                <Text variant="caption" tone="muted" numberOfLines={2} style={styles.stripName}>
-                  {file.name}
-                </Text>
-              </View>
-            )}
-            {file.tag && (
-              <View style={styles.stripTag} pointerEvents="none">
-                <Chip tone="wait" icon="clock" label={file.tag} />
-              </View>
-            )}
-          </Pressable>
-        );
-      })}
+      {all.map((file) => (
+        <FileThumb key={file.id} orgId={orgId} file={file} />
+      ))}
     </ScrollView>
   );
 }
+
+const FileThumb = memo(function FileThumb({ orgId, file }: { orgId: string; file: PortalCardFile & { tag?: string } }) {
+  const api = useApi();
+  const c = useColors();
+  const kind = fileKind(file);
+  const imageSource = useMemo(
+    () => (kind === "image" ? ownSource(api.artifacts.fileUrl(orgId, file.id)) : null),
+    [api, orgId, file.id, kind],
+  );
+  return (
+    <Pressable
+      onPress={() => router.push(`/file/${file.id}`)}
+      accessibilityRole="imagebutton"
+      accessibilityLabel={file.tag ? `${file.name}, ${file.tag}` : file.name}
+      style={({ pressed }) => [styles.stripTile, { backgroundColor: c.sunken, opacity: pressed ? 0.8 : 1 }]}
+    >
+      {imageSource ? (
+        <Image
+          source={imageSource}
+          style={styles.stripImage}
+          contentFit="cover"
+          recyclingKey={file.id}
+          transition={0}
+          accessibilityIgnoresInvertColors
+        />
+      ) : (
+        <View style={styles.stripOther}>
+          <Icon name={kind === "video" ? "play" : "file"} size={28} color={c.muted} />
+          <Text variant="caption" tone="muted" numberOfLines={2} style={styles.stripName}>
+            {file.name}
+          </Text>
+        </View>
+      )}
+      {file.tag && (
+        <View style={styles.stripTag} pointerEvents="none">
+          <Chip tone="wait" icon="clock" label={file.tag} />
+        </View>
+      )}
+    </Pressable>
+  );
+});
 
 /**
  * While the portal doesn't answer, the server shows its last good read: one quiet line says so, with when, and how
