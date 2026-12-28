@@ -575,7 +575,7 @@ async function boot(
     // PGlite (native mode) is one process: nothing to tell other replicas. A break in delivery stops every app's live
     // updates, so it is reported as an error (ADR 0104), and its end says how long it lasted (ADR 0010).
     pubsub: database.client
-      ? await createPostgresPubSub(postgresJsNotifier(database.client, database.listenClient), {
+      ? await createPostgresPubSub(postgresJsNotifier(database.client, database.listenClient, database.notifyClient), {
           onTrouble: (kind, detail) => {
             if (kind === "resumed") log.warn("realtime events reach their subscribers again", { kind, ...detail });
             else

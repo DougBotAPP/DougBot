@@ -110,7 +110,7 @@ export async function scheduleParkedChecks(db: Executor, m: Message) {
   const several = sql`((select count(*) from ${agentRuns} sr where sr.org_id = ${m.orgId}::uuid
     and sr.trigger_message_id = ${m.id}::uuid) > 1)`;
   await db.execute(sql`insert into ${outbox} (id, org_id, kind, payload, dedupe_key, max_attempts, next_attempt_at)
-    select gen_random_uuid(), r.org_id, ${EARLY_CHECK_JOB}, jsonb_build_object('runId', r.id),
+    select dougbot_uuidv7(), r.org_id, ${EARLY_CHECK_JOB}, jsonb_build_object('runId', r.id),
       ${`${EARLY_CHECK_JOB}:`} || r.id || ${`:${slot}`}, 2, ${new Date(now + EARLY_CHECK_MS).toISOString()}::timestamptz
     from ${agentRuns} r
     where r.org_id = ${m.orgId}::uuid and r.channel_id = ${m.channelId}::uuid and r.status = 'waiting_input'
