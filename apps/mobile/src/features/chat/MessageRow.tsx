@@ -255,20 +255,24 @@ function cachedAgentsByAnyHandle(agentById: Directory["agentById"]): Map<string,
 
 export const MessageRow = memo(function MessageRow(props: RowProps) {
   const spoken = useSpokenMenu(props);
-  const rowEnv = useChatsRowEnv();
   return (
     <LayoutAnimationConfig skipEntering>
       <MessageSpokenContext.Provider value={spoken}>
-        {rowEnv ? <RowBody {...props} dir={rowEnv.dir} when={rowEnv.when} /> : <RowBodyStandalone {...props} />}
+        <RowBody {...props} />
       </MessageSpokenContext.Provider>
     </LayoutAnimationConfig>
   );
 });
 
+function RowBody(props: RowProps) {
+  const rowEnv = useChatsRowEnv();
+  return rowEnv ? <RowBodyInner {...props} dir={rowEnv.dir} when={rowEnv.when} /> : <RowBodyStandalone {...props} />;
+}
+
 function RowBodyStandalone(props: RowProps) {
   const dir = useDirectory();
   const when = useWhen();
-  return <RowBody {...props} dir={dir} when={when} />;
+  return <RowBodyInner {...props} dir={dir} when={when} />;
 }
 
 /**
@@ -345,7 +349,7 @@ interface RowProps {
   answers?: ReplyAnswers;
 }
 
-function RowBody({
+function RowBodyInner({
   message: m,
   grouped: groupedIn,
   newTurn,
@@ -389,8 +393,12 @@ function RowBody({
   // Its report in parts (`meta.routineReport`): a card in place of the tag, under the words it opens with.
   const routineParts = routine ? routineReportOf(m.meta) : null;
   // Keyed to `m.id` so recycled rows never inherit another message's expanded routine report state.
-  const [reportState, setReportState] = useState(() => ({ id: m.id, open: keptOpen(`report:${m.id}`) }));
-  const reportOpen = reportState.id === m.id ? reportState.open : keptOpen(`report:${m.id}`);
+  const [reportOpen, setReportOpen] = useState(() => keptOpen(`report:${m.id}`));
+  const [reportMsgId, setReportMsgId] = useState(m.id);
+  if (reportMsgId !== m.id) {
+    setReportMsgId(m.id);
+    setReportOpen(keptOpen(`report:${m.id}`));
+  }
   const qc = useQueryClient();
   const orgId = useOrgId();
   const { org } = useOrg();
@@ -585,7 +593,7 @@ function RowBody({
       id: m.id,
       runId: keptRunId,
       ownWork,
-      value: ownWork && keptRunId ? keptTurn(m.id, keptRunId, Date.now()) : null,
+      value: ownWork && m.agentRunId ? keptTurn(m.id, m.agentRunId, Date.now()) : null,
     };
   }
   const kept = keptCacheRef.current.value;
@@ -823,6 +831,7 @@ function RowBody({
     // first of a run and the time at the end of the others.
     const myStamp = myBubble && !m.local && !meLine && look.names;
     const myMark = myBubble && !m.local && whatsapp;
+    const myBehind = [strongMine ? (look.fill ?? c.bubble) : myGlass.base];
     const player = voiceOf(meta) ? (
       <View style={styles.meFiles}>
         <VoiceMessage message={m} mine />
@@ -855,12 +864,7 @@ function RowBody({
         {quote ? <QuotePlate reply={quote} onJump={onQuote} {...(solidInk ? { ink: solidInk } : {})} /> : null}
         <View style={bubbled ? (stampBeside ? styles.bubbleLine : styles.bubbleLineRow) : undefined}>
           <View style={bubbled && !stampBeside ? styles.bubbleWords : undefined}>
-            <ClippedMessage
-              key={m.id}
-              id={m.id}
-              behind={[strongMine ? (look.fill ?? c.bubble) : myGlass.base]}
-              ink={solidInk}
-            >
+            <ClippedMessage key={m.id} id={m.id} behind={myBehind} ink={solidInk}>
               <MessageText
                 mine
                 body={body}
@@ -1028,9 +1032,8 @@ function RowBody({
       {routine && report ? (
         <Pressable
           onPress={() => {
-            const next = !reportOpen;
-            keepOpen(`report:${m.id}`, next);
-            setReportState({ id: m.id, open: next });
+            keepOpen(`report:${m.id}`, !reportOpen);
+            setReportOpen(!reportOpen);
           }}
           accessibilityRole="button"
           accessibilityState={{ expanded: reportOpen }}

@@ -12,7 +12,7 @@ import {
 import { dmOfChannel } from "@dougbot/client/lib/dm-tabs";
 import { previewBody } from "@dougbot/client/lib/message-body";
 import { LegendList } from "@legendapp/list/react-native";
-import { memo, useCallback, useMemo } from "react";
+import { memo, useMemo } from "react";
 import { useTranslation } from "react-i18next";
 import { RefreshControl, StyleSheet, type TextStyle, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -47,7 +47,6 @@ const TopicRow = memo(function TopicRow({ topic, divider }: { topic: ThreadInfo;
   const preview = last ? previewOf(previewBody(t, last.excerpt, last.meta ?? null, last.mediaKind)) : "";
   const count = topic.unread ?? 0;
   const replies = t("mobile.chat.replies", { count: topic.replyCount });
-  const openTopic = useCallback(() => router.push(chatHref(topic.channelId, topic.id)), [topic.channelId, topic.id]);
   return (
     <ListRow
       leading={<Face who={topic.rootAuthor} size={52} live={false} />}
@@ -63,7 +62,7 @@ const TopicRow = memo(function TopicRow({ topic, divider }: { topic: ThreadInfo;
         .filter(Boolean)
         .join(". ")}
       accessibilityHint={t("mobile.chat.openThread")}
-      onPress={openTopic}
+      onPress={() => router.push(chatHref(topic.channelId, topic.id))}
     />
   );
 });

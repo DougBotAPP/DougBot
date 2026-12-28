@@ -853,10 +853,14 @@ function Home() {
             <>
               {/* The redesign's widgets (rule 11): Decisões and Alterações first, two to a page, hold to edit. The
                   lab's list has them over its title. */}
-              {lab || inColumn ? null : (
-                <SectionErrorBoundary component="HomeWidgets" screen="/">
-                  <HomeWidgets />
-                </SectionErrorBoundary>
+              {inColumn ? null : (
+                <>
+                  {lab ? null : (
+                    <SectionErrorBoundary component="HomeWidgets" screen="/">
+                      <HomeWidgets />
+                    </SectionErrorBoundary>
+                  )}
+                </>
               )}
               {/* Fixado: Doug pinned #1 at the top in a compact green Liquid Glass card (never duplicated below). */}
               {showPinnedDoug && pinnedRow ? (
@@ -1309,10 +1313,14 @@ function Home() {
               {lab ? null : <OutageNotices />}
               {lab ? null : <AiLimitNotices />}
               {list.stale ? <HomeServerNotice retry={list.refetch} /> : null}
-              {lab || inColumn ? null : (
-                <SectionErrorBoundary component="HomeWidgets" screen="/">
-                  <HomeWidgets />
-                </SectionErrorBoundary>
+              {inColumn ? null : (
+                <>
+                  {lab ? null : (
+                    <SectionErrorBoundary component="HomeWidgets" screen="/">
+                      <HomeWidgets />
+                    </SectionErrorBoundary>
+                  )}
+                </>
               )}
               {showPinnedDoug && pinnedRow ? (
                 <PinnedDougCard

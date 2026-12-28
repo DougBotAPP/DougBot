@@ -148,9 +148,8 @@ describe("LegendList recycleItems & recycle-safe MessageRow state resets", () =>
 
   test("MessageRow scopes all local states and stateful child leaves to item/run identity", () => {
     const row = mobileFile("src/features/chat/MessageRow.tsx");
-    expect(row).toContain(
-      "const reportOpen = reportState.id === m.id ? reportState.open : keptOpen(`report:${m.id}`);",
-    );
+    expect(row).toContain("useState(() => keptOpen(`report:${m.id}`))");
+    expect(row).toContain("if (reportMsgId !== m.id)");
     expect(row).toContain("const lastTap = useRef<{ id: string; at: number }>({ id: m.id, at: 0 });");
     expect(row).toContain("const activePop = pop && pop.id === m.id ? pop : null;");
     expect(row).toContain("keptCacheRef.current.id !== m.id");
@@ -159,8 +158,7 @@ describe("LegendList recycleItems & recycle-safe MessageRow state resets", () =>
     expect(row).toContain("setBusyRunId((current) => (current === targetRunId ? null : current));");
     expect(row).toContain("const open = ui.id === message.id ? ui.open : false;");
     expect(row).toContain("if (ok && messageIdRef.current === targetId)");
-    expect(row).toContain("<ClippedMessage\n              key={m.id}");
-    expect(row).toContain("<ClippedMessage key={m.id} id={m.id}");
+    expect(row.match(/<ClippedMessage key=\{m\.id\} id=\{m\.id\}/g)?.length).toBe(2);
     expect(row).toContain("<RoutineReportCard\n                key={m.id}");
     expect(row).toContain("key={`tools:${m.id}`}");
     expect(row).toContain("key={`work:${m.id}`}");
@@ -239,8 +237,11 @@ describe("ChatScreen observer hoisting, idle faces, & gated scroll work", () => 
     expect(row).toContain("<Face who={m.author} channelId={m.channelId} size={faceSize} live={false} />");
     expect(row).toContain("<AgentFace agentId={agentId} size={16} live={false} />");
 
-    // RowBody, StoppedLineCore, and HelpingTagCore take hoisted `dir` instead of calling `useDirectory()` directly.
-    const rowBody = row.slice(row.indexOf("function RowBody("), row.indexOf("export function withoutReviewLinks("));
+    // RowBodyInner, StoppedLineCore, and HelpingTagCore take hoisted `dir` instead of calling `useDirectory()` directly.
+    const rowBody = row.slice(
+      row.indexOf("function RowBodyInner("),
+      row.indexOf("export function withoutReviewLinks("),
+    );
     expect(rowBody).not.toContain("useDirectory()");
     expect(rowBody).not.toContain("useWhen()");
 
