@@ -1,4 +1,4 @@
-import { type Database, sql } from "@dougbot/db";
+import { type Database, rowsOf, sql } from "@dougbot/db";
 
 /**
  * What must hold of the stored rows of any server, asked of the database itself: the rules the code keeps between
@@ -67,16 +67,119 @@ async function tenantLinks(db: Database): Promise<{ rule: string; query: string 
   return (found as unknown as { rows: { rule: string; query: string }[] }).rows;
 }
 
-/** Checks every rule, one after another so a busy server hardly notices, and returns the broken ones. */
-export async function dataBreaches(db: Database): Promise<{ checked: number; breaches: DataBreach[] }> {
-  const rules = [...Object.entries(DATA_RULES).map(([rule, query]) => ({ rule, query })), ...(await tenantLinks(db))];
+/** Single-pass table scans folding multiple same-table `DATA_RULES` via `COUNT(*) FILTER (WHERE ...)`. */
+const GROUPED_TABLE_SCANS: { query: string; rules: { alias: string; rule: string }[] }[] = [
+  {
+    rules: [
+      { alias: "r0", rule: "a run that ended says when" },
+      { alias: "r1", rule: "a run still open has no end" },
+      { alias: "r2", rule: "a run ends after it starts" },
+      { alias: "r3", rule: "a run waiting for an approval has one to wait for" },
+    ],
+    query: `select
+      count(*) filter (where r.status in ('done', 'failed', 'canceled') and r.finished_at is null)::int as r0,
+      count(*) filter (where r.status in ('queued', 'running') and r.finished_at is not null)::int as r1,
+      count(*) filter (where r.finished_at < r.started_at)::int as r2,
+      count(*) filter (where case when r.status = 'waiting_approval'
+        then not exists (select 1 from approvals p where p.run_id = r.id and p.status = 'pending')
+        else false end)::int as r3
+    from agent_runs r`,
+  },
+  {
+    rules: [
+      { alias: "r0", rule: "no approval is left asking for a run that ended" },
+      { alias: "r1", rule: "a decided approval says when" },
+      { alias: "r2", rule: "nothing refused was carried out" },
+      { alias: "r3", rule: "an approval past its time is closed" },
+    ],
+    query: `select
+      count(*) filter (where case when p.status = 'pending'
+        then exists (select 1 from agent_runs r where r.id = p.run_id
+          and r.status in ('done', 'failed', 'canceled') and r.finished_at < now() - interval '10 minutes')
+        else false end)::int as r0,
+      count(*) filter (where p.status in ('approved', 'refused') and p.decided_at is null)::int as r1,
+      count(*) filter (where p.executed_at is not null and p.status in ('pending', 'refused', 'expired'))::int as r2,
+      count(*) filter (where p.status = 'pending' and p.expires_at < now() - interval '1 hour')::int as r3
+    from approvals p`,
+  },
+  {
+    rules: [
+      { alias: "r0", rule: "an answered question says when" },
+      { alias: "r1", rule: "no agent asks itself" },
+    ],
+    query: `select
+      count(*) filter (where status = 'answered' and answered_at is null)::int as r0,
+      count(*) filter (where asker_agent_id = target_agent_id)::int as r1
+    from agent_consultations`,
+  },
+  {
+    rules: [
+      { alias: "r0", rule: "a deleted routine is off" },
+      { alias: "r1", rule: "a routine that is on and has a time knows its next one" },
+    ],
+    query: `select
+      count(*) filter (where r.active and r.deleted_at is not null)::int as r0,
+      count(*) filter (where case when r.active and r.deleted_at is null
+        and (r.trigger_type = 'once' or (r.trigger_type = 'schedule' and coalesce(r.rule::text, r.cron) is not null))
+        and r.next_run_at is null
+        then not exists (select 1 from routine_runs x where x.routine_id = r.id and x.finished_at is null)
+        else false end)::int as r1
+    from routines r`,
+  },
+];
+
+const GROUPED_RULE_NAMES = new Set(GROUPED_TABLE_SCANS.flatMap((g) => g.rules.map((r) => r.rule)));
+const DEFAULT_DATA_CONCURRENCY = 4;
+
+/** Checks every rule with single-pass table aggregates and bounded concurrency, returning the broken ones. */
+export async function dataBreaches(
+  db: Database,
+  options: { concurrency?: number } = {},
+): Promise<{ checked: number; breaches: DataBreach[] }> {
+  const staticEntries = Object.entries(DATA_RULES);
+  const links = await tenantLinks(db);
+  const orderedRules = [...staticEntries.map(([rule]) => rule), ...links.map((l) => l.rule)];
+  const counts = new Map<string, number>();
+
+  const tasks: (() => Promise<void>)[] = [];
+  for (const group of GROUPED_TABLE_SCANS) {
+    if (group.rules.every((r) => r.rule in DATA_RULES)) {
+      tasks.push(async () => {
+        const [row] = rowsOf<Record<string, number | string>>(await db.execute(sql.raw(group.query)));
+        for (const { alias, rule } of group.rules) {
+          counts.set(rule, Number(row?.[alias] ?? 0));
+        }
+      });
+    }
+  }
+  const singleRules = [
+    ...staticEntries.filter(([rule]) => !GROUPED_RULE_NAMES.has(rule)).map(([rule, query]) => ({ rule, query })),
+    ...links,
+  ];
+  for (const { rule, query } of singleRules) {
+    tasks.push(async () => {
+      const [row] = rowsOf<{ n: number | string }>(
+        await db.execute(sql.raw(`select count(*)::int as n from (${query}) broken`)),
+      );
+      counts.set(rule, Number(row?.n ?? 0));
+    });
+  }
+
+  const concurrency = Math.max(1, Math.min(options.concurrency ?? DEFAULT_DATA_CONCURRENCY, tasks.length || 1));
+  let cursor = 0;
+  await Promise.all(
+    Array.from({ length: concurrency }, async () => {
+      while (cursor < tasks.length) {
+        const idx = cursor++;
+        await tasks[idx]?.();
+      }
+    }),
+  );
+
   const breaches: DataBreach[] = [];
-  for (const { rule, query } of rules) {
-    const answer = (await db.execute(sql.raw(`select count(*)::int as n from (${query}) broken`))) as unknown as {
-      rows: { n: number }[];
-    };
-    const rows = answer.rows[0]?.n ?? 0;
+  for (const rule of orderedRules) {
+    const rows = counts.get(rule) ?? 0;
     if (rows > 0) breaches.push({ rule, rows });
   }
-  return { checked: rules.length, breaches };
+  return { checked: orderedRules.length, breaches };
 }

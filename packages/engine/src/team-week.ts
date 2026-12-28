@@ -947,13 +947,23 @@ async function settingsProposal(
   rationale: string,
 ) {
   const { field } = line;
-  await db.execute(sql`update context_proposals p set status = 'stale', decided_at = now()
-    where p.org_id = ${w.orgId} and p.agent_id = ${agentId} and p.proposed_by_agent_id = ${w.rightHandId}
-      and p.requested_by_user_id = ${w.userId} and p.status = 'pending' and p.target = 'agent_settings'
-      and p.settings @> ${JSON.stringify([{ field }])}::jsonb
-      and exists (select 1 from messages m where m.org_id = p.org_id and m.author_agent_id = p.proposed_by_agent_id
-        and m.meta->'actionCard'->>'kind' = ${TEAM_WEEK_CARD}
-        and m.meta->'actionCard'->'proposalIds' @> jsonb_build_array(p.id::text))`);
+  const pending = rowsOf<{ id: string; created_at: string | Date }>(
+    await db.execute(sql`select p.id, p.created_at from context_proposals p
+      where p.org_id = ${w.orgId} and p.agent_id = ${agentId} and p.proposed_by_agent_id = ${w.rightHandId}
+        and p.requested_by_user_id = ${w.userId} and p.status = 'pending' and p.target = 'agent_settings'
+        and p.settings @> ${JSON.stringify([{ field }])}::jsonb`),
+  );
+  if (pending.length > 0) {
+    const minAt = Math.min(...pending.map((p) => new Date(p.created_at).getTime()));
+    const since = new Date(minAt - HOUR_MS).toISOString();
+    await db.execute(sql`update context_proposals p set status = 'stale', decided_at = now()
+      where p.org_id = ${w.orgId} and p.status = 'pending'
+        and p.id = any(${`{${pending.map((p) => p.id).join(",")}}`}::uuid[])
+        and exists (select 1 from messages m where m.org_id = p.org_id and m.author_agent_id = p.proposed_by_agent_id
+          and m.created_at >= ${since}::timestamptz
+          and m.meta->'actionCard'->>'kind' = ${TEAM_WEEK_CARD}
+          and m.meta->'actionCard'->'proposalIds' @> jsonb_build_array(p.id::text))`);
+  }
   let proposals: Awaited<ReturnType<typeof proposeSettings>>["proposals"];
   try {
     ({ proposals } = await proposeSettings(

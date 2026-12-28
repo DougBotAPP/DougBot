@@ -8,7 +8,7 @@ import {
   type PubSub,
 } from "@dougbot/adapters";
 import { startInFlight } from "@dougbot/adapters/in-flight";
-import { and, desc, eq, inArray, isNotNull, isNull, or, schema, sql } from "@dougbot/db";
+import { and, desc, eq, inArray, isNotNull, isNull, or, type SQL, schema, sql } from "@dougbot/db";
 import { completeValuePrefix } from "@dougbot/ui/answer/origins";
 import { ADMIN_TOOL } from "../admin-commands";
 import { auditsCall, callSubject, callTitle, recordToolCall, type ToolCallSubject } from "../agent-audit";
@@ -107,6 +107,7 @@ import { isRightHand, isRightHandId, RIGHT_HAND_NOT_OFFERED } from "../right-han
 import { type RoutineBrief, routineBriefOf } from "../routine-brief";
 import { keysOfCall, RUN_CODE_TOOL, routineKeysAllowed, routineKeysKind } from "../routine-keys";
 import { routineReadKey } from "../routine-script";
+import { messageIdCreatedAtWindow } from "../run-resume";
 import { addRunStep, steeredMessageIds } from "../runs";
 import { describeWhen } from "../schedule";
 import { REQUEST_SECRET_TOOL } from "../secrets";
@@ -1653,10 +1654,14 @@ export function createToolGateway(deps: {
 
   /** The notice a message is, as the server wrote it; never a person's message. */
   async function noticeOfMessage(ctx: ToolContext, messageId: string) {
-    const [m] = await ctx.db
-      .select({ authorType: messages.authorType, meta: messages.meta })
-      .from(messages)
-      .where(and(eq(messages.orgId, ctx.orgId), eq(messages.id, messageId)));
+    const load = (window?: SQL) =>
+      ctx.db
+        .select({ authorType: messages.authorType, meta: messages.meta })
+        .from(messages)
+        .where(and(eq(messages.orgId, ctx.orgId), eq(messages.id, messageId), window));
+    const window = messageIdCreatedAtWindow(messageId);
+    let [m] = await load(window);
+    if (!m && window) [m] = await load();
     if (!m || m.authorType === "person") return null;
     return (m.meta.notice ?? null) as { kind?: unknown; refs?: Record<string, unknown> } | null;
   }
@@ -1701,10 +1706,14 @@ export function createToolGateway(deps: {
         .where(and(eq(agentRuns.orgId, ctx.orgId), eq(agentRuns.id, runId)));
       if (!run || run.agentId !== ctx.agentId) return false;
       if (run.background) {
-        const [trigger] = await ctx.db
-          .select({ meta: messages.meta })
-          .from(messages)
-          .where(and(eq(messages.orgId, ctx.orgId), eq(messages.id, run.triggerMessageId)));
+        const loadTrigger = (window?: SQL) =>
+          ctx.db
+            .select({ meta: messages.meta })
+            .from(messages)
+            .where(and(eq(messages.orgId, ctx.orgId), eq(messages.id, run.triggerMessageId), window));
+        const window = messageIdCreatedAtWindow(run.triggerMessageId);
+        let [trigger] = await loadTrigger(window);
+        if (!trigger && window) [trigger] = await loadTrigger();
         return routineBriefOf(trigger?.meta)?.routineId === routineId;
       }
       // A person who wrote into a run is behind it from then on: what it asked is theirs, not the routine's.

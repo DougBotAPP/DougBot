@@ -1,5 +1,19 @@
 import { MCP_TOOLS_MAX, PERMISSION_TOOL, type PubSub } from "@dougbot/adapters";
-import { and, type Database, type Executor, eq, inArray, isNotNull, isNull, type SQL, schema, sql } from "@dougbot/db";
+import {
+  and,
+  type Database,
+  type Executor,
+  eq,
+  gte,
+  inArray,
+  isNotNull,
+  isNull,
+  lte,
+  or,
+  type SQL,
+  schema,
+  sql,
+} from "@dougbot/db";
 import { linkRunActions, publishMessageActions } from "./agent-actions";
 import { announceAgentStatus, followWork } from "./agent-status";
 import { openApprovalCard, publishApproval, supersedeApprovals } from "./approvals";
@@ -57,6 +71,7 @@ import { PASS_TOOL } from "./reply-policy";
 import { routineBriefOf } from "./routine-brief";
 import { goalOf, isSetGoal, type RunGoal } from "./run-goal";
 import { stepResult } from "./run-proof";
+import { messageIdCreatedAtWindow } from "./run-resume";
 import { isFinishStage, type RunStage, stageFinishedOf } from "./run-stages";
 import type { BridgeIdentity } from "./run-tool-tokens";
 import { type AgentRun, replyThreadOf, runStateColumns } from "./runs";
@@ -889,15 +904,35 @@ async function locate(db: Database, id: BridgeIdentity): Promise<Located> {
         "focusedCatalog",
         "failureReport",
       ),
-      meta: sql<
-        Message["meta"] | null
-      >`case when ${agentRuns.trigger} = 'dm' or ${agentRuns.background} then ${messages.meta} end`,
+      meta: messages.meta,
+      triggerFound: sql<boolean>`${messages.id} is not null`,
     })
     .from(agentRuns)
-    .leftJoin(messages, and(eq(messages.orgId, agentRuns.orgId), eq(messages.id, agentRuns.triggerMessageId)))
+    .leftJoin(
+      messages,
+      and(
+        eq(messages.orgId, agentRuns.orgId),
+        eq(messages.id, agentRuns.triggerMessageId),
+        or(eq(agentRuns.trigger, "dm"), eq(agentRuns.background, true)),
+        gte(messages.createdAt, sql`${agentRuns.createdAt} - interval '24 hours'`),
+        lte(messages.createdAt, sql`${agentRuns.createdAt} + interval '5 minutes'`),
+      ),
+    )
     .where(and(eq(agentRuns.id, id.runId), eq(agentRuns.orgId, id.orgId), eq(agentRuns.agentId, id.agentId)));
   if (!located) throw new NotFoundError("Run not found");
-  const { run, meta, transcript } = located;
+  const { run, transcript } = located;
+  let meta: Message["meta"] | null = located.meta;
+  if (!located.triggerFound && (run.trigger === "dm" || run.background)) {
+    const loadMeta = (window?: SQL) =>
+      db
+        .select({ meta: messages.meta })
+        .from(messages)
+        .where(and(eq(messages.orgId, run.orgId), eq(messages.id, run.triggerMessageId), window));
+    const window = messageIdCreatedAtWindow(run.triggerMessageId);
+    let [trigger] = await loadMeta(window);
+    if (!trigger && window) [trigger] = await loadMeta();
+    meta = trigger?.meta ?? null;
+  }
   const control = run.trigger === "dm" ? voiceControl(meta) : undefined;
   return {
     run,
@@ -1218,15 +1253,19 @@ export async function runTriggerOf(
   db: Executor,
   run: Pick<AgentRun, "orgId" | "triggerMessageId">,
 ): Promise<RunTriggerRow | null> {
-  const [row] = await db
-    .select({
-      id: messages.id,
-      authorType: messages.authorType,
-      authorAgentId: messages.authorAgentId,
-      meta: messages.meta,
-    })
-    .from(messages)
-    .where(and(eq(messages.orgId, run.orgId), eq(messages.id, run.triggerMessageId)));
+  const load = (window?: SQL) =>
+    db
+      .select({
+        id: messages.id,
+        authorType: messages.authorType,
+        authorAgentId: messages.authorAgentId,
+        meta: messages.meta,
+      })
+      .from(messages)
+      .where(and(eq(messages.orgId, run.orgId), eq(messages.id, run.triggerMessageId), window));
+  const window = messageIdCreatedAtWindow(run.triggerMessageId);
+  let [row] = await load(window);
+  if (!row && window) [row] = await load();
   return row ?? null;
 }
 

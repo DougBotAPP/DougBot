@@ -491,8 +491,8 @@ export const openPools = (connectionId: string) =>
  */
 const discovered = new TtlCache<string[]>(5 * 60_000, 1000);
 const discoveryKey = (row: Pick<DbConnectionRow, "id" | "updatedAt">) => `${row.id}:${row.updatedAt.getTime()}`;
-const reloadedAt = new Map<string, number>();
 const RELOAD_MS = 60_000;
+const reloadedAt = new TtlCache<true>(RELOAD_MS, 1000);
 
 /** The databases of a whole-server connection (the cached list unless `refresh`). */
 export async function serverDatabases(
@@ -518,9 +518,8 @@ export async function serverDatabases(
  */
 export async function isServerDatabase(deps: DatabaseDeps, row: DbConnectionRow, name: string) {
   if ((await serverDatabases(deps, row)).includes(name)) return true;
-  const now = Date.now();
-  if (now - (reloadedAt.get(row.id) ?? 0) < RELOAD_MS) return false;
-  reloadedAt.set(row.id, now);
+  if (reloadedAt.get(row.id)) return false;
+  reloadedAt.set(row.id, true);
   return (await serverDatabases(deps, row, { refresh: true })).includes(name);
 }
 

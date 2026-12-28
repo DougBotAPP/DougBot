@@ -359,6 +359,22 @@ export async function markComposioAccountBroken(db: Database, accountId: string,
   return rows.length;
 }
 
+const COMPOSIO_CHECK_CONCURRENCY = 10;
+
+async function mapConcurrent<T>(items: readonly T[], concurrency: number, fn: (item: T) => Promise<void>) {
+  if (items.length === 0) return;
+  let index = 0;
+  const workers = Math.min(concurrency, items.length);
+  await Promise.all(
+    Array.from({ length: workers }, async () => {
+      while (index < items.length) {
+        const item = items[index++];
+        if (item !== undefined) await fn(item);
+      }
+    }),
+  );
+}
+
 /**
  * Worker tick (with the mailboxes' reconcile): connections marked to reconnect whose Composio account works again go
  * back to active, so a wrong mark heals itself. Healthy ones aren't read.
@@ -377,7 +393,7 @@ export async function reconcileComposioConnectors(db: Database, client: Composio
     )
     .limit(500);
   let healed = 0;
-  for (const row of rows) {
+  await mapConcurrent(rows, COMPOSIO_CHECK_CONCURRENCY, async (row) => {
     try {
       const remote = await client.getConnectedAccount(
         row.composioAccountId ?? "",
@@ -386,7 +402,7 @@ export async function reconcileComposioConnectors(db: Database, client: Composio
           readAddress: false,
         },
       );
-      if (remote.status !== "active") continue;
+      if (remote.status !== "active") return;
       await db
         .update(connectorConnections)
         .set({ status: "active", lastError: null, updatedAt: new Date() })
@@ -396,7 +412,7 @@ export async function reconcileComposioConnectors(db: Database, client: Composio
     } catch (error) {
       failed.push({ orgId: row.orgId, connectionId: row.id, error: String(error) });
     }
-  }
+  });
   return { checked: rows.length, healed, failed };
 }
 
@@ -417,9 +433,9 @@ export async function findEndedComposioAccounts(db: Database, client: ComposioCl
         isNull(connectorConnections.revokedAt),
       ),
     );
-  const accounts = new Map(rows.map((row) => [row.composioAccountId ?? "", row]));
+  const accounts = [...new Map(rows.map((row) => [row.composioAccountId ?? "", row])).entries()];
   let ended = 0;
-  for (const [accountId, row] of accounts) {
+  await mapConcurrent(accounts, COMPOSIO_CHECK_CONCURRENCY, async ([accountId, row]) => {
     try {
       const userId = composioUserId(row.composioUserOrgId ?? row.orgId, row.ownerUserId);
       const remote = await client.getConnectedAccount(accountId, userId, { readAddress: false });
@@ -427,8 +443,8 @@ export async function findEndedComposioAccounts(db: Database, client: ComposioCl
     } catch (error) {
       failed.push({ orgId: row.orgId, connectionId: row.id, error: String(error) });
     }
-  }
-  return { checked: accounts.size, ended, failed };
+  });
+  return { checked: accounts.length, ended, failed };
 }
 
 /**

@@ -1,12 +1,13 @@
 import type { PubSub } from "@dougbot/adapters";
-import { and, type Database, eq, inArray, schema } from "@dougbot/db";
+import { and, type Database, eq, inArray, type SQL, schema } from "@dougbot/db";
 import { modelProvider } from "@dougbot/providers";
 import { getAgent } from "./agents";
 import { managesAgent } from "./audience";
 import { recordAudit } from "./audit";
 import { actingFor } from "./audit-chain";
+import { triggerRequester } from "./auto-continue";
 import { brainOf } from "./brain-settings";
-import { mayStopRun, runRequester } from "./cancel";
+import { mayStopRun } from "./cancel";
 import { deliverNotice, publishDelivery } from "./delivery";
 import { ConflictError, ForbiddenError, NotFoundError, ValidationError } from "./errors";
 import { publishChannelEvent } from "./events";
@@ -15,6 +16,7 @@ import { assertRunRetryAllowed, type ModelGateway } from "./gateway";
 import { requireActiveMembership } from "./organizations";
 import { enqueue } from "./outbox";
 import { ACTIVE_RUN_STATUSES } from "./run-inbox";
+import { messageIdCreatedAtWindow } from "./run-resume";
 import { replyThreadOf } from "./runs";
 
 const { agentRuns, agents, messages, channels, users, machineAccounts } = schema;
@@ -48,14 +50,22 @@ export async function retryRun(
 ): Promise<{ runId: string }> {
   const { db } = deps;
   const membership = await requireActiveMembership(db, userId, orgId);
-  const [row] = await db
-    .select({ run: agentRuns, ownerUserId: agents.ownerUserId, requester: runRequester, channelKind: channels.kind })
+  const [base] = await db
+    .select({ run: agentRuns, ownerUserId: agents.ownerUserId, channelKind: channels.kind })
     .from(agentRuns)
     .innerJoin(agents, eq(agents.id, agentRuns.agentId))
-    .leftJoin(messages, and(eq(messages.id, agentRuns.triggerMessageId), eq(messages.orgId, agentRuns.orgId)))
     .leftJoin(channels, eq(channels.id, agentRuns.channelId))
     .where(and(eq(agentRuns.id, runId), eq(agentRuns.orgId, orgId)));
-  if (!row) throw new NotFoundError("Run not found");
+  if (!base) throw new NotFoundError("Run not found");
+  const loadTrigger = (window?: SQL) =>
+    db
+      .select({ authorUserId: messages.authorUserId, meta: messages.meta })
+      .from(messages)
+      .where(and(eq(messages.orgId, orgId), eq(messages.id, base.run.triggerMessageId), window));
+  const triggerWindow = messageIdCreatedAtWindow(base.run.triggerMessageId);
+  let [trigger] = await loadTrigger(triggerWindow);
+  if (!trigger && triggerWindow) [trigger] = await loadTrigger();
+  const row = { ...base, requester: triggerRequester(trigger ?? null) };
   if (!(await mayStopRun(db, userId, membership, row)))
     throw new ForbiddenError("Only who asked, the agent's owner or an admin can try it again", "run.retry_forbidden");
   const failed = row.run;

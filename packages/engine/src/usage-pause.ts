@@ -13,9 +13,10 @@ import { ACCESS_COLUMNS, type AgentAccessFields, managesRoutinesOf, REACH_COLUMN
 import { recordAudit } from "./audit";
 import { actingFor } from "./audit-chain";
 import { UUID } from "./authority";
+import { triggerRequester } from "./auto-continue";
 import { forgetPlanLimit, storedPlanUsage } from "./brains/select";
 import type { BrainKind } from "./brains/types";
-import { mayStopRun, runRequester } from "./cancel";
+import { mayStopRun } from "./cancel";
 import { ConflictError, ForbiddenError } from "./errors";
 import { publishMessageCreated } from "./events";
 import { messageAt } from "./message-place";
@@ -24,6 +25,7 @@ import { type Membership, requireActiveMembership } from "./organizations";
 import { enqueue } from "./outbox";
 import { isRightHand } from "./right-hand";
 import { missStaleRoutineRun } from "./routine-firing";
+import { messageIdCreatedAtWindow } from "./run-resume";
 import { isTerminal } from "./runs";
 import { agentBudgetState, effectiveAgentBudget, monthStartUtc } from "./usage";
 
@@ -698,17 +700,24 @@ async function setUsageCardState(
 ) {
   const { messages } = schema;
   const next = JSON.stringify({ ...fields, state });
-  const [row] = await deps.db
-    .update(messages)
-    .set({ meta: sql`jsonb_set(${messages.meta}, '{actionCard}', (${messages.meta}->'actionCard') || ${next}::jsonb)` })
-    .where(
-      and(
-        eq(messages.orgId, orgId),
-        eq(messages.id, messageId),
-        sql`${messages.meta}->'actionCard'->>'state' = 'paused'`,
-      ),
-    )
-    .returning();
+  const update = (window?: SQL) =>
+    deps.db
+      .update(messages)
+      .set({
+        meta: sql`jsonb_set(${messages.meta}, '{actionCard}', (${messages.meta}->'actionCard') || ${next}::jsonb)`,
+      })
+      .where(
+        and(
+          eq(messages.orgId, orgId),
+          eq(messages.id, messageId),
+          window,
+          sql`${messages.meta}->'actionCard'->>'state' = 'paused'`,
+        ),
+      )
+      .returning();
+  const window = messageIdCreatedAtWindow(messageId);
+  let [row] = await update(window);
+  if (!row && window) [row] = await update();
   if (row && deps.pubsub) await publishMessageCreated(deps.pubsub, messageView(row));
 }
 
@@ -1034,7 +1043,7 @@ export async function continuePausedRuns(
   const { db } = deps;
   const { agentRuns, agents, messages, routineRuns, routines } = schema;
   const membership = await requireActiveMembership(db, userId, orgId);
-  const rows = await db
+  const baseRows = await db
     .select({
       run: {
         id: agentRuns.id,
@@ -1045,7 +1054,6 @@ export async function continuePausedRuns(
       // What `mayContinuePause` reads of each run's agent, read with the runs.
       agent: ACCESS_COLUMNS,
       ownerUserId: agents.ownerUserId,
-      requester: runRequester,
       routineId: routines.id,
       routineCreatorId: routines.createdByUserId,
       cardId: sql<string | null>`${agentRuns.transcript}->'usagePause'->>'cardId'`,
@@ -1055,7 +1063,6 @@ export async function continuePausedRuns(
     })
     .from(agentRuns)
     .innerJoin(agents, eq(agents.id, agentRuns.agentId))
-    .leftJoin(messages, and(eq(messages.id, agentRuns.triggerMessageId), eq(messages.orgId, agentRuns.orgId)))
     .leftJoin(routineRuns, and(eq(routineRuns.agentRunId, agentRuns.id), eq(routineRuns.orgId, agentRuns.orgId)))
     .leftJoin(routines, eq(routines.id, routineRuns.routineId))
     .where(
@@ -1066,6 +1073,27 @@ export async function continuePausedRuns(
         sql`${agentRuns.transcript}->'waitingForBrain'->>'code' = 'usage_pause'`,
       ),
     );
+  const triggerIds = [...new Set(baseRows.map((r) => r.run.triggerMessageId))];
+  const loadTriggers = (ids: string[], window?: SQL) =>
+    db
+      .select({ id: messages.id, authorUserId: messages.authorUserId, meta: messages.meta })
+      .from(messages)
+      .where(and(eq(messages.orgId, orgId), inArray(messages.id, ids), window));
+  let triggerRows: { id: string; authorUserId: string | null; meta: Record<string, unknown> }[] = [];
+  if (triggerIds.length) {
+    const window = messageIdCreatedAtWindow(triggerIds);
+    triggerRows = await loadTriggers(triggerIds, window);
+    if (window && triggerRows.length < triggerIds.length) {
+      const seen = new Set(triggerRows.map((m) => m.id));
+      const missing = triggerIds.filter((id) => !seen.has(id));
+      if (missing.length) triggerRows = [...triggerRows, ...(await loadTriggers(missing))];
+    }
+  }
+  const triggersById = new Map(triggerRows.map((m) => [m.id, m]));
+  const rows = baseRows.map((r) => ({
+    ...r,
+    requester: triggerRequester(triggersById.get(r.run.triggerMessageId) ?? null),
+  }));
   let continued = 0;
   let refused: unknown = null;
   for (const row of rows) {
@@ -1118,13 +1146,22 @@ export async function grantUsageOverride(
   const { db } = deps;
   const { agentRuns, agents, messages } = schema;
   const membership = await requireActiveMembership(db, userId, orgId);
-  const [row] = await db
-    .select({ run: agentRuns, ownerUserId: agents.ownerUserId, requester: runRequester })
+  const [base] = await db
+    .select({ run: agentRuns, ownerUserId: agents.ownerUserId })
     .from(agentRuns)
     .innerJoin(agents, eq(agents.id, agentRuns.agentId))
-    .leftJoin(messages, and(eq(messages.id, agentRuns.triggerMessageId), eq(messages.orgId, agentRuns.orgId)))
     .where(and(eq(agentRuns.orgId, orgId), eq(agentRuns.id, runId)));
-  if (!row || !(await mayStopRun(db, userId, membership, row))) return { granted: false, continued: 0 };
+  if (!base) return { granted: false, continued: 0 };
+  const loadTrigger = (window?: SQL) =>
+    db
+      .select({ authorUserId: messages.authorUserId, meta: messages.meta })
+      .from(messages)
+      .where(and(eq(messages.orgId, orgId), eq(messages.id, base.run.triggerMessageId), window));
+  const triggerWindow = messageIdCreatedAtWindow(base.run.triggerMessageId);
+  let [trigger] = await loadTrigger(triggerWindow);
+  if (!trigger && triggerWindow) [trigger] = await loadTrigger();
+  const row = { ...base, requester: triggerRequester(trigger ?? null) };
+  if (!(await mayStopRun(db, userId, membership, row))) return { granted: false, continued: 0 };
   const grant = { by: userId, at: new Date().toISOString() };
   await db
     .update(agentRuns)
@@ -1180,13 +1217,21 @@ export async function continueUsagePause(
 ): Promise<{ runs: { agentId: string; runId: string }[] }> {
   const { db } = deps;
   const { agentRuns, agents, messages } = schema;
-  const [row] = await db
-    .select({ run: agentRuns, agent: REACH_COLUMNS, ownerUserId: agents.ownerUserId, requester: runRequester })
+  const [base] = await db
+    .select({ run: agentRuns, agent: REACH_COLUMNS, ownerUserId: agents.ownerUserId })
     .from(agentRuns)
     .innerJoin(agents, eq(agents.id, agentRuns.agentId))
-    .leftJoin(messages, and(eq(messages.id, agentRuns.triggerMessageId), eq(messages.orgId, agentRuns.orgId)))
     .where(and(eq(agentRuns.orgId, message.orgId), eq(agentRuns.id, card.runId)));
-  if (!row) return { runs: [] };
+  if (!base) return { runs: [] };
+  const loadTrigger = (window?: SQL) =>
+    db
+      .select({ authorUserId: messages.authorUserId, meta: messages.meta })
+      .from(messages)
+      .where(and(eq(messages.orgId, message.orgId), eq(messages.id, base.run.triggerMessageId), window));
+  const triggerWindow = messageIdCreatedAtWindow(base.run.triggerMessageId);
+  let [trigger] = await loadTrigger(triggerWindow);
+  if (!trigger && triggerWindow) [trigger] = await loadTrigger();
+  const row = { ...base, requester: triggerRequester(trigger ?? null) };
   if (!(await mayStopRun(db, userId, membership, row)))
     throw new ForbiddenError("Only who asked, the agent's owner or an admin can do this", "run.answer_forbidden");
   if (card.source !== "budget") await assertMayContinuePause(db, message.orgId, card.runId, "run");
@@ -1211,7 +1256,7 @@ export async function continueUsagePause(
     const [updated] = await tx
       .update(messages)
       .set({ meta: sql`jsonb_set(${messages.meta}, '{actionCard}', ${JSON.stringify(next)}::jsonb)` })
-      .where(and(eq(messages.orgId, message.orgId), eq(messages.id, message.id)))
+      .where(and(eq(messages.orgId, message.orgId), messageAt(message.id, message.createdAt)))
       .returning();
     return updated ?? null;
   });

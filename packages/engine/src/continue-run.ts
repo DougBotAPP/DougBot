@@ -1,22 +1,24 @@
 import type { PubSub } from "@dougbot/adapters";
-import { and, type Database, eq, gte, inArray, schema, sql } from "@dougbot/db";
+import { and, type Database, eq, gte, inArray, type SQL, schema, sql } from "@dougbot/db";
 import { recordAudit } from "./audit";
 import { messageRoot, runAuthority } from "./authority";
-import { AUTO_CONTINUE_MAX, autoContinueLine, type CONTINUATION_MARKS } from "./auto-continue";
+import { AUTO_CONTINUE_MAX, autoContinueLine, type CONTINUATION_MARKS, triggerRequester } from "./auto-continue";
 import { runBrainOf } from "./brains/select";
 import { invalidateChannelLatest } from "./cache";
-import { canceledBy, mayStopRun, runRequester } from "./cancel";
+import { canceledBy, mayStopRun } from "./cancel";
 import { catchUpText } from "./catch-up";
 import { ANSWER_ANYWAY_MS, type ClosedNote } from "./catch-up-triage";
 import { ConflictError, ForbiddenError, NotFoundError } from "./errors";
 import { publishChannelEvent } from "./events";
 import { continuedTranscript, type Transcript } from "./executor";
 import { setWorkIssueState } from "./issues";
+import { messageAt } from "./message-place";
 import { getMessage } from "./messages";
 import { requireActiveMembership } from "./organizations";
 import { enqueue } from "./outbox";
 import { personCanPost } from "./routine-state";
 import { ACTIVE_RUN_STATUSES, takeInbox } from "./run-inbox";
+import { messageIdCreatedAtWindow } from "./run-resume";
 import { placeAfter } from "./run-scope";
 import { continuableEnd, replyThreadOf } from "./runs";
 import { withoutSteerNote } from "./steer-framing";
@@ -44,20 +46,30 @@ export async function continueRun(
 ): Promise<{ runId: string }> {
   const { db } = deps;
   const membership = await requireActiveMembership(db, userId, orgId);
-  const [row] = await db
+  const [base] = await db
     .select({
       run: agentRuns,
       ownerUserId: agents.ownerUserId,
-      requester: runRequester,
-      request: messages.body,
       channelKind: channels.kind,
     })
     .from(agentRuns)
     .innerJoin(agents, eq(agents.id, agentRuns.agentId))
-    .leftJoin(messages, and(eq(messages.id, agentRuns.triggerMessageId), eq(messages.orgId, agentRuns.orgId)))
     .leftJoin(channels, eq(channels.id, agentRuns.channelId))
     .where(and(eq(agentRuns.id, runId), eq(agentRuns.orgId, orgId)));
-  if (!row) throw new NotFoundError("Run not found");
+  if (!base) throw new NotFoundError("Run not found");
+  const loadTrigger = (window?: SQL) =>
+    db
+      .select({ authorUserId: messages.authorUserId, body: messages.body, meta: messages.meta })
+      .from(messages)
+      .where(and(eq(messages.orgId, orgId), eq(messages.id, base.run.triggerMessageId), window));
+  const triggerWindow = messageIdCreatedAtWindow(base.run.triggerMessageId);
+  let [trigger] = await loadTrigger(triggerWindow);
+  if (!trigger && triggerWindow) [trigger] = await loadTrigger();
+  const row = {
+    ...base,
+    requester: triggerRequester(trigger ?? null),
+    request: trigger?.body ?? null,
+  };
   const stopped = row.run;
   const carriedAtStart = stopped.transcript as unknown as Transcript | null;
   // A catch-up the check skipped (ADR 0136): "Responder mesmo assim" on its note, for everyone who asked in it too.
@@ -134,13 +146,24 @@ export async function autoContinueRun(
 ): Promise<string | null> {
   const { db } = deps;
   const [row] = await db
-    .select({ run: agentRuns, requester: runRequester, request: messages.body, channelKind: channels.kind })
+    .select({ run: agentRuns, channelKind: channels.kind })
     .from(agentRuns)
-    .leftJoin(messages, and(eq(messages.id, agentRuns.triggerMessageId), eq(messages.orgId, agentRuns.orgId)))
     .leftJoin(channels, eq(channels.id, agentRuns.channelId))
     .where(eq(agentRuns.id, runId));
-  const stopped = row?.run;
-  if (!stopped || !row.requester || stopped.status !== "done" || stopped.background || stopped.workId) return null;
+  if (!row) return null;
+  const stopped = row.run;
+  if (stopped.status !== "done" || stopped.background || stopped.workId) return null;
+  const loadTrigger = (window?: SQL) =>
+    db
+      .select({ authorUserId: messages.authorUserId, body: messages.body, meta: messages.meta })
+      .from(messages)
+      .where(and(eq(messages.orgId, stopped.orgId), eq(messages.id, stopped.triggerMessageId), window));
+  const triggerWindow = messageIdCreatedAtWindow(stopped.triggerMessageId);
+  let [trigger] = await loadTrigger(triggerWindow);
+  if (!trigger && triggerWindow) [trigger] = await loadTrigger();
+  const requester = triggerRequester(trigger ?? null);
+  if (!requester) return null;
+  const request = trigger?.body ?? null;
   const carried = stopped.transcript as unknown as Transcript | null;
   const done = carried?.autoContinued ?? 0;
   if (!carried || done >= max || !stopped.replyMessageId) return null;
@@ -150,7 +173,7 @@ export async function autoContinueRun(
     | undefined;
   if (!reply || reply.deletedAt || !ended || ended.stuck || ended.researchLimit || ended.continuedRunId) return null;
   // The person who asked can still post here (they may have left the channel or the workspace meanwhile).
-  if (!(await personCanPost(db, stopped.orgId, row.requester, stopped.channelId))) return null;
+  if (!(await personCanPost(db, stopped.orgId, requester, stopped.channelId))) return null;
   const transcript = continuedTranscript(carried, autoContinueLine(done + 1, max));
   transcript.autoContinued = done + 1;
   return startContinuation(deps, {
@@ -160,10 +183,10 @@ export async function autoContinueRun(
     work: undefined,
     ending: "stepLimit",
     transcript,
-    request: carried.request ?? row.request,
+    request: carried.request ?? request,
     // Nobody new asked: it stays in the stretch it was in (ADR 0089).
     stretch: { hop: stopped.hop, id: stopped.stretchId },
-    mark: { continuedByUserId: row.requester, auto: true },
+    mark: { continuedByUserId: requester, auto: true },
     actor: { type: "system", id: null },
     details: { auto: done + 1 },
     overruledBy: null,
@@ -239,12 +262,21 @@ async function startContinuation(deps: { db: Database; pubsub?: PubSub }, c: Con
   // each from someone who can still post here.
   const unread = stopped.workId ? stopped.transcript?.unreadAsks : undefined;
   const ids = Array.isArray(unread) ? unread.filter((id): id is string => typeof id === "string") : [];
-  const authors = ids.length
-    ? await db
-        .select({ id: messages.id, userId: messages.authorUserId })
-        .from(messages)
-        .where(and(eq(messages.orgId, orgId), inArray(messages.id, ids)))
-    : [];
+  const loadAuthors = (targetIds: string[], window?: SQL) =>
+    db
+      .select({ id: messages.id, userId: messages.authorUserId })
+      .from(messages)
+      .where(and(eq(messages.orgId, orgId), inArray(messages.id, targetIds), window));
+  let authors: { id: string; userId: string | null }[] = [];
+  if (ids.length) {
+    const window = messageIdCreatedAtWindow(ids);
+    authors = await loadAuthors(ids, window);
+    if (window && authors.length < ids.length) {
+      const found = new Set(authors.map((a) => a.id));
+      const missing = ids.filter((id) => !found.has(id));
+      if (missing.length) authors = [...authors, ...(await loadAuthors(missing))];
+    }
+  }
   const allowed = new Set<string>();
   for (const a of authors)
     if (a.userId && (await personCanPost(db, orgId, a.userId, stopped.channelId))) allowed.add(a.id);
@@ -282,7 +314,7 @@ async function startContinuation(deps: { db: Database; pubsub?: PubSub }, c: Con
       .set({
         meta: sql`jsonb_set(${messages.meta}, array[${ending}::text], (${messages.meta}->${ending}::text) || ${mark}::jsonb)`,
       })
-      .where(and(eq(messages.orgId, orgId), eq(messages.id, reply.id)));
+      .where(and(eq(messages.orgId, orgId), messageAt(reply.id, reply.createdAt)));
     // Overruled: for a while no check skips this agent's catch-ups here, and the workspace's bar learns from it.
     if (c.overruledBy)
       await tx
@@ -366,10 +398,14 @@ async function answerAnywayText(
           ? `no longer needed, since ${closed.who?.name ?? "someone"} canceled the task`
           : "already handled";
   const anyway = `[${name} asked you to answer this anyway. A quick check had judged it ${judged}.]`;
-  const [trigger] = await db
-    .select({ createdAt: messages.createdAt })
-    .from(messages)
-    .where(and(eq(messages.orgId, run.orgId), eq(messages.id, run.triggerMessageId)));
+  const loadTrigger = (window?: SQL) =>
+    db
+      .select({ createdAt: messages.createdAt })
+      .from(messages)
+      .where(and(eq(messages.orgId, run.orgId), eq(messages.id, run.triggerMessageId), window));
+  const triggerWindow = messageIdCreatedAtWindow(run.triggerMessageId);
+  let [trigger] = await loadTrigger(triggerWindow);
+  if (!trigger && triggerWindow) [trigger] = await loadTrigger();
   const since = t.usageWait?.since;
   if (!trigger || since === undefined) return anyway;
   return catchUpText(db, { ...run, pendingMessageIds: [] }, trigger, {
@@ -411,19 +447,24 @@ export async function restartAfterStopAndSend(
   // The brain the stopped run thought with (a mission's may differ), the agent's before its first turn.
   const [agent] = await db.select({ brain: agents.brain }).from(agents).where(eq(agents.id, stopped.agentId));
   if (!agent || runBrainOf(stopped, agent) === "model") return null;
-  const [said] = await db
-    .select()
-    .from(messages)
-    .where(
-      and(
-        eq(messages.orgId, stopped.orgId),
-        inArray(messages.id, candidates),
-        eq(messages.authorUserId, by),
-        sql`${messages.meta}->>'steerNow' = 'true'`,
-      ),
-    )
-    .orderBy(sql`${messages.createdAt} desc`)
-    .limit(1);
+  const loadSaid = (window?: SQL) =>
+    db
+      .select()
+      .from(messages)
+      .where(
+        and(
+          eq(messages.orgId, stopped.orgId),
+          inArray(messages.id, candidates),
+          window,
+          eq(messages.authorUserId, by),
+          sql`${messages.meta}->>'steerNow' = 'true'`,
+        ),
+      )
+      .orderBy(sql`${messages.createdAt} desc`)
+      .limit(1);
+  const candidateWindow = messageIdCreatedAtWindow(candidates);
+  let [said] = await loadSaid(candidateWindow);
+  if (!said && candidateWindow) [said] = await loadSaid();
   if (!said) return null;
   const [person] = await db.select({ name: users.name }).from(users).where(eq(users.id, by));
   const line = `[${person?.name ?? "A person"} stopped you to say this:]\n\n${said.body}`;
@@ -462,12 +503,17 @@ export async function restartAfterStopAndSend(
         await tx.update(agentRuns).set({ pendingMessageIds: rest }).where(eq(agentRuns.id, newRunId));
       if (replyId) {
         const mark = JSON.stringify({ continuedRunId: newRunId, continuedByUserId: by });
-        await tx
-          .update(messages)
-          .set({
-            meta: sql`jsonb_set(${messages.meta}, '{canceled}', (${messages.meta}->'canceled') || ${mark}::jsonb)`,
-          })
-          .where(and(eq(messages.orgId, stopped.orgId), eq(messages.id, replyId)));
+        const updateReply = (window?: SQL) =>
+          tx
+            .update(messages)
+            .set({
+              meta: sql`jsonb_set(${messages.meta}, '{canceled}', (${messages.meta}->'canceled') || ${mark}::jsonb)`,
+            })
+            .where(and(eq(messages.orgId, stopped.orgId), eq(messages.id, replyId), window))
+            .returning({ id: messages.id });
+        const replyWindow = messageIdCreatedAtWindow(replyId);
+        const updated = await updateReply(replyWindow);
+        if (updated.length === 0 && replyWindow) await updateReply();
       }
       await enqueue(tx, {
         orgId: stopped.orgId,

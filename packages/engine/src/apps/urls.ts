@@ -105,19 +105,32 @@ export function parseScopes(raw: string | undefined | null): AppScope[] {
   return known.length === 0 ? [...APP_SCOPES] : appScopesFor(appAccessOf(known));
 }
 
-const reachable = new Map<string, boolean>();
+const REACHABLE_TTL_MS = 5 * 60_000;
+const REACHABLE_MAX = 256;
+const reachable = new Map<string, { ok: boolean; expiresAt: number }>();
 
 /**
  * Whether apps that call from their own servers (claude.ai, ChatGPT) can reach this server: https on a public DNS
  * name that doesn't resolve to a private address (split DNS). A self-hosted server on a private host can't take
- * them, so what needs them is hidden there. Resolved once per process; a failed lookup is retried next time.
+ * them, so what needs them is hidden there. Cached with a bounded LRU + TTL so DNS changes take effect without
+ * restarting the process; a failed lookup is retried next time.
  */
 export async function reachableFromInternet(
   publicUrl: string,
   resolve: ResolveHost = resolveHostDns,
+  now = Date.now(),
 ): Promise<boolean> {
   const known = reachable.get(publicUrl);
-  if (known !== undefined) return known;
+  if (known !== undefined) {
+    if (known.expiresAt > now) {
+      if (reachable.size > REACHABLE_MAX >> 1) {
+        reachable.delete(publicUrl);
+        reachable.set(publicUrl, known);
+      }
+      return known.ok;
+    }
+    reachable.delete(publicUrl);
+  }
   let host: string;
   try {
     const url = new URL(publicUrl);
@@ -128,6 +141,12 @@ export async function reachableFromInternet(
   }
   const resolved = await publicHostAddress(host, resolve);
   if (!resolved.ok && resolved.reason === "unreachable") return true;
-  reachable.set(publicUrl, resolved.ok);
+  if (reachable.has(publicUrl)) {
+    reachable.delete(publicUrl);
+  } else if (reachable.size >= REACHABLE_MAX) {
+    const oldest = reachable.keys().next().value;
+    if (oldest !== undefined) reachable.delete(oldest);
+  }
+  reachable.set(publicUrl, { ok: resolved.ok, expiresAt: now + REACHABLE_TTL_MS });
   return resolved.ok;
 }

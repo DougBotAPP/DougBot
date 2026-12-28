@@ -1,10 +1,20 @@
 import { createHmac, randomUUID } from "node:crypto";
 import { type Database, eq, schema, sql } from "@dougbot/db";
 import { appLocale } from "@dougbot/i18n/locale";
-import { operatorOrg } from "./operator";
 import { requirePermission, type UserLocale } from "./organizations";
+import { storedBytes, usesOwnBucket } from "./storage";
 
-const { organizations, channels, messages, artifacts, wikiPages, issues } = schema;
+const {
+  organizations,
+  organizationMembers,
+  agents,
+  channels,
+  messages,
+  artifacts,
+  wikiPages,
+  issues,
+  localAppCollections,
+} = schema;
 
 /** Where in the app a billing link was opened from: the billing service opens on what it came for (ADR 0079). */
 export const BILLING_FROM = [
@@ -92,19 +102,28 @@ export const workspaceReturnPath = (orgId: string, returnTo: string | undefined)
 /**
  * A workspace's messages, those of every conversation a person can read (an agent-only room has no `u:` in its key, as
  * `isAgentOnlyDm` reads it), counted per conversation on each month's `(channel_id, created_at)` index without reading
- * a row: no index of `messages` starts with `org_id` (ADR 0009).
+ * a row: no index of `messages` starts with `org_id` (ADR 0009). When `since` (the workspace's creation time) is
+ * passed, PostgreSQL prunes all older monthly partitions before probing each channel's index.
  */
-export const orgMessageCount = (orgId: string) =>
+export const orgMessageCount = (orgId: string, since?: Date) =>
   sql<number>`(select coalesce(sum(per.n), 0) from ${channels} c,
-      lateral (select count(*) as n from ${messages} m where m.channel_id = c.id) per
+      lateral (select count(*) as n from ${messages} m where m.channel_id = c.id${
+        since ? sql` and m.created_at >= ${since.toISOString()}::timestamptz` : sql``
+      }) per
     where c.org_id = ${orgId} and (c.kind <> 'dm' or c.dm_key like '%u:%'))`.mapWith(Number);
 
 /**
  * What a workspace holds, for the billing service's pages (ADR 0079 §3): workspace-wide counts, never a name, a word of
  * content, or a figure per channel or person.
  */
-const totalsOf = (orgId: string) => ({
-  messages: orgMessageCount(orgId),
+const totalsOf = (orgId: string, since?: Date) => ({
+  members:
+    sql<number>`(select count(*) from ${organizationMembers} where ${organizationMembers.orgId} = ${orgId})`.mapWith(
+      Number,
+    ),
+  agents: sql<number>`(select count(*) from ${agents} where ${agents.orgId} = ${orgId}
+    and ${agents.archivedAt} is null and ${agents.builtin} is null)`.mapWith(Number),
+  messages: orgMessageCount(orgId, since),
   channels: sql<number>`(select count(*) from ${channels} where ${channels.orgId} = ${orgId}
     and ${channels.kind} = 'channel' and ${channels.archivedAt} is null)`.mapWith(Number),
   files: sql<number>`(select count(*) from ${artifacts} where ${artifacts.orgId} = ${orgId}
@@ -113,6 +132,8 @@ const totalsOf = (orgId: string) => ({
     and ${wikiPages.deletedAt} is null)`.mapWith(Number),
   issues: sql<number>`(select count(*) from ${issues} where ${issues.orgId} = ${orgId}
     and ${issues.status} <> 'canceled')`.mapWith(Number),
+  collectionBytes: sql<number>`(select coalesce(sum(${localAppCollections.bytesUsed}), 0) from ${localAppCollections}
+    where ${localAppCollections.orgId} = ${orgId})`.mapWith(Number),
 });
 
 /**
@@ -137,15 +158,25 @@ export async function mintBillingLink(
 ): Promise<{ url: string; expiresAt: Date }> {
   const { userId, orgId, from } = input;
   const membership = await requirePermission(db, userId, orgId, "manage_billing");
-  const [org, [user], [totals]] = await Promise.all([
-    operatorOrg(db, orgId),
+  const [[org], [user], ownStorage] = await Promise.all([
+    db
+      .select({ name: organizations.name, createdAt: organizations.createdAt })
+      .from(organizations)
+      .where(eq(organizations.id, orgId)),
     db
       .select({ email: schema.users.email, name: schema.users.name, locale: schema.users.locale })
       .from(schema.users)
       .where(eq(schema.users.id, userId)),
-    db.select(totalsOf(orgId)).from(organizations).where(eq(organizations.id, orgId)),
+    usesOwnBucket(db, orgId),
   ]);
-  if (!org || !user || !totals) throw new Error("billing link: the workspace or the account is gone");
+  if (!org || !user) throw new Error("billing link: the workspace or the account is gone");
+  const since = new Date(org.createdAt.getTime() - 60_000);
+  const [[totals], stored] = await Promise.all([
+    db.select(totalsOf(orgId, since)).from(organizations).where(eq(organizations.id, orgId)),
+    ownStorage ? Promise.resolve(null) : storedBytes(db, orgId),
+  ]);
+  if (!totals) throw new Error("billing link: the workspace or the account is gone");
+  const storageBytes = ownStorage ? null : (stored?.platformBytes ?? 0) + totals.collectionBytes;
   const iat = Math.floor((input.now ?? new Date()).getTime() / 1000);
   const exp = iat + BILLING_LINK_SECONDS;
   const token = signBillingLink(input.secret, {
@@ -164,10 +195,14 @@ export async function mintBillingLink(
     ...(input.plan && PLAN_CLAIM.test(input.plan) ? { plan: input.plan } : {}),
     return: workspaceReturnPath(orgId, input.returnTo) ?? `/org/${orgId}${RETURN_TO[from] ?? ""}`,
     usage: {
-      members: org.counts.members,
-      agents: org.counts.agents,
-      storageBytes: org.meters.ownStorage ? null : org.meters.storageBytes,
-      ...totals,
+      members: totals.members,
+      agents: totals.agents,
+      storageBytes,
+      messages: totals.messages,
+      channels: totals.channels,
+      files: totals.files,
+      wikiPages: totals.wikiPages,
+      issues: totals.issues,
       since: Math.floor(org.createdAt.getTime() / 1000),
     },
   });

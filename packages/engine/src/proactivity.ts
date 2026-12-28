@@ -1,4 +1,4 @@
-import type { PubSub } from "@dougbot/adapters";
+import { holdEvents, type PubSub } from "@dougbot/adapters";
 import { type Database, type Executor, rowsOf, sql } from "@dougbot/db";
 import {
   DEFAULT_PROACTIVITY,
@@ -228,6 +228,7 @@ export async function remindInitiatives(deps: { db: Database; pubsub?: PubSub },
   let sent = 0;
   for (const item of due) {
     const { org_id: orgId, user_id: userId } = item;
+    const events = holdEvents(deps.pubsub);
     const delivered = await deps.db.transaction(async (tx) => {
       const [row] = rowsOf<{
         channel_id: string;
@@ -257,7 +258,7 @@ export async function remindInitiatives(deps: { db: Database; pubsub?: PubSub },
       )
         return false;
       const said = await notify(
-        { ...deps, db: tx },
+        { ...deps, db: tx, pubsub: events.pubsub },
         {
           orgId,
           userIds: [userId],
@@ -270,6 +271,7 @@ export async function remindInitiatives(deps: { db: Database; pubsub?: PubSub },
       );
       return said.length > 0;
     });
+    await events.flush();
     if (delivered) sent++;
   }
   return sent;
