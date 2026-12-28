@@ -339,6 +339,8 @@ export interface PhoneManagerOptions {
   platform?: NodeJS.Platform;
   /** The OS user's home (the Android SDK's default folder, the usual tool folders). */
   home?: string;
+  /** Frame format for live Android screens (`"jpeg"` downscales & compresses via ffmpeg when available; default `"png"`). */
+  androidScreenFormat?: "png" | "jpeg";
   /** Tool folders after the PATH (default `extraToolDirs`). */
   dirs?: string[];
   /** The running adb server's binary (default: asked on port 5037). */
@@ -1225,7 +1227,13 @@ export class PhoneManager {
     // adb reaches a phone over Wi-Fi at its address, not its own serial.
     const driver = screenDriverFor(
       { ...phone, serial: this.at(phone) },
-      { adb: tools.adb, xcrun: tools.xcrun, env: this.env },
+      {
+        adb: tools.adb,
+        xcrun: tools.xcrun,
+        env: this.env,
+        ...(tools.ffmpeg ? { ffmpeg: tools.ffmpeg } : {}),
+        ...(this.opts.androidScreenFormat ? { format: this.opts.androidScreenFormat } : {}),
+      },
       mode,
       this.iosScreen,
     );
@@ -1407,10 +1415,17 @@ export class PhoneManager {
 
   /** Wakes an Android screen and lifts a lock screen without a PIN; one with a PIN waits for the person. */
   private async unlock(adb: string, key: string, phone: Phone, signal: AbortSignal) {
-    await this.shell(adb, this.at(phone), WAKE_SHELL, 10_000, signal).catch(() => "");
-    await sleep(this.opts.settleMs ?? 700);
-    const out = await this.shell(adb, this.at(phone), KEYGUARD_SHELL, 10_000, signal).catch(() => "");
-    if (!keyguardShowing(out)) return;
+    const serial = this.at(phone);
+    await this.shell(adb, serial, WAKE_SHELL, 10_000, signal).catch(() => "");
+    const maxMs = this.opts.settleMs ?? 700;
+    const deadline = Date.now() + maxMs;
+    for (;;) {
+      const out = await this.shell(adb, serial, KEYGUARD_SHELL, 10_000, signal).catch(() => "");
+      if (!keyguardShowing(out)) return;
+      const remaining = deadline - Date.now();
+      if (remaining <= 0 || signal.aborted) break;
+      await sleep(Math.min(50, remaining));
+    }
     this.locked.add(key);
     this.seen.set(key, { ...phone, state: "needs_you", reason: "locked" });
     this.changed();
@@ -1715,7 +1730,7 @@ export class PhoneManager {
         ? this.record(tools, phone, video.abs, RECORD_MAX_SECONDS, io.signal)
         : await this.iphoneRecorder(tools, phone, video.abs, RECORD_MAX_SECONDS, io.signal)
       : null;
-    if (recorder) await sleep(this.opts.settleMs ?? 1500);
+    if (recorder && video) await waitForRecorder(video.abs, this.opts.settleMs ?? 1500, io.signal);
     const started = this.now();
     // Each step reaches the helper running now: one that died mid-flow is started again, once.
     const screen = recoveringScreen(async () => (await this.helper(phone, tools)).client.scoped(io.signal));
@@ -1756,7 +1771,7 @@ export class PhoneManager {
     await writeFile(yaml.abs, flow);
     const video = req.record === true ? await this.outFile(io, "flow", "mp4") : null;
     const recorder = video ? this.record(tools, phone, video.abs, RECORD_MAX_SECONDS, io.signal) : null;
-    if (recorder) await sleep(this.opts.settleMs ?? 1500);
+    if (recorder && video) await waitForRecorder(video.abs, this.opts.settleMs ?? 1500, io.signal);
     const started = this.now();
     const r = await runTool(
       tools.maestro,
@@ -1873,6 +1888,102 @@ const sizeOf = (file: string) =>
     () => 0,
   );
 
+/** Polls until a newly-started screen recorder writes its first bytes (capped at `maxMs`, preserving worst-case wait). */
+export async function waitForRecorder(file: string, maxMs: number, signal?: AbortSignal, pollMs = 50): Promise<void> {
+  if (maxMs <= 0) return;
+  const deadline = Date.now() + maxMs;
+  while (!signal?.aborted) {
+    if ((await sizeOf(file)) > 0) return;
+    const remaining = deadline - Date.now();
+    if (remaining <= 0) return;
+    await sleep(Math.min(pollMs, remaining));
+  }
+}
+
+/** Transcodes a full-res Android PNG screenshot to a compact downscaled JPEG via ffmpeg (returns null on failure). */
+export function encodePngToJpeg(
+  ffmpeg: string,
+  png: Buffer,
+  opts: {
+    maxWidth?: number;
+    quality?: number;
+    timeoutMs?: number;
+    signal?: AbortSignal;
+    env?: NodeJS.ProcessEnv;
+  } = {},
+): Promise<Buffer | null> {
+  const maxWidth = opts.maxWidth ?? 720;
+  const quality = opts.quality ?? 6;
+  return new Promise((resolve) => {
+    let child: ChildProcess;
+    try {
+      child = spawn(
+        ffmpeg,
+        [
+          "-hide_banner",
+          "-loglevel",
+          "error",
+          "-f",
+          "image2pipe",
+          "-vcodec",
+          "png",
+          "-i",
+          "pipe:0",
+          "-vf",
+          `scale=min(${maxWidth}\\,iw):-2`,
+          "-q:v",
+          String(quality),
+          "-f",
+          "mjpeg",
+          "pipe:1",
+        ],
+        {
+          env: opts.env ?? process.env,
+          stdio: ["pipe", "pipe", "ignore"],
+          windowsHide: true,
+        },
+      );
+    } catch {
+      resolve(null);
+      return;
+    }
+    const chunks: Buffer[] = [];
+    let size = 0;
+    let done = false;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const onAbort = () => {
+      killTree(child, "SIGKILL");
+      finish(null);
+    };
+    const finish = (out: Buffer | null) => {
+      if (done) return;
+      done = true;
+      if (timer) clearTimeout(timer);
+      opts.signal?.removeEventListener("abort", onAbort);
+      resolve(out);
+    };
+    timer = setTimeout(() => {
+      killTree(child, "SIGKILL");
+      finish(null);
+    }, opts.timeoutMs ?? 5_000);
+    timer.unref?.();
+    opts.signal?.addEventListener("abort", onAbort, { once: true });
+    child.stdout?.on("data", (chunk: Buffer) => {
+      size += chunk.byteLength;
+      if (size <= MAX_STDOUT) chunks.push(chunk);
+    });
+    const events = child as unknown as EventEmitter;
+    events.on("error", () => finish(null));
+    events.on("close", (code: number | null) => {
+      if (code !== 0) return finish(null);
+      const jpeg = Buffer.concat(chunks);
+      finish(jpegSize(jpeg) ? jpeg : null);
+    });
+    child.stdin?.on("error", () => {});
+    child.stdin?.end(png);
+  });
+}
+
 // ── The screen live ───────────────────────────────────────────────────────────
 
 /** One picture of a phone's screen, and the size its input is given in (the picture's own, for Android). */
@@ -1900,6 +2011,14 @@ export interface ScreenTools {
   adb: string | null;
   xcrun: string | null;
   env: NodeJS.ProcessEnv;
+  ffmpeg?: string | null;
+  format?: "png" | "jpeg";
+}
+
+export interface AndroidScreenOptions {
+  format?: "png" | "jpeg";
+  ffmpeg?: string | null;
+  jpegEncoder?: (png: Buffer, signal: AbortSignal) => Promise<Buffer | null>;
 }
 
 /** Makes an iPhone's (or a simulator's) driver; null leaves that phone to the built-in one. */
@@ -1926,7 +2045,10 @@ export function screenDriverFor(
 ): PhoneScreenDriver {
   if (phone.platform === "android") {
     if (!tools.adb) throw new RunnerError("tool_missing", TOOL_HELP.adb);
-    return new AndroidScreen(tools.adb, phone.serial, tools.env);
+    return new AndroidScreen(tools.adb, phone.serial, tools.env, {
+      ...(tools.format ? { format: tools.format } : {}),
+      ...(tools.ffmpeg ? { ffmpeg: tools.ffmpeg } : {}),
+    });
   }
   // Watching a simulator needs no test helper (its first build takes a while): simctl's pictures show it at once.
   if (mode === "watch" && phone.kind === "simulator" && tools.xcrun) {
@@ -1966,6 +2088,7 @@ export class AndroidScreen implements PhoneScreenDriver {
     private readonly adb: string,
     private readonly serial: string,
     private readonly env: NodeJS.ProcessEnv,
+    private readonly opts: AndroidScreenOptions = {},
   ) {}
 
   private input(args: string, what: string) {
@@ -1984,6 +2107,17 @@ export class AndroidScreen implements PhoneScreenDriver {
     const png = pngFrom(raw);
     const size = pngSize(png);
     if (!size) throw new RunnerError("internal", "The phone didn't send a picture.");
+    if (this.opts.format === "jpeg") {
+      const jpeg = this.opts.jpegEncoder
+        ? await this.opts.jpegEncoder(png, signal).catch(() => null)
+        : this.opts.ffmpeg
+          ? await encodePngToJpeg(this.opts.ffmpeg, png, { signal, env: this.env })
+          : null;
+      if (jpeg && jpegSize(jpeg)) {
+        // Keep the phone's full pixel dimensions so viewer tap/swipe coordinates map accurately.
+        return { jpeg, ...size };
+      }
+    }
     return { png, ...size };
   }
 

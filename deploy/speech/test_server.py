@@ -308,5 +308,46 @@ class Audio(unittest.TestCase):
         self.assertIsNone(server.decode(b"not audio"))
 
 
+class OrtConfig(unittest.TestCase):
+    def test_session_options_uses_global_shared_pool_and_cpu_arena(self):
+        calls = []
+
+        class FakeSessionOptions:
+            def __init__(self):
+                self.use_per_session_threads = True
+                self.enable_cpu_mem_arena = False
+                self.intra_op_num_threads = 0
+                self.inter_op_num_threads = 0
+                self.entries = {}
+
+            def add_session_config_entry(self, key, value):
+                self.entries[key] = value
+
+        class FakeRunOptions:
+            def __init__(self):
+                self.entries = {}
+
+            def add_run_config_entry(self, key, value):
+                self.entries[key] = value
+
+        class FakeRt:
+            SessionOptions = FakeSessionOptions
+            RunOptions = FakeRunOptions
+
+            @staticmethod
+            def set_global_thread_pool_sizes(intra, inter):
+                calls.append((intra, inter))
+
+        opts = server.session_options(FakeRt, 4)
+        self.assertEqual(calls, [(4, 1)])
+        self.assertFalse(opts.use_per_session_threads)
+        self.assertTrue(opts.enable_cpu_mem_arena)
+        self.assertEqual(opts.entries.get("session.use_env_allocators"), "1")
+        self.assertEqual(opts.entries.get("session.intra_op.allow_spinning"), "1")
+
+        ro = server.shrink_run_options(FakeRt)
+        self.assertEqual(ro.entries.get("memory.enable_memory_arena_shrinkage"), "cpu:0")
+
+
 if __name__ == "__main__":
     unittest.main()

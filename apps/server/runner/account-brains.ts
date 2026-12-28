@@ -5,6 +5,7 @@ import {
   type AgentScope,
   type BrainRouteRequest,
   type BrainTurnRequest,
+  type MachineReplies,
   type MachineRequest,
   MISSION_RULES_NO_GIT,
   type TaskStart,
@@ -14,7 +15,14 @@ import {
 } from "@dougbot/adapters/machine-protocol";
 import { ACCOUNT_SIGNED_OUT, type AccountManager } from "./accounts";
 import { ACCOUNT_STORES, type AccountUsers, type AgentUser, accountLauncher } from "./agent-users";
-import { BrainManager, type DelegatedFrame, type DelegatedTurn, neutralizeCliInput, redactTokenShapes } from "./brain";
+import {
+  BrainManager,
+  brainKey,
+  type DelegatedFrame,
+  type DelegatedTurn,
+  neutralizeCliInput,
+  redactTokenShapes,
+} from "./brain";
 import { routeWithPlan } from "./brain-route";
 import type { ClaudeSharedLogin } from "./config";
 import type { DelegatedBridge } from "./delegated-tools";
@@ -107,6 +115,8 @@ export interface AccountBrainsOptions {
   workers: AgentWorkers;
   /** The folders the agent may use besides its own: root's own word, what a turn's cwd is checked against. */
   grants: (agentId: string) => Promise<string[]>;
+  /** The account an agent thinks with (for `brain.prewarm`, which carries no `account` field). */
+  agentAccount?: (agentId: string) => string | null;
   /** The runner's own command: the relay the CLI starts. */
   relay: string[];
   shared: () => ClaudeSharedLogin | undefined;
@@ -125,17 +135,60 @@ export class AccountBrains {
   private readonly tasks = new Map<string, { agentId: string; stop: AbortController }>();
   /** What ends each turn on purpose (`dropTurns`). */
   private readonly turns = new Set<{ agentId: string; drop: (err: RunnerError) => void }>();
+  /** Last shared Claude account seen per agent (fallback when `agentAccount` isn't provided). */
+  private readonly agentSharedAccounts = new Map<string, string>();
 
   constructor(private readonly o: AccountBrainsOptions) {
     this.brains = new BrainManager({
       root: o.root,
       accounts: { accountDir: () => null, noteRateLimit: (key, info) => o.accounts.noteRateLimit(key, info) },
       hasHandoff: (agentId) => o.workers.hasHandoff?.(agentId) ?? false,
+      hotSpare: true,
       ...(o.idleMs !== undefined ? { idleMs: o.idleMs } : {}),
       ...(o.maxProcesses !== undefined ? { maxProcesses: o.maxProcesses } : {}),
       ...(o.deltaMs !== undefined ? { deltaMs: o.deltaMs } : {}),
       ...(o.log ? { log: o.log } : {}),
     });
+  }
+
+  /** The shared Claude login id configured (or previously seen) for `agentId`, or null. */
+  sharedAccountFor(agentId: string): string | null {
+    const configured =
+      this.o.agentAccount !== undefined
+        ? this.o.agentAccount(agentId)
+        : (this.agentSharedAccounts.get(agentId) ?? null);
+    return configured && this.o.accounts.isCliShared("claude_code", configured) ? configured : null;
+  }
+
+  /** Whether `agentId` runs Claude on a shared login owned by root (so `brain.prewarm` must not spawn in its worker). */
+  usesSharedLogin(agentId: string): boolean {
+    return this.sharedAccountFor(agentId) !== null;
+  }
+
+  /**
+   * `brain.prewarm` for an agent on a shared Claude login: reports `warm` when root already holds the session's CLI,
+   * and otherwise warms the agent's worker + shared sign-in room/bridge without spawning a duplicate CLI in the worker.
+   */
+  async prewarm(
+    req: Extract<MachineRequest, { op: "brain.prewarm" }>,
+    agent: AgentScope,
+    scope: Pick<RequestScope, "signal">,
+  ): Promise<MachineReplies["brain.prewarm"]> {
+    const session = String(req.session ?? "");
+    if (this.brains.warm(brainKey(agent.id, session))) return { status: "warm" };
+    const account = this.sharedAccountFor(agent.id);
+    if (!account || this.o.accounts.cliSharedState(account) !== "ready" || scope.signal.aborted) {
+      return { status: "unknown" };
+    }
+    try {
+      const user = await this.o.workers.agentReady(agent, scope.signal);
+      const signIn = this.o.users.ensure(account);
+      this.o.users.room(signIn, user.uid);
+      this.o.users.bridge(signIn, user);
+    } catch {
+      return { status: "unknown" };
+    }
+    return { status: "unknown" };
   }
 
   /** A request for such a sign-in that must run here. */
@@ -203,6 +256,7 @@ export class AccountBrains {
     task?: DelegatedTurn["task"],
   ): Promise<WireBrainEvent> {
     const account = String(req.account);
+    this.agentSharedAccounts.set(agent.id, account);
     const state = this.o.accounts.cliSharedState(account);
     if (state !== "ready") {
       const final: WireBrainEvent =
@@ -312,6 +366,7 @@ export class AccountBrains {
   /** `brain.route`: the prompt carries other people's messages, and the CLI runs with no tool and nothing of anyone's. */
   async route(req: BrainRouteRequest, agent: AgentScope, scope: Pick<RequestScope, "signal">) {
     const account = String(req.account);
+    this.agentSharedAccounts.set(agent.id, account);
     this.mustBeReady(account);
     const user = await this.o.workers.agentReady(agent, scope.signal);
     const stop = new AbortController();

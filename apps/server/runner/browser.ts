@@ -11,7 +11,7 @@ import {
   rmSync,
   statSync,
 } from "node:fs";
-import { chmod, mkdir, readFile, readlink, rename, rm, writeFile } from "node:fs/promises";
+import { chmod, mkdir, readdir, readFile, readlink, rename, rm, stat, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
@@ -292,6 +292,43 @@ const SOURCE_ACK_MS = BROWSER_VIEW.ackOwedMs;
 const ALIVE_MARGIN_MS = 60_000;
 /** A capture's file older than this is a leftover (its command timed out): removed by the next capture. */
 const CAPTURE_LEFTOVER_MS = 60_000;
+/** Direct CDP annotation overlay: marks interactive controls in-memory and returns viewport, URL and mark boxes. */
+const CAPTURE_ANNOTATE_SCRIPT = `(() => {
+  const prev = document.getElementById("__agentes_capture_overlay");
+  if (prev) prev.remove();
+  const root = document.createElement("div");
+  root.id = "__agentes_capture_overlay";
+  root.style.cssText = "position:fixed;inset:0;pointer-events:none;z-index:2147483647;";
+  const vw = window.innerWidth || 0;
+  const vh = window.innerHeight || 0;
+  const sel = 'a[href],button,input,select,textarea,[role="button"],[role="link"],[role="textbox"],[role="checkbox"],[role="radio"],[role="combobox"],[role="tab"],[tabindex]:not([tabindex="-1"])';
+  const els = document.querySelectorAll(sel);
+  const annotations = [];
+  let n = 0;
+  for (const el of els) {
+    if (n >= 500) break;
+    const r = el.getBoundingClientRect();
+    if (r.width < 2 || r.height < 2 || r.bottom <= 0 || r.right <= 0 || r.top >= vh || r.left >= vw) continue;
+    const style = getComputedStyle(el);
+    if (style.visibility === "hidden" || style.display === "none" || style.opacity === "0") continue;
+    n++;
+    const tag = el.tagName.toLowerCase();
+    const role = el.getAttribute("role") || (tag === "a" ? "link" : tag === "button" ? "button" : tag === "select" ? "combobox" : tag === "textarea" ? "textbox" : tag === "input" ? (el.getAttribute("type") || "textbox") : tag);
+    const name = (el.getAttribute("aria-label") || el.getAttribute("title") || el.getAttribute("placeholder") || el.textContent || "").trim().slice(0, 200);
+    const box = { x: Math.round(r.left), y: Math.round(r.top), width: Math.round(r.width), height: Math.round(r.height) };
+    annotations.push({ ref: "e" + n, number: n, role, ...(name ? { name } : {}), box });
+    const mark = document.createElement("div");
+    mark.style.cssText = "position:fixed;left:" + r.left + "px;top:" + r.top + "px;width:" + r.width + "px;height:" + r.height + "px;border:1.5px solid #ff3b30;box-sizing:border-box;";
+    const badge = document.createElement("span");
+    badge.textContent = String(n);
+    badge.style.cssText = "position:absolute;top:-1px;left:-1px;background:#ff3b30;color:#fff;font:700 10px/12px monospace;padding:1px 3px;";
+    mark.appendChild(badge);
+    root.appendChild(mark);
+  }
+  (document.documentElement || document.body)?.appendChild(root);
+  return { viewport: [vw, vh], url: location.href, annotations };
+})()`;
+const CAPTURE_CLEANUP_SCRIPT = `(() => { document.getElementById("__agentes_capture_overlay")?.remove(); return true; })()`;
 /** After the agent's desktop failed to start, its browser stays headless this long before trying again. */
 const DESKTOP_RETRY_MS = 5 * 60_000;
 /** A new Chrome's first command waits this long at most for its traffic counter to attach. */
@@ -2075,6 +2112,8 @@ interface Session {
   /** Commands in `queue` not finished yet. */
   queued?: number;
   lastUsed: number;
+  /** Last time leftover capture temp files were pruned asynchronously. */
+  lastCaptureCleanAt?: number;
   stream?: Stream;
   /** A stream being opened: a second start (or a stop) waits for it instead of opening another socket. */
   streamOpening?: Promise<void>;
@@ -2882,15 +2921,22 @@ export class BrowserManager {
         const left = await this.leftAllowedSites(session, allowed, signal);
         if (left) throw new RunnerError("not_allowed", left);
       }
+      // Fast path: direct daemon HTTP relay or Chrome CDP WebSocket (0 CLI spawns, 0 temp files on disk).
+      const direct = (await this.captureViaRelay(session, signal)) ?? (await this.captureViaCdp(session, signal));
+      if (direct) return direct;
       const dir = path.join(session.folder, AGENT_STATE_DIR, "captures");
       await mkdir(dir, { recursive: true });
-      // A screenshot whose command timed out may still be written after its capture ended: cleared here.
-      for (const name of readdirSync(dir)) {
-        const old = path.join(dir, name);
-        try {
-          if (this.now() - statSync(old).mtimeMs > CAPTURE_LEFTOVER_MS) await rm(old, { force: true });
-        } catch {
-          // gone already
+      // A screenshot whose command timed out may still be written after its capture ended: cleared asynchronously.
+      if (this.now() - (session.lastCaptureCleanAt ?? 0) >= CAPTURE_LEFTOVER_MS) {
+        session.lastCaptureCleanAt = this.now();
+        const names = await readdir(dir).catch(() => [] as string[]);
+        for (const name of names) {
+          const old = path.join(dir, name);
+          try {
+            if (this.now() - (await stat(old)).mtimeMs > CAPTURE_LEFTOVER_MS) await rm(old, { force: true });
+          } catch {
+            // gone already
+          }
         }
       }
       const file = path.join(dir, `${randomUUID()}.jpg`);
@@ -2904,11 +2950,13 @@ export class BrowserManager {
         const bytes = await readFile(file);
         const size = jpegSize(bytes);
         if (!size) throw new RunnerError("internal", "The picture isn't a JPEG");
-        const sized = await this.run(session, ["eval", "[innerWidth, innerHeight]"], {
+        const sized = await this.run(session, ["eval", "[innerWidth, innerHeight, location.href]"], {
           timeoutMs: QUICK_TIMEOUT_MS,
           ...(signal ? { signal } : {}),
         });
-        const url = await this.pageUrl(session, signal);
+        const evalResult = isRecord(sized.data) && Array.isArray(sized.data.result) ? sized.data.result : null;
+        const evalUrl = typeof evalResult?.[2] === "string" && evalResult[2] ? evalResult[2] : null;
+        const url = evalUrl ?? (await this.pageUrl(session, signal));
         return {
           data: bytes.toString("base64"),
           ...captureDetails(size, shot.data, sized.data),
@@ -2918,6 +2966,227 @@ export class BrowserManager {
         await rm(file, { force: true }).catch(() => undefined);
       }
     });
+  }
+
+  /** Direct in-memory annotated JPEG capture over the agent-browser HTTP relay (`POST /api/command`). */
+  private async captureViaRelay(
+    session: Session,
+    signal?: AbortSignal,
+  ): Promise<MachineReplies["browser.capture"] | null> {
+    if (!session.chrome || signal?.aborted) return null;
+    const port =
+      session.stream?.port ??
+      (session.relay?.chrome === session.chrome ? session.relay.port : null) ??
+      (session.aliveAt !== null && this.opts.fixedPorts ? this.opts.fixedPorts.stream : null);
+    if (port === null) return null;
+    const origin = `http://127.0.0.1:${port}`;
+    const post = async (command: Record<string, unknown>) => {
+      const stop = AbortSignal.timeout(QUICK_TIMEOUT_MS);
+      const res = await (this.opts.fetch ?? fetch)(`${origin}/api/command`, {
+        method: "POST",
+        redirect: "error",
+        signal: signal ? AbortSignal.any([stop, signal]) : stop,
+        headers: { "Content-Type": "application/json", Origin: origin },
+        body: JSON.stringify({ id: randomUUID(), ...command }),
+      });
+      const body = (await res.json().catch(() => null)) as unknown;
+      return res.ok && isRecord(body) && body.success === true ? body : null;
+    };
+    try {
+      const shot = await post({ action: "screenshot", annotate: true, format: "jpeg", quality: 70 });
+      const data = shot && isRecord(shot.data) ? shot.data : null;
+      const base64 = typeof data?.base64 === "string" ? data.base64 : null;
+      if (!base64) return null;
+      const size = jpegSize(Buffer.from(base64, "base64"));
+      if (!size) return null;
+      const measured = await post({ action: "evaluate", script: "[innerWidth, innerHeight, location.href]" });
+      const measuredData = measured && isRecord(measured.data) ? measured.data : null;
+      const arr = measuredData && Array.isArray(measuredData.result) ? measuredData.result : null;
+      const url =
+        (typeof arr?.[2] === "string" && arr[2] ? arr[2] : null) ??
+        session.stream?.url ??
+        session.url ??
+        (await this.pageUrl(session, signal));
+      session.lastUsed = this.now();
+      session.aliveAt = this.now();
+      return {
+        data: base64,
+        ...captureDetails(size, data, measuredData),
+        ...(url ? { url } : {}),
+      };
+    } catch {
+      if (session.relay?.port === port) session.relay = undefined;
+      return null;
+    }
+  }
+
+  /** Direct in-memory annotated JPEG capture over Chrome DevTools Protocol (`Page.captureScreenshot`). */
+  private async captureViaCdp(
+    session: Session,
+    signal?: AbortSignal,
+  ): Promise<MachineReplies["browser.capture"] | null> {
+    const port = session.chrome?.port;
+    if (!port || signal?.aborted) return null;
+    let link: PageLink | null = session.stream?.page?.open ? session.stream.page : null;
+    let owned = false;
+    try {
+      if (!link) {
+        let targetId = session.stream?.targetId ?? null;
+        let wsUrl: string | null = null;
+        if (!targetId) {
+          const stop = AbortSignal.timeout(PAGE_OPEN_MS);
+          const res = await (this.opts.fetch ?? fetch)(`http://127.0.0.1:${port}/json/list`, {
+            redirect: "error",
+            signal: signal ? AbortSignal.any([stop, signal]) : stop,
+          });
+          if (!res.ok) return null;
+          const listed = (await res.json().catch(() => null)) as unknown;
+          if (!Array.isArray(listed)) return null;
+          const page = listed.find(
+            (t): t is { id: string; type: string; webSocketDebuggerUrl?: unknown } =>
+              isRecord(t) && t.type === "page" && typeof t.id === "string" && t.id.length > 0,
+          );
+          if (!page) return null;
+          targetId = page.id;
+          if (
+            typeof page.webSocketDebuggerUrl === "string" &&
+            page.webSocketDebuggerUrl.startsWith("ws://127.0.0.1:")
+          ) {
+            wsUrl = page.webSocketDebuggerUrl;
+          }
+        }
+        link = await this.openTempPage(wsUrl ?? `ws://127.0.0.1:${port}/devtools/page/${targetId}`, targetId);
+        if (!link) return null;
+        owned = true;
+      }
+      if (signal?.aborted) return null;
+      const metaAnswer = await this.pageCall(
+        link,
+        { method: "Runtime.evaluate", params: { expression: CAPTURE_ANNOTATE_SCRIPT, returnByValue: true } },
+        QUICK_TIMEOUT_MS,
+      );
+      const metaResult = metaAnswer && isRecord(metaAnswer.result) ? metaAnswer.result : null;
+      const metaValue =
+        metaResult &&
+        metaResult.exceptionDetails === undefined &&
+        isRecord(metaResult.result) &&
+        isRecord(metaResult.result.value)
+          ? metaResult.result.value
+          : null;
+      let base64: string | null = null;
+      try {
+        const shotAnswer = await this.pageCall(
+          link,
+          { method: "Page.captureScreenshot", params: { format: "jpeg", quality: 70 } },
+          QUICK_TIMEOUT_MS,
+        );
+        const shotResult = shotAnswer && isRecord(shotAnswer.result) ? shotAnswer.result : null;
+        if (shotResult && shotAnswer?.error === undefined && typeof shotResult.data === "string") {
+          base64 = shotResult.data;
+        }
+      } finally {
+        if (metaValue) {
+          await this.pageCall(
+            link,
+            { method: "Runtime.evaluate", params: { expression: CAPTURE_CLEANUP_SCRIPT, returnByValue: true } },
+            1000,
+          ).catch(() => undefined);
+        }
+      }
+      if (!base64) return null;
+      const size = jpegSize(Buffer.from(base64, "base64"));
+      if (!size) return null;
+      const viewport = Array.isArray(metaValue?.viewport) ? metaValue.viewport : null;
+      const url =
+        typeof metaValue?.url === "string" && metaValue.url ? metaValue.url : (session.stream?.url ?? session.url);
+      session.lastUsed = this.now();
+      session.aliveAt = this.now();
+      return {
+        data: base64,
+        ...captureDetails(
+          size,
+          metaValue ? { annotations: metaValue.annotations } : null,
+          viewport ? { result: viewport } : null,
+        ),
+        ...(url ? { url } : {}),
+      };
+    } catch {
+      return null;
+    } finally {
+      if (owned && link) this.closePageLink(link);
+    }
+  }
+
+  /** Opens a short-lived CDP WebSocket for direct capture when no live-view `PageLink` is already open. */
+  private async openTempPage(url: string, targetId: string): Promise<PageLink | null> {
+    const link: PageLink = {
+      targetId,
+      socket: null as unknown as StreamSocket,
+      ready: Promise.resolve(false),
+      open: false,
+      nextId: 1,
+      waiting: new Map(),
+    };
+    const ok = await new Promise<boolean>((resolve) => {
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      const fail = () => {
+        clearTimeout(timer);
+        link.open = false;
+        link.failedAt ??= this.now();
+        for (const done of [...link.waiting.values()]) done(null);
+        link.waiting.clear();
+        resolve(false);
+      };
+      try {
+        link.socket = (this.opts.connectPage ?? ((u: string) => new WebSocket(u) as unknown as StreamSocket))(url);
+      } catch {
+        fail();
+        return;
+      }
+      const socket = link.socket;
+      timer = setTimeout(() => {
+        fail();
+        try {
+          socket.close();
+        } catch {
+          // already closed
+        }
+      }, PAGE_OPEN_MS);
+      (timer as { unref?: () => void }).unref?.();
+      socket.onopen = () => {
+        clearTimeout(timer);
+        if (link.failedAt !== undefined) return;
+        link.open = true;
+        resolve(true);
+      };
+      socket.onerror = fail;
+      socket.onclose = fail;
+      socket.onmessage = (event) => {
+        let msg: unknown;
+        try {
+          const raw = event.data;
+          msg = JSON.parse(typeof raw === "string" ? raw : Buffer.from(raw as ArrayBuffer).toString("utf8"));
+        } catch {
+          return;
+        }
+        if (isRecord(msg) && typeof msg.id === "number") link.waiting.get(msg.id)?.(msg);
+      };
+    });
+    return ok ? link : null;
+  }
+
+  private closePageLink(link: PageLink) {
+    link.failedAt ??= this.now();
+    link.open = false;
+    for (const done of [...link.waiting.values()]) done(null);
+    link.waiting.clear();
+    try {
+      link.socket.onclose = null;
+      link.socket.onerror = null;
+      link.socket.close();
+    } catch {
+      // already closed
+    }
   }
 
   /** One command checked before it runs: known, no flag the runner sets, paths in the folder, URLs allowed. */

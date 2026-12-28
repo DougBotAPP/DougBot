@@ -833,6 +833,14 @@ async function routeRequest(ctx: HandlerContext, req: MachineRequest, scope: Req
     if (req.op === "brain.steer" && hosted?.brains.hosts(String(req.runId))) {
       return doBrainSteer({ ...ctx, brains: hosted.brains }, req);
     }
+    if (req.op === "brain.prewarm" && !req.codex && req.agent && hosted) {
+      const session = requireString(req.session, "session");
+      if (hosted.warm(brainKey(req.agent.id, session))) return { status: "warm" } as const;
+      if (hosted.usesSharedLogin(req.agent.id)) {
+        requireTool(ctx, "claude");
+        return hosted.prewarm(req, req.agent, scope);
+      }
+    }
     if (hosted?.onSharedLogin(req) && req.agent) {
       const { agent } = req;
       if (req.op === "brain.route") {
@@ -874,12 +882,13 @@ async function routeRequest(ctx: HandlerContext, req: MachineRequest, scope: Req
     if (req.codex) {
       requireTool(ctx, "codex");
       const codex = ctx.codex;
-      if (!codex?.app || req.first || ctx.grant || ctx.grants?.length || ctx.ownHome || ctx.systemMode?.())
+      if (!codex?.app || req.first || ctx.grant || ctx.grants?.length || ctx.systemMode?.())
         return { status: "unknown" } as const;
+      const folder = await agentWorkspace(ctx.workspaceReal, req.agent).catch(() => ctx.workspaceReal);
       const status = await codex.app.prewarm(
         req.agent.id,
         session,
-        ctx.workspaceReal,
+        folder,
         {
           runnerHome: codex.runnerHome,
           ...(codex.mcp ? { mcpCommand: codex.mcp.command, socketPath: codex.mcp.socketPath } : {}),

@@ -204,15 +204,35 @@ export interface IpcRequest {
    * (`tool` names it, rest is MCP). Default: a call.
    */
   kind?: "call" | "list" | "local" | "session";
+  /** Multiplexed request id on a persistent Unix socket connection. */
+  id?: number;
+  /** Keep the Unix socket open for subsequent requests and server-pushed events. */
+  persist?: boolean;
+  /** Client's last known tool-list version; when unchanged, `McpBridge` replies `{ unchanged: true }`. */
+  sinceVersion?: number;
+  /** Hint for the bridge's in-memory change watcher interval (ms) on this persistent connection. */
+  watchMs?: number;
 }
 
 /**
  * `transient`: the link to the runner or to DougBot was down; asking again later may work. `tools`: a list's
  * answer. `memo`: a list the daemon answers again by itself for the same run (`LIST_MEMO_MS`), so asking often is free.
+ * `version` / `unchanged`: integer tool-list revision so unchanged polls skip transferring and stringifying the catalog.
  */
 export type IpcReply =
-  | { ok: true; text: string; images?: McpImage[]; tools?: McpToolInfo[]; memo?: boolean }
+  | {
+      ok: true;
+      text: string;
+      images?: McpImage[];
+      tools?: McpToolInfo[];
+      memo?: boolean;
+      version?: number;
+      unchanged?: boolean;
+    }
   | { ok: false; error: string; transient?: boolean; idle?: boolean };
+
+/** Push notification sent by `McpBridge` over a persistent Unix socket when a task's tools change. */
+export type IpcEvent = { event: "tools_changed"; version: number };
 
 /** A frame's pictures, when each is one (anything else in their place is dropped). */
 const validImages = (v: unknown): v is McpImage[] =>
@@ -343,7 +363,16 @@ export class McpBridge {
   /** Calls made while the connection is down (a restart, a reconnect): relayed once it is back. */
   private readonly waiting = new Map<string, { frame: RunnerFrame; tool: string }>();
   /** The list each MCP process got last (by its task or process id), for the run it was for. */
-  private readonly lists = new Map<string, { run: string; at: number; reply: IpcReply }>();
+  private readonly lists = new Map<string, { run: string; at: number; version: number; reply: IpcReply }>();
+  /** Monotonic tool-list revision counter for lightweight version checks and push notifications. */
+  private listVersion = 0;
+  /** Persistent subscribers notified when a task's run or tool catalog changes. */
+  private readonly subscribers = new Map<
+    string,
+    Set<{ send: (ev: IpcEvent) => void; lastState: string | null; watchMs?: number }>
+  >();
+  private watchTimer: ReturnType<typeof setInterval> | null = null;
+  private watchIntervalMs = 0;
   /** Pending `permission_prompt` request ids per task so `personRequests` stays active across poll sleeps. */
   private readonly pendingPermissions = new Map<string, Set<string>>();
 
@@ -370,6 +399,95 @@ export class McpBridge {
     if (!set) return;
     this.pendingPermissions.delete(taskId);
     for (let i = 0; i < set.size; i++) this.opts.onPersonWait?.(taskId, -1);
+  }
+
+  /**
+   * Invalidates cached tool lists and pushes an immediate `tools_changed` event to subscribed persistent MCP
+   * connections (`taskId`, or all tasks when omitted).
+   */
+  notifyToolsChanged(taskId?: string) {
+    const version = ++this.listVersion;
+    if (taskId !== undefined) {
+      this.lists.delete(taskId);
+      const subs = this.subscribers.get(taskId);
+      if (!subs) return;
+      const state = this.taskStateKey(taskId);
+      for (const sub of subs) {
+        sub.lastState = state;
+        sub.send({ event: "tools_changed", version });
+      }
+      return;
+    }
+    this.lists.clear();
+    for (const [id, subs] of this.subscribers) {
+      const state = this.taskStateKey(id);
+      for (const sub of subs) {
+        sub.lastState = state;
+        sub.send({ event: "tools_changed", version });
+      }
+    }
+  }
+
+  private taskStateKey(taskId: string): string | null {
+    const info = this.opts.task(taskId);
+    if (!info) return null;
+    if (!info.running) return info.idle ? "idle" : "ended";
+    return `run:${info.runId ?? taskId}:${info.serverToken ?? ""}`;
+  }
+
+  private addSubscriber(
+    taskId: string,
+    sub: { send: (ev: IpcEvent) => void; lastState: string | null; watchMs?: number },
+  ) {
+    let set = this.subscribers.get(taskId);
+    if (!set) {
+      set = new Set();
+      this.subscribers.set(taskId, set);
+    }
+    set.add(sub);
+    this.syncWatcher();
+    return () => {
+      set?.delete(sub);
+      if (set?.size === 0) this.subscribers.delete(taskId);
+      this.syncWatcher();
+    };
+  }
+
+  private syncWatcher() {
+    if (this.subscribers.size === 0) {
+      if (this.watchTimer) clearInterval(this.watchTimer);
+      this.watchTimer = null;
+      this.watchIntervalMs = 0;
+      return;
+    }
+    let desired = TOOLS_POLL_MS;
+    for (const subs of this.subscribers.values()) {
+      for (const sub of subs) {
+        if (typeof sub.watchMs === "number" && sub.watchMs > 0 && sub.watchMs < desired) {
+          desired = Math.max(10, Math.floor(sub.watchMs));
+        }
+      }
+    }
+    if (this.watchTimer && this.watchIntervalMs === desired) return;
+    if (this.watchTimer) clearInterval(this.watchTimer);
+    this.watchIntervalMs = desired;
+    this.watchTimer = setInterval(() => this.checkSubscribers(), desired);
+    this.watchTimer.unref?.();
+  }
+
+  private checkSubscribers() {
+    for (const [taskId, subs] of this.subscribers) {
+      const state = this.taskStateKey(taskId);
+      for (const sub of subs) {
+        if (state === sub.lastState) continue;
+        sub.lastState = state;
+        if (state?.startsWith("run:")) {
+          this.lists.delete(taskId);
+          const version = ++this.listVersion;
+          sub.send({ event: "tools_changed", version });
+        }
+      }
+    }
   }
 
   get socketPath() {
@@ -531,12 +649,18 @@ export class McpBridge {
     if (req.kind === "list") {
       // An older server gave no token: the fixed mission tools.
       if (!info.serverToken) return { ok: true, text: "", tools: [...MISSION_MCP_TOOLS] };
-      // Each MCP process asks every second: the same run's list is answered here, the server asked for a new run
-      // (a brain process's next turn) or once the last answer is `LIST_MEMO_MS` old.
+      // Same run's list is answered locally; when the caller's integer version already matches, reply without
+      // re-serializing the full tool catalog.
       const run = `${info.runId ?? taskId}:${info.serverToken}`;
       const now = Date.now();
+      const versioned = req.persist === true || typeof req.sinceVersion === "number";
       const last = this.lists.get(taskId);
-      if (last && last.run === run && now - last.at < LIST_MEMO_MS) return last.reply;
+      if (last && last.run === run && now - last.at < LIST_MEMO_MS) {
+        if (typeof req.sinceVersion === "number" && req.sinceVersion === last.version) {
+          return { ok: true, text: "", memo: true, version: last.version, unchanged: true };
+        }
+        return versioned && last.reply.ok ? { ...last.reply, version: last.version } : last.reply;
+      }
       const callId = randomBytes(12).toString("hex");
       const reply = await this.relayAndWait(
         callId,
@@ -546,9 +670,10 @@ export class McpBridge {
       );
       if (!reply.ok) return reply;
       for (const [id, l] of this.lists) if (now - l.at >= LIST_MEMO_MS) this.lists.delete(id);
+      const version = ++this.listVersion;
       const kept: IpcReply = { ...reply, memo: true };
-      this.lists.set(taskId, { run, at: now, reply: kept });
-      return kept;
+      this.lists.set(taskId, { run, at: now, version, reply: kept });
+      return versioned ? { ...kept, version } : kept;
     }
     const tool = typeof req.tool === "string" ? req.tool.slice(0, 64) : "";
     // A bridge (server token): any tool the server lists; the server decides. Else the fixed mission tools.
@@ -666,40 +791,75 @@ export class McpBridge {
 
   private serve(socket: Socket) {
     let buf = "";
+    let persistent = false;
+    let unsub: (() => void) | null = null;
     socket.setEncoding("utf8");
     socket.on("error", () => {});
+    socket.once("close", () => {
+      this.sessions.delete(socket);
+      unsub?.();
+      unsub = null;
+    });
+    const writeFrame = (frame: unknown) => {
+      if (!socket.destroyed && socket.writable) socket.write(`${JSON.stringify(frame)}\n`);
+    };
     const onData = (chunk: string) => {
       buf += chunk;
       if (buf.length > MCP_ARGS_MAX_CHARS * 2) {
         socket.end(`${JSON.stringify({ ok: false, error: "Request too large" })}\n`);
         return;
       }
-      const nl = buf.indexOf("\n");
-      if (nl < 0) return;
-      const line = buf.slice(0, nl);
-      const rest = buf.slice(nl + 1);
-      buf = "";
-      let req: IpcRequest;
-      try {
-        req = JSON.parse(line) as IpcRequest;
-      } catch {
-        socket.end(`${JSON.stringify({ ok: false, error: "Bad request" })}\n`);
-        return;
+      for (;;) {
+        const nl = buf.indexOf("\n");
+        if (nl < 0) return;
+        const line = buf.slice(0, nl);
+        buf = buf.slice(nl + 1);
+        if (!line.trim()) continue;
+        let req: IpcRequest;
+        try {
+          req = JSON.parse(line) as IpcRequest;
+        } catch {
+          socket.end(`${JSON.stringify({ ok: false, error: "Bad request" })}\n`);
+          return;
+        }
+        if (req.kind === "session") {
+          socket.off("data", onData);
+          this.session(socket, req, buf);
+          buf = "";
+          return;
+        }
+        if (req.kind === "local") {
+          socket.off("data", onData);
+          this.local(socket, req, buf);
+          buf = "";
+          return;
+        }
+        const keepOpen = req.persist === true || typeof req.id === "number";
+        if (keepOpen && !persistent) {
+          persistent = true;
+          this.sessions.add(socket);
+        }
+        const reqId = typeof req.id === "number" ? req.id : undefined;
+        if (keepOpen && !unsub && typeof req.taskId === "string" && req.taskId && typeof req.token === "string") {
+          const task = this.opts.task(req.taskId);
+          if (task && sameToken(task.token, req.token)) {
+            unsub = this.addSubscriber(req.taskId, {
+              send: writeFrame,
+              lastState: this.taskStateKey(req.taskId),
+              ...(typeof req.watchMs === "number" ? { watchMs: req.watchMs } : {}),
+            });
+          }
+        }
+        void this.handle(req).then((reply) => {
+          if (reply.ok === false && !reply.idle) this.opts.log?.(`mcp ${String(req.tool)} refused: ${reply.error}`);
+          if (keepOpen) {
+            writeFrame(reqId !== undefined ? { id: reqId, ...reply } : reply);
+          } else {
+            socket.end(`${JSON.stringify(reply)}\n`);
+          }
+        });
+        if (!keepOpen) return;
       }
-      if (req.kind === "session") {
-        socket.off("data", onData);
-        this.session(socket, req, rest);
-        return;
-      }
-      if (req.kind === "local") {
-        socket.off("data", onData);
-        this.local(socket, req, rest);
-        return;
-      }
-      void this.handle(req).then((reply) => {
-        if (reply.ok === false && !reply.idle) this.opts.log?.(`mcp ${String(req.tool)} refused: ${reply.error}`);
-        socket.end(`${JSON.stringify(reply)}\n`);
-      });
     };
     socket.on("data", onData);
   }
@@ -734,13 +894,21 @@ export class McpBridge {
     const input = new PassThrough({ encoding: "utf8" });
     input.write(rest);
     socket.pipe(input);
+    let onPush: ((ev: IpcEvent) => void) | null = null;
+    const unsub = this.addSubscriber(req.taskId, {
+      send: (ev) => onPush?.(ev),
+      lastState: this.taskStateKey(req.taskId),
+    });
     void runMcpServer({
       taskId: req.taskId,
       socketPath: this.socketPath,
       token: req.token,
       input,
       output: socket,
-      ipc: (r) => this.handle(r),
+      ipc: (r) => this.handle({ ...r, persist: true }),
+      onToolsChanged: (cb) => {
+        onPush = cb;
+      },
       scope: delegated.scope,
       profile: delegated.profile,
       context: {
@@ -750,11 +918,18 @@ export class McpBridge {
         ...(delegated.local ? { local: true } : {}),
         delegated,
       },
-    }).finally(() => socket.end());
+    }).finally(() => {
+      unsub();
+      socket.end();
+    });
   }
 
   async close() {
     this.detach();
+    if (this.watchTimer) clearInterval(this.watchTimer);
+    this.watchTimer = null;
+    this.watchIntervalMs = 0;
+    this.subscribers.clear();
     for (const [callId, p] of this.pending) {
       clearTimeout(p.timer);
       p.resolve(
@@ -839,6 +1014,156 @@ function ipcOnce(socketPath: string, req: IpcRequest, timeoutMs: number) {
       finish({ ok: false, error: "The runner closed the connection.", transient: true }, sent ? "closed" : "refused"),
     );
   });
+}
+
+/**
+ * Persistent multiplexed Unix-socket client for an `agentes-runner mcp` process. Reuses one socket across tool calls
+ * and list checks (automatically reconnecting on close/error) and receives server-pushed `tools_changed` notifications.
+ */
+export class McpIpcClient {
+  private socket: Socket | null = null;
+  private connected = false;
+  private buf = "";
+  private nextId = 1;
+  private closed = false;
+  private connectCount = 0;
+  private readonly pending = new Map<
+    number,
+    {
+      resolve: (res: { reply: IpcReply; lost?: "refused" | "closed" }) => void;
+      timer: ReturnType<typeof setTimeout>;
+      sent: boolean;
+      payload: string;
+    }
+  >();
+
+  constructor(
+    private readonly socketPath: string,
+    private readonly opts: { onEvent?: (event: IpcEvent) => void; watchMs?: number } = {},
+  ) {}
+
+  /** Number of underlying Unix socket connections opened by this client. */
+  get connections() {
+    return this.connectCount;
+  }
+
+  async call(req: IpcRequest, timeoutMs = MCP_CALL_TIMEOUT_MS + 30_000, retryMs = IPC_RETRY_MS): Promise<IpcReply> {
+    const first = await this.requestOnce(req, timeoutMs);
+    const read = req.kind === "list" || READ_ONLY_TOOLS.has(req.tool);
+    if (first.lost === undefined || (first.lost === "closed" && !read) || this.closed) return first.reply;
+    await new Promise((resolve) => setTimeout(resolve, retryMs));
+    if (this.closed) return first.reply;
+    return (await this.requestOnce(req, timeoutMs)).reply;
+  }
+
+  close() {
+    this.closed = true;
+    this.dropSocket("closed", "The runner closed the connection.");
+  }
+
+  private ensureSocket(): Socket {
+    if (this.socket && !this.socket.destroyed) return this.socket;
+    this.connectCount++;
+    this.connected = false;
+    this.buf = "";
+    const socket = createConnection(this.socketPath);
+    this.socket = socket;
+    socket.setEncoding("utf8");
+    socket.on("connect", () => {
+      if (this.socket !== socket) return;
+      this.connected = true;
+      for (const p of this.pending.values()) {
+        if (!p.sent) {
+          p.sent = true;
+          socket.write(p.payload);
+        }
+      }
+    });
+    socket.on("data", (chunk: string) => {
+      if (this.socket !== socket) return;
+      this.buf += chunk;
+      for (;;) {
+        const nl = this.buf.indexOf("\n");
+        if (nl < 0) break;
+        const line = this.buf.slice(0, nl);
+        this.buf = this.buf.slice(nl + 1);
+        if (!line.trim()) continue;
+        let msg: Record<string, unknown>;
+        try {
+          msg = JSON.parse(line) as Record<string, unknown>;
+        } catch {
+          continue;
+        }
+        if (msg.event === "tools_changed" && typeof msg.version === "number") {
+          this.opts.onEvent?.({ event: "tools_changed", version: msg.version });
+          continue;
+        }
+        if (typeof msg.id === "number") {
+          const p = this.pending.get(msg.id);
+          if (p) {
+            this.pending.delete(msg.id);
+            clearTimeout(p.timer);
+            const reply: Record<string, unknown> = { ...msg };
+            delete reply.id;
+            p.resolve({ reply: reply as unknown as IpcReply });
+          }
+        }
+      }
+    });
+    socket.on("error", () => {
+      if (this.socket !== socket) return;
+      this.dropSocket(
+        this.connected ? "closed" : "refused",
+        `The DougBot runner is not running on this computer (start it: ${RUNNER_COMMAND} start).`,
+      );
+    });
+    socket.on("close", () => {
+      if (this.socket !== socket) return;
+      this.dropSocket(this.connected ? "closed" : "refused", "The runner closed the connection.");
+    });
+    return socket;
+  }
+
+  private dropSocket(reason: "refused" | "closed", error: string) {
+    const socket = this.socket;
+    this.socket = null;
+    this.connected = false;
+    this.buf = "";
+    if (socket && !socket.destroyed) socket.destroy();
+    for (const [id, p] of this.pending) {
+      this.pending.delete(id);
+      clearTimeout(p.timer);
+      p.resolve({ reply: { ok: false, error, transient: true }, lost: p.sent ? "closed" : reason });
+    }
+  }
+
+  private requestOnce(req: IpcRequest, timeoutMs: number): Promise<{ reply: IpcReply; lost?: "refused" | "closed" }> {
+    if (this.closed) {
+      return Promise.resolve({ reply: { ok: false, error: "The runner closed the connection.", transient: true } });
+    }
+    return new Promise((resolve) => {
+      const id = this.nextId++;
+      const wire: IpcRequest = {
+        ...req,
+        id,
+        persist: true,
+        ...(typeof this.opts.watchMs === "number" ? { watchMs: this.opts.watchMs } : {}),
+      };
+      const payload = `${JSON.stringify(wire)}\n`;
+      const timer = setTimeout(() => {
+        if (!this.pending.delete(id)) return;
+        resolve({ reply: { ok: false, error: "The runner did not answer in time." } });
+      }, timeoutMs);
+      timer.unref?.();
+      const entry = { resolve, timer, sent: false, payload };
+      this.pending.set(id, entry);
+      const socket = this.ensureSocket();
+      if (this.connected && socket.writable) {
+        entry.sent = true;
+        socket.write(payload);
+      }
+    });
+  }
 }
 
 // ── MCP JSON-RPC (stdio) ─────────────────────────────────────────────────────
@@ -944,6 +1269,7 @@ export class McpToolCache {
   private list: readonly McpToolInfo[] | null = null;
   private loadedAt = 0;
   private key = "";
+  private version: number | undefined;
   private asking: Promise<boolean> | null = null;
   /** The daemon answered the last ask by itself (between turns, or the same run's list): asking often is free. */
   local = false;
@@ -951,7 +1277,7 @@ export class McpToolCache {
   private stopgap = false;
 
   constructor(
-    private readonly fetch: () => Promise<IpcReply>,
+    private readonly fetch: (sinceVersion?: number) => Promise<IpcReply>,
     private readonly opts: {
       ttlMs?: number;
       now?: () => number;
@@ -960,6 +1286,12 @@ export class McpToolCache {
       firstWaitMs?: number;
     } = {},
   ) {}
+
+  /** Clears the cached integer version so the next refresh pulls the updated catalog from the daemon. */
+  invalidateVersion() {
+    this.version = undefined;
+    this.loadedAt = 0;
+  }
 
   get loaded() {
     return this.list !== null;
@@ -1000,12 +1332,21 @@ export class McpToolCache {
   }
 
   private async ask(): Promise<boolean> {
-    const reply = await this.fetch().catch(() => null);
+    const reply = await this.fetch(this.version).catch(() => null);
     // A brain process between turns: the next turn is another run, so the list is asked again then.
     const idle = Boolean(reply && !reply.ok && reply.idle);
     this.local = idle || Boolean(reply?.ok && reply.memo);
-    if (idle) this.loadedAt = 0;
+    if (idle) {
+      this.loadedAt = 0;
+      this.version = undefined;
+    }
+    if (reply?.ok && reply.unchanged) {
+      if (typeof reply.version === "number") this.version = reply.version;
+      this.loadedAt = (this.opts.now ?? Date.now)();
+      return false;
+    }
     if (!reply?.ok || !reply.tools) return false;
+    if (typeof reply.version === "number") this.version = reply.version;
     const key = JSON.stringify(reply.tools);
     // The first list is news too when the executor was given the prompt alone before it.
     const changed = (this.list !== null || this.stopgap) && key !== this.key;
@@ -1285,6 +1626,8 @@ export async function runMcpServer(options: {
   firstListWaitMs?: number;
   /** How calls reach the daemon. Default: over `socketPath`. Inside the daemon (a `session`): straight to its bridge. */
   ipc?: (req: IpcRequest) => Promise<IpcReply>;
+  /** Push subscription when running in-process inside `McpBridge.session`. */
+  onToolsChanged?: (cb: (ev: IpcEvent) => void) => void;
   /** Default: `DOUGBOT_MCP_BRANCHES` and `DOUGBOT_MCP_TASK`. */
   context?: McpContext;
 }): Promise<number> {
@@ -1300,7 +1643,20 @@ export async function runMcpServer(options: {
   const out = options.output ?? process.stdout;
   const write = (msg: unknown) => out.write(`${JSON.stringify(msg)}\n`);
   const context: McpContext = options.context ?? mcpContextFromEnv(process.env);
-  const ipc = options.ipc ?? ((req: IpcRequest) => ipcCall(options.socketPath, req));
+  let onPush = () => {};
+  const client = options.ipc
+    ? null
+    : new McpIpcClient(options.socketPath, {
+        ...(options.pollMs !== undefined ? { watchMs: options.pollMs } : {}),
+        onEvent: (ev) => {
+          if (ev.event === "tools_changed") onPush();
+        },
+      });
+  options.onToolsChanged?.((ev) => {
+    if (ev.event === "tools_changed") onPush();
+  });
+  const hasPush = client !== null || options.onToolsChanged !== undefined;
+  const ipc = options.ipc ?? ((req: IpcRequest) => (client as McpIpcClient).call(req));
   // A background task outside a mission has no tools of ours: only the prompt, answered on this computer.
   const call: ToolCaller = context.local
     ? async () => ({ ok: false, error: NOBODY_TO_ASK })
@@ -1308,17 +1664,34 @@ export async function runMcpServer(options: {
   // The run's tools, asked from the server through the daemon (cached here: one process per task or run). A list
   // that changed (a scope granted, a connector added, a mission thread, another run's groups): the executor re-reads
   // it (Claude Code 2.1.316 does, between the tool calls of a turn; Codex 0.165.0 doesn't, `brain-codex-app.ts`).
-  const cache = new McpToolCache(() => ipc({ taskId: options.taskId, token, tool: "", args: {}, kind: "list" }), {
-    onChange: () => write({ jsonrpc: "2.0", method: "notifications/tools/list_changed" }),
-    ...(options.firstListWaitMs !== undefined ? { firstWaitMs: options.firstListWaitMs } : {}),
-  });
+  const cache = new McpToolCache(
+    (sinceVersion) =>
+      ipc({
+        taskId: options.taskId,
+        token,
+        tool: "",
+        args: {},
+        kind: "list",
+        ...(sinceVersion !== undefined ? { sinceVersion } : {}),
+      }),
+    {
+      onChange: () => write({ jsonrpc: "2.0", method: "notifications/tools/list_changed" }),
+      ...(options.firstListWaitMs !== undefined ? { firstWaitMs: options.firstListWaitMs } : {}),
+    },
+  );
+  onPush = () => {
+    if (stopped) return;
+    cache.invalidateVersion();
+    void cache.refresh();
+  };
   const list: ToolLister = context.local ? async () => PROMPT_ONLY : () => cache.get();
   let stopped = false;
   let refresher: ReturnType<typeof setTimeout> | undefined;
   const refreshLater = () => {
     if (stopped) return;
-    // Before the executor's first list there is nothing to ask about: looked at again soon, for free.
-    const often = !cache.loaded || cache.local;
+    // With a persistent push connection, idle/loaded processes wait on server-pushed `tools_changed` instead of 1 Hz
+    // polling; only a late first list polls rapidly, and a slow safety refresh catches mid-turn catalog changes.
+    const often = hasPush ? !cache.loaded || cache.late : !cache.loaded || cache.local;
     const ms = often ? (options.pollMs ?? TOOLS_POLL_MS) : (options.refreshMs ?? TOOLS_REFRESH_MS);
     refresher = setTimeout(() => {
       // A first list still late (the executor has the prompt alone): asked again until it comes.
@@ -1358,6 +1731,7 @@ export async function runMcpServer(options: {
   await Promise.all(inflight);
   stopped = true;
   clearTimeout(refresher);
+  client?.close();
   return 0;
 }
 
