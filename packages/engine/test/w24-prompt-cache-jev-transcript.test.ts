@@ -56,7 +56,7 @@ const stubTool = (name: string, scope = "", extra: Partial<ToolDefinition> = {})
 });
 
 describe("1. Ungrouped tool grouping (portal, meetings, media, rare) and wire-byte reduction", () => {
-  const ALL_25_TARGETS = [
+  const ALL_23_TARGETS = [
     "portal_board",
     "portal_card",
     "send_for_approval",
@@ -75,8 +75,6 @@ describe("1. Ungrouped tool grouping (portal, meetings, media, rare) and wire-by
     "meeting_read_live",
     "meeting_leave",
     "meeting_status",
-    "generate_image",
-    "generate_video",
     "search_audio_bank",
     "phone_call",
     "save_brand",
@@ -84,7 +82,7 @@ describe("1. Ungrouped tool grouping (portal, meetings, media, rare) and wire-by
     "web_crawl",
   ] as const;
 
-  test("none of the 25 target tools belong to CORE_GROUPS or isStableTool, and all stay 1-hop callable", async () => {
+  test("none of the 23 target tools belong to CORE_GROUPS or isStableTool, and all stay 1-hop callable", async () => {
     const core = [
       stubTool("ask_user"),
       stubTool("remember"),
@@ -92,7 +90,7 @@ describe("1. Ungrouped tool grouping (portal, meetings, media, rare) and wire-by
       stubTool("web_search"),
       stubTool("web_fetch"),
     ];
-    const targetTools = ALL_25_TARGETS.map((name) => stubTool(name, ""));
+    const targetTools = ALL_23_TARGETS.map((name) => stubTool(name, ""));
     const catalog = [...core, ...targetTools];
 
     for (const tool of targetTools) {
@@ -102,14 +100,14 @@ describe("1. Ungrouped tool grouping (portal, meetings, media, rare) and wire-by
     }
     expect(PORTAL_TOOLS.size).toBe(11);
     expect(MEETINGS_TOOLS.size).toBe(7);
-    expect(MEDIA_GEN_TOOLS.size).toBe(3);
+    expect(MEDIA_GEN_TOOLS.size).toBe(1);
     for (const name of ["phone_call", "save_brand", "web_map", "web_crawl"]) {
       expect(RARE_TOOLS.has(name), name).toBe(true);
     }
 
     const shown = presentTools(catalog, undefined, []);
     const shownNames = shown.map((t) => t.name);
-    for (const name of ALL_25_TARGETS) {
+    for (const name of ALL_23_TARGETS) {
       expect(shownNames).not.toContain(name);
     }
     expect(shownNames).toContain("find_tools");
@@ -119,14 +117,14 @@ describe("1. Ungrouped tool grouping (portal, meetings, media, rare) and wire-by
     const caps = describeCapabilities(shown);
     expect(caps).toContain("Approval portal & Gestão de projetos (11)");
     expect(caps).toContain("Live meetings (7)");
-    expect(caps).toContain("Media and audio generation (3)");
+    expect(caps).toContain("Media and audio generation (1)");
 
     // Every deferred tool remains searchable via find_tools and 1-hop callable via use_tool.
     const find = shown.find((t) => t.name === "find_tools");
     const allByName = new Map(catalog.map((t) => [t.name, t]));
     const portalHit = (await find?.execute({ query: "portal board approval" }, {} as ToolContext))?.content ?? "";
     expect(portalHit).toContain("portal_board");
-    for (const name of ALL_25_TARGETS) {
+    for (const name of ALL_23_TARGETS) {
       const resolved = resolveCall(shown, allByName, {
         name: "use_tool",
         input: { tool: name, arguments: { q: "x" } },
@@ -137,7 +135,7 @@ describe("1. Ungrouped tool grouping (portal, meetings, media, rare) and wire-by
     // Loading portal, meetings or media explicitly restores their tools.
     expect(presentTools(catalog, undefined, ["portal"]).map((t) => t.name)).toContain("portal_board");
     expect(presentTools(catalog, undefined, ["meetings"]).map((t) => t.name)).toContain("meeting_join");
-    expect(presentTools(catalog, undefined, ["media"]).map((t) => t.name)).toContain("generate_image");
+    expect(presentTools(catalog, undefined, ["media"]).map((t) => t.name)).toContain("search_audio_bank");
   });
 
   test("real tool sources defer save_brand, search_audio_bank, web_map and web_crawl out of core", async () => {
@@ -226,9 +224,13 @@ describe("2. find_tools catalogHint connectionId exclusion + warm-turn prefix st
       stubTool("slack_post_message", "slack:write", { connectionId: "conn-slack", connectorLabel: "Slack" }),
     ];
 
-    const desc0 = presentTools(base, undefined, []).find((t) => t.name === "find_tools")?.description;
-    const descA = presentTools([...base, ...mcpA], undefined, []).find((t) => t.name === "find_tools")?.description;
-    const shownB = presentTools([...base, ...mcpB], undefined, []);
+    const desc0 = presentTools(base, undefined, [], undefined, false, true).find(
+      (t) => t.name === "find_tools",
+    )?.description;
+    const descA = presentTools([...base, ...mcpA], undefined, [], undefined, false, true).find(
+      (t) => t.name === "find_tools",
+    )?.description;
+    const shownB = presentTools([...base, ...mcpB], undefined, [], undefined, false, true);
     const findB = shownB.find((t) => t.name === "find_tools");
     const descB = findB?.description;
 
@@ -281,40 +283,53 @@ describe("2. find_tools catalogHint connectionId exclusion + warm-turn prefix st
     });
     const judge = f.context.judge as ReturnType<typeof createFakeJudge>;
 
-    await postPersonMessage(f, f.owner.id, f.org.id, f.general.id, {
+    const m1 = await postPersonMessage(f, f.owner.id, f.org.id, f.general.id, {
       body: "@dev Abra o navegador e verifique as issues abertas do projeto.",
     });
     await drainOutbox(f.db, handlers);
     expect(judge.calls.filter((c) => c.kind === "tool_groups")).toHaveLength(1);
     expect(warmBrowserCalls).toBe(1);
 
-    // Warm follow-up immediately after: preserves tools[], skips tool_groups Jev and skips warmBrowser.
+    // Warm follow-up inside the same thread immediately after: preserves tools[], skips tool_groups Jev and skips warmBrowser.
     await postPersonMessage(f, f.owner.id, f.org.id, f.general.id, {
       body: "@dev Agora confira os detalhes do segundo item dessa lista.",
+      threadId: m1.id,
     });
     await drainOutbox(f.db, handlers);
     expect(judge.calls.filter((c) => c.kind === "tool_groups")).toHaveLength(1);
     expect(warmBrowserCalls).toBe(1);
 
-    // Turn 3 warm follow-up: history anchor (messages[0]) is also stabilized across Turn 2 -> Turn 3 (`broke === null`).
+    // Turn 3 warm follow-up: freezes messages[0] cleanly without notes.
     await postPersonMessage(f, f.owner.id, f.org.id, f.general.id, {
       body: "@dev Agora confira os detalhes do terceiro item dessa lista.",
+      threadId: m1.id,
     });
     await drainOutbox(f.db, handlers);
     expect(judge.calls.filter((c) => c.kind === "tool_groups")).toHaveLength(1);
     expect(warmBrowserCalls).toBe(1);
 
-    const [firstReq, secondReq, thirdReq] = f.provider.calls.map((c) => c.request);
-    if (!firstReq || !secondReq || !thirdReq) throw new Error("expected three provider calls");
+    // Turn 4 warm follow-up: history anchor (messages[0]) is identical across Turn 3 -> Turn 4 (`broke === null`).
+    await postPersonMessage(f, f.owner.id, f.org.id, f.general.id, {
+      body: "@dev Agora confira os detalhes do quarto item dessa lista.",
+      threadId: m1.id,
+    });
+    await drainOutbox(f.db, handlers);
+    expect(judge.calls.filter((c) => c.kind === "tool_groups")).toHaveLength(1);
+    expect(warmBrowserCalls).toBe(1);
+
+    const [firstReq, secondReq, thirdReq, fourthReq] = f.provider.calls.map((c) => c.request);
+    if (!firstReq || !secondReq || !thirdReq || !fourthReq) throw new Error("expected four provider calls");
     const firstHash = prefixHashes(firstReq);
     const secondHash = prefixHashes(secondReq);
     const thirdHash = prefixHashes(thirdReq);
+    const fourthHash = prefixHashes(fourthReq);
     expect(secondHash.tools).toBe(firstHash.tools);
     expect(secondHash.system).toBe(firstHash.system);
     expect(secondHash.rest).toBe(firstHash.rest);
-    expect(prefixCheck(thirdHash, secondHash).broke).toBeNull();
+    expect(prefixCheck(fourthHash, thirdHash).broke).toBeNull();
     expect(secondReq.tools?.map((t) => t.name)).toEqual(firstReq.tools?.map((t) => t.name));
     expect(thirdReq.tools?.map((t) => t.name)).toEqual(firstReq.tools?.map((t) => t.name));
+    expect(fourthReq.tools?.map((t) => t.name)).toEqual(firstReq.tools?.map((t) => t.name));
   });
 });
 

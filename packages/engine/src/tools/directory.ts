@@ -433,6 +433,8 @@ export function presentTools(
   blocked?: BlockedTools,
   /** A cold connector may be the only tool group. Its search must work even when it fails to load. */
   keepDiscovery = false,
+  /** Exclude connected apps (`connectionId`) from `find_tools.description` Catalog hint (API prompt-cache stability). */
+  omitConnectorsFromCatalog = false,
 ): ToolDefinition[] {
   if (loaded?.includes(EVERY_TOOL)) {
     if (tools.length === 0 && !keepDiscovery) return [];
@@ -473,7 +475,7 @@ export function presentTools(
     if (later.length === 0 && !keepDiscovery) return shown;
     const taken = new Set(shown.map((t) => t.name));
     if (taken.has(ON_DEMAND_FIND) || taken.has(ON_DEMAND_USE)) return [...shown, ...later];
-    return [...shown, ...onDemandTools(later, sensitive, shown, blocked)];
+    return [...shown, ...onDemandTools(later, sensitive, shown, blocked, undefined, omitConnectorsFromCatalog)];
   }
   return withDirectories(tools, sensitive, tools);
 }
@@ -666,8 +668,8 @@ export const MEETINGS_TOOLS: ReadonlySet<string> = new Set([
 ]);
 export const MEETINGS_GROUP = "meetings";
 
-/** Media and audio generation/bank tools (`media-generation.ts`, `video-audio-bank.ts`): loaded on demand. */
-export const MEDIA_GEN_TOOLS: ReadonlySet<string> = new Set(["generate_image", "generate_video", "search_audio_bank"]);
+/** House audio and sound-effects bank tool (`video-audio-bank.ts`): loaded on demand. */
+export const MEDIA_GEN_TOOLS: ReadonlySet<string> = new Set(["search_audio_bank"]);
 export const MEDIA_GROUP = "media";
 
 /** Video and design review tools (docs/adr/doug-0010-design-review.md, video-reviews.ts): ~28 KB of schemas loaded on demand. */
@@ -765,6 +767,7 @@ export const LIVE_FILE_TOOLS: ReadonlySet<string> = new Set([
   "edit_canvas",
   "read_document",
   "edit_document",
+  "generate_image",
   // Pictures from the web to put in a live file (ADR 0196 §8): no scope, like the web's other tools.
   "image_search",
 ]);
@@ -1006,18 +1009,19 @@ function onDemandTools(
   blocked: BlockedTools | undefined,
   /** Every tool is listed already (`EVERY_TOOL`): the groups they are in, by name. */
   every?: string[],
+  omitConnectorsFromCatalog = false,
 ): ToolDefinition[] {
   const groups = every ? undefined : deferrableGroups(tools, true);
   const label = "other";
   const catalogParts: string[] = [];
   let catalogChars = 0;
   for (const { key, tools: members } of groups ?? []) {
-    // Exclude connected apps (`connectionId`) from the inline catalog hint so cold/slow connector listings never
-    // mutate `find_tools.description` before `system[]` / `messages[]` and bust the prompt cache.
-    const builtin = members.filter((t) => !t.connectionId);
-    if (builtin.length === 0) continue;
+    // On API prompt-cached runs, exclude connected apps (`connectionId`) from the inline catalog hint so cold/slow
+    // connector listings never mutate `find_tools.description` before `system[]` / `messages[]` and bust the cache.
+    const visible = omitConnectorsFromCatalog ? members.filter((t) => !t.connectionId) : members;
+    if (visible.length === 0) continue;
     // Limit the preview, never the tools available for search. Count only names actually omitted.
-    const names = builtin.map((t) => t.name);
+    const names = visible.map((t) => t.name);
     let piece = `${key}{${names.join(",")}}`;
     for (let n = Math.min(4, names.length - 1); piece.length > 160 && n > 0; n--) {
       piece = `${key}{${names.slice(0, n).join(",")},+${names.length - n}}`;

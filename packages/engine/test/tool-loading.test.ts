@@ -302,12 +302,9 @@ test("short lookups skip extra predictions only when the agent has the named app
     await postPersonMessage(f, f.owner.id, f.org.id, f.general.id, { body });
     await drainOutbox(f.db, f.handlers);
   }
-  // Turn 1 (`named_app`) skips tool_groups; Turn 2 judges once; Turn 3 keeps warm groups without re-judging.
-  expect(judgments().filter((k) => k === "tool_groups")).toHaveLength(1);
+  expect(judgments().filter((k) => k === "tool_groups")).toHaveLength(2);
   expect(names(1)).toContain("sentry_search_issues");
   expect(names(1)).toContain("list_issues");
-  expect(names(2)).toContain("sentry_search_issues");
-  expect(names(2)).toContain("list_issues");
 });
 
 test("tools on demand: core and loaded groups as they are, the rest behind find_tools / use_tool", () => {

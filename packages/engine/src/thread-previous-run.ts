@@ -108,7 +108,9 @@ export async function previousThreadRun(
   return {
     id: latest.id,
     prefix: latest.prefix ?? null,
-    ...(tools ? { toolGroups: prevGroups, toolGroupsSource: latest.toolGroupsSource ?? null } : {}),
+    ...(tools && prevGroups !== null
+      ? { toolGroups: prevGroups, toolGroupsSource: latest.toolGroupsSource ?? null }
+      : {}),
     at: (latest.finishedAt ?? latest.updatedAt).getTime(),
     tools: latest.tools ?? [],
     ...(history ? { successes: rows.map((row) => row.successes ?? []) } : {}),

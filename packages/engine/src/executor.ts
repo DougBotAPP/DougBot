@@ -3123,7 +3123,9 @@ async function executeRunInner(
   const answerPrompt = answering || answerCatalog || answerCompact;
   if (initialGroup) ctx.loadedGroups = [initialGroup];
   const toolsForTurn = () =>
-    control ? granted : presentTools(granted, isSensitive, ctx.loadedGroups, undefined, listing?.deferred);
+    control
+      ? granted
+      : presentTools(granted, isSensitive, ctx.loadedGroups, undefined, listing?.deferred, agent?.brain === "model");
   // A cold server alone must not lower an automatic model's effort floor.
   const hasTools = granted.length > 0 || listing?.deferred === true;
   let tools = toolsForTurn();
@@ -3318,12 +3320,15 @@ async function executeRunInner(
       ...(supplied ? [] : wordGroups(body)),
       ...(waits ? [toolGroupKey({ name: DECIDE_APPROVALS_TOOL, scope: "" })] : []),
     ];
-    // On warm API turns whose prior run already wrote a full work prefix within the provider cache TTL, preserve its
-    // previously loaded groups and skip speculative `chooseToolGroups` so `tools[]` never mutates and busts the cache.
+    // On warm API turns inside a DM or thread whose prior run already wrote a full work prefix within the provider
+    // cache TTL, preserve its previously loaded groups and skip speculative `chooseToolGroups` so `tools[]` never
+    // mutates and busts the cache. Top-level channel turns skip carrying over unused groups from unrelated topics.
     const deferrableKeys = new Set(deferrableGroups(granted).map((g) => g.key));
     const prevAgeMs = typeof prev?.at === "number" ? Date.now() - prev.at : Number.POSITIVE_INFINITY;
+    const inThreadOrDm = channelRow?.kind === "dm" || Boolean(trigger?.threadId);
     const warmPrevGroups =
       agent.brain === "model" &&
+      inThreadOrDm &&
       !run.background &&
       !quick &&
       !goAhead &&
