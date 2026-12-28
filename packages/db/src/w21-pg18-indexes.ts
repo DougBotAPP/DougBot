@@ -8,10 +8,12 @@
 export const W21_PG18_INDEXES: readonly string[] = [
   // Accelerates `buildRunContext` recent-actions & 14-day work-elsewhere joins on `agent_run_steps`
   // without scanning non-tool-result steps (`context`, `model_call`, `tool_call`, `message`) or sorting by created_at.
-  `CREATE INDEX IF NOT EXISTS "agent_run_steps_run_tool_result_idx" ON "agent_run_steps" ("run_id", "created_at" DESC) WHERE "kind" = 'tool_result'`,
+  // Kept ascending so PostgreSQL serves both `ORDER BY created_at DESC` (Index Scan Backward) and unordered
+  // `WHERE run_id = $1 AND kind = 'tool_result'` scans in chronological insertion order.
+  `CREATE INDEX IF NOT EXISTS "agent_run_steps_run_tool_result_idx" ON "agent_run_steps" ("run_id", "created_at") WHERE "kind" = 'tool_result'`,
   // Accelerates `hasOrgResource("toolResultSteps")` (`WHERE org_id = $1 AND kind = 'tool_result' LIMIT 1`)
   // and org-scoped tool_result reads, mirroring `agent_run_steps_tool_calls_idx`.
-  `CREATE INDEX IF NOT EXISTS "agent_run_steps_org_tool_result_idx" ON "agent_run_steps" ("org_id", "created_at" DESC) WHERE "kind" = 'tool_result'`,
+  `CREATE INDEX IF NOT EXISTS "agent_run_steps_org_tool_result_idx" ON "agent_run_steps" ("org_id", "created_at") WHERE "kind" = 'tool_result'`,
 
   // Accelerates `sameFileInConversation` SHA-256 deduplication lookups on file uploads (`same-upload.ts`).
   `CREATE INDEX IF NOT EXISTS "artifact_versions_org_sha256_idx" ON "artifact_versions" ("org_id", "sha256")`,
