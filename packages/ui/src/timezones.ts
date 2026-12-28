@@ -54,13 +54,33 @@ export function allZones(): string[] {
   return FALLBACK_ZONES;
 }
 
+const MAX_OFFSET_FORMATS = 128;
+const OFFSET_RE = /GMT([+-])(\d{2}):(\d{2})/;
+let offsetFormatCtor = Intl.DateTimeFormat;
+const offsetFormats = new Map<string, Intl.DateTimeFormat | null>();
+
 /** Minutes east of UTC for `timeZone` at `at` (−180 for São Paulo). */
 export function offsetMinutes(timeZone: string, at = new Date()): number {
+  if (Intl.DateTimeFormat !== offsetFormatCtor) {
+    offsetFormats.clear();
+    offsetFormatCtor = Intl.DateTimeFormat;
+  }
+  let fmt = offsetFormats.get(timeZone);
+  if (fmt === undefined) {
+    try {
+      fmt = new Intl.DateTimeFormat("en-US", { timeZone, timeZoneName: "longOffset" });
+    } catch {
+      fmt = null;
+    }
+    if (offsetFormats.size >= MAX_OFFSET_FORMATS) {
+      const oldest = offsetFormats.keys().next().value;
+      if (oldest !== undefined) offsetFormats.delete(oldest);
+    }
+    offsetFormats.set(timeZone, fmt);
+  }
+  if (!fmt) return 0;
   try {
-    const part = new Intl.DateTimeFormat("en-US", { timeZone, timeZoneName: "longOffset" })
-      .formatToParts(at)
-      .find((p) => p.type === "timeZoneName")?.value;
-    const m = /GMT([+-])(\d{2}):(\d{2})/.exec(part ?? "");
+    const m = OFFSET_RE.exec(fmt.format(at));
     if (!m) return 0;
     const v = Number(m[2]) * 60 + Number(m[3]);
     return m[1] === "-" ? -v : v;

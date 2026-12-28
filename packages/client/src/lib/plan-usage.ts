@@ -55,6 +55,34 @@ const LABEL_NAMES = new Map<string, "extraUsage" | "oauthApps">([
   ["OAuth apps", "oauthApps"],
 ]);
 
+function localClock(date: Date) {
+  const clock = new Date(0);
+  clock.setUTCFullYear(date.getFullYear(), date.getMonth(), date.getDate());
+  clock.setUTCHours(date.getHours(), date.getMinutes(), date.getSeconds(), date.getMilliseconds());
+  return clock;
+}
+
+const MAX_USAGE_DATE_FORMATS = 64;
+let usageDtfCtor = Intl.DateTimeFormat;
+const usageDateFormats = new Map<string, Intl.DateTimeFormat>();
+
+function usageDateFormat(key: string, locale: string, options: Intl.DateTimeFormatOptions): Intl.DateTimeFormat {
+  if (Intl.DateTimeFormat !== usageDtfCtor) {
+    usageDateFormats.clear();
+    usageDtfCtor = Intl.DateTimeFormat;
+  }
+  let fmt = usageDateFormats.get(key);
+  if (!fmt) {
+    if (usageDateFormats.size >= MAX_USAGE_DATE_FORMATS) {
+      const oldest = usageDateFormats.keys().next().value;
+      if (oldest !== undefined) usageDateFormats.delete(oldest);
+    }
+    fmt = new Intl.DateTimeFormat(locale, { timeZone: "UTC", ...options });
+    usageDateFormats.set(key, fmt);
+  }
+  return fmt;
+}
+
 /** When a window resets, in the viewer's time zone: the time today, the weekday this week, else the date. */
 export function resetWhen(locale: string, iso: string, now: Date): { day: string | null; time: string } {
   const time = formatTime(locale, iso);
@@ -62,7 +90,9 @@ export function resetWhen(locale: string, iso: string, now: Date): { day: string
   if (ahead <= 0) return { day: null, time };
   const day =
     ahead < 7
-      ? new Intl.DateTimeFormat(locale, { weekday: "short" }).format(new Date(iso)).replace(/\.$/, "")
+      ? usageDateFormat(`ws:${locale}`, locale, { weekday: "short" })
+          .format(localClock(new Date(iso)))
+          .replace(/\.$/, "")
       : formatShortDate(locale, iso);
   return { day, time };
 }
@@ -77,10 +107,12 @@ export function usageWhen(t: TFunction, locale: string | undefined, iso: string,
   const time = formatTime(loc, iso);
   if (ahead <= 0) return t("chat.usageWhen.at", { time });
   if (ahead < 7) {
-    const day = new Intl.DateTimeFormat(loc, { weekday: "long" }).format(new Date(iso)).replace(/-feira$/, "");
+    const day = usageDateFormat(`wl:${loc}`, loc, { weekday: "long" })
+      .format(localClock(new Date(iso)))
+      .replace(/-feira$/, "");
     return t("chat.usageWhen.on", { day, time });
   }
-  const date = new Intl.DateTimeFormat(loc, { day: "numeric", month: "long" }).format(new Date(iso));
+  const date = usageDateFormat(`dm:${loc}`, loc, { day: "numeric", month: "long" }).format(localClock(new Date(iso)));
   return t("chat.usageWhen.date", { date: loc.startsWith("pt") ? date.replace(/^1 /, "1º ") : date });
 }
 

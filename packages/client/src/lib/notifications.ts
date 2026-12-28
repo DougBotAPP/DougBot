@@ -98,18 +98,51 @@ export function matchesFilter(n: AppNotification, filter: NotificationFilter, no
   }
 }
 
+const isIsoUtcOrEmpty = (s: string) =>
+  s.length === 0 ||
+  (s.length >= 20 &&
+    s.length <= 30 &&
+    s.charCodeAt(4) === 45 &&
+    s.charCodeAt(10) === 84 &&
+    s.charCodeAt(s.length - 1) === 90);
+
+/** Newest timestamp first: ASCII fast path for canonical ISO-8601 UTC strings, `localeCompare` fallback otherwise. */
+function compareTimestampDesc(a: string, b: string): number {
+  if (a === b) return 0;
+  if (isIsoUtcOrEmpty(a) && isIsoUtcOrEmpty(b)) return b < a ? -1 : 1;
+  return b.localeCompare(a);
+}
+
+const compareNotificationsAscii = (a: AppNotification, b: AppNotification) => {
+  if (a.waiting !== b.waiting) return a.waiting ? -1 : 1;
+  return b.updatedAt < a.updatedAt ? -1 : b.updatedAt > a.updatedAt ? 1 : 0;
+};
+
+const compareDoneAscii = (a: AppNotification, b: AppNotification) => {
+  const ad = a.doneAt ?? "";
+  const bd = b.doneAt ?? "";
+  return bd < ad ? -1 : bd > ad ? 1 : 0;
+};
+
 /** Server order: waiting first, then the most recently updated. */
 export function compareNotifications(a: AppNotification, b: AppNotification) {
   if (a.waiting !== b.waiting) return a.waiting ? -1 : 1;
-  return b.updatedAt.localeCompare(a.updatedAt);
+  return compareTimestampDesc(a.updatedAt, b.updatedAt);
 }
 
 /** "Concluídas": the latest marked done first. */
-const compareDone = (a: AppNotification, b: AppNotification) => (b.doneAt ?? "").localeCompare(a.doneAt ?? "");
+const compareDone = (a: AppNotification, b: AppNotification) => compareTimestampDesc(a.doneAt ?? "", b.doneAt ?? "");
 
 /** The waiting section's order (expiring requests first, unlisted kinds with approvals), newest first within a rank. */
 export function sortWaiting(list: AppNotification[]) {
-  return [...list].sort((a, b) => waitingRank(a.kind) - waitingRank(b.kind) || b.updatedAt.localeCompare(a.updatedAt));
+  const allIso = list.every((n) => isIsoUtcOrEmpty(n.updatedAt));
+  return [...list].sort(
+    allIso
+      ? (a, b) =>
+          waitingRank(a.kind) - waitingRank(b.kind) ||
+          (b.updatedAt < a.updatedAt ? -1 : b.updatedAt > a.updatedAt ? 1 : 0)
+      : (a, b) => waitingRank(a.kind) - waitingRank(b.kind) || compareTimestampDesc(a.updatedAt, b.updatedAt),
+  );
 }
 
 /** How the counts move when one item changes from `before` to `after` (either may be missing). */
@@ -167,6 +200,71 @@ export function upsertInPages(
   };
 }
 
+/**
+ * Many items changed at once (bulk actions like `readAll`, `doneAll`, `unreadMany`, `undoneMany`): updates every
+ * page in one pass, sorts the first page once, and updates counts once.
+ */
+export function upsertManyInPages(
+  data: NotificationPages,
+  filter: NotificationFilter,
+  batch: readonly AppNotification[],
+  knownById?: ReadonlyMap<string, AppNotification>,
+  now = Date.now(),
+): NotificationPages {
+  if (batch.length === 0 || data.pages.length === 0) return data;
+  const finalById = new Map<string, AppNotification>();
+  for (const item of batch) finalById.set(item.id, item);
+
+  const oldInData = new Map<string, AppNotification>();
+  const pages = data.pages.map((p) => {
+    let changed = false;
+    const kept: AppNotification[] = [];
+    for (const n of p.items) {
+      if (finalById.has(n.id)) {
+        if (!oldInData.has(n.id)) oldInData.set(n.id, n);
+        changed = true;
+      } else {
+        kept.push(n);
+      }
+    }
+    return changed ? { ...p, items: kept } : p;
+  });
+  const [first, ...rest] = pages;
+  if (!first) return data;
+
+  const toAdd: AppNotification[] = [];
+  for (const item of finalById.values()) {
+    if (matchesFilter(item, filter, now)) toAdd.push(item);
+  }
+  let items = first.items;
+  if (toAdd.length > 0) {
+    const merged = [...first.items, ...toAdd];
+    if (filter === "done") {
+      const allIso = merged.every((n) => isIsoUtcOrEmpty(n.doneAt ?? ""));
+      items = merged.sort(allIso ? compareDoneAscii : compareDone);
+    } else {
+      const allIso = merged.every((n) => isIsoUtcOrEmpty(n.updatedAt));
+      items = merged.sort(allIso ? compareNotificationsAscii : compareNotifications);
+    }
+  }
+
+  const nextCounts = { ...first.counts };
+  const prevState = new Map<string, AppNotification | undefined>();
+  for (const item of batch) {
+    const old = prevState.has(item.id) ? prevState.get(item.id) : (oldInData.get(item.id) ?? knownById?.get(item.id));
+    for (const f of NOTIFICATION_FILTERS) {
+      const was = old ? matchesFilter(old, f, now) : false;
+      const is = matchesFilter(item, f, now);
+      if (was !== is) nextCounts[f] = Math.max(0, nextCounts[f] + (is ? 1 : -1));
+    }
+    prevState.set(item.id, item);
+  }
+  return {
+    ...data,
+    pages: [{ ...first, items, counts: nextCounts }, ...rest],
+  };
+}
+
 /** Gone (auto-resolved): out of every page, and out of the counts. */
 export function removeFromPages(
   data: NotificationPages,
@@ -211,7 +309,17 @@ export function groupByDay(
   at: (n: AppNotification) => string = (n) => n.updatedAt,
 ): [DayGroup, AppNotification[]][] {
   const out = new Map<DayGroup, AppNotification[]>(DAY_GROUPS.map((g) => [g, []]));
-  for (const n of [...list].sort((a, b) => at(b).localeCompare(at(a)))) out.get(dayGroupOf(at(n), now))?.push(n);
+  const allIso = list.every((n) => isIsoUtcOrEmpty(at(n)));
+  const sorted = [...list].sort(
+    allIso
+      ? (a, b) => {
+          const atA = at(a);
+          const atB = at(b);
+          return atB < atA ? -1 : atB > atA ? 1 : 0;
+        }
+      : (a, b) => compareTimestampDesc(at(a), at(b)),
+  );
+  for (const n of sorted) out.get(dayGroupOf(at(n), now))?.push(n);
   return [...out].filter(([, l]) => l.length > 0);
 }
 

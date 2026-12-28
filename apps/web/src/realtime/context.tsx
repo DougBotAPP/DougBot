@@ -91,6 +91,7 @@ import {
   type SocketFactory,
   type StreamsState,
   seedReceipt,
+  seedReceipts,
   sessionKeys,
   staleProvisional,
   startThreadCache,
@@ -217,6 +218,36 @@ function runChangedStructurally(a: StreamsState["runs"][string], b: StreamsState
     a.steerNow !== b.steerNow ||
     a.mediaAsked !== b.mediaAsked
   );
+}
+
+/** Soft cap for org-wide receipts in long sessions: oldest idle entries evict down to `KEEP_RECEIPTS`. */
+const MAX_RECEIPTS = 2500;
+const KEEP_RECEIPTS = 2000;
+
+function pruneReceipts(
+  receipts: ReceiptsState,
+  activeRuns: StreamsState["runs"],
+  keepMessages: readonly Message[],
+): ReceiptsState {
+  const ids = Object.keys(receipts);
+  if (ids.length <= MAX_RECEIPTS) return receipts;
+  const keep = new Set<string>();
+  for (const m of keepMessages) keep.add(m.id);
+  let toDrop = ids.length - KEEP_RECEIPTS;
+  let dropped = 0;
+  const next: ReceiptsState = {};
+  for (const id of ids) {
+    const r = receipts[id];
+    if (!r) continue;
+    const pinned = keep.has(id) || r.confirmed === false || Boolean(r.runs?.some((runId) => runId in activeRuns));
+    if (toDrop > 0 && !pinned) {
+      toDrop--;
+      dropped++;
+      continue;
+    }
+    next[id] = r;
+  }
+  return dropped > 0 ? next : receipts;
 }
 
 const SLICE_KEYS: readonly (keyof LiveState)[] = [
@@ -409,12 +440,10 @@ export function createStreamsStore(
      * read as it is.
      */
     seed: (messages: Message[], before?: ReceiptsState) => {
-      let receipts = state.receipts;
+      let receipts = seedReceipts(state.receipts, messages, before);
+      if (receipts !== state.receipts) receipts = pruneReceipts(receipts, state.streams.runs, messages);
       let memory = state.memory;
-      for (const m of messages) {
-        receipts = seedReceipt(receipts, m, before !== undefined && receipts[m.id] === before[m.id]);
-        memory = dropMemoryCards(memory, m.channelId, m);
-      }
+      for (const m of messages) memory = dropMemoryCards(memory, m.channelId, m);
       set({ ...state, receipts, memory });
     },
     /** Right after sending: provisional "pensando…" rows and receipts for the agents we mentioned. */

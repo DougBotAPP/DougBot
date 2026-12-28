@@ -67,23 +67,53 @@ export function suggestRange(
 const sameDay = (a: Date, b: Date) =>
   a.getFullYear() === b.getFullYear() && a.getMonth() === b.getMonth() && a.getDate() === b.getDate();
 
+function localClock(date: Date) {
+  const clock = new Date(0);
+  clock.setUTCFullYear(date.getFullYear(), date.getMonth(), date.getDate());
+  clock.setUTCHours(date.getHours(), date.getMinutes(), date.getSeconds(), date.getMilliseconds());
+  return clock;
+}
+
+const MAX_SPAN_FORMATS = 64;
+let spanFormatCtor = Intl.DateTimeFormat;
+const spanFormats = new Map<string, Intl.DateTimeFormat>();
+
+function spanFormat(locale: string, full: boolean): Intl.DateTimeFormat {
+  if (Intl.DateTimeFormat !== spanFormatCtor) {
+    spanFormats.clear();
+    spanFormatCtor = Intl.DateTimeFormat;
+  }
+  const hour = clockHour(locale);
+  const key = `${full ? "f" : "t"}|${locale}|${hour}`;
+  let fmt = spanFormats.get(key);
+  if (!fmt) {
+    if (spanFormats.size >= MAX_SPAN_FORMATS) {
+      const oldest = spanFormats.keys().next().value;
+      if (oldest !== undefined) spanFormats.delete(oldest);
+    }
+    fmt = new Intl.DateTimeFormat(
+      locale,
+      full
+        ? { timeZone: "UTC", day: "numeric", month: "short", hour, minute: "2-digit" }
+        : { timeZone: "UTC", hour, minute: "2-digit" },
+    );
+    spanFormats.set(key, fmt);
+  }
+  return fmt;
+}
+
 /** "10:02–10:31"; across days, "14 de out., 10:02 – 15 de out., 09:00"; one message, "10:02". */
 export function timeSpan(locale: string, fromIso: string, toIso: string): string {
   const from = new Date(fromIso);
   const to = new Date(toIso);
-  const time = new Intl.DateTimeFormat(locale, { hour: clockHour(locale), minute: "2-digit" });
   if (sameDay(from, to)) {
-    const a = time.format(from);
-    const b = time.format(to);
+    const time = spanFormat(locale, false);
+    const a = time.format(localClock(from));
+    const b = time.format(localClock(to));
     return a === b ? a : `${a}–${b}`;
   }
-  const full = new Intl.DateTimeFormat(locale, {
-    day: "numeric",
-    month: "short",
-    hour: clockHour(locale),
-    minute: "2-digit",
-  });
-  return `${full.format(from)} – ${full.format(to)}`;
+  const full = spanFormat(locale, true);
+  return `${full.format(localClock(from))} – ${full.format(localClock(to))}`;
 }
 
 /** The name a thread shows: its title, else its root's text. */
