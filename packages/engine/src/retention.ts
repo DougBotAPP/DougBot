@@ -4,7 +4,7 @@ import { INTEGRATION_DELIVERY_JOB } from "./integrations/author";
 // Rows of finished work a server no longer needs, deleted past a time the operator sets
 // (docs/adr/doug-0205-retention-of-finished-work.md).
 
-const { outbox, agentRuns, agentRunSteps, agentWorks } = schema;
+const { outbox, agentRuns, agentRunSteps, agentWorks, sessions, verifications, organizationJoinCodeEvents } = schema;
 
 /**
  * Jobs queued only as what they are about is made (a message, a run, an organization's day): nothing can ask for one
@@ -97,3 +97,102 @@ export const pruneRunSteps = (db: Database, options: PruneOptions) =>
         and not exists (select 1 from ${agentWorks} w where w.id = r.work_id and w.status in ('queued', 'live'))
       returning 1`,
   );
+
+/** Maximum ephemeral rows deleted per statement so backlog cleanup never holds long table/row locks. */
+export const EPHEMERAL_PRUNE_BATCH = 5_000;
+/** Expired sessions are kept this many days past `expires_at` before pruning. */
+export const SESSION_RETENTION_DAYS = 7;
+/** Expired verification tokens are kept this many days past `expires_at` before pruning. */
+export const VERIFICATION_RETENTION_DAYS = 1;
+/** Join-code rate-limit events older than this many days are pruned. */
+export const JOIN_CODE_EVENT_RETENTION_DAYS = 90;
+
+export interface EphemeralPruneOptions {
+  /** Age past expiry/creation in days (default depends on table). 0 disables pruning. */
+  days?: number;
+  now?: Date;
+  /** Rows deleted per statement (default `EPHEMERAL_PRUNE_BATCH`). */
+  batch?: number;
+  /** Asked between statements: true stops the pass cleanly during shutdown. */
+  stop?: () => boolean;
+}
+
+async function pruneByCutoff(
+  db: Database,
+  { days, now = new Date(), batch = EPHEMERAL_PRUNE_BATCH, stop }: EphemeralPruneOptions & { days: number },
+  removeBatch: (cutoff: SQL, limit: number) => SQL,
+): Promise<number> {
+  if (days <= 0) return 0;
+  const limit = Math.max(1, Math.floor(batch));
+  const cutoff = sql`${new Date(now.getTime() - days * 86_400_000).toISOString()}::timestamptz`;
+  let total = 0;
+  while (!stop?.()) {
+    const [row] = rowsOf<{ gone: number }>(await db.execute(removeBatch(cutoff, limit)));
+    const gone = row?.gone ?? 0;
+    total += gone;
+    if (gone < limit) break;
+  }
+  return total;
+}
+
+/** Deletes expired Better Auth sessions past `expires_at` by `days` (default 7) in bounded batches. */
+export const pruneExpiredSessions = (db: Database, options: EphemeralPruneOptions = {}) =>
+  pruneByCutoff(
+    db,
+    { days: SESSION_RETENTION_DAYS, ...options },
+    (cutoff, limit) => sql`with victim as materialized (
+        select id from ${sessions}
+        where expires_at < ${cutoff}
+        limit ${limit}
+        for update skip locked
+      ), gone as (
+        delete from ${sessions} t using victim v where t.id = v.id
+        returning 1
+      )
+      select count(*)::int as gone from gone`,
+  );
+
+/** Deletes expired verification tokens past `expires_at` by `days` (default 1) in bounded batches. */
+export const pruneExpiredVerifications = (db: Database, options: EphemeralPruneOptions = {}) =>
+  pruneByCutoff(
+    db,
+    { days: VERIFICATION_RETENTION_DAYS, ...options },
+    (cutoff, limit) => sql`with victim as materialized (
+        select id from ${verifications}
+        where expires_at < ${cutoff}
+        limit ${limit}
+        for update skip locked
+      ), gone as (
+        delete from ${verifications} t using victim v where t.id = v.id
+        returning 1
+      )
+      select count(*)::int as gone from gone`,
+  );
+
+/** Deletes old join-code rate-limit events past `at` by `days` (default 90) in bounded batches. */
+export const pruneOldJoinCodeEvents = (db: Database, options: EphemeralPruneOptions = {}) =>
+  pruneByCutoff(
+    db,
+    { days: JOIN_CODE_EVENT_RETENTION_DAYS, ...options },
+    (cutoff, limit) => sql`with victim as materialized (
+        select id from ${organizationJoinCodeEvents}
+        where at < ${cutoff}
+        limit ${limit}
+        for update skip locked
+      ), gone as (
+        delete from ${organizationJoinCodeEvents} t using victim v where t.id = v.id
+        returning 1
+      )
+      select count(*)::int as gone from gone`,
+  );
+
+/** Bounds ephemeral auth and join-code tables in bounded batches, stopping cleanly between batches on shutdown. */
+export async function pruneEphemeralTables(
+  db: Database,
+  options: Omit<EphemeralPruneOptions, "days"> = {},
+): Promise<{ sessions: number; verifications: number; joinCodeEvents: number }> {
+  const expiredSessions = await pruneExpiredSessions(db, options);
+  const expiredVerifications = await pruneExpiredVerifications(db, options);
+  const joinCodeEvents = await pruneOldJoinCodeEvents(db, options);
+  return { sessions: expiredSessions, verifications: expiredVerifications, joinCodeEvents };
+}
