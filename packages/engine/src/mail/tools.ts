@@ -53,6 +53,12 @@ const ATTACHMENT_TEXT_CHARS = 20_000;
 /** Files one email takes, and their size together: 25 MB, Gmail's limit, after the base64 they travel in. */
 const ATTACH_MAX_FILES = 20;
 const ATTACH_MAX_BYTES = 18 * 1024 * 1024;
+/** Bounded parallel Drive attachment fetches (avoids serial 20× RTTs without spiking memory). */
+const ATTACH_CONCURRENCY = 4;
+/** One-shot handoff TTL and byte caps for buffers validated in `checkCall` and consumed by `execute`. */
+const PREPARED_TTL_MS = 60_000;
+const PREPARED_FILES_MAX_BYTES = 2 * ATTACH_MAX_BYTES;
+const PREPARED_INCOMING_MAX_BYTES = 25 * 1024 * 1024;
 
 export interface MailToolDeps extends Omit<MailDeps, "db"> {
   /** Drive files, for `attachment` (absent = that tool is off). */
@@ -231,40 +237,168 @@ export function createMailToolSource(deps: MailToolDeps): ToolSource {
   };
   /** Names of the files `checkCall` opened, for the approval card; only what one mailbox's checks saw lately. */
   const fileNames = new Map<string, { at: number; name: string }>();
+  /** One-shot validated Drive attachment buffers handed off from `checkCall` to `execute` without re-downloading. */
+  const preparedFiles = new Map<string, { at: number; bytes: number; files: OutgoingAttachment[] }>();
+  let preparedFilesBytes = 0;
+  /** One-shot incoming attachment downloaded on the same IMAP/mailbox session as `attachment.checkCall`. */
+  const preparedIncoming = new Map<
+    string,
+    { at: number; bytes: number; file: Awaited<ReturnType<MailProvider["attachment"]>> }
+  >();
+  let preparedIncomingBytes = 0;
+
+  const prunePreparedFiles = (t: number) => {
+    for (const [k, v] of preparedFiles) {
+      if (t - v.at > PREPARED_TTL_MS) {
+        preparedFiles.delete(k);
+        preparedFilesBytes -= v.bytes;
+      }
+    }
+  };
+  const stashPreparedFiles = (key: string, files: OutgoingAttachment[], bytes: number) => {
+    if (bytes > PREPARED_FILES_MAX_BYTES) return;
+    const t = Date.now();
+    prunePreparedFiles(t);
+    const prev = preparedFiles.get(key);
+    if (prev) {
+      preparedFiles.delete(key);
+      preparedFilesBytes -= prev.bytes;
+    }
+    while (preparedFilesBytes + bytes > PREPARED_FILES_MAX_BYTES) {
+      const oldest = preparedFiles.entries().next().value;
+      if (!oldest) break;
+      preparedFiles.delete(oldest[0]);
+      preparedFilesBytes -= oldest[1].bytes;
+    }
+    preparedFiles.set(key, { at: t, bytes, files });
+    preparedFilesBytes += bytes;
+  };
+  const takePreparedFiles = (key: string): OutgoingAttachment[] | null => {
+    const t = Date.now();
+    prunePreparedFiles(t);
+    const hit = preparedFiles.get(key);
+    if (!hit) return null;
+    preparedFiles.delete(key);
+    preparedFilesBytes -= hit.bytes;
+    return hit.files;
+  };
+
+  const prunePreparedIncoming = (t: number) => {
+    for (const [k, v] of preparedIncoming) {
+      if (t - v.at > PREPARED_TTL_MS) {
+        preparedIncoming.delete(k);
+        preparedIncomingBytes -= v.bytes;
+      }
+    }
+  };
+  const stashPreparedIncoming = (key: string, file: Awaited<ReturnType<MailProvider["attachment"]>>) => {
+    const bytes = file.data.byteLength;
+    if (bytes > PREPARED_INCOMING_MAX_BYTES) return;
+    const t = Date.now();
+    prunePreparedIncoming(t);
+    const prev = preparedIncoming.get(key);
+    if (prev) {
+      preparedIncoming.delete(key);
+      preparedIncomingBytes -= prev.bytes;
+    }
+    while (preparedIncomingBytes + bytes > PREPARED_INCOMING_MAX_BYTES) {
+      const oldest = preparedIncoming.entries().next().value;
+      if (!oldest) break;
+      preparedIncoming.delete(oldest[0]);
+      preparedIncomingBytes -= oldest[1].bytes;
+    }
+    preparedIncoming.set(key, { at: t, bytes, file });
+    preparedIncomingBytes += bytes;
+  };
+  const takePreparedIncoming = (key: string) => {
+    const t = Date.now();
+    prunePreparedIncoming(t);
+    const hit = preparedIncoming.get(key);
+    if (!hit) return null;
+    preparedIncoming.delete(key);
+    preparedIncomingBytes -= hit.bytes;
+    return hit.file;
+  };
+
   const fileIds = (input: Record<string, unknown>) => [...new Set(list(input.attachments))];
   const attachedNames = (ctxKey: string, input: Record<string, unknown>) =>
     fileIds(input).map((id) => fileNames.get(`${ctxKey}|${id}`)?.name ?? `file ${id}`);
+  const preparedFilesKey = (ctxKey: string, ctx: ToolContext, ids: readonly string[]) =>
+    `${ctxKey}|${ctx.orgId}|${ctx.agentId}|${ctx.runId}|${ids.join(",")}`;
 
   /** The Drive files an email carries, as this agent may read them; a string says why it can't go. */
   async function outgoingFiles(
     input: Record<string, unknown>,
     ctx: ToolContext,
     ctxKey: string,
+    options: { cacheForExecute?: boolean; consumeCached?: boolean } = {},
   ): Promise<OutgoingAttachment[] | string> {
     const ids = fileIds(input);
     if (ids.length === 0) return [];
     if (!deps.artifacts) return "Files can't be attached on this server.";
+    const cacheKey = preparedFilesKey(ctxKey, ctx, ids);
+    if (options.consumeCached) {
+      const cached = takePreparedFiles(cacheKey);
+      if (cached) return cached;
+    }
+    const artifacts = deps.artifacts;
+    const settled = new Array<{ file?: OutgoingAttachment; error?: string } | undefined>(ids.length);
+    let next = 0;
+    let runningBytes = 0;
+    let stop = false;
+    const workers = Math.min(ATTACH_CONCURRENCY, ids.length);
+    await Promise.all(
+      Array.from({ length: workers }, async () => {
+        while (!stop) {
+          const idx = next++;
+          if (idx >= ids.length) return;
+          const id = ids[idx] as string;
+          try {
+            const file = await driveFileFor(artifacts, ctx, id);
+            runningBytes += file.data.byteLength;
+            settled[idx] = { file };
+            if (runningBytes > ATTACH_MAX_BYTES) stop = true;
+          } catch (error) {
+            settled[idx] = {
+              error: `Can't attach file ${id}: ${error instanceof Error ? error.message : String(error)}`,
+            };
+            stop = true;
+          }
+        }
+      }),
+    );
     const out: OutgoingAttachment[] = [];
     let total = 0;
-    for (const id of ids) {
-      try {
-        const file = await driveFileFor(deps.artifacts, ctx, id);
-        total += file.data.byteLength;
-        if (total > ATTACH_MAX_BYTES) {
-          return `The files are larger than an email takes (${ATTACH_MAX_BYTES / 1024 / 1024} MB together). Send fewer, or a link to them.`;
-        }
-        const t = Date.now();
-        for (const [k, v] of fileNames) if (t - v.at > ORIGINAL_TTL_MS) fileNames.delete(k);
-        fileNames.set(`${ctxKey}|${id}`, { at: t, name: file.filename });
-        out.push(file);
-      } catch (error) {
-        return `Can't attach file ${id}: ${error instanceof Error ? error.message : String(error)}`;
+    const t = Date.now();
+    for (const [k, v] of fileNames) if (t - v.at > ORIGINAL_TTL_MS) fileNames.delete(k);
+    for (let i = 0; i < ids.length; i++) {
+      const entry = settled[i];
+      if (!entry) {
+        return `The files are larger than an email takes (${ATTACH_MAX_BYTES / 1024 / 1024} MB together). Send fewer, or a link to them.`;
       }
+      if (entry.error) return entry.error;
+      const file = entry.file as OutgoingAttachment;
+      total += file.data.byteLength;
+      if (total > ATTACH_MAX_BYTES) {
+        return `The files are larger than an email takes (${ATTACH_MAX_BYTES / 1024 / 1024} MB together). Send fewer, or a link to them.`;
+      }
+      fileNames.set(`${ctxKey}|${ids[i]}`, { at: t, name: file.filename });
+      out.push(file);
     }
+    if (options.cacheForExecute) stashPreparedFiles(cacheKey, out, total);
     return out;
   }
 
-  const recalled = (accountId: string, id: string) => originals.get(`${accountId}|${id}`)?.message ?? null;
+  const recalled = (accountId: string, id: string) => {
+    const key = `${accountId}|${id}`;
+    const entry = originals.get(key);
+    if (!entry) return null;
+    if (Date.now() - entry.at > ORIGINAL_TTL_MS) {
+      originals.delete(key);
+      return null;
+    }
+    return entry.message;
+  };
 
   async function withMailbox<T>(db: Database, account: MailAccountRow, fn: (p: MailProvider) => Promise<T>) {
     const provider = await openAccount({ ...deps, db }, account);
@@ -372,9 +506,13 @@ export function createMailToolSource(deps: MailToolDeps): ToolSource {
         ? { ok: false, message: `Not allowed: this agent may only use the folders ${shown(policy.folders)}.` }
         : { ok: true };
 
-    const checkMessage = async (db: Database, id: string): Promise<CallCheck> => {
+    const checkMessage = async (
+      db: Database,
+      id: string,
+      options: { reuseCached?: boolean } = {},
+    ): Promise<CallCheck> => {
       try {
-        const m = await read(db, account, id);
+        const m = (options.reuseCached ? recalled(account.id, id) : null) ?? (await read(db, account, id));
         const refused = messageRefusal(policy, m, now());
         return refused ? { ok: false, message: refused, data: { mailAccountId: account.id } } : { ok: true };
       } catch (error) {
@@ -490,12 +628,40 @@ export function createMailToolSource(deps: MailToolDeps): ToolSource {
             required: ["message_id", "attachment_id"],
           },
           {
-            checkCall: (input, ctx) => checkMessage(ctx.db, str(input.message_id)),
+            checkCall: async (input, ctx) => {
+              const msgId = str(input.message_id);
+              const attId = str(input.attachment_id);
+              const cached = recalled(account.id, msgId);
+              if (cached) {
+                const refused = messageRefusal(policy, cached, now());
+                return refused ? { ok: false, message: refused, data: { mailAccountId: account.id } } : { ok: true };
+              }
+              // Single mailbox session for cold `attachment` calls: check policy and prefetch the attachment on the
+              // same connection instead of opening IMAP twice.
+              try {
+                const refused = await withMailbox(ctx.db, account, async (p) => {
+                  const m = await p.read(msgId);
+                  remember(account.id, m);
+                  const blocked = messageRefusal(policy, m, now());
+                  if (blocked) return blocked;
+                  if (attId) {
+                    const file = await p.attachment(msgId, attId).catch(() => null);
+                    if (file) stashPreparedIncoming(`${account.id}|${ctx.runId}|${msgId}|${attId}`, file);
+                  }
+                  return null;
+                });
+                return refused ? { ok: false, message: refused, data: { mailAccountId: account.id } } : { ok: true };
+              } catch (error) {
+                return checkFailure(ctx.db, account, error);
+              }
+            },
             execute: async (input, ctx) => {
               try {
-                const file = await withMailbox(ctx.db, account, (p) =>
-                  p.attachment(str(input.message_id), str(input.attachment_id)),
-                );
+                const msgId = str(input.message_id);
+                const attId = str(input.attachment_id);
+                const file =
+                  takePreparedIncoming(`${account.id}|${ctx.runId}|${msgId}|${attId}`) ??
+                  (await withMailbox(ctx.db, account, (p) => p.attachment(msgId, attId)));
                 const actor = {
                   type: "agent" as const,
                   agentId: ctx.agentId,
@@ -650,7 +816,7 @@ export function createMailToolSource(deps: MailToolDeps): ToolSource {
         const refused = fromRefusal(input);
         if (refused) return refused;
         if (verb !== "send") {
-          const read = await checkMessage(ctx.db, str(input.message_id));
+          const read = await checkMessage(ctx.db, str(input.message_id), { reuseCached: true });
           if (!read.ok) return read;
         }
         if (verb === "reply" && (await replyInProgress(ctx, account.id, str(input.message_id))))
@@ -687,7 +853,7 @@ export function createMailToolSource(deps: MailToolDeps): ToolSource {
             message: `Not allowed: this agent reached its limit of ${policy.dailySendCap} emails a day from ${account.address}. Try again tomorrow (UTC) or ask a person to raise the limit.`,
           };
         }
-        const attached = await outgoingFiles(input, ctx, account.id);
+        const attached = await outgoingFiles(input, ctx, account.id, { cacheForExecute: true });
         if (typeof attached === "string") return { ok: false, message: attached };
         return { ok: true, data: { mailAccountId: account.id, recipients } };
       };
@@ -699,7 +865,7 @@ export function createMailToolSource(deps: MailToolDeps): ToolSource {
             await read(ctx.db, account, str(input.message_id));
           const p = plan(verb, input);
           if (!p) return { content: "Could not read the original message.", isError: true };
-          const attached = await outgoingFiles(input, ctx, account.id);
+          const attached = await outgoingFiles(input, ctx, account.id, { consumeCached: true });
           if (typeof attached === "string") return { content: attached, isError: true };
           const mail: OutgoingMail = {
             ...fromField(p.from),
@@ -825,15 +991,15 @@ export function createMailToolSource(deps: MailToolDeps): ToolSource {
           if (refused) return refused;
           // A reply draft answers a message this agent may read (and its card says which one).
           const answered: CallCheck = str(input.in_reply_to)
-            ? await checkMessage(ctx.db, str(input.in_reply_to))
+            ? await checkMessage(ctx.db, str(input.in_reply_to), { reuseCached: true })
             : { ok: true };
           if (!answered.ok) return answered;
-          const attached = await outgoingFiles(input, ctx, account.id);
+          const attached = await outgoingFiles(input, ctx, account.id, { cacheForExecute: true });
           return typeof attached === "string" ? { ok: false, message: attached } : answered;
         },
         execute: async (input, ctx) => {
           try {
-            const attached = await outgoingFiles(input, ctx, account.id);
+            const attached = await outgoingFiles(input, ctx, account.id, { consumeCached: true });
             if (typeof attached === "string") return { content: attached, isError: true };
             const saved = await withMailbox(ctx.db, account, (p) =>
               p.createDraft({
@@ -885,6 +1051,7 @@ export function createMailToolSource(deps: MailToolDeps): ToolSource {
           execute: async (input, ctx) => {
             try {
               await withMailbox(ctx.db, account, (p) => run(p, input));
+              originals.delete(`${account.id}|${str(input.message_id)}`);
               await recordAudit(ctx.db, {
                 orgId: ctx.orgId,
                 actor: { type: "agent", id: ctx.agentId },
@@ -939,7 +1106,9 @@ export function createMailToolSource(deps: MailToolDeps): ToolSource {
       async (input, ctx) => {
         // Read it first: the approval card says which message goes.
         try {
-          await read(ctx.db, account, str(input.message_id));
+          if (!recalled(account.id, str(input.message_id))) {
+            await read(ctx.db, account, str(input.message_id));
+          }
           return { ok: true };
         } catch (error) {
           return checkFailure(ctx.db, account, error);

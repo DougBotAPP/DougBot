@@ -1,5 +1,5 @@
 import { contentWords } from "@dougbot/adapters";
-import { and, type Database, desc, eq, inArray, isNull, schema, sql } from "@dougbot/db";
+import { and, type Database, desc, eq, inArray, isNull, type SQL, schema, sql } from "@dougbot/db";
 import { cachesEnabled, hasOrgResource } from "../cache";
 import { cutText } from "../format";
 import { normalSql, numberedNamePattern } from "../search-normalization";
@@ -156,19 +156,23 @@ export function recallRank(
   const terms = words
     .map(clean)
     .map((term) => {
-      const n = normalized.filter((d) => d.title.includes(term) || d.body.includes(term)).length;
+      let n = 0;
+      for (const d of normalized) if (d.title.includes(term) || d.body.includes(term)) n++;
       return { term, weight: n ? 1 + Math.log((1 + pool.length) / (1 + n)) : 0 };
     })
     .filter((t) => t.weight)
     .sort((a, b) => b.weight - a.weight)
     .slice(0, 8);
   const query = terms.map((t) => t.weight);
-  const states = new Map(
-    normalized.map((d) => [
+  const fusedIds = new Set(fused.map((h) => h.file));
+  const states = new Map<string, number[]>();
+  for (const d of normalized) {
+    if (!fusedIds.has(d.id)) continue;
+    states.set(
       d.id,
       terms.map(({ term, weight }) => (d.title.includes(term) ? weight : d.body.includes(term) ? 0.8 * weight : 0)),
-    ]),
-  );
+    );
+  }
   return fused
     .map((h) => ({
       id: h.file,
@@ -320,6 +324,61 @@ export function referenceMatch(refs: string[]) {
   return refs.length === 1
     ? sql`case when strpos(${referenceText}, ${refs[0]}) > 0 then ${exact} else false end`
     : exact;
+}
+
+/**
+ * Contiguous substrings of a normalized reference that never take Portuguese/Latin accents (`a, e, i, o, u, c, n`
+ * are the only letters with accented variants in `numberedNamePattern`). Longest runs come first so the most
+ * selective filter short-circuits before any regex runs.
+ */
+function invariantRuns(ref: string): string[] {
+  const runs = ref
+    .split(/[aeiounc]+/)
+    .filter(Boolean)
+    .sort((a, b) => b.length - a.length);
+  return runs.slice(0, 2);
+}
+
+function candidatePredicateOn(
+  col: SQL | typeof schema.contextItems.title | typeof schema.contextItems.content,
+  refs: readonly string[],
+): SQL {
+  const perRef = refs.map((ref) => {
+    const runs = invariantRuns(ref);
+    const checks = runs.map((run) =>
+      /^[-0-9]+$/.test(run) ? sql`strpos(${col}, ${run}) > 0` : sql`${col} ilike ${`%${run}%`}`,
+    );
+    return checks.length === 1 ? (checks[0] as SQL) : sql`(${sql.join(checks, sql` and `)})`;
+  });
+  return perRef.length === 1 ? (perRef[0] as SQL) : sql`(${sql.join(perRef, sql` or `)})`;
+}
+
+/**
+ * Targeted SQL filter + single-pass match expression for `retrieveForRun`'s dedicated reference leg:
+ * checks `title` and `content` separately with accent-safe pre-filters (no `title || ' ' || content` concat on
+ * rejected rows, and skips `content` completely when `title` already matches).
+ */
+export function referenceFilter(text: string, options: { compare?: boolean } = {}) {
+  const { refs } = memoryTerms(text, options.compare ? QUESTION_REFERENCE : MEMORY_REFERENCE);
+  if (!refs.length) return null;
+  const titleCand = candidatePredicateOn(schema.contextItems.title, refs);
+  const contentCand = candidatePredicateOn(schema.contextItems.content, refs);
+  const pattern = options.compare ? numberedNamePattern(refs) : referencePattern(refs);
+  const matchedRef = options.compare
+    ? sql<string | null>`coalesce(
+        case when ${titleCand} then substring(${schema.contextItems.title} from ${pattern}) end,
+        case when ${contentCand} then substring(${schema.contextItems.content} from ${pattern}) end
+      )`
+    : sql<string | null>`coalesce(
+        case when ${titleCand} then substring(lower(${schema.contextItems.title}) from ${pattern}) end,
+        case when ${contentCand} then substring(lower(${schema.contextItems.content}) from ${pattern}) end
+      )`;
+  return {
+    refs,
+    anyCandidate: sql`(${titleCand} or ${contentCand})`,
+    matchedRef,
+    normalizedRef: sql<string | null>`${normalSql(matchedRef)}`,
+  };
 }
 
 export function referenceOrder(text: string, options: { compare?: boolean } = {}) {

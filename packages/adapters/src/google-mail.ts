@@ -19,6 +19,47 @@ import {
 
 const GMAIL_API = "https://gmail.googleapis.com/gmail/v1/users/me";
 const MAX_FORWARD_ATTACHMENTS_BYTES = 20 * 1024 * 1024;
+/** Bounded parallel Gmail message metadata fetches to prevent 429 burst spikes while avoiding serial RTTs. */
+const GMAIL_FETCH_CONCURRENCY = 8;
+const GMAIL_METADATA_PARAMS = [
+  "format=metadata",
+  "metadataHeaders=From",
+  "metadataHeaders=To",
+  "metadataHeaders=Cc",
+  "metadataHeaders=Subject",
+  "metadataHeaders=Date",
+  "metadataHeaders=Message-ID",
+  "metadataHeaders=References",
+].join("&");
+
+async function mapConcurrent<T, R>(
+  items: readonly T[],
+  concurrency: number,
+  fn: (item: T) => Promise<R>,
+): Promise<R[]> {
+  if (items.length === 0) return [];
+  const results = new Array<R>(items.length);
+  let next = 0;
+  const workers = Math.min(concurrency, items.length);
+  await Promise.all(
+    Array.from({ length: workers }, async () => {
+      while (next < items.length) {
+        const idx = next++;
+        results[idx] = await fn(items[idx] as T);
+      }
+    }),
+  );
+  return results;
+}
+
+function hasAttachmentParts(payload: GmailPart | undefined): boolean {
+  if (!payload) return false;
+  if (payload.body?.attachmentId) return true;
+  for (const child of payload.parts ?? []) {
+    if (hasAttachmentParts(child)) return true;
+  }
+  return false;
+}
 
 interface GmailHeader {
   name?: string;
@@ -306,6 +347,8 @@ export function createGoogleMailAdapter(options: { fetch?: typeof fetch } = {}):
   function makeProvider(token: string): MailProvider {
     const fetchMessage = (id: string) =>
       gmailCall<GmailRawMessage>(token, `/messages/${encodeURIComponent(id)}?format=full`);
+    const fetchMetadata = (id: string) =>
+      gmailCall<GmailRawMessage>(token, `/messages/${encodeURIComponent(id)}?${GMAIL_METADATA_PARAMS}`);
 
     async function prepareOutgoing(mail: OutgoingMail): Promise<{ raw: string; threadId?: string }> {
       let threadId: string | undefined;
@@ -315,7 +358,7 @@ export function createGoogleMailAdapter(options: { fetch?: typeof fetch } = {}):
       let attachments = mail.attachments;
 
       if (mail.inReplyTo) {
-        const orig = await fetchMessage(mail.inReplyTo);
+        const orig = await fetchMetadata(mail.inReplyTo);
         threadId = orig.threadId;
         const msgId = header(orig.payload, "Message-ID") || header(orig.payload, "Message-Id");
         const refs = header(orig.payload, "References").split(/\s+/).filter(Boolean);
@@ -395,13 +438,12 @@ export function createGoogleMailAdapter(options: { fetch?: typeof fetch } = {}):
         const list = await gmailCall<{ messages?: { id: string }[] }>(token, `/messages?${params}`);
         const refs = list.messages ?? [];
         if (refs.length === 0) return [];
-        const fetched = await Promise.all(refs.map((r) => fetchMessage(r.id).catch(() => null)));
+        const fetched = await mapConcurrent(refs, GMAIL_FETCH_CONCURRENCY, (r) =>
+          fetchMetadata(r.id).catch(() => null),
+        );
         return fetched
           .filter((m): m is GmailRawMessage => m !== null)
-          .map((m) => {
-            const { text, attachments } = extractParts(m.payload);
-            return toMailSummary(m, text, attachments.length > 0);
-          });
+          .map((m) => toMailSummary(m, "", hasAttachmentParts(m.payload)));
       },
 
       async read(id: string): Promise<MailMessage> {
@@ -564,18 +606,19 @@ export function createGoogleMailAdapter(options: { fetch?: typeof fetch } = {}):
         if (addedIds.size === 0) {
           return { messages: [], state: { lastUid: 0, uidValidity: 0, cursor: nextCursor } };
         }
-        const provider = makeProvider(token);
         const ids = [...addedIds].slice(0, limit);
-        const fetched = await Promise.all(
-          ids.map((id) =>
-            provider.read(id).catch((err) => {
+        const fetched = await mapConcurrent(ids, GMAIL_FETCH_CONCURRENCY, (id) =>
+          gmailCall<GmailRawMessage>(token, `/messages/${encodeURIComponent(id)}?${GMAIL_METADATA_PARAMS}`).catch(
+            (err) => {
               if (err instanceof GmailHttpError && err.status === 404) return null;
               throw err;
-            }),
+            },
           ),
         );
         return {
-          messages: fetched.filter((m): m is MailMessage => m !== null),
+          messages: fetched
+            .filter((m): m is GmailRawMessage => m !== null)
+            .map((m) => toMailSummary(m, "", hasAttachmentParts(m.payload))),
           state: { lastUid: 0, uidValidity: 0, cursor: nextCursor },
         };
       },

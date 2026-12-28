@@ -208,25 +208,30 @@ export function autonomySql(range: AutonomyRange) {
     ),
     runs as (
       select r.id, r.org_id, r.agent_id, r.trigger_message_id, r.trigger, r.status, r.error, r.background,
-        (r.created_at at time zone 'UTC')::date as day, rm.body as reply_body, rd.needs_agent_score as reply_need,
-        coalesce(rm.meta ? 'stepLimit', false) as reply_limit,
+        r.created_at, (r.created_at at time zone 'UTC')::date as day, rm.body as reply_body,
+        rd.needs_agent_score as reply_need, coalesce(rm.meta ? 'stepLimit', false) as reply_limit,
         r.status = 'done' and not f.posted and not r.background as quiet,
-        r.status = 'done' and coalesce(e.ending->>'outcome' = 'done', false) as ended, e.ending->>'rule' as end_rule,
-        coalesce(e.ending->>'stalled' = 'true', false) as end_stalled, f.*
+        r.status = 'done' and coalesce(f.ending->>'outcome' = 'done', false) as ended, f.ending->>'rule' as end_rule,
+        coalesce(f.ending->>'stalled' = 'true', false) as end_stalled,
+        f.posted, f.acted, f.last_acted_at, f.nudged_at, f.untried_at, f.held_back, f.wrapped_up
       from agent_runs r
       join orgs o on o.id = r.org_id
+      -- Partition bounds let Postgres prune monthly messages partitions before looking up the reply.
       left join messages rm on rm.org_id = r.org_id and rm.id = r.reply_message_id
+        and rm.created_at >= ${start}::timestamptz and rm.created_at >= r.created_at
       left join routing_decisions rd on rd.message_id = r.reply_message_id
       cross join lateral (
         select coalesce(bool_or(s.kind = 'message'), false) as posted,
           coalesce(bool_or(${ACTED}), false) as acted,
+          max(s.seq) filter (where ${ACTED}) as last_acted_at,
           min(s.seq) filter (where s.kind = 'context' and s.data->>'nudged' = 'promise') as nudged_at,
           min(s.seq) filter (where s.kind = 'context' and s.data->>'nudged' = 'untried') as untried_at,
           coalesce(bool_or(s.kind = 'context' and s.data ? 'heldBack'), false) as held_back,
-          coalesce(bool_or(s.kind = 'context' and s.data ? 'wrapUp'), false) as wrapped_up
+          coalesce(bool_or(s.kind = 'context' and s.data ? 'wrapUp'), false) as wrapped_up,
+          (array_agg(s.data->'continuation' order by s.seq desc)
+            filter (where s.kind = 'context' and s.data ? 'continuation'))[1] as ending
         from agent_run_steps s where s.run_id = r.id
       ) f
-      ${LAST_ENDING}
       where r.created_at >= ${start}::timestamptz and r.created_at < ${end}::timestamptz
     ),
     refused as (
@@ -242,11 +247,21 @@ export function autonomySql(range: AutonomyRange) {
         r.status = 'done' and r.trigger = 'mention' and t.author_type = 'agent' and not r.acted
           and (not r.posted or ${isAck("r.reply_body", "r.reply_need")}) as idle
       from runs r
+      -- Partition bounds let Postgres prune monthly messages partitions beyond the run's creation time.
       left join messages t on t.org_id = r.org_id and t.id = r.trigger_message_id
+        and t.created_at < ${end}::timestamptz and t.created_at <= r.created_at
       left join routing_decisions td on td.message_id = t.id
       where not r.background
     ),
     noise_runs as (select id, org_id, day from noise where quiet or ack or idle),
+    noise_usage as (
+      select n.day, n.org_id,
+        sum(u.input_tokens + u.output_tokens + u.cache_read_tokens + u.cache_write_tokens) as tokens,
+        sum(u.cost_nano_usd) as cost
+      from noise_runs n join usage_records u on u.org_id = n.org_id and u.run_id = n.id
+      where u.created_at >= ${start}::timestamptz and u.created_at < ${end}::timestamptz + interval '1 day'
+      group by 1, 2
+    ),
     mentions as (
       select m.org_id, m.id, m.channel_id, m.thread_id, m.created_at, (m.created_at at time zone 'UTC')::date as day,
         a.agent_id,
@@ -306,14 +321,14 @@ export function autonomySql(range: AutonomyRange) {
       union all
       select r.day, r.org_id, 'promiseIgnored', count(*) from runs r
         where r.nudged_at is not null and r.status = 'done'
-          and not exists (select 1 from agent_run_steps s where s.run_id = r.id and s.seq > r.nudged_at and ${ACTED})
+          and not coalesce(r.last_acted_at > r.nudged_at, false)
         group by 1, 2
       union all
       select day, org_id, 'untriedNudged', count(*) from runs where untried_at is not null group by 1, 2
       union all
       select r.day, r.org_id, 'untriedResolved', count(*) from runs r
         where r.untried_at is not null and r.status = 'done'
-          and exists (select 1 from agent_run_steps s where s.run_id = r.id and s.seq > r.untried_at and ${ACTED})
+          and coalesce(r.last_acted_at > r.untried_at, false)
         group by 1, 2
       union all
       select day, org_id, 'endedRuns', count(*) from runs where ended group by 1, 2
@@ -390,16 +405,9 @@ export function autonomySql(range: AutonomyRange) {
       union all
       select day, org_id, 'noiseRuns', count(*) from noise_runs group by 1, 2
       union all
-      select n.day, n.org_id, 'noiseTokens',
-          sum(u.input_tokens + u.output_tokens + u.cache_read_tokens + u.cache_write_tokens)
-        from noise_runs n join usage_records u on u.org_id = n.org_id and u.run_id = n.id
-        where u.created_at >= ${start}::timestamptz and u.created_at < ${end}::timestamptz + interval '1 day'
-        group by 1, 2
+      select day, org_id, 'noiseTokens', tokens from noise_usage
       union all
-      select n.day, n.org_id, 'noiseCostNanoUsd', sum(u.cost_nano_usd)
-        from noise_runs n join usage_records u on u.org_id = n.org_id and u.run_id = n.id
-        where u.created_at >= ${start}::timestamptz and u.created_at < ${end}::timestamptz + interval '1 day'
-        group by 1, 2
+      select day, org_id, 'noiseCostNanoUsd', cost from noise_usage
     )
     select x.day::text as day, x.org_id, o.name as org_name, x.metric, sum(x.n) as n
     from counts x join orgs o on o.id = x.org_id
@@ -439,28 +447,41 @@ export async function resolutionBreakdown(db: Executor, range: AutonomyRange): P
   const from = new Date(`${range.from}T00:00:00Z`);
   const [start, end] = [from.toISOString(), new Date(from.getTime() + range.days * DAY_MS).toISOString()];
   const orgs = range.orgId ? sql`${schema.organizations.id} = ${range.orgId}::uuid` : openOrg;
-  const ended = sql`with orgs as (
-      select ${schema.organizations.id} as id, ${schema.organizations.name} as name from ${schema.organizations} where ${orgs}
-    ),
-    ended as (
-      select r.org_id, o.name as org_name, r.agent_id, coalesce(r.brain, 'unknown') as brain,
-        e.ending->>'rule' not in (${UNRESOLVED}) as resolved, e.ending->>'rule' in (${CAPPED}) as capped
-      from agent_runs r
-      join orgs o on o.id = r.org_id
-      ${LAST_ENDING}
-      where r.created_at >= ${start}::timestamptz and r.created_at < ${end}::timestamptz
-        and r.status = 'done' and e.ending->>'outcome' = 'done'
-    )`;
   const counts = sql`count(*)::int as ended, (count(*) filter (where resolved))::int as resolved,
     (count(*) filter (where capped))::int as capped`;
-  const byBrain = rowsOf<ResolutionCounts & { brain: string }>(
-    await db.execute(sql`${ended} select brain, ${counts} from ended group by brain order by 2 desc, brain`),
+  type BrainRow = ResolutionCounts & { brain: string };
+  type WorstRow = ResolutionCounts & { org_id: string; org_name: string; agent_id: string };
+  const [bundle] = rowsOf<{ by_brain: BrainRow[] | string; worst: WorstRow[] | string }>(
+    await db.execute(sql`with orgs as (
+        select ${schema.organizations.id} as id, ${schema.organizations.name} as name from ${schema.organizations} where ${orgs}
+      ),
+      ended as materialized (
+        select r.org_id, o.name as org_name, r.agent_id, coalesce(r.brain, 'unknown') as brain,
+          e.ending->>'rule' not in (${UNRESOLVED}) as resolved, e.ending->>'rule' in (${CAPPED}) as capped
+        from agent_runs r
+        join orgs o on o.id = r.org_id
+        ${LAST_ENDING}
+        where r.created_at >= ${start}::timestamptz and r.created_at < ${end}::timestamptz
+          and r.status = 'done' and e.ending->>'outcome' = 'done'
+      ),
+      by_brain as (
+        select brain, ${counts} from ended group by brain
+      ),
+      worst as (
+        select org_id, org_name, agent_id, ${counts},
+          (count(*) filter (where not resolved))::int as unresolved
+        from ended
+        group by org_id, org_name, agent_id having count(*) filter (where not resolved) > 0
+        order by unresolved desc, count(*) desc, agent_id limit ${WORST_AGENTS}
+      )
+      select
+        coalesce((select jsonb_agg(to_jsonb(b) order by b.ended desc, b.brain) from by_brain b), '[]'::jsonb) as by_brain,
+        coalesce((select jsonb_agg(to_jsonb(w) order by w.unresolved desc, w.ended desc, w.agent_id) from worst w), '[]'::jsonb) as worst`),
   );
-  const worst = rowsOf<ResolutionCounts & { org_id: string; org_name: string; agent_id: string }>(
-    await db.execute(sql`${ended} select org_id, org_name, agent_id, ${counts} from ended
-      group by org_id, org_name, agent_id having count(*) filter (where not resolved) > 0
-      order by count(*) filter (where not resolved) desc, count(*) desc, agent_id limit ${WORST_AGENTS}`),
-  );
+  const parseList = <T>(v: T[] | string | null | undefined): T[] =>
+    typeof v === "string" ? (JSON.parse(v) as T[]) : (v ?? []);
+  const byBrain = parseList(bundle?.by_brain);
+  const worst = parseList(bundle?.worst);
   const num = (c: ResolutionCounts) => ({
     ended: Number(c.ended),
     resolved: Number(c.resolved),
