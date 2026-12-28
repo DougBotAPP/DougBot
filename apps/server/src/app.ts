@@ -1,3 +1,4 @@
+import { randomBytes } from "node:crypto";
 import { isIP } from "node:net";
 import { join } from "node:path";
 import { agentMailRelayServing } from "@dougbot/config";
@@ -174,6 +175,11 @@ import { walletRelayRoutes } from "./routes/wallet-relay";
 import { registerRoutineHooks, registerWebhookReceiver, webhookAdminRoutes } from "./routes/webhooks";
 import { loadSourceOffer, registerSourceOffer } from "./source-offer";
 import { releaseOf } from "./version";
+
+/** Process-scoped random prefix for monotonic `X-Request-Id` generation without a per-request CSPRNG syscall. */
+const REQUEST_ID_PREFIX = `${randomBytes(8).toString("hex")}-`;
+let requestSeq = 0;
+const nextRequestId = () => `${REQUEST_ID_PREFIX}${(++requestSeq).toString(36)}`;
 
 export interface AppOptions {
   edition: Edition;
@@ -669,7 +675,8 @@ export function createApp(options: AppOptions) {
   // First, so it times everything the request goes through.
   if (options.routeTimings) app.use("/api/*", options.routeTimings.middleware);
   // Ties a request's failure in the log to its report, and to what the client saw (`X-Request-Id`).
-  app.use("/api/*", requestId());
+  // Process-prefixed monotonic id avoids a CSPRNG syscall per request while staying globally unique across restarts/replicas.
+  app.use("/api/*", requestId({ generator: nextRequestId }));
   app.use("/api/*", apiBodyLimit);
   // The apps' JSON gzipped (`http/compress.ts`, ADR 0268): registered before the middlewares that finish an answer,
   // so it sees the answer as it leaves. Only the app's API: the operator's has its own listener.

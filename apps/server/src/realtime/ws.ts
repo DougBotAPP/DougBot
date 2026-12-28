@@ -163,8 +163,6 @@ export interface FrameSocketData {
    * realtime socket points it to the new view's (the socket stays open across watches).
    */
   pacer: ViewerPacer;
-  /** An idle page sends nothing: pings keep proxies from dropping the socket. */
-  pinger?: ReturnType<typeof setInterval>;
 }
 
 /**
@@ -177,14 +175,12 @@ export interface RelaySocketData {
   /** The page listens from the socket's first moment (`early=1`). */
   early: boolean;
   relay: ReturnType<typeof openHouseRelay>;
-  pinger?: ReturnType<typeof setInterval>;
 }
 
 export interface PhoneRelaySocketData {
   kind: "phone.relay";
   ticket: string;
   relay: ReturnType<typeof openPhoneRelay>;
-  pinger?: ReturnType<typeof setInterval>;
 }
 
 /**
@@ -667,6 +663,41 @@ export function createRealtime(deps: RealtimeDeps) {
     return server.upgrade(req, { data }) ? undefined : new Response("WebSocket upgrade failed", { status: 400 });
   }
 
+  type PingableSocket = Bun.ServerWebSocket<FrameSocketData | RelaySocketData | PhoneRelaySocketData>;
+  /** Single shared keep-alive pinger across frame, live voice relay, and phone relay sockets. */
+  const pingedSockets = new Set<PingableSocket>();
+  let sharedPinger: ReturnType<typeof setInterval> | null = null;
+  const startPinging = (socket: PingableSocket) => {
+    pingedSockets.add(socket);
+    if (!sharedPinger) {
+      sharedPinger = setInterval(() => {
+        for (const s of pingedSockets) {
+          if (s.readyState === 1) {
+            try {
+              s.ping();
+            } catch {
+              pingedSockets.delete(s);
+            }
+          } else {
+            pingedSockets.delete(s);
+          }
+        }
+        if (pingedSockets.size === 0 && sharedPinger) {
+          clearInterval(sharedPinger);
+          sharedPinger = null;
+        }
+      }, STREAM_LIMITS.pingMs);
+      (sharedPinger as { unref?: () => void }).unref?.();
+    }
+  };
+  const stopPinging = (socket: PingableSocket) => {
+    pingedSockets.delete(socket);
+    if (pingedSockets.size === 0 && sharedPinger) {
+      clearInterval(sharedPinger);
+      sharedPinger = null;
+    }
+  };
+
   const frameSocket = {
     open(socket: Bun.ServerWebSocket<FrameSocketData>) {
       const { owner, agentId, pacer } = socket.data;
@@ -676,7 +707,7 @@ export function createRealtime(deps: RealtimeDeps) {
       }
       const old = owner.data.frameSockets.get(agentId);
       owner.data.frameSockets.set(agentId, socket);
-      socket.data.pinger = setInterval(() => socket.ping(), STREAM_LIMITS.pingMs);
+      startPinging(socket);
       if (old) {
         old.close(1000, "replaced");
         // The frames on their way there are never acked here: the window starts again.
@@ -690,7 +721,7 @@ export function createRealtime(deps: RealtimeDeps) {
       if (parseFrameSocketMessage(raw)?.type === "ack") socket.data.pacer.ack();
     },
     close(socket: Bun.ServerWebSocket<FrameSocketData>) {
-      clearInterval(socket.data.pinger);
+      stopPinging(socket);
       const { owner, agentId } = socket.data;
       if (owner.data.frameSockets.get(agentId) !== socket) return;
       owner.data.frameSockets.delete(agentId);
@@ -729,13 +760,13 @@ export function createRealtime(deps: RealtimeDeps) {
         { holdMs: socket.data.early ? 0 : 1000 },
       );
       if (!socket.data.relay) return socket.close(4403, "unknown or expired ticket");
-      socket.data.pinger = setInterval(() => socket.ping(), STREAM_LIMITS.pingMs);
+      startPinging(socket);
     },
     message(socket: Bun.ServerWebSocket<RelaySocketData>, raw: string | Buffer) {
       socket.data.relay?.message(typeof raw === "string" ? raw : new Uint8Array(raw));
     },
     close(socket: Bun.ServerWebSocket<RelaySocketData>) {
-      clearInterval(socket.data.pinger);
+      stopPinging(socket);
       socket.data.relay?.close();
     },
   };
@@ -762,16 +793,16 @@ export function createRealtime(deps: RealtimeDeps) {
         },
       };
       socket.data.relay = openPhoneRelay(socket.data.ticket, client, {
-        onClose: () => clearInterval(socket.data.pinger),
+        onClose: () => stopPinging(socket),
       });
       if (!socket.data.relay) return socket.close(4403, "unknown or expired ticket");
-      socket.data.pinger = setInterval(() => socket.ping(), STREAM_LIMITS.pingMs);
+      startPinging(socket);
     },
     message(socket: Bun.ServerWebSocket<PhoneRelaySocketData>, raw: string | Buffer) {
       socket.data.relay?.message(typeof raw === "string" ? raw : new Uint8Array(raw));
     },
     close(socket: Bun.ServerWebSocket<PhoneRelaySocketData>) {
-      clearInterval(socket.data.pinger);
+      stopPinging(socket);
       socket.data.relay?.close();
     },
   };
@@ -943,6 +974,101 @@ export function createRealtime(deps: RealtimeDeps) {
     if (!openFrameSocket(ws, agentId)) sendFrameTicket(ws, agentId, pacer);
   }
 
+  /** Async path for browser realtime messages that require session checks, rate limiting, or DB lookups. */
+  async function browserAsyncMessage(
+    ws: BrowserSocket,
+    rawText: string,
+    browserFrame: BrowserClientFrame | null,
+    order: number,
+  ): Promise<void> {
+    if (!(await liveSession(ws))) return;
+    if (browserFrame?.type === "browser.frames.renew") return renewFrames(ws, browserFrame.agentId);
+    if (browserFrame) {
+      return browserMessage(ws, browserFrame, order).catch(() => {
+        if (ws.readyState === 1) {
+          send(ws, { type: "browser.unavailable", agentId: browserFrame.agentId, reason: "unavailable" });
+        }
+      });
+    }
+    const limit = await deps.rateLimiter.consume(`ws:${ws.data.connectionId}`, { limit: 60, windowMs: 10_000 });
+    if (!limit.allowed) return send(ws, { type: "error", code: "rate_limited" });
+    const frame = parseClientFrame(rawText);
+    if (!frame) return send(ws, { type: "error", code: "bad_frame" });
+    if (frame.type === "ping") return send(ws, { type: "pong" });
+
+    const { channelId } = frame;
+    if (frame.type === "typing") {
+      // Only into channels this connection is subscribed to (already authorized); at most two every 2 s (the apps
+      // send one every 3 s, and one more when a new message starts).
+      if (!ws.data.subscriptions.has(channelId)) return;
+      const t = frame.hintOnly
+        ? await deps.rateLimiter.consume(`typing-hint:${ws.data.connectionId}:${channelId}`, {
+            limit: 1,
+            windowMs: 3000,
+          })
+        : await deps.rateLimiter.consume(`typing:${ws.data.connectionId}:${channelId}`, {
+            limit: 2,
+            windowMs: 2000,
+          });
+      if (!t.allowed) return;
+      if (!frame.hintOnly)
+        await publishTyping(deps.pubsub, {
+          channelId,
+          threadId: frame.threadId,
+          userId: ws.data.user.id,
+          kind: frame.kind,
+        });
+      // A prewarm hint is local to this server. It never goes to the channel or the typing topic.
+      deps.typing?.({
+        orgId: ws.data.orgId,
+        channelId,
+        threadId: frame.threadId,
+        ...(frame.agentId
+          ? { mention: { agentId: frame.agentId, userId: ws.data.user.id } }
+          : { personId: ws.data.user.id }),
+      });
+      return;
+    }
+    if (frame.type === "unsubscribe") {
+      ws.data.subscriptions.get(channelId)?.();
+      ws.data.subscriptions.delete(channelId);
+      return send(ws, { type: "unsubscribed", channelId });
+    }
+    if (ws.data.subscriptions.has(channelId)) return send(ws, { type: "subscribed", channelId });
+    // One check per channel at a time: a second would take the first's place in `pending`, and a removal that
+    // lands meanwhile would mark only one of them. The check in flight answers for both.
+    if (ws.data.pending.has(channelId)) return;
+    if (ws.data.subscriptions.size >= MAX_SUBSCRIPTIONS)
+      return send(ws, { type: "error", code: "too_many_subscriptions", channelId });
+    const check = { revoked: false };
+    ws.data.pending.set(channelId, check);
+    let denied: string | null;
+    try {
+      denied = await authorizeSubscription(deps.db, ws.data.user.id, ws.data.orgId, channelId);
+    } catch (error) {
+      // The check couldn't run (the database is away): the tab reconnects, which subscribes again and
+      // catches up on what it missed.
+      deps.log.warn("channel subscription check failed", { error: String(error) });
+      send(ws, { type: "error", code: "unavailable", channelId });
+      ws.close(1011, "try again");
+      return;
+    } finally {
+      if (ws.data.pending.get(channelId) === check) ws.data.pending.delete(channelId);
+    }
+    // A revocation that arrived while we were checking wins over a stale "allowed".
+    if (!denied && check.revoked) denied = "forbidden";
+    if (denied) return send(ws, { type: "error", code: denied, channelId });
+    // Closed while it was checked: `close` already let go of its subscriptions, so one made now would hold the
+    // socket and its listener for the life of the process.
+    if (ws.readyState !== 1) return;
+    if (ws.data.subscriptions.has(channelId)) return send(ws, { type: "subscribed", channelId });
+    const off = deps.pubsub.subscribe(channelTopic(channelId), (event) => {
+      if (ws.readyState === 1) sendEvent(ws, event, { channelId });
+    });
+    ws.data.subscriptions.set(channelId, off);
+    send(ws, { type: "subscribed", channelId });
+  }
+
   const realtime = {
     path: "/api/ws",
 
@@ -1100,7 +1226,7 @@ export function createRealtime(deps: RealtimeDeps) {
         if (!wasConnected) await announcePresence(deps, orgId, user.id).catch(() => {});
         send(ws, { type: "ready", orgId: ws.data.orgId, userId: ws.data.user.id });
       },
-      async message(socket: Bun.ServerWebSocket<SocketData>, raw: string | Buffer): Promise<void> {
+      message(socket: Bun.ServerWebSocket<SocketData>, raw: string | Buffer): void | Promise<void> {
         if (isFrames(socket)) return frameSocket.message(socket, raw);
         if (isRelay(socket)) return relaySocket.message(socket, raw);
         if (isPhoneRelay(socket)) return phoneRelaySocket.message(socket, raw);
@@ -1121,92 +1247,7 @@ export function createRealtime(deps: RealtimeDeps) {
         if (browserFrame?.type === "browser.fps") {
           return browserRate(ws, browserFrame.agentId, browserFrame.maxFps, order);
         }
-        if (!(await liveSession(ws))) return;
-        if (browserFrame?.type === "browser.frames.renew") return renewFrames(ws, browserFrame.agentId);
-        if (browserFrame) {
-          return browserMessage(ws, browserFrame, order).catch(() => {
-            if (ws.readyState === 1) {
-              send(ws, { type: "browser.unavailable", agentId: browserFrame.agentId, reason: "unavailable" });
-            }
-          });
-        }
-        const limit = await deps.rateLimiter.consume(`ws:${ws.data.connectionId}`, { limit: 60, windowMs: 10_000 });
-        if (!limit.allowed) return send(ws, { type: "error", code: "rate_limited" });
-        const frame = parseClientFrame(rawText);
-        if (!frame) return send(ws, { type: "error", code: "bad_frame" });
-        if (frame.type === "ping") return send(ws, { type: "pong" });
-
-        const { channelId } = frame;
-        if (frame.type === "typing") {
-          // Only into channels this connection is subscribed to (already authorized); at most two every 2 s (the apps
-          // send one every 3 s, and one more when a new message starts).
-          if (!ws.data.subscriptions.has(channelId)) return;
-          const t = frame.hintOnly
-            ? await deps.rateLimiter.consume(`typing-hint:${ws.data.connectionId}:${channelId}`, {
-                limit: 1,
-                windowMs: 3000,
-              })
-            : await deps.rateLimiter.consume(`typing:${ws.data.connectionId}:${channelId}`, {
-                limit: 2,
-                windowMs: 2000,
-              });
-          if (!t.allowed) return;
-          if (!frame.hintOnly)
-            await publishTyping(deps.pubsub, {
-              channelId,
-              threadId: frame.threadId,
-              userId: ws.data.user.id,
-              kind: frame.kind,
-            });
-          // A prewarm hint is local to this server. It never goes to the channel or the typing topic.
-          deps.typing?.({
-            orgId: ws.data.orgId,
-            channelId,
-            threadId: frame.threadId,
-            ...(frame.agentId
-              ? { mention: { agentId: frame.agentId, userId: ws.data.user.id } }
-              : { personId: ws.data.user.id }),
-          });
-          return;
-        }
-        if (frame.type === "unsubscribe") {
-          ws.data.subscriptions.get(channelId)?.();
-          ws.data.subscriptions.delete(channelId);
-          return send(ws, { type: "unsubscribed", channelId });
-        }
-        if (ws.data.subscriptions.has(channelId)) return send(ws, { type: "subscribed", channelId });
-        // One check per channel at a time: a second would take the first's place in `pending`, and a removal that
-        // lands meanwhile would mark only one of them. The check in flight answers for both.
-        if (ws.data.pending.has(channelId)) return;
-        if (ws.data.subscriptions.size >= MAX_SUBSCRIPTIONS)
-          return send(ws, { type: "error", code: "too_many_subscriptions", channelId });
-        const check = { revoked: false };
-        ws.data.pending.set(channelId, check);
-        let denied: string | null;
-        try {
-          denied = await authorizeSubscription(deps.db, ws.data.user.id, ws.data.orgId, channelId);
-        } catch (error) {
-          // The check couldn't run (the database is away): the tab reconnects, which subscribes again and
-          // catches up on what it missed.
-          deps.log.warn("channel subscription check failed", { error: String(error) });
-          send(ws, { type: "error", code: "unavailable", channelId });
-          ws.close(1011, "try again");
-          return;
-        } finally {
-          if (ws.data.pending.get(channelId) === check) ws.data.pending.delete(channelId);
-        }
-        // A revocation that arrived while we were checking wins over a stale "allowed".
-        if (!denied && check.revoked) denied = "forbidden";
-        if (denied) return send(ws, { type: "error", code: denied, channelId });
-        // Closed while it was checked: `close` already let go of its subscriptions, so one made now would hold the
-        // socket and its listener for the life of the process.
-        if (ws.readyState !== 1) return;
-        if (ws.data.subscriptions.has(channelId)) return send(ws, { type: "subscribed", channelId });
-        const off = deps.pubsub.subscribe(channelTopic(channelId), (event) => {
-          if (ws.readyState === 1) sendEvent(ws, event, { channelId });
-        });
-        ws.data.subscriptions.set(channelId, off);
-        send(ws, { type: "subscribed", channelId });
+        return browserAsyncMessage(ws, rawText, browserFrame, order);
       },
       async close(socket: Bun.ServerWebSocket<SocketData>, code: number, reason?: string) {
         if (isFrames(socket)) return frameSocket.close(socket);
@@ -1237,20 +1278,27 @@ export function createRealtime(deps: RealtimeDeps) {
     },
   };
 
+  const reportSocketError = (socket: Bun.ServerWebSocket<SocketData>, handler: string, error: unknown) => {
+    deps.log.error("socket handler failed", {
+      socket: socket.data.kind,
+      handler,
+      ...socketIds(socket.data),
+      error,
+      stack: (error as Error | null)?.stack,
+    });
+  };
+
   /** A handler that fails is logged (so reported) with whose socket it was, not left to reach the process. */
   const guarded =
     <A extends unknown[]>(handler: string, run: (socket: Bun.ServerWebSocket<SocketData>, ...args: A) => unknown) =>
-    async (socket: Bun.ServerWebSocket<SocketData>, ...args: A) => {
+    (socket: Bun.ServerWebSocket<SocketData>, ...args: A): void | Promise<void> => {
       try {
-        await run(socket, ...args);
+        const result = run(socket, ...args);
+        if (result instanceof Promise) {
+          return result.then(undefined, (error: unknown) => reportSocketError(socket, handler, error));
+        }
       } catch (error) {
-        deps.log.error("socket handler failed", {
-          socket: socket.data.kind,
-          handler,
-          ...socketIds(socket.data),
-          error,
-          stack: (error as Error | null)?.stack,
-        });
+        reportSocketError(socket, handler, error);
       }
     };
   const { open, message, close } = realtime.websocket;

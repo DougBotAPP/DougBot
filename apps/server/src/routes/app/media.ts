@@ -30,6 +30,8 @@ const tags = ["Media"];
 
 /** A reference file's largest size, a video's: what the service takes (each kind's own in `MEDIA_REF_LIMITS`). */
 export const MEDIA_REF_BYTES = MEDIA_REF_LIMITS.video;
+/** Bytes read upfront to sniff a reference file's magic header before buffering the full upload. */
+const MEDIA_REF_SNIFF_BYTES = 64 * 1024;
 /** Generations one person may start: a batch fits, a loop doesn't. */
 export const MEDIA_STARTS_PER_PERSON = { limit: 30, windowMs: 60_000 };
 
@@ -376,10 +378,16 @@ export function mediaRoutes(deps: AppDeps) {
       const file: unknown = c.req.valid("form").file;
       if (!(file instanceof File)) throw new ValidationError("Send the file in the field file", "media.ref_file");
       if (file.size > MEDIA_REF_BYTES) return apiError(c, 413, "media.ref_too_large", TOO_LARGE.video);
-      const bytes = new Uint8Array(await file.arrayBuffer());
+      // Sniff only the leading magic bytes before buffering up to 50 MB into memory.
+      const head = new Uint8Array(await file.slice(0, MEDIA_REF_SNIFF_BYTES).arrayBuffer());
       // The kind comes from the bytes: a renamed file or a wrong type from the browser doesn't get through.
-      const type = mediaRefType(bytes, file.type);
+      const type = mediaRefType(head, file.type);
       if (!type) return apiError(c, 400, "media.ref_type", WRONG_TYPE);
+      if (file.size > MEDIA_REF_LIMITS[type.kind]) return apiError(c, 413, "media.ref_too_large", TOO_LARGE[type.kind]);
+      const bytes =
+        file.size <= MEDIA_REF_SNIFF_BYTES && head.byteLength === file.size
+          ? head
+          : new Uint8Array(await file.arrayBuffer());
       if (bytes.byteLength > MEDIA_REF_LIMITS[type.kind])
         return apiError(c, 413, "media.ref_too_large", TOO_LARGE[type.kind]);
       try {

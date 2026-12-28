@@ -3,7 +3,14 @@ import { CACHE_TOPIC, cachesEnabled } from "@dougbot/engine";
 import type { Context, MiddlewareHandler } from "hono";
 import { type Auth, invalidateAuthSessionCache, mayHaveSession, type SessionUser, sessionUser } from "../auth";
 import { appClientOf } from "../routes/app/context";
-import { COMPRESS_MIN_BYTES } from "./compress";
+import {
+  COMPRESS_MIN_BYTES,
+  COMPRESS_SYNC_MAX_BYTES,
+  compressGzipAsync,
+  compressZstdAsync,
+  GZIP_LEVEL,
+  ZSTD_LEVEL,
+} from "./compress";
 
 /**
  * The app's hottest reads kept in memory, already serialized and compressed, so a warm read answers without the
@@ -26,10 +33,13 @@ const MAX_BYTES = 32 * 1024 * 1024;
 const MAX_EPOCH_IDS = 100_000;
 /** Channels whose workspace is known, from the reads that named them. */
 const MAX_CHANNEL_ORGS = 100_000;
-const GZIP_LEVEL = 3;
-const ZSTD_LEVEL = 1;
+/** Distinct users tracked per org for `/me` invalidation; past this, the org is flushed so the set stays bounded. */
+const MAX_ORG_PEOPLE = 10_000;
 /** An answer bigger than this is never kept: a page of messages with its cards fits, a export never does. */
 const MAX_ENTRY_BYTES = 2 * 1024 * 1024;
+const SUBSCRIBED_TOPICS = new Set([chatActivityTopic, CACHE_TOPIC, listenResumedTopic]);
+const SELF_ECHO_TTL_MS = 30_000;
+const MAX_SELF_ECHOES = 10_000;
 
 const utf8 = new TextDecoder();
 
@@ -181,6 +191,8 @@ interface Entry {
   plain: Uint8Array<ArrayBuffer>;
   gzip?: Uint8Array<ArrayBuffer>;
   zstd?: Uint8Array<ArrayBuffer>;
+  gzipPending?: Promise<Uint8Array<ArrayBuffer>>;
+  zstdPending?: Promise<Uint8Array<ArrayBuffer>>;
   expires: number;
   bytes: number;
 }
@@ -225,6 +237,7 @@ export interface ReadCacheOptions {
   enabled?: () => boolean;
   maxEntries?: number;
   maxBytes?: number;
+  maxOrgPeople?: number;
   now?: () => number;
 }
 
@@ -236,6 +249,7 @@ export function createReadCache(options: ReadCacheOptions) {
   const enabled = options.enabled ?? cachesEnabled;
   const maxEntries = options.maxEntries ?? MAX_ENTRIES;
   const maxBytes = options.maxBytes ?? MAX_BYTES;
+  const maxOrgPeople = Math.max(1, options.maxOrgPeople ?? MAX_ORG_PEOPLE);
   const now = options.now ?? Date.now;
 
   /** Insertion order is recency: a hit moves its entry to the end. */
@@ -258,6 +272,8 @@ export function createReadCache(options: ReadCacheOptions) {
   /** The people whose own reads (`/me`) name a workspace: a change there is a change to them too. */
   const orgPeople = new Map<string, Set<string>>();
   const channelOrgs = new Map<string, string>();
+  /** Self-published events on subscribed topics, so their LISTEN/in-process echo does not invalidate a second time. */
+  const selfPublished = new Map<string, { count: number; at: number }>();
   let stats = { hits: 0, misses: 0, coalesced: 0, stored: 0 };
 
   const epochOf = (map: Map<string, number>, id: string) => map.get(id) ?? 0;
@@ -311,6 +327,7 @@ export function createReadCache(options: ReadCacheOptions) {
     entries.clear();
     totalBytes = 0;
     channelOrgs.clear();
+    selfPublished.clear();
   }
 
   const invalidateChannel = (channelId: unknown, orgId: unknown, readsOnly = false) => {
@@ -405,25 +422,79 @@ export function createReadCache(options: ReadCacheOptions) {
       return invalidateChannel(topic.slice(8), record.orgId);
     }
     if (topic === chatActivityTopic) return invalidateChannel(record.channelId, record.orgId);
-    if (topic === CACHE_TOPIC && record.cache === "membership") {
+    if (topic === CACHE_TOPIC) {
       const key = typeof record.key === "string" ? record.key : "";
       const [orgId, userId] = key.split(":");
-      if (record.op === "delete" && orgId) {
-        invalidateOrg(orgId);
-        if (userId) invalidateUser(userId);
-      } else invalidateAllPrivate();
+      if (record.op === "org") {
+        if (orgId) invalidateOrg(orgId);
+        else invalidateAllPrivate();
+        return;
+      }
+      if (record.cache === "membership") {
+        if ((record.op === "delete" || record.op === "deletePrefix") && orgId) {
+          invalidateOrg(orgId);
+          if (userId) invalidateUser(userId);
+        } else invalidateAllPrivate();
+      }
       return;
     }
-    if (topic === listenResumedTopic) invalidateAll();
+    if (topic === listenResumedTopic) {
+      selfPublished.clear();
+      invalidateAll();
+    }
   }
 
   // What this process publishes, heard as it is published; and the topics with a fixed name, heard from every
   // process (the others' writes to a workspace end here through the time to live).
   const offs: (() => void)[] = [];
   if (options.pubsub) {
-    offs.push(listenToPublishes(options.pubsub, onEvent));
-    for (const topic of [chatActivityTopic, CACHE_TOPIC, listenResumedTopic])
-      offs.push(options.pubsub.subscribe(topic, (event) => onEvent(topic, event)));
+    const noteSelfPublish = (topic: string, event: RealtimeEvent) => {
+      if (!SUBSCRIBED_TOPICS.has(topic)) return;
+      const sig = eventSig(topic, event);
+      const ts = now();
+      const prev = selfPublished.get(sig);
+      if (prev && ts - prev.at <= SELF_ECHO_TTL_MS) {
+        prev.count++;
+        prev.at = ts;
+        return;
+      }
+      if (selfPublished.size >= MAX_SELF_ECHOES) selfPublished.clear();
+      selfPublished.set(sig, { count: 1, at: ts });
+    };
+    const rollbackSelfPublish = (topic: string, event: RealtimeEvent) => {
+      if (!SUBSCRIBED_TOPICS.has(topic)) return;
+      const sig = eventSig(topic, event);
+      const prev = selfPublished.get(sig);
+      if (!prev) return;
+      if (prev.count > 1) prev.count--;
+      else selfPublished.delete(sig);
+    };
+    const consumeSelfEcho = (topic: string, event: RealtimeEvent): boolean => {
+      const sig = eventSig(topic, event);
+      const prev = selfPublished.get(sig);
+      if (!prev) return false;
+      if (now() - prev.at > SELF_ECHO_TTL_MS) {
+        selfPublished.delete(sig);
+        return false;
+      }
+      if (prev.count > 1) prev.count--;
+      else selfPublished.delete(sig);
+      return true;
+    };
+    offs.push(
+      listenToPublishes(options.pubsub, {
+        before: noteSelfPublish,
+        onError: rollbackSelfPublish,
+        after: onEvent,
+      }),
+    );
+    for (const topic of SUBSCRIBED_TOPICS)
+      offs.push(
+        options.pubsub.subscribe(topic, (event) => {
+          if (consumeSelfEcho(topic, event)) return;
+          onEvent(topic, event);
+        }),
+      );
   }
 
   function keyOf(c: Context, rule: MatchedRule, user: SessionUser | null): string | null {
@@ -496,22 +567,49 @@ export function createReadCache(options: ReadCacheOptions) {
     }
   }
 
-  function variant(entry: Entry, coding: Coding): Uint8Array<ArrayBuffer> {
+  function variant(entry: Entry, coding: Coding): Uint8Array<ArrayBuffer> | Promise<Uint8Array<ArrayBuffer>> {
     if (coding === "identity" || entry.plain.byteLength < COMPRESS_MIN_BYTES) return entry.plain;
     if (coding === "gzip") {
-      if (!entry.gzip) {
+      if (entry.gzip) return entry.gzip;
+      if (entry.plain.byteLength <= COMPRESS_SYNC_MAX_BYTES) {
         entry.gzip = Bun.gzipSync(entry.plain, { level: GZIP_LEVEL });
         grow(entry, entry.gzip.byteLength);
+        return entry.gzip;
       }
-      return entry.gzip;
+      if (!entry.gzipPending) {
+        const pending = compressGzipAsync(entry.plain)
+          .then((compressed) => {
+            entry.gzip = compressed;
+            grow(entry, compressed.byteLength);
+            return compressed;
+          })
+          .finally(() => {
+            if (entry.gzipPending === pending) entry.gzipPending = undefined;
+          });
+        entry.gzipPending = pending;
+      }
+      return entry.gzipPending;
     }
-    if (!entry.zstd) {
+    if (entry.zstd) return entry.zstd;
+    if (entry.plain.byteLength <= COMPRESS_SYNC_MAX_BYTES) {
       const zstd = Bun.zstdCompressSync(entry.plain, { level: ZSTD_LEVEL }) as Uint8Array<ArrayBuffer>;
       entry.zstd = zstd;
       grow(entry, zstd.byteLength);
       return zstd;
     }
-    return entry.zstd;
+    if (!entry.zstdPending) {
+      const pending = compressZstdAsync(entry.plain)
+        .then((compressed) => {
+          entry.zstd = compressed;
+          grow(entry, compressed.byteLength);
+          return compressed;
+        })
+        .finally(() => {
+          if (entry.zstdPending === pending) entry.zstdPending = undefined;
+        });
+      entry.zstdPending = pending;
+    }
+    return entry.zstdPending;
   }
 
   function grow(entry: Entry, by: number) {
@@ -522,9 +620,7 @@ export function createReadCache(options: ReadCacheOptions) {
     }
   }
 
-  function respond(c: Context, entry: Entry, how: string) {
-    const coding = pickEncoding(c.req.header("accept-encoding"));
-    const body = variant(entry, coding);
+  function buildResponse(c: Context, entry: Entry, coding: Coding, body: Uint8Array<ArrayBuffer>, how: string) {
     const headers = new Headers(entry.headers);
     const vary = headers.get("vary");
     if (vary !== "*" && !(vary && VARY_ACCEPT_ENCODING.test(vary)))
@@ -539,6 +635,15 @@ export function createReadCache(options: ReadCacheOptions) {
     c.res = undefined;
     c.res = new Response(body, { status: entry.status, headers });
     return c.res;
+  }
+
+  function respond(c: Context, entry: Entry, how: string): Response | Promise<Response> {
+    const coding = pickEncoding(c.req.header("accept-encoding"));
+    const body = variant(entry, coding);
+    if (body instanceof Promise) {
+      return body.then((compressed) => buildResponse(c, entry, coding, compressed, how));
+    }
+    return buildResponse(c, entry, coding, body, how);
   }
 
   /** Reads the answer the route gave and keeps it, when it may be kept. */
@@ -585,6 +690,10 @@ export function createReadCache(options: ReadCacheOptions) {
         const orgId = typeof o?.id === "string" ? o.id : typeof o?.orgId === "string" ? o.orgId : null;
         if (!orgId) continue;
         let people = orgPeople.get(orgId);
+        if (people && people.size >= maxOrgPeople && !people.has(userId)) {
+          invalidateOrg(orgId);
+          people = undefined;
+        }
         if (!people) {
           if (orgPeople.size >= MAX_EPOCH_IDS) orgPeople.clear();
           people = new Set();
@@ -751,29 +860,60 @@ function channelIdsIn(body: unknown, depth = 0): string[] {
   );
 }
 
-type PublishListener = (topic: string, event: RealtimeEvent) => void;
-const publishListeners = new WeakMap<PubSub, Set<PublishListener>>();
+function eventSig(topic: string, event: RealtimeEvent | undefined): string {
+  const r = (event ?? {}) as Record<string, unknown>;
+  if (topic === CACHE_TOPIC) {
+    return `${topic}\0${typeof r.cache === "string" ? r.cache : ""}\0${typeof r.op === "string" ? r.op : ""}\0${typeof r.key === "string" ? r.key : ""}`;
+  }
+  if (topic === chatActivityTopic) {
+    return `${topic}\0${typeof r.orgId === "string" ? r.orgId : ""}\0${typeof r.channelId === "string" ? r.channelId : ""}`;
+  }
+  return topic;
+}
+
+interface PublishObserver {
+  before?: (topic: string, event: RealtimeEvent) => void;
+  onError?: (topic: string, event: RealtimeEvent) => void;
+  after: (topic: string, event: RealtimeEvent) => void;
+}
+const publishListeners = new WeakMap<PubSub, Set<PublishObserver>>();
 
 /**
  * Hears every event published through `pubsub` in this process, as it is published, without changing what it sends.
  * The pub/sub object is shared with the engine and the workers, so its `publish` is wrapped once and each app adds a
  * listener. Returns the way to stop listening.
  */
-function listenToPublishes(pubsub: PubSub, listener: PublishListener): () => void {
+function listenToPublishes(pubsub: PubSub, listener: PublishObserver): () => void {
   let listeners = publishListeners.get(pubsub);
   if (!listeners) {
-    const own = new Set<PublishListener>();
+    const own = new Set<PublishObserver>();
     listeners = own;
     publishListeners.set(pubsub, own);
     const publish = pubsub.publish.bind(pubsub);
     pubsub.publish = async (topic, event) => {
+      for (const l of own) {
+        try {
+          l.before?.(topic, event);
+        } catch {
+          // A listener never stops an event.
+        }
+      }
       try {
         return await publish(topic, event);
+      } catch (error) {
+        for (const l of own) {
+          try {
+            l.onError?.(topic, event);
+          } catch {
+            // A listener never stops an event.
+          }
+        }
+        throw error;
       } finally {
         // After it is sent: a read that begins now sees what the event announced.
         for (const l of own) {
           try {
-            l(topic, event);
+            l.after(topic, event);
           } catch {
             // A listener never stops an event.
           }

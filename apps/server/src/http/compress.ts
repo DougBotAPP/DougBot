@@ -1,5 +1,5 @@
 import { promisify } from "node:util";
-import { constants, zstdCompress } from "node:zlib";
+import { constants, gzip, zstdCompress } from "node:zlib";
 import { createMiddleware } from "hono/factory";
 import { pickEncoding } from "./static-assets";
 
@@ -8,14 +8,34 @@ import { pickEncoding } from "./static-assets";
  */
 export const COMPRESS_MIN_BYTES = 1024;
 /** Up to this, compressed synchronously (well under a millisecond); above it, async/streamed so a large list never holds the loop. */
-const COMPRESS_SYNC_MAX_BYTES = 256 * 1024;
+export const COMPRESS_SYNC_MAX_BYTES = 256 * 1024;
 /** zlib's level 3: fast real-time JSON compression at a fraction of higher levels' CPU cost. */
-const GZIP_LEVEL = 3;
+export const GZIP_LEVEL = 3;
 /** Zstandard level 1: ~3x faster than level 3 on JSON with nearly identical ratio. */
-const ZSTD_LEVEL = 1;
+export const ZSTD_LEVEL = 1;
 
 const zstdAsync = promisify(zstdCompress);
+const gzipAsync = promisify(gzip);
 const JSON_ENCODINGS = ["zstd", "gzip"] as const;
+
+function toOwnedBytes(buf: Buffer): Uint8Array<ArrayBuffer> {
+  if (buf.byteOffset === 0 && buf.byteLength === buf.buffer.byteLength && buf.buffer instanceof ArrayBuffer) {
+    return new Uint8Array(buf.buffer, 0, buf.byteLength);
+  }
+  return new Uint8Array(buf);
+}
+
+/** Compresses `bytes` off-thread with zstd at `ZSTD_LEVEL`. */
+export async function compressZstdAsync(bytes: Uint8Array): Promise<Uint8Array<ArrayBuffer>> {
+  const compressed = await zstdAsync(bytes, { params: { [constants.ZSTD_c_compressionLevel]: ZSTD_LEVEL } });
+  return toOwnedBytes(compressed);
+}
+
+/** Compresses `bytes` off-thread with gzip at `GZIP_LEVEL`. */
+export async function compressGzipAsync(bytes: Uint8Array): Promise<Uint8Array<ArrayBuffer>> {
+  const compressed = await gzipAsync(bytes, { level: GZIP_LEVEL });
+  return toOwnedBytes(compressed);
+}
 
 const NO_TRANSFORM = /(?:^|,)\s*no-transform\s*(?:,|$)/i;
 const VARY_ACCEPT_ENCODING = /(?:^|,)\s*accept-encoding\s*(?:,|$)/i;
@@ -69,8 +89,7 @@ export const compressJson = createMiddleware(async (c, next) => {
     if (bytes.byteLength <= COMPRESS_SYNC_MAX_BYTES) {
       body = Bun.zstdCompressSync(bytes, { level: ZSTD_LEVEL });
     } else {
-      const compressed = await zstdAsync(bytes, { params: { [constants.ZSTD_c_compressionLevel]: ZSTD_LEVEL } });
-      body = new Uint8Array(compressed.buffer, compressed.byteOffset, compressed.byteLength);
+      body = await compressZstdAsync(bytes);
     }
     headers.set("content-length", String(body.byteLength));
   } else if (bytes.byteLength <= COMPRESS_SYNC_MAX_BYTES) {

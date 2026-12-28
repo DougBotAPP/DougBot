@@ -364,9 +364,13 @@ export function invalidateRecentMessageByChannel(channelId: string, messageId?: 
   if (messageId) caches.recentMessages.delete(`${orgId}:${messageId}`);
 }
 
+let onInvalidateOrg: ((orgId: string) => void) | undefined;
+
 /** Forgets everything about an org (used after broad changes and in tests). */
 export function invalidateOrg(orgId: string) {
-  for (const c of Object.values(caches)) c.deletePrefix(`${orgId}:`);
+  const prefix = `${orgId}:`;
+  for (const c of Object.values(caches)) c.apply("deletePrefix", prefix);
+  onInvalidateOrg?.(orgId);
 }
 
 export function clearCaches() {
@@ -394,23 +398,26 @@ export function shareCacheInvalidations(pubsub: Pick<PubSub, "publish" | "subscr
   // our own echo arrives next and still evicts the local entry.
   const selfSent = new Map<string, number>();
   const sigOf = (cache: string, op: string, key: string) => `${cache}\0${op}\0${key}`;
-  for (const [cache, c] of Object.entries(named))
-    c.onInvalidate = (op, key) => {
-      const event = { type: "cache.invalidate", cache, op, key };
-      const sig = sigOf(cache, op, key);
-      if (selfSent.size >= 10_000 && !selfSent.has(sig)) selfSent.clear();
-      selfSent.set(sig, (selfSent.get(sig) ?? 0) + 1);
-      void pubsub.publish(CACHE_TOPIC, event).catch(() => {
-        const n = selfSent.get(sig);
-        if (n && n > 1) selfSent.set(sig, n - 1);
-        else selfSent.delete(sig);
-      });
-    };
+  const publishInvalidation = (cache: string, op: string, key: string) => {
+    const event = cache ? { type: "cache.invalidate", cache, op, key } : { type: "cache.invalidate", op, key };
+    const sig = sigOf(cache, op, key);
+    if (selfSent.size >= 10_000 && !selfSent.has(sig)) selfSent.clear();
+    selfSent.set(sig, (selfSent.get(sig) ?? 0) + 1);
+    void pubsub.publish(CACHE_TOPIC, event).catch(() => {
+      const n = selfSent.get(sig);
+      if (n && n > 1) selfSent.set(sig, n - 1);
+      else selfSent.delete(sig);
+    });
+  };
+  for (const [cache, c] of Object.entries(named)) c.onInvalidate = (op, key) => publishInvalidation(cache, op, key);
+  // Coalesce broad org invalidation into one broadcast instead of one per cache map.
+  const orgInvalidator = (orgId: string) => publishInvalidation("", "org", `${orgId}:`);
+  onInvalidateOrg = orgInvalidator;
   const off = pubsub.subscribe(CACHE_TOPIC, (event) => {
     const cache = typeof event.cache === "string" ? event.cache : "";
     const op = typeof event.op === "string" ? event.op : "";
     const key = typeof event.key === "string" ? event.key : "";
-    if (cache && op) {
+    if (op && (cache || op === "org")) {
       const sig = sigOf(cache, op, key);
       const n = selfSent.get(sig);
       if (n && n > 0) {
@@ -418,6 +425,11 @@ export function shareCacheInvalidations(pubsub: Pick<PubSub, "publish" | "subscr
         else selfSent.set(sig, n - 1);
         return;
       }
+    }
+    if (op === "org" && key) {
+      const prefix = key.endsWith(":") ? key : `${key}:`;
+      for (const c of Object.values(named)) c.apply("deletePrefix", prefix);
+      return;
     }
     const target = named[cache];
     if (target && (op === "delete" || op === "deletePrefix" || op === "clear")) target.apply(op, key);
@@ -430,6 +442,7 @@ export function shareCacheInvalidations(pubsub: Pick<PubSub, "publish" | "subscr
     off();
     offResumed();
     selfSent.clear();
+    if (onInvalidateOrg === orgInvalidator) onInvalidateOrg = undefined;
     for (const c of Object.values(named)) c.onInvalidate = undefined;
   };
 }

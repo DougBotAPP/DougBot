@@ -154,11 +154,51 @@ export function domainErrorResponse(error: unknown, c: Context) {
 /** A refusal the engine expects (what `domainErrorResponse` answers): logged quietly, never reported (ADR 0104). */
 export const isExpectedError = (error: unknown) => domainError(error) !== null;
 
+type HonoRawMatch = [[unknown, { method?: string; path?: string }?]];
+let honoMatchProto: object | null = null;
+let honoMatchSymbol: symbol | null = null;
+
+function honoRawMatches(req: Context["req"]): HonoRawMatch[] | null {
+  const proto = Object.getPrototypeOf(req) as object | null;
+  if (!proto) return null;
+  if (proto !== honoMatchProto) {
+    let found: symbol | null = null;
+    for (const sym of Object.getOwnPropertySymbols(proto)) {
+      const val = (req as unknown as Record<symbol, unknown>)[sym];
+      if (Array.isArray(val) && Array.isArray(val[0])) {
+        found = sym;
+        break;
+      }
+    }
+    if (!found) return null;
+    honoMatchProto = proto;
+    honoMatchSymbol = found;
+  }
+  const result = honoMatchSymbol ? (req as unknown as Record<symbol, unknown>)[honoMatchSymbol] : null;
+  return Array.isArray(result) && Array.isArray(result[0]) ? (result[0] as HonoRawMatch[]) : null;
+}
+
 /**
  * The route a request matched as registered (`/api/app/organizations/:orgId/channels`), so its ids stay out of
  * reports: the last one with a method of its own, past the middlewares (`*`) that match everything.
  */
 export function routeOf(c: Context): string {
+  // Walk Hono's match result directly without allocating the mapped array `matchedRoutes(c)` creates on every request.
+  const matches = honoRawMatches(c.req);
+  if (matches) {
+    if (matches.length === 0) return "";
+    if (typeof matches[0]?.[0]?.[1]?.path === "string") {
+      for (let i = matches.length - 1; i >= 0; i--) {
+        const route = matches[i]?.[0]?.[1];
+        if (route && route.method !== "ALL" && typeof route.path === "string" && !route.path.endsWith("*")) {
+          return route.path;
+        }
+      }
+      const index = c.req.routeIndex;
+      const entry = index >= 0 ? matches[index] : matches[matches.length + index];
+      return entry?.[0]?.[1]?.path ?? "";
+    }
+  }
   const routes = matchedRoutes(c);
   for (let i = routes.length - 1; i >= 0; i--) {
     const route = routes[i];
