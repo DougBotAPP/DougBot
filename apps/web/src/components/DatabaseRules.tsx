@@ -7,6 +7,8 @@ import { useTranslation } from "react-i18next";
 import { AddressList } from "@/components/AddressList";
 import { useOrg } from "@/components/org-context";
 
+const EMPTY_SUGGESTIONS: string[] = [];
+
 /**
  * The rules for one database (ADR 0039), in the email rules' shape: tables
  * (none = all), hidden columns, a daily cap and the time limit per query.
@@ -28,9 +30,10 @@ export function DatabaseRulesPanel({
   const { org } = useOrg();
   const connectionId = connection.id;
   const whole = connection.wholeServer;
-  const tables = useDatabaseTables(org.id, connectionId);
-  const names = useServerDatabases(org.id, connectionId, whole);
   const [some, setSome] = useState((policy.databases?.length ?? 0) > 0);
+  const tables = useDatabaseTables(org.id, connectionId);
+  const names = useServerDatabases(org.id, connectionId, whole && some);
+  const selectedTables = new Set(policy.tables);
   const set = (next: Partial<DatabasePolicy>) => onChange({ ...policy, ...next });
   const id = (name: string) => `db-${name}-${connectionId}`;
   const numberOrNull = (v: string) => {
@@ -67,7 +70,7 @@ export function DatabaseRulesPanel({
                 onChange={(databases) => set({ databases })}
                 disabled={disabled}
                 split={splitDatabaseNames}
-                suggestions={names.data}
+                suggestions={names.data ?? EMPTY_SUGGESTIONS}
                 clearable
                 inputMode="text"
                 placeholder={t("database.rule.databasePlaceholder")}
@@ -87,16 +90,19 @@ export function DatabaseRulesPanel({
           ) : (
             <div className="newag__pills">
               {(tables.data ?? []).map((table) => {
-                const names = tableRuleNames(table.schema, table.name);
-                const name = names[0] ?? "";
-                const others = policy.tables.filter((x) => !names.includes(x));
+                const ruleNames = tableRuleNames(table.schema, table.name);
+                const name = ruleNames[0] ?? "";
+                const checked = ruleNames.some((n) => selectedTables.has(n));
                 return (
                   <CheckboxPill
                     key={name}
                     id={id(`table-${name}`)}
                     disabled={disabled}
-                    checked={others.length < policy.tables.length}
-                    onCheckedChange={(on) => set({ tables: on ? [...others, name] : others })}
+                    checked={checked}
+                    onCheckedChange={(on) => {
+                      const others = policy.tables.filter((x) => !ruleNames.includes(x));
+                      set({ tables: on ? [...others, name] : others });
+                    }}
                   >
                     {table.schema === "public" ? table.name : `${table.schema}.${table.name}`}
                   </CheckboxPill>

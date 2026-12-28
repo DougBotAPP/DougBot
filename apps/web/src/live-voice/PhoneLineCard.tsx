@@ -24,7 +24,7 @@ import {
   Segmented,
   Switch,
 } from "@dougbot/ui";
-import { useId, useState } from "react";
+import { useEffect, useId, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useOrg } from "@/components/org-context";
 import { CreditsLink } from "@/components/wallet/wallet-links";
@@ -48,7 +48,6 @@ export function PhoneLineCard() {
   const { org } = useOrg();
   const view = usePhoneLine(org.id).data;
   const save = useSavePhoneLine(org.id);
-  const remove = useRemovePhoneLine(org.id);
   const setEngine = useSetPhoneEngine(org.id);
   const callerId = usePhoneCallerId(org.id, Boolean(view && view.state === "ok")).data;
   const verify = useVerifyCallerId(org.id);
@@ -98,7 +97,7 @@ export function PhoneLineCard() {
     });
   };
 
-  const form = (
+  const form = open ? (
     <form
       className="jev-ready"
       style={{ width: "100%", minWidth: 0 }}
@@ -147,7 +146,7 @@ export function PhoneLineCard() {
         </Button>
       </span>
     </form>
-  );
+  ) : null;
 
   const showCallerIdRow = on && (supportsCallerId || callerId?.verified || callerId?.pending);
 
@@ -373,25 +372,43 @@ export function PhoneLineCard() {
         {open && <div className="ac-list__row jev__body">{form}</div>}
       </List>
       {view.editable && (view.mine || open) && <CardFooter>{t("liveVoice.phoneLine.footer")}</CardFooter>}
-      <Dialog
-        open={removing}
-        onOpenChange={setRemoving}
-        title={t("liveVoice.phoneLine.removeTitle")}
-        description={t("liveVoice.phoneLine.removeText")}
-        closeLabel={t("common.close")}
-        width={440}
-      >
-        <DialogFooter>
-          <Button onClick={() => setRemoving(false)}>{t("common.cancel")}</Button>
-          <Button
-            variant="danger"
-            loading={remove.isPending}
-            onClick={() => remove.mutate(undefined, { onSuccess: () => setRemoving(false) })}
-          >
-            {t("settings.remove")}
-          </Button>
-        </DialogFooter>
-      </Dialog>
+      <RemovePhoneLineDialog open={removing} onOpenChange={setRemoving} />
     </Card>
+  );
+}
+
+function RemovePhoneLineDialog(props: { open: boolean; onOpenChange: (open: boolean) => void }) {
+  const [everOpened, setEverOpened] = useState(false);
+  useEffect(() => {
+    if (props.open) setEverOpened(true);
+  }, [props.open]);
+  if (!everOpened && !props.open) return null;
+  return <RemovePhoneLineDialogInner {...props} />;
+}
+
+function RemovePhoneLineDialogInner({ open, onOpenChange }: { open: boolean; onOpenChange: (open: boolean) => void }) {
+  const { t } = useTranslation();
+  const { org } = useOrg();
+  const remove = useRemovePhoneLine(org.id);
+  return (
+    <Dialog
+      open={open}
+      onOpenChange={onOpenChange}
+      title={t("liveVoice.phoneLine.removeTitle")}
+      description={t("liveVoice.phoneLine.removeText")}
+      closeLabel={t("common.close")}
+      width={440}
+    >
+      <DialogFooter>
+        <Button onClick={() => onOpenChange(false)}>{t("common.cancel")}</Button>
+        <Button
+          variant="danger"
+          loading={remove.isPending}
+          onClick={() => remove.mutate(undefined, { onSuccess: () => onOpenChange(false) })}
+        >
+          {t("settings.remove")}
+        </Button>
+      </DialogFooter>
+    </Dialog>
   );
 }

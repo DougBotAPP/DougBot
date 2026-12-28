@@ -1,7 +1,9 @@
-import { useMembers, useRoles } from "@dougbot/client";
+import { membersQuery, rolesQuery } from "@dougbot/client";
 import { isSolo, keeperKey, keeperName, othersHere } from "@dougbot/client/lib/personal-view";
 import { isPersonal } from "@dougbot/client/lib/workspace-mode";
+import { useQuery } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
+import { useApi } from "@/api/context";
 import { useOrg } from "@/components/org-context";
 
 /**
@@ -11,9 +13,10 @@ import { useOrg } from "@/components/org-context";
  */
 export function usePersonalView() {
   const { org, me } = useOrg();
-  const members = useMembers(org.id);
+  const api = useApi();
   const personal = isPersonal(org);
-  const others = members.data ? othersHere(members.data, me.user.id) : undefined;
+  const members = useQuery({ ...membersQuery(api, org.id), enabled: personal });
+  const others = personal && members.data ? othersHere(members.data, me.user.id) : undefined;
   return { personal, others, solo: isSolo(org, others) };
 }
 
@@ -23,9 +26,11 @@ export function usePersonalView() {
  */
 export function useKeeperName(): string | null {
   const { org, me } = useOrg();
-  const members = useMembers(org.id);
-  const roles = useRoles(org.id);
-  if (!isPersonal(org) || !members.data) return null;
+  const api = useApi();
+  const personal = isPersonal(org);
+  const members = useQuery({ ...membersQuery(api, org.id), enabled: personal });
+  const roles = useQuery({ ...rolesQuery(api, org.id), enabled: personal });
+  if (!personal || !members.data) return null;
   return keeperName(members.data, me.user.id, roles.data?.roles ?? []);
 }
 

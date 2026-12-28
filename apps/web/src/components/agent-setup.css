@@ -69,6 +69,7 @@
 /* One step, a MediaRow (the kit's `.ac-mediarow`): its icon (a check once done) in the face's place, what it is on the
    name's line with its button at the end, what the agent says of it under them. */
 .setup-row {
+  position: relative;
   padding: var(--row-py) 16px;
   border-top: 1px solid var(--line);
 }
@@ -87,6 +88,15 @@
 }
 .setup-row[data-new] {
   animation: setup-row-pop 0.45s var(--spring) both;
+}
+.setup-row[data-new]::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: color-mix(in srgb, var(--ok) 8%, transparent);
+  pointer-events: none;
+  animation: setup-row-flash 0.45s var(--spring) both;
 }
 .setup-row__check {
   border-radius: 50%;
@@ -171,16 +181,26 @@ html:not([data-pointer]) .setup-row__link:focus-visible {
 @keyframes setup-row-pop {
   from {
     transform: scale(0.98);
-    background: color-mix(in srgb, var(--ok) 8%, transparent);
   }
   to {
     transform: none;
-    background: transparent;
+  }
+}
+@keyframes setup-row-flash {
+  from {
+    opacity: 1;
+  }
+  to {
+    opacity: 0;
   }
 }
 @media (prefers-reduced-motion: reduce) {
-  .setup-row[data-new] {
+  .setup-row[data-new],
+  .setup-row[data-new]::before {
     animation: none;
+  }
+  .setup-row[data-new]::before {
+    opacity: 0;
   }
 }
 

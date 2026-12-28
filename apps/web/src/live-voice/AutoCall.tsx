@@ -1,7 +1,9 @@
-import { useEffect, useRef, useState } from "react";
+import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import { useOrg } from "@/components/org-context";
 import { useDirectory } from "@/hooks/useDirectory";
-import { NeedsKeyDialog, useLiveVoiceActions } from "./LiveVoice";
+import { useLiveVoiceActions } from "./live-voice-context";
+
+const LazyNeedsKeyDialog = lazy(() => import("./LiveVoice").then((m) => ({ default: m.NeedsKeyDialog })));
 
 /**
  * A live call with an agent asked for from elsewhere (Doug Central's "Voz ao vivo", docs/adr/doug-0212-doug-central.md,
@@ -29,5 +31,9 @@ export function AutoCall({
     onStarted();
   }, [live, agentId, channelId, onStarted]);
   if (!needsKey) return null;
-  return <NeedsKeyDialog name={name} onClose={() => setNeedsKey(false)} />;
+  return (
+    <Suspense fallback={null}>
+      <LazyNeedsKeyDialog name={name} onClose={() => setNeedsKey(false)} />
+    </Suspense>
+  );
 }

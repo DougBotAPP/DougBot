@@ -28,7 +28,7 @@ import {
   Switch,
 } from "@dougbot/ui";
 
-import type { ReactNode } from "react";
+import { type ReactNode, useMemo } from "react";
 import { useTranslation } from "react-i18next";
 import { AgentAvatar } from "@/components/AgentAvatar";
 import { useOrg } from "@/components/org-context";
@@ -145,7 +145,8 @@ export function ChatLookSettings() {
   const save = (patch: Parameters<typeof set.mutate>[0]) =>
     set.mutate(patch, { onError: () => toast.show(t("settings.account.activityFailed")) });
   const mine = agentGradient("sky")[1];
-  const lookOf = (s: ChatStyle) => ({ style: s, tone, mine, names: true, faces: facesShown(s, false) });
+  const faces = facesShown(style, false);
+  const messageLook = useMemo(() => ({ style, tone, mine, names: true, faces }), [style, tone, mine, faces]);
   const talk: Line[] = [
     { who: "me", text: t("settings.account.chat.sample.ask"), time: "14:30" },
     { who: "agent", text: t("settings.account.chat.sample.answer"), time: "14:31" },
@@ -212,8 +213,8 @@ export function ChatLookSettings() {
               title: sizes[s],
             }))}
           />
-          <MessageLookContext.Provider value={lookOf(style)}>
-            <Mini className="chat-look__mini--real" look={style} size={textSize} faces={facesShown(style, false)}>
+          <MessageLookContext.Provider value={messageLook}>
+            <Mini className="chat-look__mini--real" look={style} size={textSize} faces={faces}>
               <SampleRows lines={talk.slice(0, 2)} />
             </Mini>
           </MessageLookContext.Provider>
@@ -228,19 +229,14 @@ export function ChatLookSettings() {
             value={openAt}
             onValueChange={(v: ChatOpenAt) => save({ openAt: v })}
           >
-            <MessageLookContext.Provider value={lookOf(style)}>
+            <MessageLookContext.Provider value={messageLook}>
               <Choice
                 id="chat-look-read"
                 value="read"
                 checked={openAt === "read"}
                 title={t("settings.account.chat.openRead")}
               >
-                <Mini
-                  className="chat-look__mini--read"
-                  look={style}
-                  size={DEFAULT_TEXT_SIZE}
-                  faces={facesShown(style, false)}
-                >
+                <Mini className="chat-look__mini--read" look={style} size={DEFAULT_TEXT_SIZE} faces={faces}>
                   <SampleRows lines={before.slice(1)} />
                   <div className="channel__unread">{t("channel.unreadDivider")}</div>
                   <SampleRows lines={fresh} />
@@ -255,12 +251,7 @@ export function ChatLookSettings() {
                 checked={openAt === "latest"}
                 title={t("settings.account.chat.openLatest")}
               >
-                <Mini
-                  className="chat-look__mini--end"
-                  look={style}
-                  size={DEFAULT_TEXT_SIZE}
-                  faces={facesShown(style, false)}
-                >
+                <Mini className="chat-look__mini--end" look={style} size={DEFAULT_TEXT_SIZE} faces={faces}>
                   <SampleRows lines={fresh} />
                 </Mini>
                 <span className="chat-look__composer" aria-hidden="true">

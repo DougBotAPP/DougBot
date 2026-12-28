@@ -34,13 +34,15 @@ export function WhatsAppCrmPanel({
   const { org } = useOrg();
   const toast = useToast();
   const crmQuery = useWhatsAppCrm(org.id, chatId);
-  const contactsQuery = useCrmContacts(org.id, { limit: 100 });
+  const ctx = crmQuery.data;
+  const contact = ctx?.contact ?? null;
+  const contactsQuery = useCrmContacts(org.id, { limit: 100 }, crmQuery.isSuccess && !contact);
   const link = useLinkWhatsAppContact(org.id);
   const createContact = useCreateCrmContact(org.id);
-  const boardsQuery = useKanbanBoards(org.id);
+  const boardsQuery = useKanbanBoards(org.id, Boolean(contact));
   const boards = boardsQuery.data ?? [];
   const [boardId, setBoardId] = useState<string>("");
-  const chosenBoardId = boardId || boards.find((b) => b.kind === "crm")?.id || boards[0]?.id || "";
+  const chosenBoardId = contact ? boardId || boards.find((b) => b.kind === "crm")?.id || boards[0]?.id || "" : "";
   const boardQuery = useKanbanBoard(org.id, chosenBoardId || null);
   const lists = boardQuery.data?.lists ?? [];
   const [listId, setListId] = useState<string>("");
@@ -48,9 +50,7 @@ export function WhatsAppCrmPanel({
   const [dealTitle, setDealTitle] = useState("");
   const createCard = useCreateKanbanCard(org.id, chosenBoardId);
 
-  const ctx = crmQuery.data;
   const fallbackJid = ctx?.chat.jid || (fallbackPhone ? `${fallbackPhone}@s.whatsapp.net` : "");
-  const contact = ctx?.contact ?? null;
   const suggested = ctx?.suggestedContacts ?? [];
   const allContacts = contactsQuery.data?.contacts ?? [];
   const [pickId, setPickId] = useState("");

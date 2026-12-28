@@ -1,5 +1,5 @@
 import type { Artifact, LiveKind } from "@dougbot/client";
-import { useDriveFolders, useDuplicateLiveFile, useRenameLiveFile } from "@dougbot/client";
+import { keys, useDuplicateLiveFile, useRenameLiveFile } from "@dougbot/client";
 import { KIND_ICON } from "@dougbot/client/lib/artifacts";
 import { artifactPlace } from "@dougbot/client/lib/drive";
 import { folderChain } from "@dougbot/client/lib/drive-folders";
@@ -7,9 +7,11 @@ import { errorText } from "@dougbot/client/lib/errors";
 import { joinNames, relativeTime, whenAt } from "@dougbot/client/lib/format";
 import type { Peer } from "@dougbot/live/awareness";
 import { Button, cx, Icon, Menu, MenuItem, MenuSeparator, MenuSub, Skeleton, useDelayed } from "@dougbot/ui";
+import { useQuery } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { useApi } from "@/api/context";
 import { ActorAvatar } from "@/components/AgentAvatar";
 import { useArtifactDownload } from "@/components/artifacts/ArtifactActions";
 import { useOrg } from "@/components/org-context";
@@ -273,8 +275,13 @@ export function LiveHeader({
 function LiveCrumbs({ artifact }: { artifact: Artifact | null }) {
   const { t } = useTranslation();
   const { org } = useOrg();
+  const api = useApi();
   const dir = useDirectory(org.id);
-  const folderList = useDriveFolders(org.id);
+  const folderList = useQuery({
+    queryKey: keys.driveFolders(org.id),
+    queryFn: () => api.artifacts.folders(org.id),
+    enabled: Boolean(artifact?.folderId),
+  });
   const chain = artifact?.folderId ? folderChain(folderList.data?.folders ?? [], artifact.folderId) : [];
   const place = artifact ? artifactPlace({ ...artifact, threadId: null }) : null;
   let folder: string | null = null;

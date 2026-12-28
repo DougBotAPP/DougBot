@@ -22,7 +22,7 @@ import {
   Select,
   SettingNote,
 } from "@dougbot/ui";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { HelpLink } from "@/components/HelpLink";
 import { ErrorState, LoadingList } from "@/components/Loading";
@@ -309,16 +309,24 @@ function AppDialog({
   );
 }
 
-/** Revogar token, Novo token, Remover: each says what stops at once. */
-function ConfirmDialog({
-  confirm,
-  onClose,
-  onShown,
-}: {
+interface ConfirmDialogProps {
   confirm: Confirm | null;
   onClose: () => void;
   onShown: (name: string, out: IntegrationAppSecrets) => void;
-}) {
+}
+
+/** Revogar token, Novo token, Remover: each says what stops at once. */
+function ConfirmDialog(props: ConfirmDialogProps) {
+  const open = props.confirm !== null;
+  const [everOpened, setEverOpened] = useState(false);
+  useEffect(() => {
+    if (open) setEverOpened(true);
+  }, [open]);
+  if (!everOpened && !open) return null;
+  return <ConfirmDialogInner {...props} />;
+}
+
+function ConfirmDialogInner({ confirm, onClose, onShown }: ConfirmDialogProps) {
   const { t } = useTranslation();
   const { org } = useOrg();
   const toast = useToast();

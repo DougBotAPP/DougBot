@@ -11,7 +11,7 @@ import {
 } from "@dougbot/client";
 import { errorText } from "@dougbot/client/lib/errors";
 import { Button, Dialog, DialogBody, Field, overLimit, PixelSpinner, Segmented, Textarea } from "@dougbot/ui";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useOrg } from "@/components/org-context";
 import { useTextLimit } from "@/hooks/useTextLimit";
@@ -32,15 +32,22 @@ const MOODS: readonly PhotoMood[] = ["idle", "working", "waiting", "sleeping"];
  * Muse Images, picked as its photo, then the photo animated in each state, a light GIF each. Everything is paid from
  * the workspace's Doug Wallet, its price on the button that spends it.
  */
-export function AgentPictureStudio({
-  agent,
-  open,
-  onClose,
-}: {
+interface AgentPictureStudioProps {
   agent: { id: string; name: string; photo?: string | null; photoMoods?: Partial<Record<PhotoMood, string>> | null };
   open: boolean;
   onClose: () => void;
-}) {
+}
+
+export function AgentPictureStudio(props: AgentPictureStudioProps) {
+  const [everOpened, setEverOpened] = useState(false);
+  useEffect(() => {
+    if (props.open) setEverOpened(true);
+  }, [props.open]);
+  if (!everOpened && !props.open) return null;
+  return <AgentPictureStudioDialog {...props} />;
+}
+
+function AgentPictureStudioDialog({ agent, open, onClose }: AgentPictureStudioProps) {
   const { t, i18n } = useTranslation();
   const { org } = useOrg();
   const toast = useToast();

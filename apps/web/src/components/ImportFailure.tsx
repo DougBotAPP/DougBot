@@ -1,14 +1,18 @@
-import { useCatalog } from "@dougbot/client";
+import { keys } from "@dougbot/client";
 import { can } from "@dougbot/client/lib/permissions";
 import { hiddenRepoOf } from "@dougbot/client/lib/skills";
 import { Alert, Button } from "@dougbot/ui";
-import { useState } from "react";
+import { useQuery } from "@tanstack/react-query";
+import { lazy, Suspense, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { useApi } from "@/api/context";
 import { failedOffline } from "@/chat/offline";
-import { ConnectFlow, type FlowState } from "@/components/ConnectFlow";
+import type { FlowState } from "@/components/ConnectFlow";
 import { ConnectorIcon } from "@/components/connector-icon";
 import { useOrgIfAny } from "@/components/org-context";
 import { type ImportFailure, importFailureText, retryable } from "@/lib/import-flow";
+
+const LazyConnectFlow = lazy(() => import("@/components/ConnectFlow").then((m) => ({ default: m.ConnectFlow })));
 
 const GITHUB_MARK = { iconUrl: "/connectors/github.svg", brandColor: null };
 
@@ -20,11 +24,18 @@ const GITHUB_MARK = { iconUrl: "/connectors/github.svg", brandColor: null };
 export function ImportFailureNote({ failure, retry }: { failure: ImportFailure; retry: () => unknown }) {
   const { t, i18n } = useTranslation();
   const org = useOrgIfAny()?.org;
-  const catalog = useCatalog();
-  const [flow, setFlow] = useState<FlowState | null>(null);
-  const github = catalog.data?.connectors.find((c) => c.id === "github");
+  const api = useApi();
   const hidden = hiddenRepoOf(failure.cause);
-  const mayConnect = Boolean(org && github && can(org, "manage_connectors"));
+  const canManage = Boolean(org && hidden && can(org, "manage_connectors"));
+  const catalog = useQuery({
+    queryKey: keys.catalog,
+    queryFn: () => api.connectors.catalog(),
+    staleTime: 10 * 60_000,
+    enabled: canManage,
+  });
+  const [flow, setFlow] = useState<FlowState | null>(null);
+  const github = canManage ? catalog.data?.connectors.find((c) => c.id === "github") : undefined;
+  const mayConnect = Boolean(canManage && github);
   return (
     <div className="imp-failure">
       <Alert tone={hidden ? "neutral" : undefined}>
@@ -41,17 +52,19 @@ export function ImportFailureNote({ failure, retry }: { failure: ImportFailure; 
           {t("common.retry")}
         </Button>
       )}
-      {org && (
-        <ConnectFlow
-          flow={flow}
-          returnTo={`${window.location.pathname}${window.location.search}`}
-          onChange={(next) => {
-            // Connected without leaving the page (a token): the link again, behind the steps that follow.
-            if (flow?.step === 0) void retry();
-            setFlow(next);
-          }}
-          onClose={() => setFlow(null)}
-        />
+      {org && flow && (
+        <Suspense fallback={null}>
+          <LazyConnectFlow
+            flow={flow}
+            returnTo={`${window.location.pathname}${window.location.search}`}
+            onChange={(next) => {
+              // Connected without leaving the page (a token): the link again, behind the steps that follow.
+              if (flow.step === 0) void retry();
+              setFlow(next);
+            }}
+            onClose={() => setFlow(null)}
+          />
+        </Suspense>
       )}
     </div>
   );

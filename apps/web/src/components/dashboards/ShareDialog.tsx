@@ -11,6 +11,16 @@ import { useToast } from "@/lib/toast";
 import { AudienceFields, adminOf, audienceReady, type BoardAudience, roleNames, useCustomRoles } from "./parts";
 import "@/pages/dashboards.css";
 
+const collators = new Map<string, Intl.Collator>();
+function collatorFor(locale: string): Intl.Collator {
+  let c = collators.get(locale);
+  if (!c) {
+    c = new Intl.Collator(locale);
+    collators.set(locale, c);
+  }
+  return c;
+}
+
 /** A board's own address, for "Copy link". */
 export const dashboardUrl = (orgId: string, dashboardId: string) =>
   `${window.location.origin}/org/${orgId}/dashboards/${dashboardId}`;
@@ -45,7 +55,7 @@ export function ShareDashboardDialog({
 }
 
 function ShareBody({ board, onClose }: { board: DashboardSummary; onClose: () => void }) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const { org, me } = useOrg();
   const toast = useToast();
   const roles = useCustomRoles(org.id);
@@ -57,8 +67,9 @@ function ShareBody({ board, onClose }: { board: DashboardSummary; onClose: () =>
     editPolicy: board.editPolicy,
     editRoleIds: board.editRoleIds ?? [],
   });
+  const compare = collatorFor(i18n.language).compare;
   const people = [...(members.data ?? [])].sort(
-    (a, b) => Number(b.userId === me.user.id) - Number(a.userId === me.user.id) || a.name.localeCompare(b.name),
+    (a, b) => Number(b.userId === me.user.id) - Number(a.userId === me.user.id) || compare(a.name, b.name),
   );
   const save = () =>
     share.mutate(

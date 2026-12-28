@@ -1,7 +1,7 @@
 import { buildBoardFromTemplate, KANBAN_TEMPLATES, type KanbanTemplate, useCreateKanbanBoard } from "@dougbot/client";
 import { Button, Dialog, DialogBody, DialogFooter, Field, Input } from "@dougbot/ui";
 import { useNavigate } from "@tanstack/react-router";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useOrg } from "@/components/org-context";
 import { useKanbanFailed } from "./parts";
@@ -11,7 +11,16 @@ import { useKanbanFailed } from "./parts";
  * week, an action board, a content calendar, a blank one). The lists and labels go in the person's own language, so
  * the server only keeps the words; the new board opens at once.
  */
-export function NewBoardDialog({ open, onClose }: { open: boolean; onClose: () => void }) {
+export function NewBoardDialog(props: { open: boolean; onClose: () => void }) {
+  const [everOpened, setEverOpened] = useState(false);
+  useEffect(() => {
+    if (props.open) setEverOpened(true);
+  }, [props.open]);
+  if (!everOpened && !props.open) return null;
+  return <NewBoardDialogInner {...props} />;
+}
+
+function NewBoardDialogInner({ open, onClose }: { open: boolean; onClose: () => void }) {
   const { t } = useTranslation();
   const { org } = useOrg();
   const navigate = useNavigate();
