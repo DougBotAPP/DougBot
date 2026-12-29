@@ -50,19 +50,24 @@ export interface DocPresenceOptions {
   broadcast: boolean;
 }
 
+const blocksByIdCache = new WeakMap<PMNode, ReadonlyMap<string, { node: PMNode; pos: number }>>();
+
 /** The top-level blocks by id, with where each starts. */
-function blocksById(doc: PMNode): Map<string, { node: PMNode; pos: number }> {
+export function blocksById(doc: PMNode): ReadonlyMap<string, { node: PMNode; pos: number }> {
+  const cached = blocksByIdCache.get(doc);
+  if (cached) return cached;
   const map = new Map<string, { node: PMNode; pos: number }>();
   doc.forEach((node, pos) => {
     const id = node.attrs.id;
     if (typeof id === "string") map.set(id, { node, pos });
   });
+  blocksByIdCache.set(doc, map);
   return map;
 }
 
 function decorations(state: EditorState, options: DocPresenceOptions): DecorationSet {
   const { awareness, look } = options;
-  let blocks: Map<string, { node: PMNode; pos: number }> | null = null;
+  let blocks: ReadonlyMap<string, { node: PMNode; pos: number }> | null = null;
   return peerDecorations(state, awareness, (peer, clientId, drawCursor, found) => {
     const seen = look(peer.user);
     if (!seen) return;

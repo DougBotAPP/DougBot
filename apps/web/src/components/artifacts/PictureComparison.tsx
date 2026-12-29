@@ -98,6 +98,7 @@ function Print({
     <img
       src={src}
       alt={alt}
+      decoding="async"
       style={style}
       onLoad={({ currentTarget: img }) => onSize(img.naturalWidth, img.naturalHeight)}
       onError={() => setFailed(true)}
