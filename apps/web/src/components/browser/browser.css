@@ -922,24 +922,32 @@ html:not([data-pointer]) .brw-kc:focus-visible {
   box-shadow: var(--e1);
   color: var(--ink2);
   font-size: 11px;
+}
+.brw-step__shot::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  border-radius: inherit;
+  box-shadow: inset 0 0 0 2px var(--accent, var(--mac-accent));
+  opacity: 0;
+  pointer-events: none;
   animation: brw-step-lit 4.2s infinite;
 }
-.brw-step:nth-child(2) .brw-step__shot {
+.brw-step:nth-child(2) .brw-step__shot::after {
   animation-delay: 1.4s;
 }
-.brw-step:nth-child(3) .brw-step__shot {
+.brw-step:nth-child(3) .brw-step__shot::after {
   animation-delay: 2.8s;
 }
 @keyframes brw-step-lit {
   0%,
   33% {
-    box-shadow:
-      0 0 0 2px var(--accent, var(--mac-accent)),
-      var(--e1);
+    opacity: 1;
   }
   34%,
   100% {
-    box-shadow: var(--e1);
+    opacity: 0;
   }
 }
 .brw-mbar {
@@ -1029,6 +1037,7 @@ html:not([data-pointer]) .brw-kc:focus-visible {
   position: relative;
   width: 22px;
   height: 13px;
+  overflow: hidden;
   border-radius: 99px;
   background: color-mix(in srgb, var(--ink) 18%, transparent);
 }
@@ -1037,6 +1046,7 @@ html:not([data-pointer]) .brw-kc:focus-visible {
   position: absolute;
   top: 2px;
   left: 2px;
+  z-index: 1;
   width: 9px;
   height: 9px;
   border-radius: 50%;
@@ -1048,7 +1058,13 @@ html:not([data-pointer]) .brw-kc:focus-visible {
 .brw-mwin__row i[data-on]::after {
   transform: translateX(9px);
 }
-.brw-mwin__row i[data-flip] {
+.brw-mwin__row i[data-flip]::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: var(--success);
+  opacity: 0;
   animation: brw-flip 3s infinite;
 }
 .brw-mwin__row i[data-flip]::after {
@@ -1057,11 +1073,11 @@ html:not([data-pointer]) .brw-kc:focus-visible {
 @keyframes brw-flip {
   0%,
   40% {
-    background: color-mix(in srgb, var(--ink) 18%, transparent);
+    opacity: 0;
   }
   55%,
   100% {
-    background: var(--success);
+    opacity: 1;
   }
 }
 @keyframes brw-flip-knob {
@@ -1092,8 +1108,8 @@ html:not([data-pointer]) .brw-kc:focus-visible {
   }
 }
 @media (prefers-reduced-motion: reduce) {
-  .brw-step__shot,
-  .brw-mwin__row i[data-flip],
+  .brw-step__shot::after,
+  .brw-mwin__row i[data-flip]::before,
   .brw-mwin__row i[data-flip]::after,
   .brw-skel i {
     animation: none;
@@ -1332,22 +1348,31 @@ html:not([data-pointer]) .brw-trail__ext:focus-visible {
 /* The page always in view; the frame's top says where it is and what it does now (its steps on hover);
    Assumir, Parar and full screen show over the page on hover. In control, the frame turns graphite. */
 .brw-ac.brw-mf {
+  position: relative;
   max-width: 640px;
   padding: 0 5px 5px;
   border-radius: 18px;
   overflow: visible;
   box-shadow: none;
   background: linear-gradient(135deg, var(--mf-a), var(--mf-b));
-  background-size: 200% 200%;
 }
 .brw-ac.brw-mf.is-working {
-  animation:
-    brw-grow-in 0.24s var(--out),
-    brw-mf-sheen 6s ease-in-out infinite;
+  animation: brw-grow-in 0.24s var(--out);
+}
+.brw-ac.brw-mf.is-working::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  border-radius: inherit;
+  background: linear-gradient(315deg, var(--mf-a), var(--mf-b));
+  opacity: 0;
+  pointer-events: none;
+  animation: brw-mf-sheen 6s ease-in-out infinite;
 }
 @keyframes brw-mf-sheen {
   50% {
-    background-position: 100% 100%;
+    opacity: 1;
   }
 }
 .brw-ac.brw-mf.is-control {
@@ -1602,7 +1627,8 @@ html:not([data-pointer]) .brw-mf__now:focus-visible .brw-mf__hist {
 }
 @media (prefers-reduced-motion: reduce) {
   .brw-ac,
-  .brw-ac.brw-mf.is-working {
+  .brw-ac.brw-mf.is-working,
+  .brw-ac.brw-mf.is-working::before {
     animation: none;
   }
 }

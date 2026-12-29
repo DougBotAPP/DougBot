@@ -41,10 +41,19 @@ type Kept = { height?: number; open?: boolean; sent?: { text: string; at: string
  * What stays when a frame goes away (scrolled out, opened big). Its state is everyone's and lives on the server
  * (`useSharedBlock`); this is only how tall it was, whether it was shown whole and what this person sent from it.
  */
+const MAX_KEPT_BLOCKS = 500;
 const kept = new Map<string, Kept>();
 const keptOf = (key: string): Kept => {
   const found = kept.get(key);
-  if (found) return found;
+  if (found) {
+    kept.delete(key);
+    kept.set(key, found);
+    return found;
+  }
+  if (kept.size >= MAX_KEPT_BLOCKS) {
+    const oldest = kept.keys().next().value;
+    if (oldest !== undefined) kept.delete(oldest);
+  }
   const fresh: Kept = {};
   kept.set(key, fresh);
   return fresh;

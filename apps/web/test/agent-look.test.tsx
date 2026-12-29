@@ -75,7 +75,9 @@ describe("the agent's look", () => {
     expect((within(block).getByRole("button", { name: /Usar avatar do DougBot/ }) as HTMLButtonElement).disabled).toBe(
       true,
     );
-    expect(block.querySelector(".ac-avatar--bot .ac-bot > svg")).not.toBeNull();
+    expect(
+      block.querySelector(".ac-avatar--bot .ac-bot > svg, .ac-avatar--bot .ac-bot > img.ac-bot__img"),
+    ).not.toBeNull();
   });
 });
 

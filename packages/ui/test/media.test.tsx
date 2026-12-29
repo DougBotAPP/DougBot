@@ -158,9 +158,11 @@ describe("the agents' stickers (ADR 0091)", () => {
     const quiet = container.querySelectorAll(".ac-sticker")[1] as HTMLElement;
     expect(quiet.getAttribute("aria-hidden")).toBe("true");
     expect(quiet.querySelector(".ac-bot")?.getAttribute("data-estado")).toBe("trabalhando");
-    // No pixel agent left: every sticker is drawn by the identity's code, in SVG.
+    // No pixel agent left: every sticker is drawn by the identity's code, in SVG (static image at rest, inline while working).
     expect(container.querySelectorAll("canvas")).toHaveLength(0);
-    expect(container.querySelectorAll("svg")).toHaveLength(2);
+    expect(container.querySelectorAll("svg, img.ac-bot__img")).toHaveLength(2);
+    expect(named.querySelector("img.ac-bot__img")?.getAttribute("src")).toMatch(/^data:image\/svg\+xml/);
+    expect(quiet.querySelector("svg")).not.toBeNull();
   });
 
   test.skipIf(!PIXEL_ART)(

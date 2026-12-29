@@ -260,7 +260,17 @@ export type RequestAnswer = {
  * How tall each waiting card last stood, by request: the card that takes its place once answered (often another
  * component instance, its caller's branches differ) grows or shrinks from there instead of jumping.
  */
+const MAX_WAITING_HEIGHTS = 500;
 const waitingHeights = new Map<string, number>();
+
+function rememberWaitingHeight(id: string, height: number): void {
+  if (waitingHeights.has(id)) waitingHeights.delete(id);
+  else if (waitingHeights.size >= MAX_WAITING_HEIGHTS) {
+    const oldest = waitingHeights.keys().next().value;
+    if (oldest !== undefined) waitingHeights.delete(oldest);
+  }
+  waitingHeights.set(id, height);
+}
 
 /**
  * One observer for every waiting card's height (by its root element, the request's id), not one per card: a
@@ -275,7 +285,7 @@ export function watchWaitingHeight(el: HTMLElement, id: string): () => void {
       const at = heightOf.get(entry.target);
       if (at === undefined) continue;
       const h = entry.borderBoxSize?.[0]?.blockSize ?? (entry.target as HTMLElement).offsetHeight;
-      if (h) waitingHeights.set(at, Math.round(h));
+      if (h) rememberWaitingHeight(at, Math.round(h));
     }
   });
   heightOf.set(el, id);

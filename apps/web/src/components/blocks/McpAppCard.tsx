@@ -29,7 +29,17 @@ import { useNearScreen } from "./near-screen";
 import "./blocks.css";
 
 /** How tall each view was last, so a frame that comes back never moves the conversation. */
+const MAX_MCP_APP_HEIGHTS = 500;
 const heights = new Map<string, number>();
+
+function rememberHeight(key: string, height: number): void {
+  if (heights.has(key)) heights.delete(key);
+  else if (heights.size >= MAX_MCP_APP_HEIGHTS) {
+    const oldest = heights.keys().next().value;
+    if (oldest !== undefined) heights.delete(oldest);
+  }
+  heights.set(key, height);
+}
 
 type Proposal = { type: "message"; text: string; at: number } | { type: "link"; url: string; at: number };
 
@@ -219,7 +229,7 @@ export function McpAppView({
 
   const onEvent = (event: McpAppEvent, byPerson: boolean) => {
     if (event.type === "height") {
-      heights.set(blockKey, event.height);
+      rememberHeight(blockKey, event.height);
       setHeight(event.height);
     }
     if (event.type === "link") propose({ type: "link", url: event.url, at: 0 });

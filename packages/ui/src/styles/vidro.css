@@ -1423,20 +1423,24 @@ button.vd-fold {
 }
 /* A count still on its way: a quiet bar the number's height, never "0" (the same shimmer as the pane's file). */
 .vd-widget__big--wait {
+  position: relative;
   display: block;
   width: 72px;
   height: 37px;
+  overflow: hidden;
   border-radius: 10px;
-  background: linear-gradient(
-    90deg,
-    var(--vd-pill-tint),
-    color-mix(in srgb, var(--vd-ink) 8%, transparent),
-    var(--vd-pill-tint)
-  );
-  background-size: 200% 100%;
+  background: var(--vd-pill-tint);
+}
+.vd-widget__big--wait::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(90deg, transparent, color-mix(in srgb, var(--vd-ink) 8%, transparent), transparent);
+  transform: translateX(-100%);
+  pointer-events: none;
 }
 @media (prefers-reduced-motion: no-preference) {
-  .vd-widget__big--wait {
+  .vd-widget__big--wait::after {
     animation: vd-wait 1.6s ease-in-out infinite;
   }
 }
@@ -3557,24 +3561,28 @@ html:not([data-pointer]) .vd-tabbar.ac-tabbar .ac-tabbar__item:focus-visible {
 }
 /* Before the file arrives: a quiet block the size of the sheet, never a black box. */
 .vd-runscreen__wait {
+  position: relative;
   display: block;
   height: 96px;
-  background: linear-gradient(
-    90deg,
-    var(--vd-pill-tint),
-    color-mix(in srgb, var(--vd-ink) 8%, transparent),
-    var(--vd-pill-tint)
-  );
-  background-size: 200% 100%;
+  overflow: hidden;
+  background: var(--vd-pill-tint);
+}
+.vd-runscreen__wait::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(90deg, transparent, color-mix(in srgb, var(--vd-ink) 8%, transparent), transparent);
+  transform: translateX(-100%);
+  pointer-events: none;
 }
 @media (prefers-reduced-motion: no-preference) {
-  .vd-runscreen__wait {
+  .vd-runscreen__wait::after {
     animation: vd-wait 1.6s ease-in-out infinite;
   }
 }
 @keyframes vd-wait {
   to {
-    background-position: -200% 0;
+    transform: translateX(100%);
   }
 }
 

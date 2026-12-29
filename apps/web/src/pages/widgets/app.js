@@ -145,6 +145,8 @@ export function mountWidgets(root, { orgId, userId, locale, logo, onView }) {
     booted: false,
     syncing: false,
     retryTimer: null,
+    cacheTimer: null,
+    cacheDirty: false,
     retryAttempts: 0,
     cacheCorrupt: false,
     pollTimer: null,
@@ -928,18 +930,35 @@ export function mountWidgets(root, { orgId, userId, locale, logo, onView }) {
       "</div>"
     );
   }
-  function cacheState() {
-    if (signal.aborted || !HW.booted || HW.sessionExpired || !HW.orgId || !HW.userId) return;
+  const CACHE_DEBOUNCE_MS = 250;
+  let lastCachedActive = "";
+  function flushCacheState() {
+    if (HW.cacheTimer) {
+      clearTimeout(HW.cacheTimer);
+      HW.cacheTimer = null;
+    }
+    if (!HW.cacheDirty || !HW.booted || HW.sessionExpired || !HW.orgId || !HW.userId) return;
+    HW.cacheDirty = false;
     try {
+      const active = store.chat.active || "novo";
       writeJSON(hwKey("cache"), {
         at: Date.now(),
         widgets: store.widgets,
         convs: store.chat.convs,
-        active: store.chat.active,
+        active,
       });
-      writeJSON(hwKey("convs"), store.chat.convs);
-      writeJSON(hwKey("activeConv"), store.chat.active || "novo");
+      writeJSON(hwKey("activeConv"), active);
+      // Drop legacy duplicate `convs` key once consolidated into `cache` so reloads read fresh state and save ~50% storage.
+      localStorage.removeItem(hwKey("convs"));
+      lastCachedActive = active;
     } catch (_e) {}
+  }
+  function cacheState() {
+    if (signal.aborted || !HW.booted || HW.sessionExpired || !HW.orgId || !HW.userId) return;
+    HW.cacheDirty = true;
+    if (!HW.cacheTimer) {
+      HW.cacheTimer = setTimeout(flushCacheState, CACHE_DEBOUNCE_MS);
+    }
   }
 
   function queueOps(w, ops) {
@@ -1389,8 +1408,8 @@ export function mountWidgets(root, { orgId, userId, locale, logo, onView }) {
       hydrateTemplate(w);
       return w;
     });
-    let storedConvs = readJSON(`douggy:${HW.orgId}:${HW.userId}:convs`, null);
-    if (!storedConvs && cached.convs && typeof cached.convs === "object") storedConvs = cached.convs;
+    let storedConvs = cached.convs && typeof cached.convs === "object" ? cached.convs : null;
+    if (!storedConvs) storedConvs = readJSON(`douggy:${HW.orgId}:${HW.userId}:convs`, null);
     const convs = storedConvs && typeof storedConvs === "object" ? storedConvs : seedConvs();
     if (!convs.novo)
       convs.novo = {
@@ -1404,8 +1423,9 @@ export function mountWidgets(root, { orgId, userId, locale, logo, onView }) {
       };
     normalizeConvs(convs, store.widgets);
     store.chat.convs = convs;
-    const savedActiveOff = readJSON(`douggy:${HW.orgId}:${HW.userId}:activeConv`, "novo");
+    const savedActiveOff = readJSON(`douggy:${HW.orgId}:${HW.userId}:activeConv`, cached.active || "novo");
     store.chat.active = convs[savedActiveOff] ? savedActiveOff : "novo";
+    lastCachedActive = store.chat.active;
     HW.booted = true;
 
     store.lastHash = location.hash;
@@ -2780,144 +2800,212 @@ export function mountWidgets(root, { orgId, userId, locale, logo, onView }) {
     "agenda.exemplo.com · api.exemplo.com": "calendar.example.com · api.example.com",
     "api.exemplo.com": "api.example.com",
   });
+  let lastLocaleRaw;
+  let lastLocaleNorm = "en";
   function currentLocale() {
-    return normLocale(HW.locale);
-  }
-  function localized(raw) {
-    const loc = currentLocale();
-    if (loc === "pt-BR") return raw;
-    const dict = UI[loc] || {};
-    const fb = UI.en;
-    function lookup(k) {
-      const v = dict[k] != null ? dict[k] : fb[k];
-      return v != null ? v : null;
+    if (HW.locale !== lastLocaleRaw) {
+      lastLocaleRaw = HW.locale;
+      lastLocaleNorm = normLocale(HW.locale);
     }
-    const key = String(raw || "").trim();
-    const direct = lookup(key);
-    if (direct != null) return raw.replace(key, direct);
-    if (!raw) return raw;
-    // dynamic strings (versions, counters, labels and identifiers)
-    function enOrAny(re, fn) {
-      const m = key.match(re);
-      if (m) return raw.replace(key, fn(m));
+    return lastLocaleNorm;
+  }
+  const RE_VER_NOW = /^Versão (\d+) · atualizada agora$/;
+  const RE_VER_NUM = /^Versão (\d+)$/;
+  const RE_VER_SAVED = /^Versão (\d+) salva$/;
+  const RE_WINS = /^Vitórias: (\d+)$/;
+  const RE_NUM_OF_NUM = /^(\d+) de (\d+)$/;
+  const RE_NUM_OF_5 = /^(\d+) de 5$/;
+  const RE_NUM_OF_5W = /^(\d+) de 5 widgets$/;
+  const RE_NUM_OF_30Q = /^(\d+) de 30 perguntas hoje$/;
+  const RE_NUM_OF_30T = /^(\d+) de 30 hoje$/;
+  const RE_NUM_QUEUE = /^(\d+) na fila$/;
+  const RE_NUM_SEND = /^(\d+) para enviar$/;
+  const RE_NUM_ITEMS = /^(\d+) (itens|item) para pegar$/;
+  const RE_NUM_GLASSES = /^(\d+) de (\d+) copos$/;
+  const RE_IN_TIME = /^Em (\d+:\d+)$/;
+  const RE_STEP_OF = /^Passo (\d+) de (\d+)$/;
+  const RE_LOSSES = /^Derrotas: (\d+)$/;
+  const RE_SYNCING = /^Sincronizando (\d+)…$/;
+  const RE_DELETE = /^Apagar (.+)$/;
+  const RE_WIDGET_PAGE = /^Página do widget (.+)$/;
+  const RE_WIDGET_EX = /^Widget (.+) · exemplo$/;
+  const RE_WIDGET_DEL = /^Widget “(.+)” apagado · estado e versões removidos$/;
+  const RE_MOVE_UP = /^Mover (.+) para cima$/;
+  const RE_MOVE_DOWN = /^Mover (.+) para baixo$/;
+  const RE_MODEL_EX = /^Modelo de exemplo · (.+)$/;
+  const RE_MODEL_OF = /^Modelo de (.+) · (.+)$/;
+  const RE_REMOVE = /^Remover (.+)$/;
+  const RE_SIZE = /^Tamanho (.+)$/;
+  const RE_PREVIEW = /^Prévia ao vivo · ([PMG]) · tema (claro|escuro)$/;
+  const RE_PERM_GRANTED = /^Permissão concedida para (.+)$/;
+  const RE_PERM_DENIED = /^Permissão recusada · o widget fica sem os dados de (.+)$/;
+  const RE_PERM_REVOKED = /^Permissão revogada · o widget para de acessar (.+)$/;
+  const RE_V_CURRENT = /^v(\d+) atual$/;
+
+  const LOCALIZED_CACHE_MAX = 2048;
+  let localizedCacheLocale = "";
+  const localizedCache = new Map();
+
+  function lookupIn(dict, fb, k) {
+    const v = dict[k] != null ? dict[k] : fb[k];
+    return v != null ? v : null;
+  }
+
+  function matchDynamic(key, loc, dict, fb) {
+    const code = key.charCodeAt(0);
+    // Digit-leading patterns: '0'..'9'
+    if (code >= 48 && code <= 57) {
+      let m = key.match(RE_NUM_OF_NUM);
+      if (m) return `${m[1]} of ${m[2]}`;
+      m = key.match(RE_NUM_OF_5);
+      if (m) return m[1] + (loc === "en" ? " of 5" : " / 5");
+      m = key.match(RE_NUM_OF_5W);
+      if (m) return m[1] + (loc === "en" ? " of 5 widgets" : " / 5 widgets");
+      m = key.match(RE_NUM_OF_30Q);
+      if (m) return m[1] + (loc === "en" ? " of 30 questions today" : " / 30");
+      m = key.match(RE_NUM_OF_30T);
+      if (m) return m[1] + (loc === "en" ? " of 30 today" : " / 30");
+      m = key.match(RE_NUM_QUEUE);
+      if (m) return m[1] + (loc === "en" ? " queued" : "");
+      m = key.match(RE_NUM_SEND);
+      if (m) return m[1] + (loc === "en" ? " to send" : "");
+      m = key.match(RE_NUM_ITEMS);
+      if (m) return `${m[1]} ${m[1] === "1" ? "item" : "items"} to get`;
+      m = key.match(RE_NUM_GLASSES);
+      if (m) return `${m[1]} of ${m[2]} glasses`;
       return null;
     }
-    let r;
-    r = enOrAny(/^Versão (\d+) · atualizada agora$/, (_m) => lookup("Versão") || "Version");
-    if (r)
-      return r.replace(
-        key,
-        (lookup("Versão") || "Version") +
-          " " +
-          key.match(/^Versão (\d+)/)[1] +
-          " · " +
-          (loc === "en" ? "updated now" : lookup("Sincronizado") || "updated"),
-      );
-    r = enOrAny(/^(\d+) de (\d+)$/, (m) => `${m[1]} of ${m[2]}`);
-    if (r) return r;
-    r = enOrAny(/^(\d+) de 5$/, (m) => m[1] + (loc === "en" ? " of 5" : " / 5"));
-    if (r) return r;
-    r = enOrAny(/^(\d+) de 5 widgets$/, (m) => m[1] + (loc === "en" ? " of 5 widgets" : " / 5 widgets"));
-    if (r) return r;
-    r = enOrAny(/^(\d+) de 30 perguntas hoje$/, (m) => m[1] + (loc === "en" ? " of 30 questions today" : " / 30"));
-    if (r) return r;
-    r = enOrAny(/^(\d+) de 30 hoje$/, (m) => m[1] + (loc === "en" ? " of 30 today" : " / 30"));
-    if (r) return r;
-    r = enOrAny(/^(\d+) na fila$/, (m) => m[1] + (loc === "en" ? " queued" : ""));
-    if (r) return r;
-    r = enOrAny(/^(\d+) para enviar$/, (m) => m[1] + (loc === "en" ? " to send" : ""));
-    if (r) return r;
-    r = enOrAny(/^(\d+) (itens|item) para pegar$/, (m) => `${m[1]} ${m[1] === "1" ? "item" : "items"} to get`);
-    if (r) return r;
-    r = enOrAny(/^(\d+) de (\d+) copos$/, (m) => `${m[1]} of ${m[2]} glasses`);
-    if (r) return r;
-    r = enOrAny(/^Em (\d+:\d+)$/, (m) => `In ${m[1]}`);
-    if (r) return r;
-    r = enOrAny(/^Passo (\d+) de (\d+)$/, (m) => `Step ${m[1]} of ${m[2]}`);
-    if (r) return r;
-    r = enOrAny(/^Vitórias: (\d+)$/, (m) => `Wins: ${m[1]}`);
-    if (r) return r;
-    r = enOrAny(/^Derrotas: (\d+)$/, (m) => `Losses: ${m[1]}`);
-    if (r) return r;
-    r = enOrAny(/^Sincronizando (\d+)…$/, (m) => `${(loc === "en" ? "Syncing " : "") + m[1]}…`);
-    if (r) return r;
-    r = enOrAny(/^Apagar (.+)$/, (m) => `Delete ${lookup(m[1]) || m[1]}`);
-    if (r) return r;
-    r = enOrAny(/^Página do widget (.+)$/, (m) => `Widget page ${lookup(m[1]) || m[1]}`);
-    if (r) return r;
-    r = enOrAny(/^Widget (.+) · exemplo$/, (m) => `Widget ${lookup(m[1]) || m[1]} · example`);
-    if (r) return r;
-    r = enOrAny(/^Mover (.+) para cima$/, (m) => `Move ${lookup(m[1]) || m[1]} up`);
-    if (r) return r;
-    r = enOrAny(/^Mover (.+) para baixo$/, (m) => `Move ${lookup(m[1]) || m[1]} down`);
-    if (r) return r;
-    r = enOrAny(/^Remover (.+)$/, (m) => `Remove ${lookup(m[1]) || m[1]}`);
-    if (r) return r;
-    r = enOrAny(/^Tamanho (.+)$/, (m) => `Size ${lookup(m[1]) || m[1]}`);
-    if (r) return r;
-    r = enOrAny(
-      /^Prévia ao vivo · ([PMG]) · tema (claro|escuro)$/,
-      (m) => `Live preview · ${m[1]} · ${m[2] === "claro" ? "light" : "dark"} theme`,
-    );
-    if (r) return r;
-    r = enOrAny(/^v(\d+) atual$/, (m) => `v${m[1]} current`);
-    if (r) return r;
-    r = enOrAny(/^Versão (\d+)$/, (m) => `Version ${m[1]}`);
-    if (r) return r;
-    r = enOrAny(/^Versão (\d+) salva$/, (m) => `Version ${m[1]} saved`);
-    if (r) return r;
-    r = enOrAny(/^Modelo de exemplo · (.+)$/, (m) => `Example template · ${m[1]}`);
-    if (r) return r;
-    r = enOrAny(/^Modelo de (.+) · (.+)$/, (m) => `${lookup(m[1]) || m[1]} template · ${m[2]}`);
-    if (r) return r;
-    r = enOrAny(
-      /^Permissão concedida para (.+)$/,
-      (m) => (lookup("Permissão concedida para ") || "Permission granted for ") + (lookup(m[1]) || m[1]),
-    );
-    if (r) return r;
-    r = enOrAny(
-      /^Permissão recusada · o widget fica sem os dados de (.+)$/,
-      (m) =>
-        (lookup("Permissão recusada · o widget fica sem os dados de ") ||
-          "Permission declined · the widget keeps no data from ") + (lookup(m[1]) || m[1]),
-    );
-    if (r) return r;
-    r = enOrAny(
-      /^Permissão revogada · o widget para de acessar (.+)$/,
-      (m) =>
-        (lookup("Permissão revogada · o widget para de acessar ") ||
-          "Permission revoked · the widget stops accessing ") + (lookup(m[1]) || m[1]),
-    );
-    if (r) return r;
-    r = enOrAny(
-      /^Widget “(.+)” apagado · estado e versões removidos$/,
-      (m) => `Widget “${m[1]}” deleted · state and versions removed`,
-    );
-    if (r) return r;
-    return raw;
+    let m;
+    switch (code) {
+      case 86: // 'V'
+        m = key.match(RE_VER_NOW);
+        if (m) return lookupIn(dict, fb, "Versão") || "Version";
+        m = key.match(RE_WINS);
+        if (m) return `Wins: ${m[1]}`;
+        m = key.match(RE_VER_NUM);
+        if (m) return `Version ${m[1]}`;
+        m = key.match(RE_VER_SAVED);
+        if (m) return `Version ${m[1]} saved`;
+        return null;
+      case 69: // 'E'
+        m = key.match(RE_IN_TIME);
+        return m ? `In ${m[1]}` : null;
+      case 80: // 'P'
+        m = key.match(RE_STEP_OF);
+        if (m) return `Step ${m[1]} of ${m[2]}`;
+        m = key.match(RE_WIDGET_PAGE);
+        if (m) return `Widget page ${lookupIn(dict, fb, m[1]) || m[1]}`;
+        m = key.match(RE_PREVIEW);
+        if (m) return `Live preview · ${m[1]} · ${m[2] === "claro" ? "light" : "dark"} theme`;
+        m = key.match(RE_PERM_GRANTED);
+        if (m)
+          return (
+            (lookupIn(dict, fb, "Permissão concedida para ") || "Permission granted for ") +
+            (lookupIn(dict, fb, m[1]) || m[1])
+          );
+        m = key.match(RE_PERM_DENIED);
+        if (m)
+          return (
+            (lookupIn(dict, fb, "Permissão recusada · o widget fica sem os dados de ") ||
+              "Permission declined · the widget keeps no data from ") + (lookupIn(dict, fb, m[1]) || m[1])
+          );
+        m = key.match(RE_PERM_REVOKED);
+        if (m)
+          return (
+            (lookupIn(dict, fb, "Permissão revogada · o widget para de acessar ") ||
+              "Permission revoked · the widget stops accessing ") + (lookupIn(dict, fb, m[1]) || m[1])
+          );
+        return null;
+      case 68: // 'D'
+        m = key.match(RE_LOSSES);
+        return m ? `Losses: ${m[1]}` : null;
+      case 83: // 'S'
+        m = key.match(RE_SYNCING);
+        return m ? `${(loc === "en" ? "Syncing " : "") + m[1]}…` : null;
+      case 65: // 'A'
+        m = key.match(RE_DELETE);
+        return m ? `Delete ${lookupIn(dict, fb, m[1]) || m[1]}` : null;
+      case 87: // 'W'
+        m = key.match(RE_WIDGET_EX);
+        if (m) return `Widget ${lookupIn(dict, fb, m[1]) || m[1]} · example`;
+        m = key.match(RE_WIDGET_DEL);
+        if (m) return `Widget “${m[1]}” deleted · state and versions removed`;
+        return null;
+      case 77: // 'M'
+        m = key.match(RE_MOVE_UP);
+        if (m) return `Move ${lookupIn(dict, fb, m[1]) || m[1]} up`;
+        m = key.match(RE_MOVE_DOWN);
+        if (m) return `Move ${lookupIn(dict, fb, m[1]) || m[1]} down`;
+        m = key.match(RE_MODEL_EX);
+        if (m) return `Example template · ${m[1]}`;
+        m = key.match(RE_MODEL_OF);
+        if (m) return `${lookupIn(dict, fb, m[1]) || m[1]} template · ${m[2]}`;
+        return null;
+      case 82: // 'R'
+        m = key.match(RE_REMOVE);
+        return m ? `Remove ${lookupIn(dict, fb, m[1]) || m[1]}` : null;
+      case 84: // 'T'
+        m = key.match(RE_SIZE);
+        return m ? `Size ${lookupIn(dict, fb, m[1]) || m[1]}` : null;
+      case 118: // 'v'
+        m = key.match(RE_V_CURRENT);
+        return m ? `v${m[1]} current` : null;
+      default:
+        return null;
+    }
   }
+
+  function localized(raw) {
+    const loc = currentLocale();
+    if (loc === "pt-BR" || !raw) return raw;
+    if (localizedCacheLocale !== loc) {
+      localizedCacheLocale = loc;
+      localizedCache.clear();
+    }
+    const cached = localizedCache.get(raw);
+    if (cached !== undefined) return cached;
+    const dict = UI[loc] || {};
+    const fb = UI.en;
+    const key = String(raw).trim();
+    let result = raw;
+    if (key) {
+      const direct = lookupIn(dict, fb, key);
+      if (direct != null) {
+        result = raw.replace(key, direct);
+      } else {
+        const dyn = matchDynamic(key, loc, dict, fb);
+        if (dyn != null) result = raw.replace(key, dyn);
+      }
+    }
+    if (localizedCache.size >= LOCALIZED_CACHE_MAX) localizedCache.clear();
+    localizedCache.set(raw, result);
+    return result;
+  }
+  const LOCALIZE_ATTR_SELECTOR = "[placeholder],[aria-label],[title]";
+  const LOCALIZE_ATTRS = ["placeholder", "aria-label", "title"];
   function localizeDom(root) {
     if (!root || currentLocale() === "pt-BR") return;
     try {
       const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, null);
-      const nodes = [];
-      while (walker.nextNode()) nodes.push(walker.currentNode);
-      nodes.forEach((node) => {
+      while (walker.nextNode()) {
+        const node = walker.currentNode;
         const v = node.nodeValue;
-        if (!v?.trim()) return;
+        if (!v || !v.trim()) continue;
         const tr = localized(v);
         if (tr !== v) node.nodeValue = tr;
-      });
-      const attrs = ["placeholder", "aria-label", "title"];
-      root.querySelectorAll("*").forEach((el) => {
-        attrs.forEach((a) => {
+      }
+      const els = root.querySelectorAll(LOCALIZE_ATTR_SELECTOR);
+      for (let i = 0; i < els.length; i++) {
+        const el = els[i];
+        for (let j = 0; j < LOCALIZE_ATTRS.length; j++) {
+          const a = LOCALIZE_ATTRS[j];
           const val = el.getAttribute(a);
           if (val) {
             const tr = localized(val);
             if (tr !== val) el.setAttribute(a, tr);
           }
-        });
-      });
+        }
+      }
     } catch (_e) {}
   }
   function applyLocale() {
@@ -2977,11 +3065,9 @@ export function mountWidgets(root, { orgId, userId, locale, logo, onView }) {
       if (!HW.offline) {
         store.widgets = (data.widgets || []).map(mapView);
       }
-      let storedConvs = readJSON(hwKey("convs"), null);
-      if (!storedConvs || typeof storedConvs !== "object") {
-        const cachedBoot = readJSON(hwKey("cache"), null);
-        if (cachedBoot?.convs && typeof cachedBoot.convs === "object") storedConvs = cachedBoot.convs;
-      }
+      const cachedBoot = readJSON(hwKey("cache"), null);
+      let storedConvs = cachedBoot?.convs && typeof cachedBoot.convs === "object" ? cachedBoot.convs : null;
+      if (!storedConvs) storedConvs = readJSON(hwKey("convs"), null);
       const convs = storedConvs && typeof storedConvs === "object" ? storedConvs : seedConvs();
       if (!convs.novo)
         convs.novo = {
@@ -2995,12 +3081,13 @@ export function mountWidgets(root, { orgId, userId, locale, logo, onView }) {
         };
       normalizeConvs(convs, store.widgets);
       store.chat.convs = convs;
-      const savedActive = readJSON(hwKey("activeConv"), "novo");
+      const savedActive = readJSON(hwKey("activeConv"), cachedBoot?.active || "novo");
       store.chat.active = convs[savedActive] ? savedActive : "novo";
       const pendingQ = queueList();
       if (HW.cacheCorrupt) showToast("Cache local estava corrompido; recarregado do servidor.");
       if (signal.aborted) return;
       HW.booted = true;
+      cacheState();
       store.lastHash = location.hash;
       if (navigator.onLine && pendingQ.length > 0) flushQueue();
       render();
@@ -3031,8 +3118,11 @@ export function mountWidgets(root, { orgId, userId, locale, logo, onView }) {
     updateQueuedBadges();
     if (HW.booted && parseHash().path.indexOf("/editor/") !== 0) render();
   });
+  listen(window, "pagehide", flushCacheState);
+  listen(window, "beforeunload", flushCacheState);
   listen(document, "visibilitychange", () => {
-    if (!document.hidden && HW.booted && navigator.onLine) {
+    if (document.hidden) flushCacheState();
+    else if (HW.booted && navigator.onLine) {
       flushQueue();
       reconcileFromServer(true);
     }
@@ -5751,6 +5841,7 @@ export function mountWidgets(root, { orgId, userId, locale, logo, onView }) {
 
   function startCreation(conv, reqType) {
     conv.pending = { type: "phone", reqType: reqType };
+    cacheState();
     store.scrollChat = true;
     store.focusAfterRender = '[data-act="quick-phone"]';
     render();
@@ -5766,6 +5857,7 @@ export function mountWidgets(root, { orgId, userId, locale, logo, onView }) {
     });
     conv.pending = null;
     conv.building = { reqType: reqType, platform: platform, step: 0 };
+    cacheState();
     store.scrollChat = true;
     render();
     scrollChatToBottom();
@@ -5774,6 +5866,7 @@ export function mountWidgets(root, { orgId, userId, locale, logo, onView }) {
     store.buildTimer1 = setTimeout(() => {
       if (!conv.building) return;
       conv.building.step = 1;
+      cacheState();
       render();
       scrollChatToBottom();
       store.buildTimer2 = setTimeout(() => {
@@ -5788,6 +5881,7 @@ export function mountWidgets(root, { orgId, userId, locale, logo, onView }) {
     conv.building = null;
     if (store.widgets.length >= 5) {
       conv.msgs.push({ role: "bot", type: "limit", reqType: b.reqType });
+      cacheState();
       store.scrollChat = true;
       render();
       scrollChatToBottom();
@@ -5795,11 +5889,13 @@ export function mountWidgets(root, { orgId, userId, locale, logo, onView }) {
     }
     if (!navigator.onLine || HW.offline) {
       conv.msgs.push({ role: "bot", type: "text", text: "Sem internet: criar um widget precisa de conexão." });
+      cacheState();
       store.scrollChat = true;
       render();
       scrollChatToBottom();
       return;
     }
+    cacheState();
     store.scrollChat = true;
     render();
     scrollChatToBottom();
@@ -5835,6 +5931,7 @@ export function mountWidgets(root, { orgId, userId, locale, logo, onView }) {
             ? "Sem internet: criar um widget precisa de conexão."
             : `Não foi possível criar o widget: ${e.message || "erro"}`,
         });
+      cacheState();
       store.scrollChat = true;
       render();
       scrollChatToBottom();
@@ -5919,11 +6016,13 @@ export function mountWidgets(root, { orgId, userId, locale, logo, onView }) {
     store.scrollChat = true;
     if (!navigator.onLine || HW.offline) {
       conv.msgs.push({ role: "bot", type: "text", text: "Sem internet: criar um widget precisa de conexão." });
+      cacheState();
       render();
       scrollChatToBottom();
       return;
     }
     conv.agentBusy = true;
+    cacheState();
     render();
     scrollChatToBottom();
     try {
@@ -5937,6 +6036,7 @@ export function mountWidgets(root, { orgId, userId, locale, logo, onView }) {
             type: "text",
             text: "Nenhum agente com IA disponível neste workspace. Conecte uma IA a um agente e tente de novo.",
           });
+          cacheState();
           showToast("Nenhum agente com IA disponível");
           render();
           scrollChatToBottom();
@@ -5946,6 +6046,7 @@ export function mountWidgets(root, { orgId, userId, locale, logo, onView }) {
         conv.channelId = channelId;
         conv.agentId = ag.id;
         conv.agentName = ag.name || "Agente";
+        cacheState();
       }
       if (!conv._agentSeenMsgs) conv._agentSeenMsgs = {};
       if (!conv._agentSeenWidgets) conv._agentSeenWidgets = {};
@@ -6001,6 +6102,7 @@ export function mountWidgets(root, { orgId, userId, locale, logo, onView }) {
             }
           });
           if (gotReply) {
+            cacheState();
             render();
             scrollChatToBottom();
           }
@@ -6047,6 +6149,7 @@ export function mountWidgets(root, { orgId, userId, locale, logo, onView }) {
           text: AGENT_STILL_WORKING,
         });
       }
+      cacheState();
       store.scrollChat = true;
       render();
       scrollChatToBottom();
@@ -6060,6 +6163,7 @@ export function mountWidgets(root, { orgId, userId, locale, logo, onView }) {
           ? "Sem internet: criar um widget precisa de conexão."
           : `Não foi possível falar com o agente: ${e?.message ? e.message : "erro"}`,
       });
+      cacheState();
       showToast(e?.network ? "Sem internet" : "Não foi possível falar com o agente");
       store.scrollChat = true;
       render();
@@ -6071,6 +6175,7 @@ export function mountWidgets(root, { orgId, userId, locale, logo, onView }) {
     conv.msgs.push({ role: "user", text: text });
     if (!navigator.onLine) {
       conv.msgs.push({ role: "bot", type: "text", text: "Sem internet: apagar o widget precisa de conexão." });
+      cacheState();
       store.scrollChat = true;
       render();
       scrollChatToBottom();
@@ -6082,6 +6187,7 @@ export function mountWidgets(root, { orgId, userId, locale, logo, onView }) {
       if (e?.unauthorized) return;
       if (!(e && e.status === 404)) {
         conv.msgs.push({ role: "bot", type: "text", text: `Não foi possível apagar: ${e.message || "erro"}` });
+        cacheState();
         store.scrollChat = true;
         render();
         scrollChatToBottom();
@@ -6138,6 +6244,7 @@ export function mountWidgets(root, { orgId, userId, locale, logo, onView }) {
           type: "text",
           text: "Toque em uma opção acima: iPhone, Android ou Web e desktop.",
         });
+        cacheState();
         store.scrollChat = true;
         render();
         scrollChatToBottom();
@@ -6163,6 +6270,7 @@ export function mountWidgets(root, { orgId, userId, locale, logo, onView }) {
         building: null,
       };
       store.chat.active = nid;
+      cacheState();
       store.panelOpen = true;
       store.menuOpen = false;
       store.plusOpen = false;
@@ -6186,6 +6294,7 @@ export function mountWidgets(root, { orgId, userId, locale, logo, onView }) {
       if (w) {
         const res = applyEdit(w, text);
         conv.msgs.push({ role: "bot", type: "text", text: res.reply });
+        cacheState();
         if (res.changed) {
           w.askOpen = false;
           persistWidgetEdit(w, "Mudado pelo chat").then(() => {
@@ -6204,6 +6313,7 @@ export function mountWidgets(root, { orgId, userId, locale, logo, onView }) {
       type: "text",
       text: "Por aqui eu crio widgets de Tela de Início. Peça, por exemplo: “Crie um widget com placar retrô para contar minhas vitórias e derrotas no pickleball.”",
     });
+    cacheState();
     store.scrollChat = true;
     render();
     scrollChatToBottom();
@@ -6226,6 +6336,7 @@ export function mountWidgets(root, { orgId, userId, locale, logo, onView }) {
     conv.msgs.push({ role: "user", text: text });
     const res = applyEdit(w, text);
     conv.msgs.push({ role: "bot", type: "text", text: res.reply });
+    cacheState();
     if (res.changed) {
       w.askOpen = false;
       persistWidgetEdit(w, "Mudado pelo chat").then(() => {
@@ -7946,6 +8057,7 @@ export function mountWidgets(root, { orgId, userId, locale, logo, onView }) {
           building: null,
         };
         store.chat.convs[ncid] = wc;
+        cacheState();
       }
       store.chat.active = wc.id;
       store.panelOpen = true;
@@ -8024,7 +8136,7 @@ export function mountWidgets(root, { orgId, userId, locale, logo, onView }) {
       scrollChatToBottom();
     }
     store.renderedRaw = r.raw;
-    if (HW.booted) cacheState();
+    if (HW.booted && (store.chat.active || "novo") !== lastCachedActive) cacheState();
     applyLocale();
   }
 
@@ -9066,12 +9178,14 @@ export function mountWidgets(root, { orgId, userId, locale, logo, onView }) {
     newChat,
     createWidget: createWidgetChat,
     dispose() {
+      flushCacheState();
       life.abort();
       resize?.disconnect();
       for (const remove of listeners) remove();
       clearInterval(HW.pollTimer);
       for (const timer of [
         HW.retryTimer,
+        HW.cacheTimer,
         HW.flushTimer,
         HW.refreshTimer,
         store.toastTimer,

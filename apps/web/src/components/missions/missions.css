@@ -224,7 +224,7 @@ button.mi-pill--need:hover {
 }
 @keyframes mi-blink {
   to {
-    visibility: hidden;
+    opacity: 0;
   }
 }
 

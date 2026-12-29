@@ -204,7 +204,14 @@ html:not([data-pointer]) .nt-item:focus-visible {
   border-top: 1px solid var(--line);
   outline: none;
   cursor: pointer;
+  content-visibility: auto;
+  contain-intrinsic-size: auto 72px;
   transition: background 0.12s;
+}
+.nt-item:is(:hover, :focus-within, .is-cur),
+.nt-item:nth-child(-n + 12),
+.nt-item:has([aria-expanded="true"]) {
+  content-visibility: visible;
 }
 .nt-item:first-child {
   border-top: 0;

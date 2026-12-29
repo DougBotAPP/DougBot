@@ -651,9 +651,16 @@ html:not([data-pointer]) .issues-col__unfold:focus-visible {
   text-decoration: none;
   overflow: hidden;
   cursor: grab;
+  content-visibility: auto;
+  contain-intrinsic-size: auto 96px;
   transition:
     transform 0.22s var(--spring),
     box-shadow 0.2s var(--out);
+}
+.issue-card:is(:hover, :focus-within, .is-on),
+.issue-card:nth-child(-n + 12),
+.issues-col__slot:nth-child(-n + 12) > .issue-card {
+  content-visibility: visible;
 }
 .issue-card:hover {
   box-shadow: var(--e2), var(--top);
