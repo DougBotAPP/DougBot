@@ -7,9 +7,10 @@ import { photoSource } from "@/lib/photo";
 import { serverUrl } from "@/lib/server";
 import { useTheme } from "@/ui/theme";
 import { Face } from "./Face";
+import { groupFaceSize } from "./logic";
 import { Tile } from "./parts";
 
-/** Who a group's faces are drawn from: its agents first (the mockups' pairs), then its people. */
+/** The two agents chosen by `groupFaces` for a group without a photo. */
 export type GroupFace = { type: string; id: string };
 
 /**
@@ -64,32 +65,21 @@ export function GroupPhoto({
   );
 }
 
-/**
- * Two faces in one square (the mockups' `.pair`): the first at the top left, the second at the bottom right over it,
- * each two thirds of the square, ringed in the stage's color so they read apart.
- */
+/** Opposite corners leave the background visible between the bots, even on a highlighted row. */
 export function FacePair({ faces, size }: { faces: readonly GroupFace[]; size: number }) {
-  const { scheme } = useTheme();
   const [first, second] = faces;
   if (!first || !second) return null;
-  const each = Math.round(size * (2 / 3));
-  const ring = scheme === "dark" ? "#0B0C0A" : "#EEF0EC";
+  const each = groupFaceSize(size);
   return (
     <View
       style={{ width: size, height: size }}
       accessibilityElementsHidden
       importantForAccessibility="no-hide-descendants"
     >
-      <View style={[styles.pairFace, { left: 0, top: 0 }]}>
+      <View style={styles.first}>
         <Face who={first} size={each} />
       </View>
-      <View
-        style={[
-          styles.pairFace,
-          styles.pairRing,
-          { right: 0, bottom: 0, borderColor: ring, borderRadius: Math.round(each * 0.3) + 2 },
-        ]}
-      >
+      <View style={styles.second}>
         <Face who={second} size={each} />
       </View>
     </View>
@@ -97,7 +87,7 @@ export function FacePair({ faces, size }: { faces: readonly GroupFace[]; size: n
 }
 
 const styles = StyleSheet.create({
-  pairFace: { position: "absolute" },
-  pairRing: { borderWidth: 2, margin: -2 },
+  first: { position: "absolute", left: 0, top: 0 },
+  second: { position: "absolute", right: 0, bottom: 0 },
   ring: { overflow: "hidden", borderWidth: StyleSheet.hairlineWidth },
 });

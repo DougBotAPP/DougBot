@@ -1,6 +1,9 @@
 import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
+import { Resvg } from "@resvg/resvg-js";
+import { type DougBotOpcoes, svgDoBot } from "../../src/brand/bots";
+import { groupFaceSize } from "../../src/features/shared/logic";
 
 const src = (path: string) => readFileSync(join(import.meta.dir, "../../src", path), "utf8");
 
@@ -44,6 +47,35 @@ describe("a file's preview gives way to the file's row", () => {
 });
 
 describe("a group's face", () => {
+  test("the two agents sit in opposite corners without a frame crossing either face", () => {
+    const pair = src("features/shared/GroupPhoto.tsx").split("export function FacePair")[1];
+    expect(pair).toContain("groupFaceSize(size)");
+    expect(pair).not.toMatch(/borderColor|backgroundColor|margin: -/);
+  });
+
+  test("the chip and heart share no painted pixels at any of the phone's group sizes", () => {
+    for (const size of [26, 30, 32, 34, 42]) {
+      const each = groupFaceSize(size);
+      const side = each * 3;
+      const offset = (size - each) * 3;
+      const pixels = (bot: DougBotOpcoes) =>
+        new Resvg(svgDoBot({ ...bot, tamanho: each }), {
+          fitTo: { mode: "width", value: side },
+          font: { loadSystemFonts: false },
+        }).render().pixels;
+      const chip = pixels({ forma: "hexagono" });
+      const heart = pixels({ figura: "coracao" });
+      // Only the shared corner of the two transparent SVGs can collide. Compare their alpha channels at 3×.
+      let overlap = 0;
+      for (let y = offset; y < side; y++) {
+        for (let x = offset; x < side; x++) {
+          if (chip[(y * side + x) * 4 + 3] && heart[((y - offset) * side + x - offset) * 4 + 3]) overlap++;
+        }
+      }
+      expect(overlap).toBe(0);
+    }
+  });
+
   test("its photo, else two of its agents, else the '#': never one face alone nor a person's", () => {
     const photo = src("features/shared/GroupPhoto.tsx");
     expect(photo).toContain("faces.length >= GROUP_FACES");
