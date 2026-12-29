@@ -528,14 +528,45 @@ describe("tools", () => {
     ).toBe(true);
   });
 
-  test("sending is limited per person: 20 a minute", async () => {
-    const { b, orgId, ownerId } = await setup();
-    const app = await connectApp(t, b, orgId);
+  test("sending is limited per app grant (20/min) without starving other apps, with a workspace safety cap", async () => {
+    const { b, orgId } = await setup();
+    const busyApp = await connectApp(t, b, orgId, { name: "Busy automation" });
+    const otherApp = await connectApp(t, b, orgId, { name: "Personal client" });
+    const grants = await t.db
+      .select({ id: schema.appGrants.id, clientId: schema.appGrants.clientId })
+      .from(schema.appGrants)
+      .where(eq(schema.appGrants.orgId, orgId));
+    const busyGrant = grants.find((g) => g.clientId === busyApp.clientId);
+    if (!busyGrant) throw new Error("missing busy grant");
+
     for (let i = 0; i < 20; i++)
-      await t.adapters.rateLimiter.consume(`mcp:send:0:${ownerId}:${orgId}`, { limit: 20, windowMs: 60_000 });
-    const res = await callTool(t, app.access, "send_to_agent", { agent: "dev", message: "x", wait_seconds: 0 });
-    expect(res.isError).toBe(true);
-    expect(res.content[0]?.text).toContain("retry_after");
+      await t.adapters.rateLimiter.consume(`mcp:send:grant:0:${busyGrant.id}`, { limit: 20, windowMs: 60_000 });
+    const blockedBusy = await callTool(t, busyApp.access, "send_to_agent", {
+      agent: "dev",
+      message: "x",
+      wait_seconds: 0,
+    });
+    expect(blockedBusy.isError).toBe(true);
+    expect(blockedBusy.content[0]?.text).toContain("retry_after");
+
+    // Another app authorized by the same person in the same workspace still has its own budget.
+    const allowedOther = await callTool(t, otherApp.access, "send_to_agent", {
+      agent: "dev",
+      message: "hello from another app",
+      wait_seconds: 0,
+    });
+    expect(allowedOther.isError).toBeFalsy();
+
+    // Exhausting the workspace-wide safety cap blocks any app in the workspace.
+    for (let i = 0; i < 120; i++)
+      await t.adapters.rateLimiter.consume(`mcp:send:org:0:${orgId}`, { limit: 120, windowMs: 60_000 });
+    const blockedOrg = await callTool(t, otherApp.access, "send_to_agent", {
+      agent: "dev",
+      message: "y",
+      wait_seconds: 0,
+    });
+    expect(blockedOrg.isError).toBe(true);
+    expect(blockedOrg.content[0]?.text).toContain("retry_after");
   });
 
   test("a paused workspace: tools answer an error result, not a 401", async () => {

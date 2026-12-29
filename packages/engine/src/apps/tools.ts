@@ -698,18 +698,31 @@ const recentInput = z
   })
   .strict();
 
-/** Rate limits of sending (per person and workspace), beyond the connection's own. */
-const SEND_LIMITS = [
+/** Rate limits of sending per app connection (grant), so one busy app cannot starve others. */
+const GRANT_SEND_LIMITS = [
   { limit: 20, windowMs: 60_000 },
   { limit: 500, windowMs: 86_400_000 },
 ];
 
-/** One send of the person's from apps (a message, a steer, a task started), refused past the limits. */
+/** Workspace-wide safety cap across all app connections in a workspace. */
+const ORG_SEND_LIMITS = [
+  { limit: 120, windowMs: 60_000 },
+  { limit: 3000, windowMs: 86_400_000 },
+];
+
+/** One send from an app (a message, a steer, a task started), limited per grant with a workspace safety net. */
 async function spendSend(deps: AppsToolDeps, p: AppPrincipal) {
-  for (const [i, rule] of SEND_LIMITS.entries()) {
-    const r = await deps.rateLimiter.consume(`mcp:send:${i}:${p.userId}:${p.orgId}`, rule);
+  for (const [i, rule] of GRANT_SEND_LIMITS.entries()) {
+    const r = await deps.rateLimiter.consume(`mcp:send:grant:${i}:${p.grantId}`, rule);
     if (!r.allowed)
-      throw new AppToolError("Too many messages sent from apps. Try again later.", {
+      throw new AppToolError("Too many messages sent from this app. Try again later.", {
+        retry_after: Math.max(1, Math.ceil((r.resetAt.getTime() - Date.now()) / 1000)),
+      });
+  }
+  for (const [i, rule] of ORG_SEND_LIMITS.entries()) {
+    const r = await deps.rateLimiter.consume(`mcp:send:org:${i}:${p.orgId}`, rule);
+    if (!r.allowed)
+      throw new AppToolError("Too many messages sent from apps in this workspace. Try again later.", {
         retry_after: Math.max(1, Math.ceil((r.resetAt.getTime() - Date.now()) / 1000)),
       });
   }
