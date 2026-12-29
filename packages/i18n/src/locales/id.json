@@ -9889,7 +9889,9 @@
       "bridge_started": "Memulai sesi di Orca atau T3 Code",
       "bridge_sent": "Mengirim instruksi ke sesi Orca atau T3 Code",
       "bridge_stopped": "Menghentikan sesi di Orca atau T3 Code",
-      "bridge_posted": "Mengirim ringkasan sesi ke percakapan"
+      "bridge_posted": "Mengirim ringkasan sesi ke percakapan",
+      "bridge_activated": "Membuka worktree di T3 Code",
+      "bridge_answered": "Menjawab pertanyaan tertunda di T3 Code"
     },
     "errors": {
       "notAllowed": "Hanya yang bekerja dengan agen ini yang melihat kodenya.",
@@ -10037,8 +10039,10 @@
       "projectUnlinked": "Proyek akan ditautkan ke T3 saat dijalankan",
       "connectOrca": "Tautkan ke Orca",
       "openOrca": "Buka di Orca",
+      "openT3": "Buka di T3",
       "orcaConnected": "Repositori ditautkan ke Orca",
       "orcaOpened": "Dibuka di Orca",
+      "t3Opened": "Dibuka di T3 Code",
       "startT3": "Mulai di T3 (MCP)",
       "startT3Title": "Jalankan dengan T3 Code lewat MCP",
       "startT3Placeholder": "Jelaskan apa yang perlu dibuat, diperbaiki, atau ditinjau oleh T3 Code di folder ini…",
@@ -10070,6 +10074,17 @@
       "closeRead": "Tutup",
       "steer": "Arahkan",
       "steerPlaceholder": "Kirim instruksi lanjutan…",
+      "sendModeLabel": "Mode pengiriman",
+      "sendMode": {
+        "auto": "Otomatis",
+        "steer": "Arahkan",
+        "queue": "Antrean"
+      },
+      "answerPlaceholder": "Ketik jawabanmu…",
+      "answerButton": "Jawab",
+      "answered": "Jawaban terkirim",
+      "waitingForYou": "Menunggu kamu",
+      "subThread": "Subutas",
       "send": "Kirim",
       "sent": "Instruksi terkirim",
       "stop": "Hentikan",

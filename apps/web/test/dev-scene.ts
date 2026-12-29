@@ -403,6 +403,10 @@ export async function devScene(over: Partial<DevScene> = {}) {
       note("activateOrca", {});
       return { ok: true };
     },
+    activateT3: async () => {
+      note("activateT3", {});
+      return { ok: true };
+    },
     startT3: async (_o, _m, input) => {
       note("startT3", input);
       return api.dev!.bridge("", "");
@@ -426,6 +430,10 @@ export async function devScene(over: Partial<DevScene> = {}) {
     }),
     sendSession: async (_o, _m, tool, sessionId, input) => {
       note("sendSession", { tool, sessionId, ...input });
+      return api.dev!.bridge("", "");
+    },
+    answerPending: async (_o, _m, sessionId, input) => {
+      note("answerPending", { sessionId, ...input });
       return api.dev!.bridge("", "");
     },
     stopSession: async (_o, _m, tool, sessionId) => {

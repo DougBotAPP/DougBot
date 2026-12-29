@@ -10213,7 +10213,9 @@
       "bridge_started": "Eine Sitzung in Orca oder T3 Code gestartet",
       "bridge_sent": "Anweisungen an eine Sitzung in Orca oder T3 Code gesendet",
       "bridge_stopped": "Eine Sitzung in Orca oder T3 Code gestoppt",
-      "bridge_posted": "Eine Zusammenfassung der Sitzung im Chat geteilt"
+      "bridge_posted": "Eine Zusammenfassung der Sitzung im Chat geteilt",
+      "bridge_activated": "Worktree in T3 Code geöffnet",
+      "bridge_answered": "Offene Frage in T3 Code beantwortet"
     },
     "errors": {
       "notAllowed": "Den Code sieht nur, wer mit diesem Agenten arbeitet.",
@@ -10362,8 +10364,10 @@
       "projectUnlinked": "Das T3-Projekt wird beim Start verknüpft",
       "connectOrca": "In Orca verknüpfen",
       "openOrca": "In Orca öffnen",
+      "openT3": "In T3 öffnen",
       "orcaConnected": "Repository in Orca verknüpft",
       "orcaOpened": "In Orca geöffnet",
+      "t3Opened": "In T3 Code geöffnet",
       "startT3": "In T3 starten (MCP)",
       "startT3Title": "Mit T3 Code über MCP ausführen",
       "startT3Placeholder": "Beschreibe, was T3 Code in diesem Ordner erstellen, korrigieren oder prüfen soll…",
@@ -10395,6 +10399,17 @@
       "closeRead": "Schließen",
       "steer": "Anweisung geben",
       "steerPlaceholder": "Sende eine weitere Anweisung…",
+      "sendModeLabel": "Zustellmodus",
+      "sendMode": {
+        "auto": "Automatisch",
+        "steer": "Lenken",
+        "queue": "Warteschlange"
+      },
+      "answerPlaceholder": "Deine Antwort eingeben…",
+      "answerButton": "Antworten",
+      "answered": "Antwort gesendet",
+      "waitingForYou": "Wartet auf dich",
+      "subThread": "Unterstrang",
       "send": "Senden",
       "sent": "Anweisung gesendet",
       "stop": "Unterbrechen",

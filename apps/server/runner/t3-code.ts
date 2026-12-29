@@ -115,6 +115,11 @@ export interface T3CodeDeps {
     origin: string;
   };
   createPairing?: (binaryPath: string, baseDir: string, signal?: AbortSignal) => Promise<string>;
+  activateApp?: (
+    binaryPath: string,
+    worktreePath: string,
+    signal?: AbortSignal,
+  ) => Promise<{ ok: boolean; why?: string }>;
   fetch?: typeof fetch;
   now?: () => number;
 }
@@ -1576,6 +1581,44 @@ export class T3CodeManager {
       return reply;
     } finally {
       timeout.cleanup();
+    }
+  }
+
+  /** Opens/focuses a verified mission worktree in the local T3 Code desktop app (`t3 app <worktreePath>`). */
+  async activateWorktree(
+    worktreePath: string,
+    signal?: AbortSignal,
+    workspaceReal?: string,
+  ): Promise<{ ok: boolean; why?: string }> {
+    const toolsDir = this.toolsDirFor(workspaceReal ?? worktreePath);
+    const binaryPath = this.deps.findBinary ? this.deps.findBinary() : defaultFindT3Binary(toolsDir);
+    if (!binaryPath) {
+      return { ok: false, why: "T3 Code CLI (`t3`) is not installed on this computer" };
+    }
+    if (this.deps.activateApp) {
+      return this.deps.activateApp(binaryPath, worktreePath, signal);
+    }
+    try {
+      const res = await runCliCapture([binaryPath], ["app", worktreePath], {
+        cwd: worktreePath,
+        env: { ...withoutSignIns(process.env), T3CODE_TELEMETRY_ENABLED: "false" },
+        timeoutMs: 20_000,
+        signal,
+      });
+      if (res.code !== 0) {
+        return {
+          ok: false,
+          why: redactCommon(
+            (res.stderr.trim() || res.stdout.trim() || `t3 app failed (exit ${res.code})`).slice(0, 300),
+          ),
+        };
+      }
+      return { ok: true };
+    } catch (err) {
+      return {
+        ok: false,
+        why: redactCommon(err instanceof Error ? err.message : String(err)).slice(0, 300),
+      };
     }
   }
 

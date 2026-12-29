@@ -640,4 +640,73 @@ describe("DEV (ADR doug-0217)", () => {
     await press(stopButtons[0] as HTMLElement);
     expect(called(scene, "stopSession")[0]).toEqual({ tool: "orca", sessionId: "orca-wrk-1" });
   });
+
+  test("Orca & T3 shows Abrir no T3, sub-thread indicator, Espera você answer card, and Steer/Fila mode toggle", async () => {
+    const { scene } = await open({}, undefined, ({ api }) => {
+      const t3Session = {
+        id: "t3-sub-1",
+        tool: "t3" as const,
+        kind: "thread" as const,
+        title: "Aplicar migração",
+        state: "waiting" as const,
+        model: "gpt-6.3-astra",
+        pendingQuestion: "Executar migração agora?",
+        pendingRequestId: "req-mig-1",
+        parentThreadId: "t3-root-1",
+        canSend: true,
+        canStop: true,
+      };
+      if (api.dev) {
+        api.dev.bridge = async () => ({
+          state: "ready",
+          why: null,
+          orca: { state: "not_installed" },
+          t3: { state: "ready", running: true, version: "0.2.0", syncedCount: 1 },
+          worktree: { linked: false, canActivate: false },
+          project: { linked: true, name: "loja" },
+          sessions: [t3Session],
+          orcaAgents: [],
+          canAct: true,
+          canDriveOrca: true,
+          activeWriter: t3Session,
+        });
+      }
+    });
+
+    const tabs = document.querySelector(".dev-tabs") as HTMLElement;
+    await press(within(tabs).getByRole("tab", { name: /Orca & T3/ }));
+    const panelEl = document.querySelector(".dev-bridge") as HTMLElement;
+
+    // Subconversa indicator and inline Espera você answer card render automatically.
+    expect(within(panelEl).getByText("Subconversa")).toBeTruthy();
+    expect(within(panelEl).getByText("Espera você")).toBeTruthy();
+    expect(within(panelEl).getByText("Executar migração agora?")).toBeTruthy();
+
+    const answerInput = within(panelEl).getByLabelText("Digite sua resposta…");
+    fireEvent.change(answerInput, { target: { value: "Sim, pode rodar" } });
+    await press(within(panelEl).getByRole("button", { name: "Responder" }));
+    expect(called(scene, "answerPending")[0]).toEqual({
+      sessionId: "t3-sub-1",
+      requestId: "req-mig-1",
+      answer: "Sim, pode rodar",
+    });
+
+    // Steer / Fila mode toggle inside the steer input forwards mode: "queue".
+    await press(within(panelEl).getByRole("button", { name: "Orientar" }));
+    await press(within(panelEl).getByRole("button", { name: "Fila" }));
+    const steerInput = within(panelEl).getByLabelText("Envie uma nova orientação…");
+    fireEvent.change(steerInput, { target: { value: "Depois rode o lint" } });
+    await press(within(panelEl).getByRole("button", { name: "Enviar" }));
+    expect(called(scene, "sendSession")[0]).toMatchObject({
+      tool: "t3",
+      sessionId: "t3-sub-1",
+      message: "Depois rode o lint",
+      mode: "queue",
+    });
+
+    // Abrir no T3 triggers activateT3.
+    await press(within(panelEl).getByRole("button", { name: /T3 Code \(MCP\)/ }));
+    await press(within(panelEl).getByRole("button", { name: "Abrir no T3" }));
+    expect(called(scene, "activateT3")).toHaveLength(1);
+  });
 });

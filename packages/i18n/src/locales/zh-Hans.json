@@ -9865,7 +9865,9 @@
       "bridge_started": "在 Orca 或 T3 Code 中启动了会话",
       "bridge_sent": "向 Orca 或 T3 Code 会话发送了指令",
       "bridge_stopped": "中断了 Orca 或 T3 Code 会话",
-      "bridge_posted": "将会话摘要发到了对话中"
+      "bridge_posted": "将会话摘要发到了对话中",
+      "bridge_activated": "已在 T3 Code 中打开 worktree",
+      "bridge_answered": "已回答 T3 Code 的待处理问题"
     },
     "errors": {
       "notAllowed": "只有与这个智能体协作的人才能看到它的代码。",
@@ -10013,8 +10015,10 @@
       "projectUnlinked": "启动时会关联 T3 项目",
       "connectOrca": "在 Orca 中关联",
       "openOrca": "在 Orca 中打开",
+      "openT3": "在 T3 中打开",
       "orcaConnected": "已在 Orca 中关联仓库",
       "orcaOpened": "已在 Orca 中打开",
+      "t3Opened": "已在 T3 Code 中打开",
       "startT3": "在 T3 中启动（MCP）",
       "startT3Title": "通过 MCP 运行 T3 Code",
       "startT3Placeholder": "描述你希望 T3 Code 在这个文件夹中开发、修复或审查的内容…",
@@ -10046,6 +10050,17 @@
       "closeRead": "关闭",
       "steer": "追加指令",
       "steerPlaceholder": "输入后续指令…",
+      "sendModeLabel": "发送模式",
+      "sendMode": {
+        "auto": "自动",
+        "steer": "引导",
+        "queue": "队列"
+      },
+      "answerPlaceholder": "输入你的回答…",
+      "answerButton": "回答",
+      "answered": "已发送回答",
+      "waitingForYou": "等待你回复",
+      "subThread": "子线程",
       "send": "发送",
       "sent": "指令已发送",
       "stop": "中断",

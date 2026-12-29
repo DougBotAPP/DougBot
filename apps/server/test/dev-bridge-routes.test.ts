@@ -42,7 +42,8 @@ function connectBridgeRunner(answer: (frame: ReqFrame) => unknown) {
   });
   return {
     seen,
-    hello: (token: string) => reply({ type: "hello", token, ...RUNNER, exec: true }),
+    hello: (token: string, protocol = MACHINE_PROTOCOL_VERSION) =>
+      reply({ type: "hello", token, ...RUNNER, protocol, exec: true }),
   };
 }
 
@@ -114,6 +115,8 @@ test("DEV Orca & T3 HTTP routes work end-to-end through Hono, Engine, and Machin
       };
     }
     if (frame.action === "send") return { action: { ok: true, inspect } };
+    if (frame.action === "activate_t3") return { action: { ok: true } };
+    if (frame.action === "answer_pending") return { action: { ok: true, inspect } };
     if (frame.action === "stop") {
       threadState = "idle";
       return {
@@ -216,4 +219,49 @@ test("DEV Orca & T3 HTTP routes work end-to-end through Hono, Engine, and Machin
     state: "ready",
     activeWriter: null,
   });
+
+  // 6. Protocol 92 v2 actions succeed end-to-end on a protocol-92 runner.
+  const activateRes = await api(`/dev/missions/${mission.id}/bridge/t3/activate`, { json: {} });
+  expect(activateRes.status).toBe(200);
+  expect(await activateRes.json()).toEqual({ ok: true });
+
+  const queueRes = await api(`/dev/missions/${mission.id}/bridge/sessions/t3/th_live_1/send`, {
+    json: { message: "Later", mode: "queue" },
+  });
+  expect(queueRes.status).toBe(200);
+
+  const answerRes = await api(`/dev/missions/${mission.id}/bridge/sessions/t3/th_live_1/answer`, {
+    json: { requestId: "req_1", answer: "Yes" },
+  });
+  expect(answerRes.status).toBe(200);
+
+  expect(runner.seen.some((f) => f.op === "dev.bridge" && f.action === "activate_t3")).toBe(true);
+  expect(
+    runner.seen.some((f) => f.op === "dev.bridge" && f.action === "send" && "mode" in f && f.mode === "queue"),
+  ).toBe(true);
+  expect(
+    runner.seen.some(
+      (f) => f.op === "dev.bridge" && f.action === "answer_pending" && "requestId" in f && f.requestId === "req_1",
+    ),
+  ).toBe(true);
+
+  // 7. Older protocol-89 runners still degrade cleanly to 409 dev.outdated on v2 actions.
+  const runner89 = connectBridgeRunner(() => ({ ok: true }));
+  await runner89.hello(paired.token, 89);
+
+  const outdatedActivate = await api(`/dev/missions/${mission.id}/bridge/t3/activate`, { json: {} });
+  expect(outdatedActivate.status).toBe(409);
+  expect(await outdatedActivate.json()).toMatchObject({ error: { code: "dev.outdated" } });
+
+  const outdatedQueue = await api(`/dev/missions/${mission.id}/bridge/sessions/t3/th_live_1/send`, {
+    json: { message: "Later", mode: "queue" },
+  });
+  expect(outdatedQueue.status).toBe(409);
+  expect(await outdatedQueue.json()).toMatchObject({ error: { code: "dev.outdated" } });
+
+  const outdatedAnswer = await api(`/dev/missions/${mission.id}/bridge/sessions/t3/th_live_1/answer`, {
+    json: { requestId: "req_1", answer: "Yes" },
+  });
+  expect(outdatedAnswer.status).toBe(409);
+  expect(await outdatedAnswer.json()).toMatchObject({ error: { code: "dev.outdated" } });
 });

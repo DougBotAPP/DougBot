@@ -9813,7 +9813,9 @@
       "bridge_started": "OrcaまたはT3 Codeでセッションを開始しました",
       "bridge_sent": "OrcaまたはT3 Codeのセッションに指示を送りました",
       "bridge_stopped": "OrcaまたはT3 Codeのセッションを中断しました",
-      "bridge_posted": "会話にセッションの要約を投稿しました"
+      "bridge_posted": "会話にセッションの要約を投稿しました",
+      "bridge_activated": "T3 Code でワークツリーを開きました",
+      "bridge_answered": "T3 Code の保留中の質問に回答しました"
     },
     "errors": {
       "notAllowed": "このエージェントと作業する人だけがコードを見られます。",
@@ -9961,8 +9963,10 @@
       "projectUnlinked": "開始時にT3のプロジェクトをリンクします",
       "connectOrca": "Orcaにリンク",
       "openOrca": "Orcaで開く",
+      "openT3": "T3 で開く",
       "orcaConnected": "リポジトリをOrcaにリンクしました",
       "orcaOpened": "Orcaで開きました",
+      "t3Opened": "T3 Code で開きました",
       "startT3": "T3で開始（MCP）",
       "startT3Title": "MCP経由でT3 Codeを実行",
       "startT3Placeholder": "このフォルダーでT3 Codeに実装、修正、レビューしてほしい内容を入力…",
@@ -9994,6 +9998,17 @@
       "closeRead": "閉じる",
       "steer": "指示を追加",
       "steerPlaceholder": "追加の指示を入力…",
+      "sendModeLabel": "送信モード",
+      "sendMode": {
+        "auto": "自動",
+        "steer": "指示",
+        "queue": "キュー"
+      },
+      "answerPlaceholder": "回答を入力してください…",
+      "answerButton": "回答する",
+      "answered": "回答を送信しました",
+      "waitingForYou": "回答待ち",
+      "subThread": "サブスレッド",
       "send": "送信",
       "sent": "指示を送りました",
       "stop": "中断",

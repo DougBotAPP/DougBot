@@ -10185,7 +10185,9 @@
       "bridge_started": "Orca veya T3 Code'da bir oturum başlattı",
       "bridge_sent": "Orca veya T3 Code oturumuna talimat gönderdi",
       "bridge_stopped": "Orca veya T3 Code oturumunu kesti",
-      "bridge_posted": "Oturum özetini sohbete gönderdi"
+      "bridge_posted": "Oturum özetini sohbete gönderdi",
+      "bridge_activated": "Worktree T3 Code'da açıldı",
+      "bridge_answered": "T3 Code'daki bekleyen soru yanıtlandı"
     },
     "errors": {
       "notAllowed": "Kodu yalnızca bu ajanla çalışanlar görebilir.",
@@ -10334,8 +10336,10 @@
       "projectUnlinked": "Proje başlatıldığında T3'e bağlanır",
       "connectOrca": "Orca'ya bağla",
       "openOrca": "Orca'da aç",
+      "openT3": "T3'te aç",
       "orcaConnected": "Depo Orca'ya bağlandı",
       "orcaOpened": "Orca'da açıldı",
+      "t3Opened": "T3 Code'da açıldı",
       "startT3": "T3'te başlat (MCP)",
       "startT3Title": "MCP üzerinden T3 Code ile çalıştır",
       "startT3Placeholder": "T3 Code'un bu klasörde ne oluşturmasını, düzeltmesini veya incelemesini istediğinizi yazın…",
@@ -10367,6 +10371,17 @@
       "closeRead": "Kapat",
       "steer": "Yönlendir",
       "steerPlaceholder": "Yeni bir talimat gönderin…",
+      "sendModeLabel": "Gönderim modu",
+      "sendMode": {
+        "auto": "Otomatik",
+        "steer": "Yönlendir",
+        "queue": "Sıra"
+      },
+      "answerPlaceholder": "Yanıtınızı yazın…",
+      "answerButton": "Yanıtla",
+      "answered": "Yanıt gönderildi",
+      "waitingForYou": "Sizi bekliyor",
+      "subThread": "Alt konu",
       "send": "Gönder",
       "sent": "Talimat gönderildi",
       "stop": "Oturumu kes",

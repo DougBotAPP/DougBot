@@ -1,5 +1,7 @@
 import {
   activateDevOrca,
+  activateDevT3,
+  answerDevBridgePending,
   commitDevChanges,
   connectDevOrca,
   type DevDeps,
@@ -229,6 +231,8 @@ const BridgeSession = z.object({
   canSend: z.boolean(),
   canStop: z.boolean(),
   pendingQuestion: z.string().optional(),
+  pendingRequestId: z.string().optional(),
+  parentThreadId: z.string().optional(),
 });
 const BridgeComputerTools = z
   .object({
@@ -608,6 +612,19 @@ export function devRoutes(deps: AppDeps) {
   );
 
   endpoints.post(
+    `${base}/bridge/t3/activate`,
+    {
+      summary: "Opens the mission's worktree in the computer pairer's local T3 Code desktop app",
+      request: { params: MissionParams, body: body(z.object({})) },
+      responses: { 200: json(z.object({ ok: z.boolean() })), ...errors },
+    },
+    async (c) => {
+      const { orgId, missionId } = c.req.valid("param");
+      return c.json(await activateDevT3(dev(), c.get("user").id, orgId, missionId), 200);
+    },
+  );
+
+  endpoints.post(
     `${base}/bridge/t3/start`,
     {
       summary: "Launches a T3 Code thread via MCP inside the mission's worktree (with optional Orca handoff)",
@@ -676,7 +693,11 @@ export function devRoutes(deps: AppDeps) {
       request: {
         params: BridgeSessionParams,
         body: body(
-          z.object({ message: z.string().min(1).max(8_000), clientRequestId: z.string().max(120).optional() }),
+          z.object({
+            message: z.string().min(1).max(8_000),
+            mode: z.enum(["auto", "steer", "queue"]).optional(),
+            clientRequestId: z.string().max(120).optional(),
+          }),
         ),
       },
       responses: { 200: json(BridgeView), ...errors },
@@ -685,6 +706,30 @@ export function devRoutes(deps: AppDeps) {
       const { orgId, missionId, tool, sessionId } = c.req.valid("param");
       return c.json(
         await sendDevBridgeSession(dev(), c.get("user").id, orgId, missionId, tool, sessionId, c.req.valid("json")),
+        200,
+      );
+    },
+  );
+
+  endpoints.post(
+    `${base}/bridge/sessions/t3/{sessionId}/answer`,
+    {
+      summary: "Answers a pending user-input question on a verified T3 Code thread in this mission's folder",
+      request: {
+        params: MissionParams.extend({ sessionId: z.string().min(1).max(160) }),
+        body: body(
+          z.object({
+            requestId: z.string().min(1).max(160),
+            answer: z.string().min(1).max(4_000),
+          }),
+        ),
+      },
+      responses: { 200: json(BridgeView), ...errors },
+    },
+    async (c) => {
+      const { orgId, missionId, sessionId } = c.req.valid("param");
+      return c.json(
+        await answerDevBridgePending(dev(), c.get("user").id, orgId, missionId, sessionId, c.req.valid("json")),
         200,
       );
     },

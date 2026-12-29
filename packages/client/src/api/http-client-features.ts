@@ -2064,6 +2064,7 @@ export function createFeatureApis({ request, files, base, nullOn, fetch: fetchIm
         bridge: (orgId, missionId) => request(`${one(orgId, missionId)}/bridge`),
         connectOrca: (orgId, missionId) => request(`${one(orgId, missionId)}/bridge/orca/connect`, { json: {} }),
         activateOrca: (orgId, missionId) => request(`${one(orgId, missionId)}/bridge/orca/activate`, { json: {} }),
+        activateT3: (orgId, missionId) => request(`${one(orgId, missionId)}/bridge/t3/activate`, { json: {} }),
         startT3: (orgId, missionId, input) =>
           request(`${one(orgId, missionId)}/bridge/t3/start`, {
             json: input,
@@ -2078,6 +2079,10 @@ export function createFeatureApis({ request, files, base, nullOn, fetch: fetchIm
           }),
         sendSession: (orgId, missionId, tool, sessionId, input) =>
           request(`${one(orgId, missionId)}/bridge/sessions/${enc(tool)}/${enc(sessionId)}/send`, {
+            json: input,
+          }),
+        answerPending: (orgId, missionId, sessionId, input) =>
+          request(`${one(orgId, missionId)}/bridge/sessions/t3/${enc(sessionId)}/answer`, {
             json: input,
           }),
         stopSession: (orgId, missionId, tool, sessionId) =>

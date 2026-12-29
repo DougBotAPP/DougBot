@@ -1253,6 +1253,45 @@
     },
     "artifacts.selectedVersion": {
       "value": "Selected version"
+    },
+    "devArea.audit.bridge_activated": {
+      "value": "Opened the worktree in T3 Code"
+    },
+    "devArea.audit.bridge_answered": {
+      "value": "Answered a pending T3 Code question"
+    },
+    "devArea.bridge.openT3": {
+      "value": "Open in T3"
+    },
+    "devArea.bridge.t3Opened": {
+      "value": "Opened in T3 Code"
+    },
+    "devArea.bridge.sendModeLabel": {
+      "value": "Delivery mode"
+    },
+    "devArea.bridge.sendMode.auto": {
+      "value": "Auto"
+    },
+    "devArea.bridge.sendMode.steer": {
+      "value": "Steer"
+    },
+    "devArea.bridge.sendMode.queue": {
+      "value": "Queue"
+    },
+    "devArea.bridge.answerPlaceholder": {
+      "value": "Type your answer…"
+    },
+    "devArea.bridge.answerButton": {
+      "value": "Answer"
+    },
+    "devArea.bridge.answered": {
+      "value": "Answer sent"
+    },
+    "devArea.bridge.waitingForYou": {
+      "value": "Waiting for you"
+    },
+    "devArea.bridge.subThread": {
+      "value": "Sub-thread"
     }
   },
   "approval.deckAlways.button": {
