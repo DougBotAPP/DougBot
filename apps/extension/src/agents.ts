@@ -49,6 +49,20 @@ export type { AgentMode };
 /** How long the panel waits for Aprovar before the step is taken as a no (the server waits a little longer). */
 const CONFIRM_MS = 170_000;
 
+/** Backoff steps (ms) when reconnecting an active `AGENTS_PORT` after service worker suspension or restart. */
+export const WORKER_RECONNECT_BACKOFF_MS = [300, 1_000, 2_000, 5_000] as const;
+
+/** A port that stays up at least this long resets the reconnect backoff ladder on a later disconnect. */
+const STABLE_CONNECTION_MS = 5_000;
+
+/** Returns a jittered (±20%) reconnect delay in ms for the given consecutive disconnect attempt. */
+export function reconnectDelayMs(attempt: number, random: () => number = Math.random): number {
+  const index = Math.min(Math.max(0, Math.floor(attempt)), WORKER_RECONNECT_BACKOFF_MS.length - 1);
+  const base = WORKER_RECONNECT_BACKOFF_MS[index] ?? 5_000;
+  const clamped = Math.min(Math.max(random(), 0), 1);
+  return Math.round(base * (0.8 + clamped * 0.4));
+}
+
 export function callOf(v: unknown): AgentCall | null {
   if (!v || typeof v !== "object") return null;
   const c = v as Record<string, unknown>;
@@ -96,6 +110,10 @@ interface Deps {
   changed(): void;
   /** This panel's session: its key and name, for its tab's group of its own colour (addendum 2026-12-11). */
   session(): { key: string; title: string };
+  /** Optional clock override for deterministic reconnect-backoff tests. */
+  now?: () => number;
+  /** Optional PRNG override for deterministic reconnect-jitter tests. */
+  reconnectRandom?: () => number;
 }
 
 async function workerRpc<T = { ok: boolean; error?: string }>(
@@ -161,26 +179,84 @@ export function createAgents(deps: Deps) {
   const tabs = new Map<string, number>();
   const attached = new Set<number>();
   let pendingAsk: ((r: CallReply) => void) | null = null;
-  let pendingApproval: { tabId: number; finish: (yes: boolean) => void } | null = null;
+  let pendingApproval: { tabId: number; agentName: string; label: string; finish: (yes: boolean) => void } | null =
+    null;
   let queue: Promise<unknown> = Promise.resolve();
   let idle: ReturnType<typeof setTimeout> | undefined;
 
-  // Persistent reconnecting port to the service worker.
+  // Lazy service-worker port: opened only while agents or annotation are active so idle panels allow MV3 SW sleep.
+  const getNow = deps.now ?? Date.now;
+  const getRandom = deps.reconnectRandom ?? Math.random;
   let port: chrome.runtime.Port | null = null;
-  const postToWorker = (msg: FromPanelPort) => {
-    try {
-      port?.postMessage(msg);
-    } catch {
-      // Reconnect will re-sync state.
+  let reconnectTimer: ReturnType<typeof setTimeout> | undefined;
+  let reconnectAttempt = 0;
+  let connectedAt = 0;
+  let disposed = false;
+
+  const needsWorkerLink = () =>
+    !disposed &&
+    (allowed ||
+      currentWorking !== null ||
+      pendingApproval !== null ||
+      currentAnnotate.tabId !== null ||
+      attached.size > 0);
+
+  const clearReconnect = () => {
+    if (reconnectTimer !== undefined) {
+      clearTimeout(reconnectTimer);
+      reconnectTimer = undefined;
     }
   };
 
+  const sendOnPort = (target: chrome.runtime.Port, msg: FromPanelPort) => {
+    try {
+      target.postMessage(msg);
+    } catch {
+      // Reconnect will re-sync state while still active.
+    }
+  };
+
+  const disconnectWorker = () => {
+    clearReconnect();
+    reconnectAttempt = 0;
+    connectedAt = 0;
+    const prev = port;
+    port = null;
+    if (prev) {
+      try {
+        prev.disconnect();
+      } catch {
+        // Port already disconnected.
+      }
+    }
+  };
+
+  const syncWorkerLink = () => {
+    if (!needsWorkerLink()) disconnectWorker();
+  };
+
   const connectWorker = () => {
+    if (!needsWorkerLink() || port) return;
+    clearReconnect();
     const next = chrome.runtime.connect({ name: AGENTS_PORT });
     port = next;
-    postToWorker({ type: "agent-state", allowed, workingAgent: currentWorking });
-    postToWorker({ type: "annotate-state", tabId: currentAnnotate.tabId, count: currentAnnotate.count });
+    connectedAt = getNow();
+    sendOnPort(next, { type: "agent-state", allowed, workingAgent: currentWorking });
+    if (currentAnnotate.tabId !== null) {
+      sendOnPort(next, { type: "annotate-state", tabId: currentAnnotate.tabId, count: currentAnnotate.count });
+    }
+    if (pendingApproval !== null) {
+      sendOnPort(next, {
+        type: "approval-state",
+        waiting: {
+          agentName: pendingApproval.agentName,
+          label: pendingApproval.label,
+          tabId: pendingApproval.tabId,
+        },
+      });
+    }
     next.onMessage.addListener((raw) => {
+      reconnectAttempt = 0;
       const msg = raw as ToPanelPort;
       if (!msg || typeof msg !== "object") return;
       if (msg.type === "stop-requested") {
@@ -194,10 +270,57 @@ export function createAgents(deps: Deps) {
     });
     next.onDisconnect.addListener(() => {
       void chrome.runtime.lastError;
-      if (port === next) setTimeout(connectWorker, 300);
+      if (port !== next) return;
+      const livedMs = connectedAt > 0 ? getNow() - connectedAt : 0;
+      port = null;
+      connectedAt = 0;
+      if (!needsWorkerLink()) {
+        reconnectAttempt = 0;
+        return;
+      }
+      if (livedMs >= STABLE_CONNECTION_MS) reconnectAttempt = 0;
+      const delay = reconnectDelayMs(reconnectAttempt, getRandom);
+      reconnectAttempt += 1;
+      reconnectTimer = setTimeout(() => {
+        reconnectTimer = undefined;
+        if (needsWorkerLink() && !port) connectWorker();
+      }, delay);
     });
   };
-  connectWorker();
+
+  const ensureWorkerPort = () => {
+    if (!needsWorkerLink()) return null;
+    if (!port) connectWorker();
+    return port;
+  };
+
+  const postToWorker = (msg: FromPanelPort) => {
+    if (!port) {
+      if (!needsWorkerLink()) return;
+      // connectWorker() immediately syncs agent-state, annotate-state, and pending approval-state.
+      connectWorker();
+      return;
+    }
+    sendOnPort(port, msg);
+    if (connectedAt > 0 && getNow() - connectedAt >= STABLE_CONNECTION_MS) reconnectAttempt = 0;
+  };
+
+  const rpc = async <T = { ok: boolean; error?: string }>(
+    op: string,
+    payload: Record<string, unknown> = {},
+  ): Promise<T> => {
+    const res = await workerRpc<T>(op, payload);
+    if (port) reconnectAttempt = 0;
+    return res;
+  };
+
+  const onPageHide = () => {
+    disposed = true;
+    disconnectWorker();
+  };
+  if (typeof window !== "undefined" && typeof window.addEventListener === "function") {
+    window.addEventListener("pagehide", onPageHide);
+  }
 
   const show = (tone: "neutral" | "working" | "waiting", text: string | Node, ...actions: HTMLElement[]) => {
     const b = deps.bar();
@@ -288,10 +411,11 @@ export function createAgents(deps: Deps) {
   });
 
   const working = (name: string, tabId?: number) => {
+    if (!allowed) return;
     currentWorking = name;
     postToWorker({ type: "agent-state", allowed, workingAgent: name });
     if (tabId !== undefined) {
-      void workerRpc("page-status", { tabId, payload: workingStatus(name) }).catch(() => undefined);
+      void rpc("page-status", { tabId, payload: workingStatus(name) }).catch(() => undefined);
     }
     // One short line on a glass pill: "Doug is working in auto mode", the name in bold, the two icons beside it.
     rest("working", () => {
@@ -311,7 +435,7 @@ export function createAgents(deps: Deps) {
       currentWorking = null;
       postToWorker({ type: "agent-state", allowed, workingAgent: null });
       if (tabId !== undefined) {
-        void workerRpc("page-status", { tabId, payload: { mode: "clear" } }).catch(() => undefined);
+        void rpc("page-status", { tabId, payload: { mode: "clear" } }).catch(() => undefined);
       }
       rest("neutral", () => t("agentAllowedShort"));
     }, 15_000);
@@ -335,19 +459,21 @@ export function createAgents(deps: Deps) {
         done = true;
         if (pendingApproval?.finish === finish) pendingApproval = null;
         clearTimeout(timer);
-        postToWorker({ type: "approval-state", waiting: null });
-        void workerRpc("page-status", { tabId, payload: workingStatus(name) }).catch(() => undefined);
-        resting?.();
-        // The quiet count starts again from the answer: it never ran out under the question.
-        if (allowed) quietAfter(tabId);
+        if (port) sendOnPort(port, { type: "approval-state", waiting: null });
+        if (allowed) {
+          void rpc("page-status", { tabId, payload: workingStatus(name) }).catch(() => undefined);
+          resting?.();
+          // The quiet count starts again from the answer: it never ran out under the question.
+          quietAfter(tabId);
+        }
         resolve(yes);
       };
-      pendingApproval = { tabId, finish };
+      pendingApproval = { tabId, agentName: name, label: promptText, finish };
       const timer = setTimeout(() => finish(false), CONFIRM_MS);
       resting = null;
 
       postToWorker({ type: "approval-state", waiting: { agentName: name, label: promptText, tabId } });
-      void workerRpc("page-status", {
+      void rpc("page-status", {
         tabId,
         payload: {
           mode: "approval",
@@ -379,12 +505,15 @@ export function createAgents(deps: Deps) {
     tabs.clear();
     resting = null;
     hide();
-    postToWorker({ type: "approval-state", waiting: null });
-    postToWorker({ type: "agent-state", allowed: false, workingAgent: null });
+    if (port) {
+      sendOnPort(port, { type: "approval-state", waiting: null });
+      sendOnPort(port, { type: "agent-state", allowed: false, workingAgent: null });
+    }
     // Only this panel's tabs: another tab's session goes on (addendum 2026-12-11).
     if (notifyWorker) {
-      for (const tabId of mine) await workerRpc("detach", { tabId }).catch(() => undefined);
+      for (const tabId of mine) await rpc("detach", { tabId }).catch(() => undefined);
     }
+    syncWorkerLink();
     deps.changed();
   }
 
@@ -399,7 +528,10 @@ export function createAgents(deps: Deps) {
   }
 
   function ask(name: string): Promise<CallReply> {
-    if (allowed) return Promise.resolve({ ok: true, allowed: true });
+    if (allowed) {
+      ensureWorkerPort();
+      return Promise.resolve({ ok: true, allowed: true });
+    }
     if (mode === "auto" && !stoppedByPerson) {
       allow();
       return Promise.resolve({ ok: true, allowed: true });
@@ -501,7 +633,8 @@ export function createAgents(deps: Deps) {
   async function attach(tabId: number, agent: { id: string; name: string }) {
     if (attached.has(tabId)) return;
     ensureDebuggerDetachListener();
-    await workerRpc("attach", { tabId, agent: { id: agent.id, name: agent.name }, session: deps.session() });
+    ensureWorkerPort();
+    await rpc("attach", { tabId, agent: { id: agent.id, name: agent.name }, session: deps.session() });
     attached.add(tabId);
   }
 
@@ -529,6 +662,7 @@ export function createAgents(deps: Deps) {
   async function handle(call: AgentCall): Promise<CallReply> {
     if (call.op === "ask") return ask(call.agent.name);
     if (!allowed) return { ok: false, error: "the person stopped agents in this window", code: "stopped" };
+    ensureWorkerPort();
     const tabId = await tabFor(call.agent);
     const action0 = call.op === "act" ? (call.action as TabAction) : null;
     if (action0?.kind === "open" && !(await isWebTab(tabId))) {
@@ -559,6 +693,7 @@ export function createAgents(deps: Deps) {
         t("agentContinue"),
         t("agentCantNow"),
       );
+      if (!allowed) return { ok: false, error: "the person stopped agents in this window", code: "stopped" };
       working(call.agent.name, tabId);
       return { ok: true, done };
     }
@@ -566,6 +701,7 @@ export function createAgents(deps: Deps) {
     if (mode === "approve") {
       const label = await finalStep(tabId, action).catch(() => null);
       if (label !== null && !(await confirmStep(tabId, call.agent.name, t("agentConfirm", [call.agent.name, label])))) {
+        if (!allowed) return { ok: false, error: "the person stopped agents in this window", code: "stopped" };
         working(call.agent.name, tabId);
         return {
           ok: false,
@@ -573,6 +709,7 @@ export function createAgents(deps: Deps) {
           error: `The person said no to "${label}" in their browser (Aprovar envios): it wasn't done. Don't try it again; ask them in the chat what to change.`,
         };
       }
+      if (!allowed) return { ok: false, error: "the person stopped agents in this window", code: "stopped" };
       working(call.agent.name, tabId);
     }
     const out = await perform(tabId, action, call.settle === true);
@@ -592,7 +729,12 @@ export function createAgents(deps: Deps) {
     },
     setAnnotateState(tabId: number | null, count: number) {
       currentAnnotate = { tabId, count };
-      postToWorker({ type: "annotate-state", tabId, count });
+      if (tabId !== null) {
+        postToWorker({ type: "annotate-state", tabId, count });
+      } else {
+        if (port) sendOnPort(port, { type: "annotate-state", tabId: null, count: 0 });
+        syncWorkerLink();
+      }
     },
     /** One call at a time: a plan's steps come in order, and two agents don't type over each other. */
     answer(call: AgentCall): Promise<CallReply> {
@@ -606,5 +748,12 @@ export function createAgents(deps: Deps) {
       return next;
     },
     stop,
+    dispose() {
+      disposed = true;
+      disconnectWorker();
+      if (typeof window !== "undefined" && typeof window.removeEventListener === "function") {
+        window.removeEventListener("pagehide", onPageHide);
+      }
+    },
   };
 }
