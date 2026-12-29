@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { createAnthropicProvider } from "./anthropic";
 import { parseCustomModel } from "./catalog";
 import { createOpenRouterProvider } from "./openrouter";
@@ -150,40 +151,107 @@ export function endpointHeaders(baseURL: string, session: string, version = "dev
  */
 const readsImages = (model: string) => /claude/i.test(model);
 
+/** Maximum inner provider instances kept in `createCustomProvider`'s LRU cache. */
+export const CUSTOM_PROVIDER_CACHE_MAX = 64;
+
+export interface CustomProviderOptions {
+  fetch?: typeof fetch;
+  maxRetries?: number;
+  version?: string;
+  /** Maximum inner providers retained in the bounded LRU cache (default 64; 0 disables caching). */
+  maxCacheEntries?: number;
+  /** Optional provider factory overrides for tests and benchmarks. */
+  factories?: {
+    anthropic?: typeof createAnthropicProvider;
+    openai?: typeof createOpenRouterProvider;
+  };
+}
+
+/**
+ * Deterministic cache key for an inner custom provider using a SHA-256 digest so raw API keys
+ * are never stored in cache keys or exposed in memory inspection/logs.
+ */
+export function customProviderCacheKey(
+  style: EndpointStyle,
+  baseURL: string,
+  apiKey: string,
+  images: boolean,
+  extra: Record<string, string> | null,
+): string {
+  let payload = `${style}\0${baseURL}\0${images ? "1" : "0"}\0${apiKey}`;
+  if (extra) {
+    for (const name of Object.keys(extra).sort()) {
+      payload += `\0${name}=${extra[name] ?? ""}`;
+    }
+  }
+  return createHash("sha256").update(payload).digest("hex");
+}
+
 /**
  * The adapter for every workspace endpoint, registered once as `custom`: each call names its endpoint
  * (`StreamOptions.endpoint`) and goes through the catalog's own adapters with that address, Anthropic's in its
  * compatible mode or the Chat Completions one OpenRouter uses. The endpoint's model id is sent, the full
  * `custom:` id comes back (so a catalog id it may share is never priced at the catalog's prices), and a cost the
  * server reports is ignored: the admin's prices count. `version`: this server's, in the User-Agent an endpoint that
- * asks for one gets (`endpointHeaders`).
+ * asks for one gets (`endpointHeaders`). Inner providers are cached in a bounded LRU map keyed by a SHA-256
+ * digest of normalized endpoint options and key so repeated calls reuse their adapter instance without ever
+ * retaining raw API keys in cache keys.
  */
-export function createCustomProvider(
-  options: { fetch?: typeof fetch; maxRetries?: number; version?: string } = {},
-): ModelProvider {
+export function createCustomProvider(options: CustomProviderOptions = {}): ModelProvider {
   const bounded = boundedFetch(options.fetch);
+  const maxEntries = Math.max(0, options.maxCacheEntries ?? CUSTOM_PROVIDER_CACHE_MAX);
+  const anthropicFactory = options.factories?.anthropic ?? createAnthropicProvider;
+  const openaiFactory = options.factories?.openai ?? createOpenRouterProvider;
+  const cache = new Map<string, ModelProvider>();
+
   return {
     id: "custom",
     async stream(request, streamOptions): Promise<ModelResult> {
       const { endpoint } = streamOptions;
       const parsed = parseCustomModel(request.model);
       if (!endpoint || !parsed) throw new ProviderError("this model has no endpoint", false);
-      const extra = endpointHeaders(endpoint.baseURL, streamOptions.session ?? crypto.randomUUID(), options.version);
-      const http = extra ? withHeaders(bounded, extra) : bounded;
-      const inner =
-        endpoint.style === "anthropic"
-          ? createAnthropicProvider({
-              id: "custom",
-              baseURL: endpoint.baseURL,
-              compat: { toolChoiceAny: false, images: readsImages(parsed.model) },
-              fetch: http,
-              maxRetries: options.maxRetries,
-            })
-          : createOpenRouterProvider({
-              compatible: { id: "custom", baseURL: endpoint.baseURL },
-              fetch: http,
-              maxRetries: options.maxRetries,
-            });
+      const baseURL = endpoint.baseURL.trim().replace(/\/+$/, "");
+      const images = endpoint.style === "anthropic" ? readsImages(parsed.model) : false;
+      // Avoid allocating `new URL()` and `crypto.randomUUID()` on non-OpenCode endpoints.
+      const extra = baseURL.toLowerCase().includes("opencode.ai")
+        ? endpointHeaders(baseURL, streamOptions.session ?? crypto.randomUUID(), options.version)
+        : null;
+      // Skip caching one-off probes whose extra headers carry a randomly generated session UUID.
+      const cacheable = maxEntries > 0 && !(extra !== null && !streamOptions.session);
+      const cacheKey = cacheable
+        ? customProviderCacheKey(endpoint.style, baseURL, streamOptions.apiKey, images, extra)
+        : null;
+
+      let inner = cacheKey !== null ? cache.get(cacheKey) : undefined;
+      if (inner && cacheKey !== null) {
+        // Refresh LRU recency.
+        cache.delete(cacheKey);
+        cache.set(cacheKey, inner);
+      } else {
+        const http = extra ? withHeaders(bounded, extra) : bounded;
+        inner =
+          endpoint.style === "anthropic"
+            ? anthropicFactory({
+                id: "custom",
+                baseURL,
+                compat: { toolChoiceAny: false, images },
+                fetch: http,
+                maxRetries: options.maxRetries,
+              })
+            : openaiFactory({
+                compatible: { id: "custom", baseURL },
+                fetch: http,
+                maxRetries: options.maxRetries,
+              });
+        if (cacheKey !== null) {
+          if (cache.size >= maxEntries) {
+            const oldest = cache.keys().next().value;
+            if (oldest !== undefined) cache.delete(oldest);
+          }
+          cache.set(cacheKey, inner);
+        }
+      }
+
       const { costNanoUsd: _reported, ...result } = await inner.stream(
         { ...request, model: parsed.model },
         streamOptions,

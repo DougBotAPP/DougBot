@@ -256,6 +256,9 @@ export {
  * `createQueryClient` (src/app/query-client.ts).
  */
 
+/** Device IANA time zone resolved once per module load to avoid per-render `Intl.DateTimeFormat` allocations. */
+export const LOCAL_TZ = Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC";
+
 export const useLegalFacts = () => useQuery(legalFactsQuery(useApi()));
 
 /**
@@ -398,7 +401,11 @@ export const useRemoveSpeechKey = () => useSpeechKeyChange<void>((api) => api.sy
  */
 export const useCompanyRequests = (query: { status?: string; q?: string } = {}) => {
   const api = useApi();
-  const key = JSON.stringify(query);
+  const { status, q } = query;
+  const key = useMemo(
+    () => JSON.stringify({ ...(status !== undefined ? { status } : {}), ...(q !== undefined ? { q } : {}) }),
+    [status, q],
+  );
   return useInfiniteQuery({
     queryKey: keys.companyRequests(key),
     queryFn: ({ pageParam }) => api.system.companyRequests({ ...query, cursor: pageParam }),
@@ -3076,7 +3083,7 @@ export function useSetRonda(orgId: string, agentId: string) {
       level?: ProactivityLevel;
       sources?: RondaSources;
     }) =>
-      api.agents.setRonda(orgId, agentId, schedule, Intl.DateTimeFormat().resolvedOptions().timeZone, model, {
+      api.agents.setRonda(orgId, agentId, schedule, LOCAL_TZ, model, {
         ...(scheduledAi !== undefined ? { scheduledAi } : {}),
         ...(level !== undefined ? { level } : {}),
         ...(sources !== undefined ? { sources } : {}),
@@ -4449,10 +4456,9 @@ export function useStartMigration(orgId: string) {
  */
 export function useArtifactsWeek(orgId: string, who: "agents" | "people", enabled = true) {
   const api = useApi();
-  const tz = Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC";
   return useQuery({
-    queryKey: keys.artifactWeek(orgId, who, tz),
-    queryFn: () => api.artifacts.week(orgId, who, tz),
+    queryKey: keys.artifactWeek(orgId, who, LOCAL_TZ),
+    queryFn: () => api.artifacts.week(orgId, who, LOCAL_TZ),
     enabled,
     staleTime: 60_000,
   });
@@ -6336,14 +6342,28 @@ export function useRunUsage(orgId: string, runId: string | null) {
   });
 }
 
-export function useConversationUsage(
+/** Stable cache-key signature for `useSidebarUsage` sections without copying single-channel lists. */
+export function sidebarUsageSignature(sections: readonly { key: string; channelIds: readonly string[] }[]): string {
+  if (sections.length === 0) return "";
+  const parts: string[] = new Array(sections.length);
+  for (let i = 0; i < sections.length; i++) {
+    const section = sections[i];
+    if (!section) continue;
+    const ids = section.channelIds;
+    parts[i] = ids.length <= 1 ? `${section.key}:${ids[0] ?? ""}` : `${section.key}:${[...ids].sort().join(",")}`;
+  }
+  return parts.join("|");
+}
+
+/** Query options for `useConversationUsage`: polling defaults off (`false`) because `run.finished` invalidates it. */
+export function conversationUsageQuery(
+  api: ApiClient,
   orgId: string,
   channelId: string,
   threadId?: string | null,
   options: { enabled?: boolean; pollMs?: number | false } = {},
 ) {
-  const api = useApi();
-  return useQuery({
+  return queryOptions({
     queryKey: keys.conversationUsage(orgId, channelId, threadId),
     queryFn: () => {
       const usage = api.orgs.usageConversation;
@@ -6352,9 +6372,18 @@ export function useConversationUsage(
     },
     enabled: (options.enabled ?? true) && Boolean(channelId) && Boolean(api.orgs.usageConversation),
     staleTime: 15_000,
-    refetchInterval: options.pollMs ?? 30_000,
+    refetchInterval: options.pollMs ?? false,
     refetchOnWindowFocus: false,
   });
+}
+
+export function useConversationUsage(
+  orgId: string,
+  channelId: string,
+  threadId?: string | null,
+  options: { enabled?: boolean; pollMs?: number | false } = {},
+) {
+  return useQuery(conversationUsageQuery(useApi(), orgId, channelId, threadId, options));
 }
 
 /**
@@ -6376,10 +6405,13 @@ export function useBotsUsage(orgId: string, channelId: string, options: { enable
   });
 }
 
-/** Each sidebar section's use today (ADR 0063 addendum): one read for the whole sidebar, refreshed every minute. */
-export function useSectionUsage(orgId: string, options: { enabled?: boolean; pollMs?: number | false } = {}) {
-  const api = useApi();
-  return useQuery({
+/** Query options for `useSectionUsage`: polling defaults off (`false`), kept fresh via `run.finished` / `agent.status`. */
+export function sectionUsageQuery(
+  api: ApiClient,
+  orgId: string,
+  options: { enabled?: boolean; pollMs?: number | false } = {},
+) {
+  return queryOptions({
     queryKey: keys.sectionUsage(orgId),
     queryFn: () => {
       const usage = api.orgs.usageSections;
@@ -6388,7 +6420,34 @@ export function useSectionUsage(orgId: string, options: { enabled?: boolean; pol
     },
     enabled: (options.enabled ?? true) && Boolean(api.orgs.usageSections),
     staleTime: 45_000,
-    refetchInterval: options.pollMs ?? 60_000,
+    refetchInterval: options.pollMs ?? false,
+    refetchOnWindowFocus: false,
+  });
+}
+
+/** Each sidebar section's use today (ADR 0063 addendum): refreshed on realtime run completion, polling off by default. */
+export function useSectionUsage(orgId: string, options: { enabled?: boolean; pollMs?: number | false } = {}) {
+  return useQuery(sectionUsageQuery(useApi(), orgId, options));
+}
+
+/** Query options for `useSidebarUsage`: polling defaults off (`false`), kept fresh via `run.finished` / `agent.status`. */
+export function sidebarUsageQuery(
+  api: ApiClient,
+  orgId: string,
+  sections: { key: string; channelIds: string[] }[],
+  signature: string,
+  options: { enabled?: boolean; pollMs?: number | false } = {},
+) {
+  return queryOptions({
+    queryKey: keys.sidebarUsage(orgId, signature),
+    queryFn: () => {
+      const usage = api.orgs.usageSidebar;
+      if (!usage) throw new Error("This server has no sidebar usage yet");
+      return usage(orgId, sections);
+    },
+    enabled: (options.enabled ?? true) && sections.length > 0 && Boolean(api.orgs.usageSidebar),
+    staleTime: 45_000,
+    refetchInterval: options.pollMs ?? false,
     refetchOnWindowFocus: false,
   });
 }
@@ -6400,19 +6459,8 @@ export function useSidebarUsage(
   options: { enabled?: boolean; pollMs?: number | false } = {},
 ) {
   const api = useApi();
-  const signature = sections.map((s) => `${s.key}:${[...s.channelIds].sort().join(",")}`).join("|");
-  return useQuery({
-    queryKey: keys.sidebarUsage(orgId, signature),
-    queryFn: () => {
-      const usage = api.orgs.usageSidebar;
-      if (!usage) throw new Error("This server has no sidebar usage yet");
-      return usage(orgId, sections);
-    },
-    enabled: (options.enabled ?? true) && sections.length > 0 && Boolean(api.orgs.usageSidebar),
-    staleTime: 45_000,
-    refetchInterval: options.pollMs ?? 60_000,
-    refetchOnWindowFocus: false,
-  });
+  const signature = useMemo(() => sidebarUsageSignature(sections), [sections]);
+  return useQuery(sidebarUsageQuery(api, orgId, sections, signature, options));
 }
 
 /**
