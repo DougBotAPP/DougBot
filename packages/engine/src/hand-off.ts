@@ -11,7 +11,7 @@ import { houseAwayMark } from "./doug-team/protected";
 import { withOwnFileLinks } from "./file-links";
 import { cutText, stringsOf } from "./format";
 import { hiddenHostsOf, mergeHiddenHosts } from "./hidden-instructions";
-import type { Judge } from "./judge";
+import type { Judge, JudgeAnswer, JudgeQuestion } from "./judge";
 import type { GifMedia } from "./media";
 import type { AgentGifPoster } from "./media-tools";
 import { messageAt } from "./message-place";
@@ -1202,6 +1202,46 @@ const SAYS_NEEDS_NOTHING =
 
 export const saysNeedsNothing = (text: string) => !/[?？]/.test(text) && SAYS_NEEDS_NOTHING.test(text);
 
+const ASK_VERDICTS: readonly AskVerdict[] = ["secret", "none", "findable", "person"];
+
+const ASK_CHECK_CRITERIA: Record<AskVerdict, string> = {
+  findable:
+    "Information the agent could find itself with `means` and hasn't really looked for in `tried`: an API's address or endpoints, a product's or a service's docs, what a name or a term the person used refers to (search the workspace and the web first), a public fact, something written in the workspace's messages or files.",
+  secret: "A secret typed into the chat: a password, an API key, a token, a code, a private key.",
+  person:
+    "Something only a person can give that the agent needs to go on: a decision, a preference or a priority, an approval, a payment, an access or a sign-in, a test only they can run; or a request so ambiguous that what they meant can't be found anywhere; or `tried` already shows it searched where the answer would be.",
+  none: "Nothing the agent needs to go on: the question is a status note or an update that needs no answer, says it needs nothing from them, or only offers optional extra work the request doesn't need ('only if you want…', 'I can also…'); or `reply` already settles the request and merely offers more. A way to do the request itself, or the step it needs from them (a sign-in, a QR code, their consent to their own account), is never this, however it is worded. A note that describes something it still needs from them to finish the request (an access, a decision, a test) is not this, even when it asks no question.",
+};
+
+/**
+ * Piggybacked `ask_check` question for `continuationVerdict` (`follow_through`) when `reply` carries a question mark:
+ * evaluates `reply` in the same judge call with zero second serial RTT.
+ */
+export const ASK_REPLY_QUESTION: JudgeQuestion = {
+  type: "choice",
+  instructions:
+    "If the agent's `reply` asks or describes something it wants from a person before going on (`request`, `means`, `tried` as above), what does it ask for?",
+  criteria: ASK_CHECK_CRITERIA,
+};
+
+/**
+ * Parses a piggybacked `ask_check` answer from `follow_through`. Returns `null` when the answer does not carry a valid
+ * `AskVerdict` (for example, a test fake answering every `follow_through` question with a continuation verdict), so the
+ * caller falls back cleanly to standalone `askVerdict`.
+ */
+export function parsePiggybackedAskVerdict(a: JudgeAnswer | undefined, question: string): AskVerdict | null {
+  if (!a) return null;
+  const hasChoice = typeof a.choice === "string" && (ASK_VERDICTS as readonly string[]).includes(a.choice);
+  const hasProb = a.probabilities !== undefined && ASK_VERDICTS.some((k) => typeof a.probabilities?.[k] === "number");
+  if (!hasChoice && !hasProb) return null;
+  const p = (k: AskVerdict) => a.probabilities?.[k] ?? (a.choice === k ? 1 : 0);
+  const wins = (k: AskVerdict) => p(k) >= 0.5 && ASK_VERDICTS.every((o) => p(k) >= p(o));
+  if (wins("secret")) return "secret";
+  if (wins("none")) return "none";
+  if (wins("findable")) return "findable";
+  return saysNeedsNothing(question) ? "none" : "person";
+}
+
 /**
  * One judge call on an `ask_user` question (kind `ask_check`, recorded like every judgment): `secret` at p ≥ 0.5
  * and at least the others, then `none` and `findable` the same way, otherwise `person`. A needless hold costs
@@ -1239,24 +1279,16 @@ export async function askVerdict(
         instructions:
           "An AI agent in a team chat was asked `request` and now wants to ask a person `question`, then wait for the answer. `reply`, when given: what it already wrote to them in this turn. `means`: the general ways it has (web search, browser, terminal, tool directory, teammates). `tried`: each tool call it made in this run, with its argument and outcome. What does the question ask for?",
         criteria: {
-          findable:
-            "Information the agent could find itself with `means` and hasn't really looked for in `tried`: an API's address or endpoints, a product's or a service's docs, what a name or a term the person used refers to (search the workspace and the web first), a public fact, something written in the workspace's messages or files.",
-          secret: "A secret typed into the chat: a password, an API key, a token, a code, a private key.",
-          person:
-            "Something only a person can give that the agent needs to go on: a decision, a preference or a priority, an approval, a payment, an access or a sign-in, a test only they can run; or a request so ambiguous that what they meant can't be found anywhere; or `tried` already shows it searched where the answer would be.",
+          ...ASK_CHECK_CRITERIA,
           none: "Nothing the agent needs to go on: `question` is a status note or an update that needs no answer, says it needs nothing from them, or only offers optional extra work the request doesn't need ('only if you want…', 'I can also…'); or `reply` already settles the request and `question` merely offers more. A way to do the request itself, or the step it needs from them (a sign-in, a QR code, their consent to their own account), is never this, however it is worded. A note that describes something it still needs from them to finish the request (an access, a decision, a test) is not this, even when it asks no question.",
         },
       },
     },
   });
-  const a = answers.verdict;
-  const p = (k: AskVerdict) => a?.probabilities?.[k] ?? (a?.choice === k ? 1 : 0);
-  const wins = (k: AskVerdict) =>
-    p(k) >= 0.5 && (["secret", "none", "findable", "person"] as const).every((o) => p(k) >= p(o));
-  if (wins("secret")) return "secret";
-  if (wins("none")) return "none";
-  if (wins("findable")) return "findable";
-  return saysNeedsNothing(input.question) ? "none" : "person";
+  return (
+    parsePiggybackedAskVerdict(answers.verdict, input.question) ??
+    (saysNeedsNothing(input.question) ? "none" : "person")
+  );
 }
 
 /** A question naming a secret, read when the judge fails: a missed one would be typed into the chat in plain text. */

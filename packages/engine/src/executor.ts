@@ -77,11 +77,13 @@ import { asRunWork } from "./audit-chain";
 import {
   accountablePerson,
   fedByRoutine,
+  fromMeeting,
   fromOutside,
   personOfMessage,
   rememberRunHeader,
   runAuthority,
   transcriptKeys,
+  UUID,
 } from "./authority";
 import { AUTO_CONTINUE_MAX, lastToolsSucceeded, mayContinueAlone, triggerRequester } from "./auto-continue";
 import {
@@ -402,7 +404,7 @@ import type { ModelGateway } from "./gateway";
 import { type CodeSetup, codeStart } from "./git/machine";
 import { agentRepositoryList, repositoriesPrompt } from "./git/repos";
 import { checkGuardrailPause, getGuardrailsConfig, isFreeApiModel } from "./guardrails";
-import { askVerdict, handOffHolds, repeatedAsk, saysNeedsNothing } from "./hand-off";
+import { type AskVerdict, askVerdict, handOffHolds, repeatedAsk, saysNeedsNothing } from "./hand-off";
 import { hiddenInReport, mergeHiddenHosts } from "./hidden-instructions";
 import {
   buildReplacementHandoff,
@@ -417,7 +419,7 @@ import { houseThinker } from "./house-ai";
 import { instinctModeOf, leaveByWords } from "./instinct";
 import { UPDATE_ISSUE_TOOL } from "./issue-tools";
 import { linkRunToIssue, mirrorReplyToIssue } from "./issues";
-import { type Judge, judgeCallOf } from "./judge";
+import { type Judge, judgeCallOf, judgeIsCalibrated } from "./judge";
 import {
   KEY_LINE_PERSON_MINUTES,
   type KeyLinePlace,
@@ -441,6 +443,7 @@ import { computerBackSoon, type MachineCaller } from "./machine-hub";
 import { TASK_OFFLINE_GRACE_MS } from "./machine-tasks";
 import { getMachine } from "./machines";
 import { MEDIA_TOOLS } from "./media";
+import { containsMeetingCallUrl } from "./meetings-web-guard";
 import { ownTyped, ownTypedSql } from "./message-origin";
 import { PLACE_KEPT_MS } from "./message-place";
 import {
@@ -481,9 +484,10 @@ import { enqueue, PermanentJobError } from "./outbox";
 import { type OutsideMemo, personWords, runReadOutside } from "./outside";
 import { hiddenInPageRef } from "./page-ref";
 import { assertPersonUnderLimit } from "./person-usage";
+import { findConversationPortalCards } from "./portal-card-links";
 import { createProfiler, type StageTiming } from "./profile";
 import { createProgressLine, progressWords } from "./progress-line";
-import { type PromptCacheTtlSetting, promptCacheTtl } from "./prompt-cache-ttl";
+import { cacheLifeMs, type PromptCacheTtlSetting, promptCacheTtl } from "./prompt-cache-ttl";
 import { isPrefixHashes, type PrefixHashes, prefixCheck } from "./prompt-prefix";
 import { PURCHASE_TOOL } from "./purchases";
 import { ASK_USER_TOOL, QUESTION_MAX_CHARS, questionResult } from "./questions";
@@ -592,6 +596,7 @@ import {
   publishPauseCards,
   type RunToolScope,
   runMessageMeta,
+  type StoredToolImage,
   storedTranscript,
   takeBridgeResult,
   waitOf,
@@ -667,9 +672,11 @@ import {
 } from "./tool-detail";
 import { noteToolHunt, TOOL_HUNT_NOTE, type ToolHuntState } from "./tool-hunt";
 import {
+  aboutPortal,
   aboutStrategy,
   asksForAnswer,
   asksFromChatOnly,
+  choosePreTurnJudges,
   chooseToolGroups,
   comparesRecords,
   keptToolGroups,
@@ -688,6 +695,7 @@ import {
   ANSWER_TOOLS,
   bareName,
   DIRECTORY_MAX_TOOLS,
+  deferrableGroups,
   directoryCall,
   directoryRole,
   EVERY_TOOL,
@@ -699,8 +707,12 @@ import {
   LIVE_FILE_TOOLS,
   LIVE_FILES_GROUP,
   listsEveryTool,
+  MEETINGS_GROUP,
+  MEETINGS_TOOLS,
   ON_DEMAND_FIND,
   ON_DEMAND_USE,
+  PORTAL_GROUP,
+  PORTAL_TOOLS,
   presentTools,
   reachesTeammates,
   resolveDirectoryTool,
@@ -986,6 +998,8 @@ export interface EngineDeps {
   releaseRunPhones?(run: { id: string; orgId: string; agentId: string }): Promise<unknown>;
   /** WhatsApp gateway & keys: runs triggered from WhatsApp keep the chat's typing indicator active while working. */
   whatsapp?: WhatsAppTypingDeps;
+  /** Optional artifact image re-hydrator for cold resumes (tests/custom wiring; defaults to `read_artifact`). */
+  hydrateArtifactImage?(orgId: string, artifactId: string, version?: number): Promise<ToolImage[] | null>;
 }
 
 /**
@@ -1009,6 +1023,8 @@ export interface Transcript {
   messages: ModelMessage[];
   /** Tools on demand (ADR 0043): the tool groups this run listed up front; absent = every tool. */
   toolGroups?: string[];
+  /** How `toolGroups` was picked (`ToolGroupChoice["source"]`), so warm turns preserve full work prefixes only. */
+  toolGroupsSource?: ToolGroupChoice["source"];
   /** On a CLI session the bridge lists a smaller catalog for this run. The granted set is unchanged. */
   answerCatalog?: true;
   /** Short, self-contained passage. Only affects which CLI schemas appear before discovery. */
@@ -1470,7 +1486,7 @@ export interface Transcript {
       askedAt?: number;
       /** A mission tool's own wait (a blocking decision, a review): its id; the answer comes as `result`. */
       waitId?: string;
-      result?: { content: string; isError: boolean; images?: ToolImage[] };
+      result?: { content: string; isError: boolean; images?: StoredToolImage[] };
     }[];
   };
 }
@@ -3119,7 +3135,9 @@ async function executeRunInner(
   const answerPrompt = answering || answerCatalog || answerCompact;
   if (initialGroup) ctx.loadedGroups = [initialGroup];
   const toolsForTurn = () =>
-    control ? granted : presentTools(granted, isSensitive, ctx.loadedGroups, undefined, listing?.deferred);
+    control
+      ? granted
+      : presentTools(granted, isSensitive, ctx.loadedGroups, undefined, listing?.deferred, agent?.brain === "model");
   // A cold server alone must not lower an automatic model's effort floor.
   const hasTools = granted.length > 0 || listing?.deferred === true;
   let tools = toolsForTurn();
@@ -3181,6 +3199,30 @@ async function executeRunInner(
   const cacheTtl = promptCacheTtl(deps.promptCacheTtl, run.background);
   /** The thread's previous pick under "Automático" (`stickyChoice`): kept while its prompt cache is warm. */
   const threadPick = () => previousRun().then((p) => p?.pick ?? null);
+  const autoInputOf = (recent: string[], mission: boolean, previous: PreviousThreadRun["pick"]) => ({
+    orgId: run.orgId,
+    agentId: agent.id,
+    runId: run.id,
+    agent: isRightHand(agent)
+      ? { name: agent.name, role: RIGHT_HAND_AUTO.role, instructions: RIGHT_HAND_AUTO.instructions }
+      : { name: agent.name, role: agent.role, instructions: agentInstructions(agent) },
+    // A go-ahead ("sim") is sized by the proposal it accepts (doug-0052, addendum 2026-11-24).
+    message:
+      (goAhead ? acceptedProposal(trigger?.body ?? topTrigger?.body ?? "", recent) : null) ??
+      trigger?.body ??
+      topTrigger?.body ??
+      "",
+    recent,
+    routine: run.background || Boolean(trigger?.meta?.routine),
+    mission,
+    computer: brainOf(agent.brain) !== "model",
+    tools: hasTools,
+    // Work with tools never thinks on the smallest model (doug-0052, addendum 2026-11-24).
+    ...(hasTools || isRightHand(agent) ? { floor: "medium" as const } : {}),
+    // The thread's model stays while its cache is warm, unless the difference is clear (`stickyChoice`).
+    previous,
+    cacheTtl,
+  });
   // "Automático": the judge picks the run's model tier and effort while the context is built; the
   // choice is applied once the brain is known, before the first model call. Never blocks: no answer in time
   // is medium/medium.
@@ -3193,32 +3235,7 @@ async function executeRunInner(
         stickyChoice(fallbackChoice(joinedGreeting ? "burst" : "none"), previous, { cacheTtl }),
       );
     return Promise.all([recentMessages(), inMission(db, run).catch(() => false), threadPick()])
-      .then(([recent, mission, previous]) =>
-        chooseAutoModel(judge, {
-          orgId: run.orgId,
-          agentId: agent.id,
-          runId: run.id,
-          agent: isRightHand(agent)
-            ? { name: agent.name, role: RIGHT_HAND_AUTO.role, instructions: RIGHT_HAND_AUTO.instructions }
-            : { name: agent.name, role: agent.role, instructions: agentInstructions(agent) },
-          // A go-ahead ("sim") is sized by the proposal it accepts (doug-0052, addendum 2026-11-24).
-          message:
-            (goAhead ? acceptedProposal(trigger?.body ?? topTrigger?.body ?? "", recent) : null) ??
-            trigger?.body ??
-            topTrigger?.body ??
-            "",
-          recent,
-          routine: run.background || Boolean(trigger?.meta?.routine),
-          mission,
-          computer: brainOf(agent.brain) !== "model",
-          tools: hasTools,
-          // Work with tools never thinks on the smallest model (doug-0052, addendum 2026-11-24).
-          ...(hasTools || isRightHand(agent) ? { floor: "medium" as const } : {}),
-          // The thread's model stays while its cache is warm, unless the difference is clear (`stickyChoice`).
-          previous,
-          cacheTtl,
-        }),
-      )
+      .then(([recent, mission, previous]) => chooseAutoModel(judge, autoInputOf(recent, mission, previous)))
       .catch(() => fallbackChoice("error"));
   };
   // For API agents on Automático (`autoWanted`; a computer brain keeps one model, `pinnedPlanChoice`), short direct
@@ -3247,105 +3264,239 @@ async function executeRunInner(
     !isRightHand(agent) &&
     agent.brain === "model" &&
     (chatOnly || (!named.length && !needsLocalTools(question) && !needsExternalLookup(question)));
-  const autoAsked = chooseModel
-    ? smallTalkKnown.then((smallTalk) =>
-        smallTalk
-          ? threadPick().then((previous) => stickyChoice(SMALL_TALK_CHOICE, previous, { cacheTtl }))
-          : // The fast lane reads its own compact prompt, never the thread's: holding it to the thread's model
-            // would cost more and cache nothing (`ANSWER_FAST_CHOICE`).
-            answerFast
-            ? ANSWER_FAST_CHOICE
-            : askAuto(),
-      )
-    : null;
-  // The judge's answer is awaited where the tools are needed: the context is read meanwhile (`CONTEXT_TOOLS`).
-  // Also runs without a judge so self-hosted/VPS workspaces keep `toolsOnDemand` active instead of dumping all tools.
-  const judging: Promise<void> | null = chooseGroups
+  const applyToolChoice = (choice: ToolGroupChoice) => {
+    if (initialGroup) choice.groups = [...choice.groups, initialGroup];
+    // What pays in a browser is declared first: the check comes with it.
+    if (choice.groups.includes(toolGroupKey({ scope: BROWSER_SCOPE })))
+      choice.groups = [...new Set([...choice.groups, toolGroupKey({ name: PURCHASE_TOOL, scope: "" })])];
+    toolChoice = choice;
+    ctx.loadedGroups = choice.groups;
+    tools = toolsForTurn();
+    // Skip re-warming the browser when its group was only preserved from a warm prior turn.
+    if (choice.source !== "warm" && choice.groups.includes(toolGroupKey({ scope: BROWSER_SCOPE }))) {
+      deps.warmBrowser?.({ orgId: run.orgId, agentId: agent.id, threadRootId: run.threadRootId });
+    }
+  };
+  const WARM_GROUP_SOURCES = new Set(["judge", "warm", "none"]);
+  const hasPortalTools = granted.some((t) => PORTAL_TOOLS.has(t.name) && !t.connectionId);
+  const hasMeetingTools = granted.some((t) => MEETINGS_TOOLS.has(t.name) && !t.connectionId);
+  const prepareGroupSelection = async (smallTalk: boolean) => {
+    const quick = smallTalk || answerFast || joinedGreeting || !!supplied;
+    const app = !quick ? namedAppGroup(question, granted, named) : null;
+    const lookup =
+      judge &&
+      named.length === 1 &&
+      !quick &&
+      !trigger?.meta.via &&
+      // A complete, single-record lookup may include two field names
+      // and a second sentence specifying only the output format.
+      (simpleAppLookup(question) ? app || readHint() : shortAnswer && readHint()?.exact);
+    const body = trigger?.body ?? "";
+    const [prev, kept, live, waits, portalCard, inMeeting] = await Promise.all([
+      previousRun(),
+      keptToolGroups(db, run, granted, previousRun(), quick || chatOnly || lookup || checks ? "" : question).catch(
+        () => [] as string[],
+      ),
+      // Asked from inside a live file, one attached, or in a file's own conversation: its own tools come with
+      // it (ADR 0196 §6, ADR 0199).
+      carriesLiveFile(db, run.orgId, trigger?.meta, run.channelId).catch(() => false),
+      approvalWaits(db, run.orgId, run.channelId).catch(() => true),
+      hasPortalTools && !supplied
+        ? findConversationPortalCards(
+            db,
+            run.orgId,
+            {
+              channelId: run.channelId,
+              threadRootId: run.threadRootId,
+              triggerMessageId: run.triggerMessageId,
+              triggerBody: body || null,
+            },
+            { scope: "context" },
+          )
+            .then((refs) => refs.length > 0)
+            .catch(() => false)
+        : Promise.resolve(false),
+      hasMeetingTools
+        ? authority()
+            .then((a) => fromMeeting(a))
+            .catch(() => false)
+        : Promise.resolve(false),
+    ]);
+    const keep = [
+      ...kept,
+      ...(app && !kept.includes(app) ? [app] : []),
+      ...(live ? [LIVE_FILES_GROUP] : []),
+      ...(hasPortalTools && (portalCard || (!supplied && aboutPortal(body))) ? [PORTAL_GROUP] : []),
+      ...(hasMeetingTools && (inMeeting || (!supplied && containsMeetingCallUrl(body))) ? [MEETINGS_GROUP] : []),
+      ...(!supplied && aboutStrategy(body) ? [STRATEGY_GROUP] : []),
+      ...(supplied ? [] : wordGroups(body)),
+      ...(waits ? [toolGroupKey({ name: DECIDE_APPROVALS_TOOL, scope: "" })] : []),
+    ];
+    // On warm API turns inside a DM or thread whose prior run already wrote a full work prefix within the provider
+    // cache TTL, preserve its previously loaded groups and skip speculative `chooseToolGroups` so `tools[]` never
+    // mutates and busts the cache. Top-level channel turns skip carrying over unused groups from unrelated topics.
+    const deferrableKeys = new Set(deferrableGroups(granted).map((g) => g.key));
+    const prevAgeMs = typeof prev?.at === "number" ? Date.now() - prev.at : Number.POSITIVE_INFINITY;
+    const inThreadOrDm = channelRow?.kind === "dm" || Boolean(trigger?.threadId);
+    const warmPrevGroups =
+      agent.brain === "model" &&
+      inThreadOrDm &&
+      !run.background &&
+      !quick &&
+      !goAhead &&
+      !chatOnly &&
+      !lookup &&
+      !checks &&
+      prev &&
+      isPrefixHashes(prev.prefix) &&
+      prevAgeMs >= 0 &&
+      prevAgeMs < cacheLifeMs(prev.pick?.apiModel ?? agent.model, cacheTtl) &&
+      Array.isArray(prev.toolGroups) &&
+      prev.toolGroups.every((g) => g !== EVERY_TOOL && !g.startsWith(":")) &&
+      typeof prev.toolGroupsSource === "string" &&
+      WARM_GROUP_SOURCES.has(prev.toolGroupsSource)
+        ? prev.toolGroups.filter((g) => deferrableKeys.has(g))
+        : null;
+    const baseKeep = warmPrevGroups ? [...new Set([...warmPrevGroups, ...keep])] : keep;
+    const withAttachments = Array.isArray(trigger?.meta.artifacts)
+      ? [...baseKeep, toolGroupKey({ scope: "drive:read" })]
+      : baseKeep;
+    // A short lookup can already see its app's schemas or the matching read signatures. Without a judge, keep core +
+    // `withAttachments` constant across turns so the prompt prefix stays cacheable while everything else loads on demand.
+    const source: ToolGroupChoice["source"] | null = joinedGreeting
+      ? "burst"
+      : smallTalk
+        ? "small_talk"
+        : answerFast
+          ? "answer"
+          : supplied
+            ? "supplied_text"
+            : chatOnly
+              ? "chat_only"
+              : checks && !live && !waits
+                ? "local_checks"
+                : lookup && !live
+                  ? "named_app"
+                  : warmPrevGroups !== null
+                    ? "warm"
+                    : !judge
+                      ? "none"
+                      : null;
+    return { prev, keep: baseKeep, withAttachments, source };
+  };
+  // When Jev (`judge.calibrated`) handles both `auto_model` and `tool_groups` on the same turn with identical `state`
+  // prerequisites, coalesce them into ONE `judge.ask()` request sharing `state`.
+  const coalescePreTurn =
+    chooseModel &&
+    chooseGroups &&
+    Boolean(judge) &&
+    !voiceDesktop &&
+    !joinedGreeting &&
+    !isRightHand(agent) &&
+    !goAhead &&
+    Boolean(judge && judgeIsCalibrated(judge, run.orgId));
+  const preTurn = coalescePreTurn
     ? (async () => {
-        if (voiceDesktop) {
-          const groups = [toolGroupKey({ scope: DESKTOP_SCOPE })];
-          toolChoice = { groups, scores: {}, source: "desktop", kept: [] };
-          ctx.loadedGroups = groups;
-          tools = presentTools(granted, isSensitive, groups);
-          return;
-        }
         const smallTalk = await smallTalkKnown;
-        const quick = smallTalk || answerFast || joinedGreeting || !!supplied;
-        const app = !quick ? namedAppGroup(question, granted, named) : null;
-        const lookup =
-          judge &&
-          named.length === 1 &&
-          !quick &&
-          !trigger?.meta.via &&
-          // A complete, single-record lookup may include two field names
-          // and a second sentence specifying only the output format.
-          (simpleAppLookup(question) ? app || readHint() : shortAnswer && readHint()?.exact);
-        const [recent, kept, live, waits] = await Promise.all([
-          !judge || quick || chatOnly || lookup || checks ? null : recentMessages(),
-          keptToolGroups(db, run, granted, previousRun(), quick || chatOnly || lookup || checks ? "" : question).catch(
-            () => [] as string[],
-          ),
-          // Asked from inside a live file, one attached, or in a file's own conversation: its own tools come with
-          // it (ADR 0196 §6, ADR 0199).
-          carriesLiveFile(db, run.orgId, trigger?.meta, run.channelId).catch(() => false),
-          approvalWaits(db, run.orgId, run.channelId).catch(() => true),
+        const [prep, mission] = await Promise.all([
+          prepareGroupSelection(smallTalk),
+          smallTalk || answerFast ? Promise.resolve(false) : inMission(db, run).catch(() => false),
         ]);
-        const keep = [
-          ...kept,
-          ...(app && !kept.includes(app) ? [app] : []),
-          ...(live ? [LIVE_FILES_GROUP] : []),
-          ...(!supplied && aboutStrategy(trigger?.body ?? "") ? [STRATEGY_GROUP] : []),
-          ...(supplied ? [] : wordGroups(trigger?.body ?? "")),
-          ...(waits ? [toolGroupKey({ name: DECIDE_APPROVALS_TOOL, scope: "" })] : []),
-        ];
-        const withAttachments = Array.isArray(trigger?.meta.artifacts)
-          ? [...keep, toolGroupKey({ scope: "drive:read" })]
-          : keep;
-        // A short lookup can already see its app's schemas or the matching read signatures. Without a judge, keep core +
-        // `withAttachments` constant across turns so the prompt prefix stays cacheable while everything else loads on demand.
-        const source = joinedGreeting
-          ? "burst"
-          : smallTalk
-            ? "small_talk"
-            : answerFast
-              ? "answer"
-              : supplied
-                ? "supplied_text"
-                : chatOnly
-                  ? "chat_only"
-                  : checks && !live && !waits
-                    ? "local_checks"
-                    : lookup && !live
-                      ? "named_app"
-                      : !judge
-                        ? "none"
-                        : null;
-        const choice: ToolGroupChoice =
-          source || !judge
-            ? { groups: [...new Set(withAttachments)], scores: {}, source: source ?? "none", kept: keep }
-            : await chooseToolGroups(judge, {
-                orgId: run.orgId,
-                agentId: agent.id,
-                runId: run.id,
-                agent: { name: agent.name, role: agent.role, instructions: agentInstructions(agent) },
-                message: trigger?.body ?? "",
-                recent: recent ?? (await recentMessages()),
-                tools: granted,
-                // The message's words may not mention its file (it may have none), and the agent has to open it.
-                keep: withAttachments,
-              });
-        if (initialGroup) choice.groups = [...choice.groups, initialGroup];
-        // What pays in a browser is declared first: the check comes with it.
-        if (choice.groups.includes(toolGroupKey({ scope: BROWSER_SCOPE })))
-          choice.groups = [...new Set([...choice.groups, toolGroupKey({ name: PURCHASE_TOOL, scope: "" })])];
-        toolChoice = choice;
-        ctx.loadedGroups = choice.groups;
-        tools = toolsForTurn();
-        if (choice.groups.includes(toolGroupKey({ scope: BROWSER_SCOPE }))) {
-          deps.warmBrowser?.({ orgId: run.orgId, agentId: agent.id, threadRootId: run.threadRootId });
+        if (smallTalk) {
+          return {
+            auto: stickyChoice(SMALL_TALK_CHOICE, prep.prev?.pick ?? null, { cacheTtl }),
+            choice: {
+              groups: [...new Set(prep.withAttachments)],
+              scores: {},
+              source: prep.source ?? "small_talk",
+              kept: prep.keep,
+            } satisfies ToolGroupChoice,
+          };
         }
+        if (answerFast) {
+          return {
+            auto: ANSWER_FAST_CHOICE,
+            choice: {
+              groups: [...new Set(prep.withAttachments)],
+              scores: {},
+              source: prep.source ?? "answer",
+              kept: prep.keep,
+            } satisfies ToolGroupChoice,
+          };
+        }
+        const recent = await recentMessages();
+        const autoInput = autoInputOf(recent, mission, prep.prev?.pick ?? null);
+        if (prep.source || !judge) {
+          return {
+            auto: judge
+              ? await chooseAutoModel(judge, autoInput).catch(() => fallbackChoice("error"))
+              : stickyChoice(fallbackChoice("none"), prep.prev?.pick ?? null, { cacheTtl }),
+            choice: {
+              groups: [...new Set(prep.withAttachments)],
+              scores: {},
+              source: prep.source ?? "none",
+              kept: prep.keep,
+            } satisfies ToolGroupChoice,
+          };
+        }
+        const combined = await choosePreTurnJudges(judge, {
+          auto: autoInput,
+          tools: granted,
+          keep: prep.withAttachments,
+        });
+        return { auto: combined.auto, choice: combined.toolGroups };
       })()
     : null;
+  const autoAsked = preTurn
+    ? preTurn.then((r) => r.auto).catch(() => fallbackChoice("error"))
+    : chooseModel
+      ? smallTalkKnown.then((smallTalk) =>
+          smallTalk
+            ? threadPick().then((previous) => stickyChoice(SMALL_TALK_CHOICE, previous, { cacheTtl }))
+            : // The fast lane reads its own compact prompt, never the thread's: holding it to the thread's model
+              // would cost more and cache nothing (`ANSWER_FAST_CHOICE`).
+              answerFast
+              ? ANSWER_FAST_CHOICE
+              : askAuto(),
+        )
+      : null;
+  // The judge's answer is awaited where the tools are needed: the context is read meanwhile (`CONTEXT_TOOLS`).
+  // Also runs without a judge so self-hosted/VPS workspaces keep `toolsOnDemand` active instead of dumping all tools.
+  const judging: Promise<void> | null = preTurn
+    ? preTurn.then(({ choice }) => applyToolChoice(choice))
+    : chooseGroups
+      ? (async () => {
+          if (voiceDesktop) {
+            const groups = [toolGroupKey({ scope: DESKTOP_SCOPE })];
+            toolChoice = { groups, scores: {}, source: "desktop", kept: [] };
+            ctx.loadedGroups = groups;
+            tools = presentTools(granted, isSensitive, groups);
+            return;
+          }
+          const smallTalk = await smallTalkKnown;
+          const prep = await prepareGroupSelection(smallTalk);
+          const choice: ToolGroupChoice =
+            prep.source || !judge
+              ? {
+                  groups: [...new Set(prep.withAttachments)],
+                  scores: {},
+                  source: prep.source ?? "none",
+                  kept: prep.keep,
+                }
+              : await chooseToolGroups(judge, {
+                  orgId: run.orgId,
+                  agentId: agent.id,
+                  runId: run.id,
+                  agent: { name: agent.name, role: agent.role, instructions: agentInstructions(agent) },
+                  message: trigger?.body ?? "",
+                  recent: await recentMessages(),
+                  tools: granted,
+                  // The message's words may not mention its file (it may have none), and the agent has to open it.
+                  keep: prep.withAttachments,
+                });
+          applyToolChoice(choice);
+        })()
+      : null;
   // Read only when the context is built; a failure surfaces there.
   judging?.catch(() => {});
   // The first words (docs/adr/doug-0037): a person who asks for work hears a line in about a second, while the run
@@ -3869,11 +4020,26 @@ async function executeRunInner(
 
   // What the bridge kept stays on the row until taken (`takeBridgeResult`); this copy never carries it.
   if (transcript) delete (transcript as unknown as Record<string, unknown>).bridgeEffects;
-  // Resumed (its computer back, a decision, an answer): its teammates as they are after the wait.
+  // Resumed (its computer back, a decision, an answer): its teammates as they are after the wait, and re-hydrate any
+  // artifact-backed `ToolImage`s whose inline base64 `data` was stripped by `storedTranscript`.
   if (transcript) {
     const ai = { db, gateway: deps.gateway, machines: deps.machines };
     const before = transcript.system;
-    transcript.system = await prof.time("teammates", () => teammatesNowAgain(ai, run.orgId, before));
+    const readArtifactTool = granted.find((t) => t.name === "read_artifact" && !t.connectionId);
+    const [updatedSystem] = await Promise.all([
+      prof.time("teammates", () => teammatesNowAgain(ai, run.orgId, before)),
+      hydrateTranscriptImages(transcript, async (artifactId, version) => {
+        if (deps.hydrateArtifactImage) {
+          return deps.hydrateArtifactImage(run.orgId, artifactId, version).catch(() => null);
+        }
+        if (!readArtifactTool) return null;
+        const out = await readArtifactTool
+          .execute({ artifact_id: artifactId, ...(version !== undefined ? { version } : {}) }, ctx)
+          .catch(() => null);
+        return out && !out.isError && out.images?.length ? out.images : null;
+      }),
+    ]);
+    transcript.system = updatedSystem;
   }
   if (!transcript) {
     const contextDeps = deps.context;
@@ -4177,8 +4343,9 @@ async function executeRunInner(
       );
     }
     if (strategies.text) {
-      // Among the system's sections, so a CLI session that went on hears of a change (`planTurnContext`).
-      system.push({ text: strategies.text });
+      // Among the system's sections for CLI sessions (`planTurnContext`), while API model brains read it in `# This turn`
+      // notes (`apiSplit`) so strategy edits never mutate pre-history `system[]`.
+      system.push({ text: strategies.text, apiSplit: { system: "", notes: strategies.text } });
       const ids = strategies.itemIds;
       later(() => recordContextUse(db, run.orgId, run.id, ids, []));
     }
@@ -4314,9 +4481,14 @@ async function executeRunInner(
       });
     }
     // Loaded, not only granted: on demand, the wiki tools' own descriptions say it (token-trim B4).
+    // On API model brains, move into `# This turn` notes (`apiSplit`) so loading wiki tools never mutates pre-history
+    // `system[]`, while computer brains keep it in `system` (`cli-session/lean.ts`).
     if (!answerPrompt && tools.some((t) => t.name === "create_wiki_page" || t.name === "update_wiki_page")) {
+      const wikiWriteText =
+        "# Writing to the wiki\nOnly write to the wiki (create_wiki_page, update_wiki_page, link_to_wiki) if the current message asks or your routine instructs it. Otherwise offer and wait for an explicit request. History records you and the requester.";
       system.push({
-        text: "# Writing to the wiki\nOnly write to the wiki (create_wiki_page, update_wiki_page, link_to_wiki) if the current message asks or your routine instructs it. Otherwise offer and wait for an explicit request. History records you and the requester.",
+        text: wikiWriteText,
+        apiSplit: { system: "", notes: wikiWriteText },
       });
     }
     const read = [
@@ -4387,7 +4559,11 @@ async function executeRunInner(
         : {}),
       messages: context.messages,
       notesAt: context.messages.length - 1,
-      ...(toolChoice ? { toolGroups: toolChoice.groups } : every ? { toolGroups: [EVERY_TOOL] } : {}),
+      ...(toolChoice
+        ? { toolGroups: toolChoice.groups, toolGroupsSource: toolChoice.source }
+        : every
+          ? { toolGroups: [EVERY_TOOL] }
+          : {}),
       ...(answerCatalog ? { answerCatalog: true } : {}),
       ...(answerCatalog && shortPassage ? { textReply: true } : {}),
       ...(readAnswerTurn ? { readAnswer: true } : {}),
@@ -4697,6 +4873,7 @@ async function executeRunInner(
         toolUseId: call.toolUseId,
         content: result?.content ?? "",
         ...(result?.isError ? { isError: true } : {}),
+        ...(result?.images?.length ? { images: result.images } : {}),
       });
     }
     if (blocks.length > 0) transcript.messages.push({ role: "user", content: blocks });
@@ -7984,7 +8161,7 @@ async function executeRunInner(
     const active = activeMs();
     if (active < autoAfterMs && (run.turns < autoAfterCalls || active < autoMinMs)) return;
     autoMoving = true;
-    const [current] = await db.select().from(agentRuns).where(eq(agentRuns.id, run.id));
+    const [current] = await db.select(runStateColumns).from(agentRuns).where(eq(agentRuns.id, run.id));
     // Waiting on a person (a secret, an approval, a question) inside a long turn: look again when it runs, instead of
     // giving up for the rest of the attempt (ADR 0121 addendum 2026-11-15).
     if (current && (current.status === "waiting_input" || current.status === "waiting_approval")) {
@@ -7992,7 +8169,8 @@ async function executeRunInner(
       return;
     }
     if (autoTick) clearInterval(autoTick);
-    if (current?.status !== "running" || !(await workEligible(db, current))) return;
+    const currentRun = current ? withTranscript(current, transcript as Transcript) : null;
+    if (currentRun?.status !== "running" || !(await workEligible(db, currentRun))) return;
     // No title given: a person's for its thread, else a short name the cheap model gives the conversation.
     const moved = await moveToBackground({ db, pubsub: deps.pubsub, context: deps.context }, run.id, {
       how: "auto",
@@ -8015,7 +8193,7 @@ async function executeRunInner(
     if (deps.pubsub)
       await deliverLive(
         { db, pubsub: deps.pubsub },
-        { ...current, ...at },
+        { ...currentRun, ...at },
         { messageId: delivered.message.id, urgent: false },
       );
   };
@@ -8585,10 +8763,11 @@ async function executeRunInner(
       // placeholder (the judge picks which). Saved on the transcript, so later turns and resumes agree.
       let turnContextBudgetTokens: number | undefined;
       if (turnPlan.kind === "model") {
+        let transcriptDirty = false;
         const pictured = dropOldImages(transcript.messages);
         if (pictured !== transcript.messages) {
           transcript.messages = pictured;
-          await saveTranscript(db, transcript);
+          transcriptDirty = true;
         }
         const view = cutOldToolSteps(transcript.messages, turnTools);
         const windowTokens = contextWindowWithin(
@@ -8616,10 +8795,11 @@ async function executeRunInner(
         }).catch(() => null);
         if (fitted) {
           transcript.messages = compactToolResults(transcript.messages, fitted.removed, fitted.keepText);
-          await saveTranscript(db, transcript);
+          transcriptDirty = true;
           const report = fitted.report;
           later(() => addRunStep(db, run, "context", { contextBudget: report }));
         }
+        if (transcriptDirty) await saveTranscript(db, transcript);
       }
       // Start may have come since the last turn: the mission works in its own copy from then on.
       if (turnPlan.missionId && turnPlan.kind !== "model" && turnPlan.session) {
@@ -10086,13 +10266,22 @@ async function executeRunInner(
             waits.push(wait.id);
           } else {
             const { content, isError, images } = outcome.output;
+            const artifactRef =
+              !isError && images?.length === 1 && !content.includes("frames spread over it")
+                ? readArtifactRef(use, content)
+                : null;
+            const taggedImages: StoredToolImage[] | undefined = images?.length
+              ? artifactRef
+                ? images.map((img) => ({ ...img, ...artifactRef }))
+                : images
+              : undefined;
             calls.push({
               toolUseId: use.id,
               name: use.name,
               result: {
                 content: cutShort && isError ? `${CUT_BY_RESTART}\n${content}` : content,
                 isError: isError === true,
-                ...(images?.length ? { images } : {}),
+                ...(taggedImages?.length ? { images: taggedImages } : {}),
               },
             });
           }
@@ -10984,6 +11173,7 @@ async function executeRunInner(
               });
             };
       let turnGap = "";
+      let piggybackedAsk: AskVerdict | undefined;
       let decision = await decideTurnEnd({
         state,
         kind: betweenAgents ? "agents_dm" : "conversation",
@@ -11050,6 +11240,13 @@ async function executeRunInner(
                             learned = signal;
                           },
                           onLearnFailed: (error) => reportJudgeLearn(judgeHere, error),
+                          ...(hasQuestionMark(judged)
+                            ? {
+                                onAsk: (verdict: AskVerdict) => {
+                                  piggybackedAsk = verdict;
+                                },
+                              }
+                            : {}),
                           onGap: (g) => {
                             turnGap = g;
                           },
@@ -11084,14 +11281,15 @@ async function executeRunInner(
       if (judge && !noConductJudges && (decision.rule === "ask" || decision.rule === "ask_card")) {
         const asks = (await repeatedAsk(db, run, judged))
           ? "none"
-          : await askVerdict(judge, {
+          : (piggybackedAsk ??
+            (await askVerdict(judge, {
               orgId: run.orgId,
               agentId: run.agentId,
               runId: run.id,
               question: judged,
               request,
               ...judging.evidence,
-            }).catch(() => (saysNeedsNothing(judged) ? ("none" as const) : ("person" as const)));
+            }).catch(() => (saysNeedsNothing(judged) ? ("none" as const) : ("person" as const)))));
         if (asks === "none") decision = { outcome: "done", rule: "asks_nothing", verdict: "done" };
       }
       turnEnd = decision;
@@ -12847,4 +13045,123 @@ async function hasUnpostedReceipts(db: Executor, run: Pick<AgentRun, "id" | "org
     .where(and(eq(agentActions.orgId, run.orgId), eq(agentActions.runId, run.id), isNull(agentActions.messageId)))
     .limit(1);
   return Boolean(row);
+}
+
+/** Extracts `{ artifactId, artifactVersion }` from a `read_artifact` call (direct or via `use_tool`). */
+function readArtifactRef(
+  use: { name: string; input: unknown },
+  content: string,
+): { artifactId: string; artifactVersion?: number } | null {
+  const rawName = bareName(use.name);
+  let args: Record<string, unknown> | null = null;
+  if (rawName === "read_artifact") {
+    args = use.input && typeof use.input === "object" ? (use.input as Record<string, unknown>) : null;
+  } else if (rawName === ON_DEMAND_USE || rawName.endsWith("_use_tool")) {
+    const { named, args: inner } = directoryCall(
+      use.input && typeof use.input === "object" ? (use.input as Record<string, unknown>) : {},
+    );
+    if (bareName(named) === "read_artifact" && inner && typeof inner === "object" && !Array.isArray(inner)) {
+      args = inner as Record<string, unknown>;
+    }
+  }
+  if (!args) return null;
+  const id = [args.artifact_id, args.file, args.file_id]
+    .find((v): v is string => typeof v === "string" && UUID.test(v.trim()))
+    ?.trim();
+  if (!id) return null;
+  const explicit =
+    typeof args.version === "number" && Number.isInteger(args.version) && args.version >= 1 ? args.version : undefined;
+  const parsed = Number(/\(file, version (\d+) of \d+;/.exec(content)?.[1]) || undefined;
+  const artifactVersion = explicit ?? parsed;
+  return { artifactId: id, ...(artifactVersion !== undefined ? { artifactVersion } : {}) };
+}
+
+const UNHYDRATABLE_IMAGE_NOTE =
+  "[Previously read file could not be reloaded from storage. Call read_artifact again if needed.]";
+
+/**
+ * Re-hydrates artifact-backed `ToolImage`s whose inline base64 `data` was stripped by `storedTranscript()` when a run
+ * resumes cold. Deduplicates blob loads across the transcript, preserves `artifactId` metadata so later saves keep
+ * stripping `data`, and falls back cleanly if a blob is missing so providers never receive empty image payloads.
+ */
+export async function hydrateTranscriptImages(
+  t: Pick<Transcript, "messages" | "pending">,
+  load: (artifactId: string, version?: number) => Promise<ToolImage[] | null>,
+): Promise<boolean> {
+  const needed = new Map<string, { artifactId: string; version?: number }>();
+  const collect = (images: readonly StoredToolImage[] | undefined) => {
+    if (!images) return;
+    for (const img of images) {
+      if (typeof img.artifactId === "string" && img.artifactId && !img.data) {
+        const key = `${img.artifactId}:${img.artifactVersion ?? ""}`;
+        if (!needed.has(key)) needed.set(key, { artifactId: img.artifactId, version: img.artifactVersion });
+      }
+    }
+  };
+  for (const m of t.messages) {
+    if (typeof m.content === "string") continue;
+    for (const b of m.content) {
+      if (b.type === "tool_result") collect(b.images as StoredToolImage[] | undefined);
+    }
+  }
+  for (const call of t.pending?.calls ?? []) collect(call.result?.images);
+  if (needed.size === 0) return false;
+
+  const loaded = new Map<string, ToolImage[] | null>();
+  await Promise.all(
+    [...needed.entries()].map(async ([key, ref]) => {
+      const imgs = await load(ref.artifactId, ref.version).catch(() => null);
+      loaded.set(key, imgs?.length ? imgs : null);
+    }),
+  );
+
+  const hydrateList = (images: StoredToolImage[]): { images: StoredToolImage[]; missing: boolean } => {
+    const out: StoredToolImage[] = [];
+    let missing = false;
+    for (const img of images) {
+      if (img.data || !img.artifactId) {
+        out.push(img);
+        continue;
+      }
+      const key = `${img.artifactId}:${img.artifactVersion ?? ""}`;
+      const fetched = loaded.get(key);
+      const match = fetched?.find((f) => f.mediaType === img.mediaType && f.data) ?? fetched?.find((f) => f.data);
+      if (match) {
+        out.push({
+          ...img,
+          mediaType: img.mediaType || match.mediaType,
+          data: match.data,
+          ...(img.name === undefined && match.name !== undefined ? { name: match.name } : {}),
+          ...(img.pages === undefined && match.pages !== undefined ? { pages: match.pages } : {}),
+        });
+      } else {
+        missing = true;
+      }
+    }
+    return { images: out, missing };
+  };
+
+  for (const m of t.messages) {
+    if (typeof m.content === "string") continue;
+    for (const b of m.content) {
+      if (b.type !== "tool_result" || !b.images?.length) continue;
+      const imgs = b.images as StoredToolImage[];
+      if (!imgs.some((i) => i.artifactId && !i.data)) continue;
+      const { images, missing } = hydrateList(imgs);
+      if (images.length > 0) b.images = images;
+      else delete b.images;
+      if (missing) b.content = `${b.content}\n${UNHYDRATABLE_IMAGE_NOTE}`;
+    }
+  }
+  for (const call of t.pending?.calls ?? []) {
+    const imgs = call.result?.images;
+    if (!imgs?.length || !imgs.some((i) => i.artifactId && !i.data)) continue;
+    const { images, missing } = hydrateList(imgs);
+    if (call.result) {
+      if (images.length > 0) call.result.images = images;
+      else delete call.result.images;
+      if (missing) call.result.content = `${call.result.content}\n${UNHYDRATABLE_IMAGE_NOTE}`;
+    }
+  }
+  return true;
 }

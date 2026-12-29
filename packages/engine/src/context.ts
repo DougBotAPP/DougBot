@@ -704,7 +704,9 @@ export function turnNotes(
       isComputerTurnBlock(b)
         ? { ...b, after: true }
         : b.apiSplit
-          ? { ...b, text: b.apiSplit.system, ...(b.apiSplit.system ? {} : { after: true }) }
+          ? b.apiSplit.system
+            ? { ...b, text: b.apiSplit.system }
+            : { ...b, after: true }
           : b,
     ),
     notes: {
@@ -1857,9 +1859,11 @@ export async function buildRunContext(
       ? await earlierSessions.then((text) => (text ? [{ conversation: true, text }] : []))
       : []),
     ...(briefing ? await briefing.then((text) => (text ? [{ conversation: true, text }] : [])) : []),
-    ...(issueBrief ? [{ conversation: true, text: issueBrief }] : []),
-    ...(await cardBlock.then((text) => (text ? [{ conversation: true, text }] : []))),
-    ...(fileBrief ? [{ conversation: true, text: fileBrief }] : []),
+    ...(issueBrief ? [{ conversation: true, text: issueBrief, apiSplit: { system: "", notes: issueBrief } }] : []),
+    ...(await cardBlock.then((text) =>
+      text ? [{ conversation: true, text, apiSplit: { system: "", notes: text } }] : [],
+    )),
+    ...(fileBrief ? [{ conversation: true, text: fileBrief, apiSplit: { system: "", notes: fileBrief } }] : []),
     ...(machineCalibration ? await machineCalibration.then((text) => (text ? [{ text }] : [])) : []),
     ...(machineAccess
       ? await machineAccess.then((a) =>
@@ -1884,10 +1888,16 @@ export async function buildRunContext(
             : [],
         )
       : []),
-    ...(await heldSecrets.then((rows) => (rows.length > 0 ? [{ text: heldSecretsText(rows) }] : []))),
-    ...(await vaultSecrets.then((s) =>
-      s && (s.keys.length > 0 || s.logins.length > 0) ? [{ text: vaultSecretsText(s) }] : [],
-    )),
+    ...(await heldSecrets.then((rows) => {
+      if (rows.length === 0) return [];
+      const text = heldSecretsText(rows);
+      return [{ text, apiSplit: { system: "", notes: text } }];
+    })),
+    ...(await vaultSecrets.then((s) => {
+      if (!s || (s.keys.length === 0 && s.logins.length === 0)) return [];
+      const text = vaultSecretsText(s);
+      return [{ text, apiSplit: { system: "", notes: text } }];
+    })),
     ...(otherDevices
       ? await otherDevices.then((d) =>
           d && (d.computers.length > 0 || d.phones.length > 0) ? [{ text: devicesText(d) }] : [],
@@ -1897,7 +1907,15 @@ export async function buildRunContext(
     ...(routine
       ? [
           { conversation: true, text: routine.block },
-          { conversation: true, text: routine.deliverToView },
+          ...(routine.deliverToView
+            ? [
+                {
+                  conversation: true,
+                  text: routine.deliverToView,
+                  apiSplit: { system: "", notes: routine.deliverToView },
+                },
+              ]
+            : []),
         ]
       : []),
     ...(whatsappRoutine ? [{ conversation: true as const, text: whatsappRoutine }] : []),

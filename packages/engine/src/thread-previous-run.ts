@@ -13,6 +13,12 @@ export interface PreviousThreadRun {
   id: string;
   /** `Transcript.prefix` of that run, unchecked (older rows have none). */
   prefix: unknown;
+  /** `Transcript.toolGroups` of that run (the groups it listed up front), when recorded. */
+  toolGroups?: string[] | null;
+  /** `Transcript.toolGroupsSource` of that run, so warm turns only preserve full work prefixes. */
+  toolGroupsSource?: string | null;
+  /** When that run last finished or updated (ms since the epoch), for prompt-cache liveness (`cacheLifeMs`). */
+  at?: number;
   /** Tool calls on that run alone. The caller still intersects these with the current grants. */
   tools: string[];
   /** Successful calls in completed turns, newest first. Empty turns count against recurrence. */
@@ -52,6 +58,10 @@ export async function previousThreadRun(
       finishedAt: r.finishedAt,
       updatedAt: r.updatedAt,
       prefix: sql<unknown>`case when ${first} then ${r.transcript}->'prefix' end`,
+      toolGroups: tools ? sql<unknown>`case when ${first} then ${r.transcript}->'toolGroups' end` : sql<null>`null`,
+      toolGroupsSource: tools
+        ? sql<string | null>`case when ${first} then ${r.transcript}->>'toolGroupsSource' end`
+        : sql<null>`null`,
       autoModel: model ? sql<unknown>`${r.transcript}->'autoModel'` : sql`null`,
       successes: history
         ? sql<string[] | null>`case when ${r.status} = 'done' then (
@@ -92,9 +102,16 @@ export async function previousThreadRun(
     pick = threadAutoPick(row.autoModel, row.finishedAt ?? row.updatedAt);
     if (pick) break;
   }
+  const prevGroups = Array.isArray(latest.toolGroups)
+    ? latest.toolGroups.filter((g): g is string => typeof g === "string")
+    : null;
   return {
     id: latest.id,
     prefix: latest.prefix ?? null,
+    ...(tools && prevGroups !== null
+      ? { toolGroups: prevGroups, toolGroupsSource: latest.toolGroupsSource ?? null }
+      : {}),
+    at: (latest.finishedAt ?? latest.updatedAt).getTime(),
     tools: latest.tools ?? [],
     ...(history ? { successes: rows.map((row) => row.successes ?? []) } : {}),
     pick,

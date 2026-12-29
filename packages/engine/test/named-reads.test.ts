@@ -226,7 +226,7 @@ test("a complete field lookup skips tool prediction only with an exact signature
     toolsOnDemand: true,
     contextTools: true,
     toolSources: [{ name: "Atlas Central", tools: async () => catalog }],
-    judge: (kind) => (kind === "auto_model" ? "medium" : undefined),
+    judge: (kind, id) => (kind === "auto_model" || id === "tier" || id === "effort" ? "medium" : undefined),
     reply: () => ({ chunks: ["Ok."] }),
   });
   try {
@@ -236,8 +236,12 @@ test("a complete field lookup skips tool prediction only with an exact signature
       const before = f.judgeCalls.length;
       await post(f, `@dev ${q}`);
       await drainOutbox(f.db, f.handlers);
-      const calls = f.judgeCalls.slice(before).map((c) => c.kind);
-      expect(calls, q).toContain("auto_model");
+      const recent = f.judgeCalls.slice(before);
+      const calls = recent.map((c) => c.kind);
+      expect(
+        recent.some((c) => "tier" in c.questions),
+        q,
+      ).toBe(true);
       expect(calls.includes("tool_groups"), q).toBe(!exact);
       const req = f.provider.calls.at(-1)?.request;
       expect(systemText(req?.system ?? "").includes("Use the exact parameters"), q).toBe(exact);

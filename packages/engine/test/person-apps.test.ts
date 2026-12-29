@@ -896,7 +896,7 @@ test("a voice message without the owner's desktop tools still uses ordinary sele
     meta: { via: "call", liveSessionId, desktopUtterance: true, desktopFocus: "Mail" },
   });
   await drainOutbox(f.db, f.handlers);
-  expect(f.judgeCalls.some((c) => c.kind === "auto_model")).toBe(true);
+  expect(f.judgeCalls.some((c) => c.kind === "auto_model" || "tier" in c.questions)).toBe(true);
   expect(visits).toBeGreaterThan(0);
   expect(apps.runs()).toEqual([]);
   expect(await f.db.select().from(schema.approvals)).toHaveLength(0);

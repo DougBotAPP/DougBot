@@ -209,7 +209,7 @@ test("failure reports retain file names and diagnostics across test runners and 
 
 test("explicit checks keep automatic model sizing and a combined task restores group prediction and the full catalog", async () => {
   const f = await turnsWorld({
-    judge: (name) => (name === "auto_model" ? "medium" : undefined),
+    judge: (name, id) => (name === "auto_model" || id === "tier" || id === "effort" ? "medium" : undefined),
     reply: () => ({ chunks: ["Ok."] }),
   });
   try {
@@ -221,8 +221,9 @@ test("explicit checks keep automatic model sizing and a combined task restores g
       const before = f.judgeCalls.length;
       await post(f, `@dev ${text}`);
       await drainOutbox(f.db, f.handlers);
-      const names = f.judgeCalls.slice(before).map((c) => c.kind);
-      expect(names).toContain("auto_model");
+      const calls = f.judgeCalls.slice(before);
+      const names = calls.map((c) => c.kind);
+      expect(calls.some((c) => "tier" in c.questions)).toBe(true);
       expect(names.includes("tool_groups")).toBe(!local);
       const request = f.provider.calls.at(-1)?.request;
       expect(request?.tools?.some((t) => t.name === "create_skill")).toBe(!local);

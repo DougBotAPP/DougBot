@@ -10,8 +10,14 @@ import {
   LIVE_FILES_GROUP,
   LOCAL_APPS_GROUP,
   LOCAL_APPS_TOOLS,
+  MEDIA_GEN_TOOLS,
+  MEDIA_GROUP,
+  MEETINGS_GROUP,
+  MEETINGS_TOOLS,
   ON_DEMAND_FIND,
   ON_DEMAND_USE,
+  PORTAL_GROUP,
+  PORTAL_TOOLS,
   promptGroupLabel,
   shortGroupLabel,
   turnMeans,
@@ -49,9 +55,15 @@ const GROUPS: Record<string, string> = {
   // Live files' tools (ADR 0196 §6): under the Drive's scopes, named apart (`LIVE_FILE_TOOLS`).
   [LIVE_FILES_GROUP]: "Spreadsheets, presentations and canvases",
   [LOCAL_APPS_GROUP]: "Apps",
+  [PORTAL_GROUP]: "Approval portal & Gestão de projetos",
+  [MEETINGS_GROUP]: "Live meetings",
+  [MEDIA_GROUP]: "Media & audio",
 };
 
 const groupOf = (tool: Pick<ToolDefinition, "scope"> & { name?: string; connectionId?: string | null }) => {
+  if (tool.name && PORTAL_TOOLS.has(tool.name) && !tool.connectionId) return GROUPS[PORTAL_GROUP] as string;
+  if (tool.name && MEETINGS_TOOLS.has(tool.name) && !tool.connectionId) return GROUPS[MEETINGS_GROUP] as string;
+  if (tool.name && MEDIA_GEN_TOOLS.has(tool.name) && !tool.connectionId) return GROUPS[MEDIA_GROUP] as string;
   if (tool.name && LIVE_FILE_TOOLS.has(tool.name) && !tool.connectionId) return GROUPS[LIVE_FILES_GROUP] as string;
   if (tool.name && LOCAL_APPS_TOOLS.has(tool.name) && !tool.connectionId) return GROUPS[LOCAL_APPS_GROUP] as string;
   const prefix = tool.scope.split(":")[0] ?? "";

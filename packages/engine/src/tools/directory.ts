@@ -433,6 +433,8 @@ export function presentTools(
   blocked?: BlockedTools,
   /** A cold connector may be the only tool group. Its search must work even when it fails to load. */
   keepDiscovery = false,
+  /** Exclude connected apps (`connectionId`) from `find_tools.description` Catalog hint (API prompt-cache stability). */
+  omitConnectorsFromCatalog = false,
 ): ToolDefinition[] {
   if (loaded?.includes(EVERY_TOOL)) {
     if (tools.length === 0 && !keepDiscovery) return [];
@@ -473,7 +475,7 @@ export function presentTools(
     if (later.length === 0 && !keepDiscovery) return shown;
     const taken = new Set(shown.map((t) => t.name));
     if (taken.has(ON_DEMAND_FIND) || taken.has(ON_DEMAND_USE)) return [...shown, ...later];
-    return [...shown, ...onDemandTools(later, sensitive, shown, blocked)];
+    return [...shown, ...onDemandTools(later, sensitive, shown, blocked, undefined, omitConnectorsFromCatalog)];
   }
   return withDirectories(tools, sensitive, tools);
 }
@@ -528,6 +530,9 @@ function withDirectories(tools: ToolDefinition[], sensitive: IsSensitive, reserv
 /** A tool's group: its scope's prefix (`drive:write` → `drive`), each custom connector on its own; "" = conversation. */
 export function toolGroupKey(tool: Pick<ToolDefinition, "scope" | "connectionId"> & { name?: string }) {
   if (tool.name && RARE_TOOLS.has(tool.name)) return RARE_GROUP;
+  if (tool.name && PORTAL_TOOLS.has(tool.name) && !tool.connectionId) return PORTAL_GROUP;
+  if (tool.name && MEETINGS_TOOLS.has(tool.name) && !tool.connectionId) return MEETINGS_GROUP;
+  if (tool.name && MEDIA_GEN_TOOLS.has(tool.name) && !tool.connectionId) return MEDIA_GROUP;
   if (tool.name && REVIEW_TOOLS.has(tool.name) && !tool.connectionId) return REVIEW_GROUP;
   if (tool.name && PLACES_PEOPLE_TOOLS.has(tool.name) && !tool.connectionId) return PLACES_PEOPLE_GROUP;
   if (tool.name && DASHBOARD_TOOLS.has(tool.name) && !tool.connectionId) return DASHBOARD_GROUP;
@@ -628,8 +633,44 @@ export const RARE_TOOLS: ReadonlySet<string> = new Set([
   "get_summary",
   "retry_thread",
   "show_sector_card",
+  "phone_call",
+  "save_brand",
+  "web_map",
+  "web_crawl",
 ]);
 export const RARE_GROUP = "more";
+
+/** Approval portal & Gestão de projetos tools (`approval-portal.ts`, `approval-portal-plan.ts`): loaded on demand. */
+export const PORTAL_TOOLS: ReadonlySet<string> = new Set([
+  "portal_board",
+  "portal_card",
+  "send_for_approval",
+  "send_new_version",
+  "edit_portal_post",
+  "delete_portal_post",
+  "portal_client_file",
+  "portal_archive",
+  "portal_work",
+  "portal_clients",
+  "portal_plan",
+]);
+export const PORTAL_GROUP = "portal";
+
+/** Live meeting tools (`meetings.ts`): loaded on demand or while inside a live meeting. */
+export const MEETINGS_TOOLS: ReadonlySet<string> = new Set([
+  "meeting_join",
+  "meeting_speak",
+  "meeting_share_screen",
+  "meeting_stop_screen",
+  "meeting_read_live",
+  "meeting_leave",
+  "meeting_status",
+]);
+export const MEETINGS_GROUP = "meetings";
+
+/** House audio and sound-effects bank tool (`video-audio-bank.ts`): loaded on demand. */
+export const MEDIA_GEN_TOOLS: ReadonlySet<string> = new Set(["search_audio_bank"]);
+export const MEDIA_GROUP = "media";
 
 /** Video and design review tools (docs/adr/doug-0010-design-review.md, video-reviews.ts): ~28 KB of schemas loaded on demand. */
 export const REVIEW_TOOLS: ReadonlySet<string> = new Set([
@@ -840,7 +881,13 @@ const GREETING_DIRECT = new Set(["react", "ask_user", "remember"]);
 const GROUP_LABELS: Record<string, string> = {
   [ANSWER_TOOLS]: "Conversation, team, memory, skills, media and review",
   [RARE_GROUP]:
-    "More of the conversation (reading a channel or message by link, stickers, your status, reply style, threads, adding agents to channels, the agents' directory, stopping or releasing delegated work, your usage, instruction changes, your own settings, commit credit, third-party approvals, app connections, run goals, product help, feedback on this app)",
+    "More of the conversation (reading a channel or message by link, stickers, your status, reply style, threads, adding agents to channels, the agents' directory, stopping or releasing delegated work, your usage, instruction changes, your own settings, commit credit, third-party approvals, app connections, run goals, product help, feedback on this app, phone calls, saving workspace brand, mapping or crawling websites)",
+  [PORTAL_GROUP]:
+    "Approval portal & Gestão de projetos (client boards, cards, schedules, sending posts and new versions for approval, editing or deleting posts, client files, archives, team work, plans)",
+  [MEETINGS_GROUP]:
+    "Live meetings (joining calls, speaking, sharing or stopping screen, reading live captions, leaving or checking meeting status)",
+  [MEDIA_GROUP]:
+    "Media and audio generation (generating images and videos, searching the house audio and sound effects bank)",
   [REVIEW_GROUP]:
     "Video and design review (sending cuts and designs for review, timelines, video templates, briefs, finding or archiving reviews)",
   [PLACES_PEOPLE_GROUP]: "Places, companies and people (local places and maps, company owners and leads)",
@@ -963,14 +1010,19 @@ function onDemandTools(
   blocked: BlockedTools | undefined,
   /** Every tool is listed already (`EVERY_TOOL`): the groups they are in, by name. */
   every?: string[],
+  omitConnectorsFromCatalog = false,
 ): ToolDefinition[] {
   const groups = every ? undefined : deferrableGroups(tools, true);
   const label = "other";
   const catalogParts: string[] = [];
   let catalogChars = 0;
   for (const { key, tools: members } of groups ?? []) {
+    // On API prompt-cached runs, exclude connected apps (`connectionId`) from the inline catalog hint so cold/slow
+    // connector listings never mutate `find_tools.description` before `system[]` / `messages[]` and bust the cache.
+    const visible = omitConnectorsFromCatalog ? members.filter((t) => !t.connectionId) : members;
+    if (visible.length === 0) continue;
     // Limit the preview, never the tools available for search. Count only names actually omitted.
-    const names = members.map((t) => t.name);
+    const names = visible.map((t) => t.name);
     let piece = `${key}{${names.join(",")}}`;
     for (let n = Math.min(4, names.length - 1); piece.length > 160 && n > 0; n--) {
       piece = `${key}{${names.slice(0, n).join(",")},+${names.length - n}}`;
