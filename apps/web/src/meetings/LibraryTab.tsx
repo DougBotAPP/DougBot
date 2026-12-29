@@ -185,7 +185,8 @@ function SessionDetail({
   });
   const head = headerOf(item, detail.data);
   const live = head ? !["ended", "interrupted", "failed"].includes(head.status) : false;
-  const needle = find.trim().toLowerCase();
+  const deferredFind = useDeferredValue(find);
+  const needle = deferredFind.trim().toLowerCase();
   const segments = (detail.data?.recentSegments ?? []).filter(
     (s) => !needle || s.text.toLowerCase().includes(needle) || s.speakerName.toLowerCase().includes(needle),
   );

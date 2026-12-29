@@ -133,7 +133,15 @@ export function createToastStore() {
         timers.delete(t.id);
         return false;
       };
-      toasts = [...toasts.filter(dedupe), toast].slice(-3);
+      const next = [...toasts.filter(dedupe), toast];
+      if (next.length > 3) {
+        const evicted = next.splice(0, next.length - 3);
+        for (const old of evicted) {
+          clearTimers(old.id);
+          timers.delete(old.id);
+        }
+      }
+      toasts = next;
       emit();
       schedule(toast.id, duration);
     },
@@ -166,6 +174,23 @@ export function createToastStore() {
 }
 export type ToastStore = ReturnType<typeof createToastStore>;
 
+function ToastHost({ store, closeLabel, lead }: { store: ToastStore; closeLabel: string; lead?: ReactNode }) {
+  const toasts = useSyncExternalStore(store.subscribe, store.get, store.get);
+  return createPortal(
+    // `aria-live` here, there before any dialog opens: a modal hides from assistive tech all but live regions, and a
+    // toast raised under one must keep its Desfazer within reach.
+    <div className="ac-toasts" aria-live="polite">
+      {lead}
+      {toasts.length > 0 && (
+        <Suspense fallback={null}>
+          <LazyToastList toasts={toasts} store={store} closeLabel={closeLabel} />
+        </Suspense>
+      )}
+    </div>,
+    document.body,
+  );
+}
+
 export function ToastProvider({
   store,
   closeLabel,
@@ -178,7 +203,6 @@ export function ToastProvider({
   lead?: ReactNode;
   children: ReactNode;
 }) {
-  const toasts = useSyncExternalStore(store.subscribe, store.get, store.get);
   const show = useCallback(
     (text: ToastText, tone?: Toast["tone"], action?: ToastAction | ToastAction[], detail?: string) =>
       store.show(text, tone, action, detail),
@@ -190,19 +214,7 @@ export function ToastProvider({
     <ToastContext.Provider value={value}>
       {children}
       {/* In <body>, beside any side panel (also there): everything else goes inert under one, and a Desfazer must not. */}
-      {createPortal(
-        // `aria-live` here, there before any dialog opens: a modal hides from assistive tech all but live regions, and a
-        // toast raised under one must keep its Desfazer within reach.
-        <div className="ac-toasts" aria-live="polite">
-          {lead}
-          {toasts.length > 0 && (
-            <Suspense fallback={null}>
-              <LazyToastList toasts={toasts} store={store} closeLabel={closeLabel} />
-            </Suspense>
-          )}
-        </div>,
-        document.body,
-      )}
+      <ToastHost store={store} closeLabel={closeLabel} lead={lead} />
     </ToastContext.Provider>
   );
 }

@@ -12,8 +12,10 @@ import { type WorkspaceGroup, workspaceGroups } from "@/lib/workspaces";
 export function useWorkspaceGroups(input: {
   orgs: { id: string; name: string; logo?: string | null }[];
   currentOrgId: string;
+  enabled?: boolean;
 }): WorkspaceGroup[] | null {
-  const on = desktopListsWorkspaces();
+  const enabled = input.enabled ?? true;
+  const on = enabled && desktopListsWorkspaces();
   const api = useApi();
   const unread = useQuery({
     queryKey: ["me", "unread"],
@@ -26,6 +28,7 @@ export function useWorkspaceGroups(input: {
   const accounts = useQuery({
     queryKey: ["me", "device-accounts"],
     queryFn: () => api.account.deviceAccounts(),
+    enabled,
     staleTime: 30_000,
     refetchInterval: 60_000,
   });
@@ -43,7 +46,7 @@ export function useWorkspaceGroups(input: {
     enabled: on,
     staleTime: 60_000,
   });
-  if (!on && (accounts.data?.length ?? 0) < 2) return null;
+  if (!enabled || (!on && (accounts.data?.length ?? 0) < 2)) return null;
   return workspaceGroups({
     here: window.location.origin,
     thisComputer: place.data?.local === true,

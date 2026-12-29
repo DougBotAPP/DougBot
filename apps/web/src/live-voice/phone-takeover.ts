@@ -4,6 +4,9 @@ import type { ReadSpectrum } from "./VoiceWave";
 import { foldBands } from "./voice-wave";
 
 const LEAD_S = 0.06;
+/** Cap scheduled audio drift and node queue so a suspended AudioContext cannot accumulate PCM buffers indefinitely. */
+const MAX_LEAD_S = 2;
+const MAX_PLAYING = 32;
 
 export interface PhoneTakeoverLeg {
   setMuted(muted: boolean): void;
@@ -35,8 +38,16 @@ export async function openPhoneTakeoverLeg(
 
   const ctx = new AudioContext();
   const workletUrl = URL.createObjectURL(new Blob([CAPTURE_WORKLET], { type: "application/javascript" }));
+  let workletRevoked = false;
+  const revokeWorkletUrl = () => {
+    if (workletRevoked) return;
+    workletRevoked = true;
+    URL.revokeObjectURL(workletUrl);
+  };
   let loop: { stream: MediaStream; close(): void } | null = null;
   let audioEl: HTMLAudioElement | null = null;
+  let source: MediaStreamAudioSourceNode | null = null;
+  let capture: AudioWorkletNode | null = null;
   let muted = false;
   let stopped = false;
   let playhead = 0;
@@ -46,24 +57,44 @@ export async function openPhoneTakeoverLeg(
     if (stopped) return;
     stopped = true;
     for (const node of playing) {
+      node.onended = null;
       try {
         node.stop();
       } catch {}
+      try {
+        node.disconnect();
+      } catch {}
     }
     playing.clear();
+    if (capture) {
+      capture.port.onmessage = null;
+      try {
+        capture.disconnect();
+      } catch {}
+      capture = null;
+    }
+    if (source) {
+      try {
+        source.disconnect();
+      } catch {}
+      source = null;
+    }
     try {
       ws.close();
     } catch {}
-    try {
-      track.stop();
-    } catch {}
+    for (const t of micStream.getTracks()) {
+      try {
+        t.stop();
+      } catch {}
+    }
     loop?.close();
+    loop = null;
     if (audioEl) {
       audioEl.pause();
       audioEl.srcObject = null;
       audioEl = null;
     }
-    URL.revokeObjectURL(workletUrl);
+    revokeWorkletUrl();
     void ctx.close().catch(() => {});
     onClose();
   };
@@ -71,11 +102,24 @@ export async function openPhoneTakeoverLeg(
   try {
     await Promise.all([
       new Promise<void>((done, fail) => {
-        ws.addEventListener("open", () => done(), { once: true });
-        ws.addEventListener("error", () => fail(new Error("relay")), { once: true });
-        ws.addEventListener("close", () => fail(new Error("relay")), { once: true });
+        const onOpen = () => {
+          cleanupHandshake();
+          done();
+        };
+        const onFail = () => {
+          cleanupHandshake();
+          fail(new Error("relay"));
+        };
+        const cleanupHandshake = () => {
+          ws.removeEventListener("open", onOpen);
+          ws.removeEventListener("error", onFail);
+          ws.removeEventListener("close", onFail);
+        };
+        ws.addEventListener("open", onOpen);
+        ws.addEventListener("error", onFail);
+        ws.addEventListener("close", onFail);
       }),
-      ctx.audioWorklet.addModule(workletUrl),
+      ctx.audioWorklet.addModule(workletUrl).finally(revokeWorkletUrl),
     ]);
     if (ctx.state === "suspended") await ctx.resume().catch(() => {});
 
@@ -85,10 +129,10 @@ export async function openPhoneTakeoverLeg(
     const themAnalyser = ctx.createAnalyser();
     themAnalyser.fftSize = 256;
 
-    const source = ctx.createMediaStreamSource(new MediaStream([track]));
+    source = ctx.createMediaStreamSource(new MediaStream([track]));
     source.connect(meAnalyser);
 
-    const capture = new AudioWorkletNode(ctx, "dougbot-pcm", {
+    capture = new AudioWorkletNode(ctx, "dougbot-pcm", {
       processorOptions: { rate: relay.sampleRate },
       numberOfInputs: 1,
       numberOfOutputs: 0,
@@ -99,6 +143,10 @@ export async function openPhoneTakeoverLeg(
     source.connect(capture);
 
     const played = await echoSafe(out.stream);
+    if (stopped) {
+      played.close();
+      throw new Error("closed");
+    }
     loop = played;
     audioEl = new Audio();
     audioEl.autoplay = true;
@@ -109,9 +157,11 @@ export async function openPhoneTakeoverLeg(
     const themBins = new Uint8Array(themAnalyser.frequencyBinCount);
 
     ws.addEventListener("message", (e) => {
-      if (stopped || typeof e.data === "string") return;
+      if (stopped || typeof e.data === "string" || ctx.state !== "running") return;
       const pcm = new Int16Array(e.data as ArrayBuffer);
       if (pcm.length === 0) return;
+      const now = ctx.currentTime;
+      if (playhead - now > MAX_LEAD_S || playing.size >= MAX_PLAYING) return;
       const buffer = ctx.createBuffer(1, pcm.length, relay.sampleRate);
       const ch = buffer.getChannelData(0);
       for (let i = 0; i < pcm.length; i++) ch[i] = (pcm[i] ?? 0) / 0x8000;
@@ -119,11 +169,16 @@ export async function openPhoneTakeoverLeg(
       node.buffer = buffer;
       node.connect(themAnalyser);
       node.connect(out);
-      const at = Math.max(playhead, ctx.currentTime + LEAD_S);
+      const at = Math.max(playhead, now + LEAD_S);
       node.start(at);
       playhead = at + buffer.duration;
       playing.add(node);
-      node.onended = () => playing.delete(node);
+      node.onended = () => {
+        playing.delete(node);
+        try {
+          node.disconnect();
+        } catch {}
+      };
     });
     ws.addEventListener("close", finish);
 

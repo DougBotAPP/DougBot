@@ -20,13 +20,19 @@ export function unseenOf(items: TimelineItem[], fromKey: string | null, meId: st
   if (!fromKey) return { count, authors, mentionsMe };
   const at = items.findIndex((i) => i.key === fromKey);
   if (at < 0) return { count, authors, mentionsMe };
-  for (const item of items.slice(at)) {
+  const seenAuthors = new Set<string>();
+  for (let i = at; i < items.length; i++) {
+    const item = items[i]!;
     if (item.kind !== "message" || isMediaAfterReply(item.message.meta)) continue;
     const a = item.message.author;
     if (a.type === "person" && a.id === meId) continue;
     count++;
     if (!mentionsMe) mentionsMe = mentionsReader(item.message, myHandle);
-    if (!authors.some((x) => x.type === a.type && x.id === a.id)) authors.push(a);
+    const authorKey = `${a.type}:${a.id ?? ""}`;
+    if (!seenAuthors.has(authorKey)) {
+      seenAuthors.add(authorKey);
+      authors.push(a);
+    }
   }
   return { count, authors, mentionsMe };
 }
@@ -35,8 +41,12 @@ export function unseenOf(items: TimelineItem[], fromKey: string | null, meId: st
 export function firstNewKey(items: TimelineItem[], previousLastKey: string | undefined) {
   if (previousLastKey === undefined) return null;
   const at = items.findIndex((i) => i.key === previousLastKey);
-  const next = items.slice(at + 1).find((i) => i.kind === "message" && !isMediaAfterReply(i.message.meta));
-  return at < 0 ? null : (next?.key ?? null);
+  if (at < 0) return null;
+  for (let i = at + 1; i < items.length; i++) {
+    const item = items[i]!;
+    if (item.kind === "message" && !isMediaAfterReply(item.message.meta)) return item.key;
+  }
+  return null;
 }
 
 /**

@@ -37,21 +37,55 @@ export function isCustomBoard(columns: IssueColumn[]) {
   );
 }
 
+const EMPTY_COLUMNS: IssueColumn[] = [];
+
+interface ColumnIndex {
+  byId: Map<string, IssueColumn>;
+  byStage: Map<IssueStatus, IssueColumn[]>;
+}
+
+const columnIndexCache = new WeakMap<IssueColumn[], ColumnIndex>();
+
+function indexColumns(columns: IssueColumn[]): ColumnIndex {
+  let cached = columnIndexCache.get(columns);
+  if (!cached) {
+    const byId = new Map<string, IssueColumn>();
+    const byStage = new Map<IssueStatus, IssueColumn[]>();
+    for (const col of columns) {
+      byId.set(col.id, col);
+      let list = byStage.get(col.stage);
+      if (!list) {
+        list = [];
+        byStage.set(col.stage, list);
+      }
+      list.push(col);
+    }
+    for (const list of byStage.values()) {
+      if (list.length > 1) list.sort((a, b) => a.position - b.position);
+    }
+    cached = { byId, byStage };
+    columnIndexCache.set(columns, cached);
+  }
+  return cached;
+}
+
 /** A stage's columns, in board order. */
 export const columnsOf = (columns: IssueColumn[], stage: IssueStatus) =>
-  columns.filter((c) => c.stage === stage).sort((a, b) => a.position - b.position);
+  indexColumns(columns).byStage.get(stage) ?? EMPTY_COLUMNS;
 
 /** The stages on the board with their columns (canceled only when asked). */
 export function boardStages(columns: IssueColumn[], showCanceled: boolean) {
   const stages: IssueStatus[] = showCanceled ? STATUSES : BOARD;
-  return stages.map((stage) => ({ stage, columns: columnsOf(columns, stage) }));
+  const { byStage } = indexColumns(columns);
+  return stages.map((stage) => ({ stage, columns: byStage.get(stage) ?? EMPTY_COLUMNS }));
 }
 
 /** Where an issue sits: its column when it is one of its stage, else the first column of its stage. */
 export function columnIdOf(issue: Pick<Issue, "columnId" | "status">, columns: IssueColumn[]) {
-  const own = issue.columnId ? columns.find((c) => c.id === issue.columnId) : undefined;
+  const { byId, byStage } = indexColumns(columns);
+  const own = issue.columnId ? byId.get(issue.columnId) : undefined;
   if (own && own.stage === issue.status) return own.id;
-  return columnsOf(columns, issue.status)[0]?.id ?? null;
+  return byStage.get(issue.status)?.[0]?.id ?? null;
 }
 
 /** Issues by column id, each column ordered by `boardRank` (lowest first, then newest number). */
@@ -59,9 +93,12 @@ export function groupByColumn<T extends Pick<Issue, "columnId" | "status" | "boa
   issues: T[],
   columns: IssueColumn[],
 ) {
-  const out = new Map<string, T[]>(columns.map((c) => [c.id, []]));
+  const { byId, byStage } = indexColumns(columns);
+  const out = new Map<string, T[]>();
+  for (const c of columns) out.set(c.id, []);
   for (const i of issues) {
-    const id = columnIdOf(i, columns);
+    const own = i.columnId ? byId.get(i.columnId) : undefined;
+    const id = own && own.stage === i.status ? own.id : (byStage.get(i.status)?.[0]?.id ?? null);
     if (id) out.get(id)?.push(i);
   }
   for (const list of out.values()) list.sort((a, b) => a.boardRank - b.boardRank || b.number - a.number);

@@ -253,6 +253,7 @@ export function routeNewWindowLinks(): () => void {
   // Last on that element, after the page's own listeners there, for this click: one a click stopped on its way left
   // behind runs for the next click, which it checks like any other.
   const onClick = (e: MouseEvent) => {
+    if (e.button !== 0 || !(e.target instanceof Element) || !e.target.closest('a[href][target="_blank"]')) return;
     const path = e.composedPath();
     const top = path[path.indexOf(document.body) - 1] as HTMLElement | undefined;
     top?.removeEventListener("click", route);

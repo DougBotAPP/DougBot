@@ -34,8 +34,22 @@ export function copyPillAddresses(e: ClipboardEvent) {
   // Firefox keeps the page's selection while a field's text is what's being copied.
   if (e.target instanceof Element && e.target.closest("input, textarea")) return;
   const range = selection.getRangeAt(0);
+  const ancestor = range.commonAncestorContainer;
+  let candidates: HTMLAnchorElement[];
+  if (ancestor.nodeType === Node.TEXT_NODE) {
+    const pill = ancestor.parentElement?.closest<HTMLAnchorElement>("a.link-pill");
+    candidates = pill ? [pill] : [];
+  } else if (ancestor instanceof Element) {
+    const self = ancestor.closest<HTMLAnchorElement>("a.link-pill");
+    candidates = self ? [self] : Array.from(ancestor.querySelectorAll<HTMLAnchorElement>("a.link-pill"));
+  } else if (ancestor instanceof Document || ancestor instanceof DocumentFragment) {
+    candidates = Array.from(ancestor.querySelectorAll<HTMLAnchorElement>("a.link-pill"));
+  } else {
+    candidates = [];
+  }
+  if (candidates.length === 0) return;
   const gap = range.cloneRange();
-  const pills = Array.from(document.querySelectorAll<HTMLAnchorElement>("a.link-pill"))
+  const pills = candidates
     .filter((a) => selection.containsNode(a, true) && selectedWords(a, range) === a.textContent)
     .map((a) => {
       const text = a.textContent ?? "";

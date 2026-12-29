@@ -622,8 +622,9 @@ describe("rich answers (docs/adr/doug-0054-rich-answers.md)", () => {
   };
   const text = "Achei estas:\n::card[p1]\nÓtima para croissants.\n::card[w1,p9]\n::map[p1]";
 
-  test("a reply's lines draw its cards, a ghost for one on its way, and its map; the words around stay", () => {
+  test("a reply's lines draw its cards, a ghost for one on its way, and its map; the words around stay", async () => {
     const el = render(<MessageBody body={text} answers={{ runId: "r1", cards }} />).container;
+    await settle();
     const [place, page, waiting] = Array.from(el.querySelectorAll(".ac-answer-card"));
     expect(place?.querySelector(".ac-answer-card__title")?.getAttribute("href")).toBe("https://maps.example.com/p1");
     expect(place?.textContent).toContain("R. Domingos de Morais, 800");

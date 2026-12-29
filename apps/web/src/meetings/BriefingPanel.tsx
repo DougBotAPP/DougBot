@@ -1,8 +1,7 @@
 import { useApi } from "@dougbot/client";
 import { errorText } from "@dougbot/client/lib/errors";
 import { Button, Skeleton } from "@dougbot/ui";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useState } from "react";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 import { useOrg } from "@/components/org-context";
 import { dateTime } from "./hub-format";
@@ -17,7 +16,6 @@ export function BriefingPanel({ eventId, id }: { eventId: string; id: string }) 
   const api = useApi();
   const { org } = useOrg();
   const qc = useQueryClient();
-  const [refreshing, setRefreshing] = useState(false);
   const key = ["meetings", org.id, "briefing", eventId];
   const query = useQuery({
     queryKey: key,
@@ -26,20 +24,16 @@ export function BriefingPanel({ eventId, id }: { eventId: string; id: string }) 
     staleTime: 0,
     refetchInterval: 60_000,
   });
-  const refresh = async () => {
-    setRefreshing(true);
-    try {
-      qc.setQueryData(key, await api.meetings!.briefing!(org.id, eventId, { refresh: true }));
-    } finally {
-      setRefreshing(false);
-    }
-  };
+  const refresh = useMutation({
+    mutationFn: () => api.meetings!.briefing!(org.id, eventId, { refresh: true }),
+    onSuccess: (next) => {
+      qc.setQueryData(key, next);
+    },
+  });
 
   const b = query.isError ? undefined : query.data;
-  const steps =
-    b?.openActionItems.filter(
-      (a) => !b.taskProgress?.some((p) => p.sessionId === a.sessionId && p.itemId === a.itemId),
-    ) ?? [];
+  const tracked = new Set(b?.taskProgress?.map((p) => `${p.sessionId}:${p.itemId}`));
+  const steps = b?.openActionItems.filter((a) => !tracked.has(`${a.sessionId}:${a.itemId}`)) ?? [];
   return (
     <div className="mh-brief" id={id}>
       {query.isPending ? (
@@ -57,7 +51,13 @@ export function BriefingPanel({ eventId, id }: { eventId: string; id: string }) 
               </span>
               <span>{t("meetings.hub.briefing.updated", { when: dateTime(b.generatedAt, i18n.language) })}</span>
             </span>
-            <Button size="sm" variant="ghost" icon="refresh" loading={refreshing} onClick={refresh}>
+            <Button
+              size="sm"
+              variant="ghost"
+              icon="refresh"
+              loading={refresh.isPending}
+              onClick={() => refresh.mutate()}
+            >
               {t("meetings.hub.update")}
             </Button>
           </div>

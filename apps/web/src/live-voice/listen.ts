@@ -32,7 +32,8 @@ export class ListenCall {
   private nudge: ReturnType<typeof setTimeout> | null = null;
   private done = false;
   private level = 0;
-  private frame = 0;
+  private levelAt = -1;
+  private rmsBuf: Float32Array<ArrayBuffer> | null = null;
 
   constructor(
     private readonly o: {
@@ -57,7 +58,26 @@ export class ListenCall {
     this.state = { ...this.state, ...patch };
     for (const fn of this.listeners) fn();
   }
-  loudness = () => this.level;
+  loudness = () => {
+    if (this.done || !this.analyser) {
+      this.level = 0;
+      return 0;
+    }
+    const now = performance.now();
+    if (this.levelAt >= 0 && now - this.levelAt < 8) return this.level;
+    if (!this.rmsBuf) this.rmsBuf = new Float32Array(512);
+    this.analyser.getFloatTimeDomainData(this.rmsBuf);
+    let sum = 0;
+    for (let i = 0; i < this.rmsBuf.length; i++) {
+      const v = this.rmsBuf[i]!;
+      sum += v * v;
+    }
+    const raw = Math.min(1, Math.sqrt(sum / this.rmsBuf.length) * 9);
+    const steps = this.levelAt >= 0 ? Math.max(1, (now - this.levelAt) / 16.67) : 1;
+    this.levelAt = now;
+    this.level = raw > this.level ? raw : this.level * 0.88 ** steps;
+    return this.level;
+  };
   private bins: Uint8Array<ArrayBuffer> | null = null;
   /** The voice telling, for the bar's wave (`VoiceWave`): always someone else's, so only `them`. */
   spectrum = (_me: Float32Array, them: Float32Array) => {
@@ -104,6 +124,11 @@ export class ListenCall {
             if (e.type === "session.input_transcript.delta") this.armQuiet();
           },
           voice: (stream) => {
+            if (this.done) return;
+            if (this.audio) {
+              this.audio.pause();
+              this.audio.srcObject = null;
+            }
             this.audio = new Audio();
             this.audio.autoplay = true;
             this.audio.srcObject = stream;
@@ -112,7 +137,6 @@ export class ListenCall {
             this.analyser = this.ctx.createAnalyser();
             this.analyser.fftSize = 1024;
             this.ctx.createMediaStreamSource(stream).connect(this.analyser);
-            this.loop();
           },
           closed: () => void this.stop(),
         },
@@ -127,17 +151,22 @@ export class ListenCall {
 
   /** "Perguntar": the microphone goes in, so the person can interrupt and ask. */
   async ask() {
-    if (!this.leg || this.state.asking) return;
+    if (!this.leg || this.state.asking || this.done) return;
     try {
-      this.mic = await navigator.mediaDevices.getUserMedia({
+      const mic = await navigator.mediaDevices.getUserMedia({
         audio: { echoCancellation: true, noiseSuppression: true },
       });
-      const track = this.mic.getAudioTracks()[0];
+      if (this.done) {
+        for (const t of mic.getTracks()) t.stop();
+        return;
+      }
+      this.mic = mic;
+      const track = mic.getAudioTracks()[0];
       if (track) this.leg.replaceInput(track);
       this.set({ asking: true });
       this.armQuiet(20_000);
     } catch (error) {
-      this.set({ error });
+      if (!this.done) this.set({ error });
     }
   }
 
@@ -146,26 +175,12 @@ export class ListenCall {
     this.quiet = setTimeout(
       () => {
         // Still talking (its audio plays after its words arrive): wait more.
-        if (this.level > 0.04) return this.armQuiet(1500);
+        if (this.loudness() > 0.04) return this.armQuiet(1500);
         if (this.state.said) this.set({ phase: "waiting" });
         void this.stop();
       },
       this.state.asking ? Math.max(ms, 12_000) : ms,
     );
-  }
-
-  private loop() {
-    const buf = new Float32Array(512);
-    const tick = () => {
-      if (this.done || !this.analyser) return;
-      this.analyser.getFloatTimeDomainData(buf);
-      let sum = 0;
-      for (const v of buf) sum += v * v;
-      const level = Math.min(1, Math.sqrt(sum / buf.length) * 9);
-      this.level = level > this.level ? level : this.level * 0.88;
-      this.frame = requestAnimationFrame(tick);
-    };
-    this.frame = requestAnimationFrame(tick);
   }
 
   async stop() {
@@ -179,11 +194,18 @@ export class ListenCall {
 
   private cleanup() {
     this.done = true;
-    cancelAnimationFrame(this.frame);
     if (this.quiet) clearTimeout(this.quiet);
     if (this.nudge) clearTimeout(this.nudge);
     for (const t of this.mic?.getTracks() ?? []) t.stop();
-    this.audio?.pause();
+    this.mic = null;
+    if (this.audio) {
+      this.audio.pause();
+      this.audio.srcObject = null;
+      this.audio = null;
+    }
+    this.analyser = null;
+    this.level = 0;
+    this.levelAt = -1;
     void this.ctx?.close().catch(() => {});
   }
 }

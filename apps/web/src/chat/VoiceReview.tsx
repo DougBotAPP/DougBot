@@ -22,7 +22,7 @@ import {
   VoicePlayer,
   type VoiceTake,
 } from "@dougbot/ui";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import "./voice-review.css";
 
@@ -62,8 +62,14 @@ export function VoiceReview({
   const [draft, setDraft] = useState<VoiceReviewDraft | null>(null);
   const [send, setSend] = useState<VoiceReviewSend>("audio");
   const [attempt, setAttempt] = useState(0);
-  const url = useMemo(() => URL.createObjectURL(take.blob), [take.blob]);
-  useEffect(() => () => URL.revokeObjectURL(url), [url]);
+  const [url, setUrl] = useState<string>("");
+  useEffect(() => {
+    const next = URL.createObjectURL(take.blob);
+    setUrl(next);
+    return () => {
+      URL.revokeObjectURL(next);
+    };
+  }, [take.blob]);
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: read once per take and per "Tentar de novo" (`attempt`)
   useEffect(() => {
