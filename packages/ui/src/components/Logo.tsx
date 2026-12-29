@@ -9,10 +9,17 @@ const LazyBotFace = lazy(() => import("./BotFace").then((m) => ({ default: m.Bot
 const DOUG = { bot: "doug" } as const;
 
 /**
+ * Minimal RFC-3986 SVG data-URI encoding: keeps spaces, slashes, quotes (as `'`), and `=` raw while escaping
+ * only characters that break URI/CSS/HTML parsing (`%`, `#`, `<`, `>`), shrinking the URL by ~45% vs `encodeURIComponent`.
+ */
+const svgDataUri = (svg: string) =>
+  `data:image/svg+xml;utf8,${svg.replace(/"/g, "'").replace(/%/g, "%25").replace(/#/g, "%23").replace(/</g, "%3C").replace(/>/g, "%3E")}`;
+
+/**
  * The official logo (docs/adr/doug-0055-redesign-vidro.md): the green piece with the Doug peeking from its corner, drawn
  * by the app icons' drawer (scripts/doug-logo.ts). An image, so the browser decodes it once for every place it shows.
  */
-export const DOUG_LOGO_URL = `data:image/svg+xml;utf8,${encodeURIComponent(DOUG_LOGO_SVG)}`;
+export const DOUG_LOGO_URL = svgDataUri(DOUG_LOGO_SVG);
 
 /** The logo as a picture: the Doug's avatar everywhere and the product's mark. Decoration unless `label` says it. */
 export function DougLogoImage({

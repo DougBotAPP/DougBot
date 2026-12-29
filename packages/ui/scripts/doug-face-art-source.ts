@@ -11,6 +11,65 @@ export function prefixIds(svg: string, prefix: string): string {
 
 const one = (svg: string) => svg.replace(/\n/g, "");
 
+const DEF_ITEM_RE = /<(filter|linearGradient|radialGradient|clipPath|mask)\b[^>]*\bid="([^"]+)"[^>]*>[\s\S]*?<\/\1>/g;
+const SELF_PATH_RE = /<path\b([^>]*?)\bd="([^"]+)"([^>]*?)\/>/g;
+
+/**
+ * Deterministic SVG cleanup pass: clips oversized 1824×1824 filter bounds to the 1024 viewport, strips unreferenced
+ * `<defs>` entries (iteratively to fixed point), and deduplicates repeated `<path>` data via `<defs><path>` + `<use>`.
+ */
+export function optimizeFaceSvg(input: string, prefix: string): string {
+  // Bound oversized userSpaceOnUse blur surfaces to the 1024×1024 viewport.
+  let svg = input.replace(
+    /filterUnits="userSpaceOnUse" x="-400" y="-400" width="1824" height="1824"/g,
+    'filterUnits="userSpaceOnUse" x="0" y="0" width="1024" height="1024"',
+  );
+
+  // Strip unused <defs> elements until no more unreferenced ids remain.
+  let changed = true;
+  while (changed) {
+    changed = false;
+    svg = svg.replace(/<defs>([\s\S]*?)<\/defs>/g, (_m, inner: string) => {
+      const next = inner.replace(DEF_ITEM_RE, (item, _tag: string, id: string) => {
+        if (svg.includes(`url(#${id})`) || svg.includes(`href="#${id}"`)) return item;
+        changed = true;
+        return "";
+      });
+      return next ? `<defs>${next}</defs>` : "";
+    });
+  }
+
+  // Deduplicate repeated long <path d="..."/> geometries via <use href="#..."/>.
+  const counts = new Map<string, number>();
+  for (const m of svg.matchAll(SELF_PATH_RE)) {
+    const d = m[2];
+    if (d && d.length >= 40) counts.set(d, (counts.get(d) ?? 0) + 1);
+  }
+  const shared = new Map<string, string>();
+  const defs: string[] = [];
+  for (const [d, count] of counts) {
+    if (count < 2) continue;
+    const id = defs.length === 0 ? `${prefix}p` : `${prefix}p${defs.length}`;
+    shared.set(d, id);
+    defs.push(`<path id="${id}" d="${d}"/>`);
+  }
+  if (defs.length > 0) {
+    svg = svg.replace(SELF_PATH_RE, (full, before: string, d: string, after: string) => {
+      const id = shared.get(d);
+      if (!id) return full;
+      const attrs = `${before} ${after}`.replace(/\s+/g, " ").trim();
+      return attrs ? `<use href="#${id}" ${attrs}/>` : `<use href="#${id}"/>`;
+    });
+    const inserted = defs.join("");
+    if (svg.includes("<defs>")) {
+      svg = svg.replace("<defs>", `<defs>${inserted}`);
+    } else {
+      svg = svg.replace(/(<svg\b[^>]*>)/, `$1<defs>${inserted}</defs>`);
+    }
+  }
+  return svg;
+}
+
 /** The four drawings the generated file holds. */
 export function dougFaceArtValues() {
   const parts = iconParts(LOGO);
@@ -24,10 +83,10 @@ export function dougFaceArtValues() {
       ...(dark ? {} : { material: "preto" as const }),
     }).replace(/ role="img" aria-label="[^"]*"><title>[^<]*<\/title>/, ">");
   return {
-    logoGround: one(prefixIds(parts.ground, "dfg")),
-    logoFigure: one(prefixIds(parts.figure, "dff")),
-    headLight: one(head(false)),
-    headDark: one(head(true)),
+    logoGround: optimizeFaceSvg(one(prefixIds(parts.ground, "dfg")), "dfg"),
+    logoFigure: optimizeFaceSvg(one(prefixIds(parts.figure, "dff")), "dff"),
+    headLight: optimizeFaceSvg(one(head(false)), "dfl"),
+    headDark: optimizeFaceSvg(one(head(true)), "dfd"),
   };
 }
 

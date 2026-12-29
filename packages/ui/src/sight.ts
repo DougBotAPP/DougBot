@@ -80,11 +80,15 @@ export function watchSight(idleMs = IDLE_MS): () => void {
   const over = () => {
     if (pointerIn) return;
     pointerIn = true;
+    // Detach bubbling pointerover while inside the window; re-attach only when pointer leaves (relatedTarget === null).
+    document.removeEventListener("pointerover", over);
     update();
   };
   const out = (e: PointerEvent) => {
     if (e.relatedTarget !== null) return;
+    if (!pointerIn) return;
     pointerIn = false;
+    document.addEventListener("pointerover", over, { passive: true });
     update();
   };
   const inputs = ["pointerdown", "pointermove", "keydown", "wheel", "touchstart"];

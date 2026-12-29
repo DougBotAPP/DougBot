@@ -31,39 +31,89 @@ interface Face {
   visible: boolean;
   /** Out of view past `RELEASE_OFFSCREEN_MS`: told `parado` while the budget keeps its tier. */
   released: boolean;
-  timer: ReturnType<typeof setTimeout> | null;
+  /** Returned to view after release; waiting for the budget's microtask before restoring to avoid tier flicker. */
+  restoring: boolean;
 }
 
 const faces = new Map<Element, Face>();
+const releaseQueue = new Map<Face, number>();
+let releaseTimer: ReturnType<typeof setTimeout> | null = null;
+let releaseTimerDue = Number.POSITIVE_INFINITY;
 let observer: IntersectionObserver | null | undefined;
 
+function clearReleaseTimer(): void {
+  if (releaseTimer !== null) {
+    clearTimeout(releaseTimer);
+    releaseTimer = null;
+  }
+  releaseTimerDue = Number.POSITIVE_INFINITY;
+}
+
+function scheduleRelease(): void {
+  if (releaseQueue.size === 0) {
+    clearReleaseTimer();
+    return;
+  }
+  // Map preserves insertion order and RELEASE_OFFSCREEN_MS is constant, so the first entry is earliest.
+  const first = releaseQueue.values().next().value;
+  if (first === undefined) return;
+  if (releaseTimer !== null && releaseTimerDue <= first) return;
+  clearReleaseTimer();
+  releaseTimerDue = first;
+  releaseTimer = setTimeout(flushReleases, Math.max(0, first - Date.now()));
+}
+
+function flushReleases(): void {
+  releaseTimer = null;
+  releaseTimerDue = Number.POSITIVE_INFINITY;
+  const now = Date.now();
+  for (const [face, due] of releaseQueue) {
+    if (due > now) break;
+    releaseQueue.delete(face);
+    if (face.visible || face.priority >= WORKING_PRIORITY || face.handle.tier === "parado") continue;
+    face.released = true;
+    face.restoring = false;
+    face.onTier("parado");
+  }
+  scheduleRelease();
+}
+
 function holdRelease(face: Face): void {
-  if (face.timer !== null) clearTimeout(face.timer);
-  face.timer = null;
+  if (!releaseQueue.delete(face)) return;
+  if (releaseQueue.size === 0) clearReleaseTimer();
 }
 
 function releaseLater(face: Face): void {
-  if (face.visible || face.released || face.timer !== null) return;
+  if (face.visible || face.released || releaseQueue.has(face)) return;
   if (face.priority >= WORKING_PRIORITY || face.handle.tier === "parado") return;
-  face.timer = setTimeout(() => {
-    face.timer = null;
-    if (face.visible || face.priority >= WORKING_PRIORITY || face.handle.tier === "parado") return;
-    face.released = true;
-    face.onTier("parado");
-  }, RELEASE_OFFSCREEN_MS);
+  releaseQueue.set(face, Date.now() + RELEASE_OFFSCREEN_MS);
+  scheduleRelease();
 }
 
 function seen(face: Face, visible: boolean): void {
   face.visible = visible;
   if (visible) {
     holdRelease(face);
-    if (face.released) {
+    const wasReleased = face.released;
+    if (wasReleased) {
       face.released = false;
-      // Back as the budget left it, before the budget ranks it again with the faces in view.
-      face.onTier(face.handle.tier);
+      face.restoring = true;
     }
     face.handle.setVisible(true);
+    if (wasReleased) {
+      // Wait for the budget's own microtask rank pass before restoring the old tier, avoiding a transient WebGL mount
+      // if other visible faces already took the glass slots while this face was offscreen.
+      queueMicrotask(() => {
+        if (!face.restoring) return;
+        face.restoring = false;
+        if (face.visible && !face.released) face.onTier(face.handle.tier);
+      });
+    }
     return;
+  }
+  if (face.restoring) {
+    face.restoring = false;
+    face.released = true;
   }
   face.handle.setVisible(false);
   releaseLater(face);
@@ -89,7 +139,8 @@ function shared(): IntersectionObserver | null {
  * face makes the observer again).
  */
 export function resetBotBudget(): void {
-  for (const face of faces.values()) holdRelease(face);
+  releaseQueue.clear();
+  clearReleaseTimer();
   faces.clear();
   observer?.disconnect();
   observer = undefined;
@@ -124,21 +175,23 @@ export function joinBotBudget(
     onTier,
     visible: false,
     released: false,
-    timer: null,
+    restoring: false,
   };
   // A released face hears nothing until it shows again: the budget never ranks a face out of view anyway.
   face.handle = budget.join(el, {
     priority,
     visible: false,
     onTier: (tier) => {
-      if (!face.released) onTier(tier);
+      if (face.released) return;
+      face.restoring = false;
+      onTier(tier);
     },
   });
   faces.set(el, face);
   io.observe(el);
   return {
     get tier() {
-      return face.released ? "parado" : face.handle.tier;
+      return face.released || face.restoring ? "parado" : face.handle.tier;
     },
     setPriority(p) {
       face.priority = p;
@@ -148,6 +201,7 @@ export function joinBotBudget(
       else releaseLater(face);
     },
     stop() {
+      face.restoring = false;
       holdRelease(face);
       io.unobserve(el);
       faces.delete(el);

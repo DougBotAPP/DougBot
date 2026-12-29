@@ -93,6 +93,7 @@
   font-family: var(--db-f-texto);
   position: relative;
   min-width: 0;
+  contain: layout style;
 }
 .wz--p {
   max-width: 100%;

@@ -35,6 +35,7 @@ export {
 } from "../plan-state";
 
 const passed = (iso: string | undefined, now: number) => iso !== undefined && Date.parse(iso) <= now;
+const ALMOST_MARKS = [PLAN_ALMOST];
 
 /**
  * A plan's usage like the provider shows it: a bar per window, tightest first,
@@ -55,7 +56,7 @@ export function PlanMeter({
   text,
   compact = false,
   label,
-  now = Date.now(),
+  now,
   className,
   children,
 }: {
@@ -68,8 +69,10 @@ export function PlanMeter({
   className?: string;
   children?: ReactNode;
 }) {
+  // Bucket omitted `now` to the current minute so React Compiler memoization hits across re-renders.
+  const currentNow = now ?? Math.floor(Date.now() / 60_000) * 60_000;
   if (compact) {
-    const shown = planLine(usage, text, now);
+    const shown = planLine(usage, text, currentNow);
     if (!shown) return null;
     const line = [label, shown.line, shown.age].filter(Boolean).join(" · ");
     return (
@@ -81,16 +84,16 @@ export function PlanMeter({
         title={shown.title}
       >
         {line && <span className="ac-planmeter__line">{line}</span>}
-        {shown.top && <Meter value={shown.top.used} max={100} label={text.window(shown.top)} marks={[PLAN_ALMOST]} />}
+        {shown.top && <Meter value={shown.top.used} max={100} label={text.window(shown.top)} marks={ALMOST_MARKS} />}
         {shown.alert && <span className="ac-planmeter__state">{shown.alert}</span>}
       </div>
     );
   }
-  const rows = planWindows(usage, now);
-  const { state, until, used } = planState(usage, now);
+  const rows = planWindows(usage, currentNow);
+  const { state, until, used } = planState(usage, currentNow);
   const sections = text.group ? planWindowSections(rows) : null;
   const headline = state === "limited" ? text.limited(until) : state === "almost" ? text.almost : null;
-  const renews = children ? renewals(rows, text, now) : null;
+  const renews = children ? renewals(rows, text, currentNow) : null;
   return (
     <div className={cx("ac-planmeter", className)} data-state={state} data-level={planLevel(used, state === "limited")}>
       {headline && <p className="ac-planmeter__state">{headline}</p>}
@@ -101,7 +104,7 @@ export function PlanMeter({
             const name =
               sections && quota ? text.window({ kind: quota.kind, usedPercent: w.usedPercent }) : text.window(w);
             // A window that reset is empty again: its parts were the old window's.
-            const fresh = !passed(w.resetsAt, now);
+            const fresh = !passed(w.resetsAt, currentNow);
             const heading = first && text.group ? text.group(group) : null;
             return (
               <li key={`${w.kind}:${w.label ?? i}`} className="ac-planmeter__window" data-level={planLevel(w.used)}>
@@ -112,7 +115,7 @@ export function PlanMeter({
                   value={w.used}
                   max={100}
                   label={group ? `${text.group?.(group) ?? group} · ${name}` : name}
-                  marks={[PLAN_ALMOST]}
+                  marks={ALMOST_MARKS}
                   {...(w.part !== undefined && fresh ? { part: w.part } : {})}
                   {...(w.segments && fresh ? { segments: w.segments } : {})}
                 />

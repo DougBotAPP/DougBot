@@ -122,9 +122,22 @@ export function AccessDialog<L extends string = string>({
   onSave,
   onClose,
 }: AccessDialogProps<L>) {
-  const open = subjects.filter((s) => levelsFor(s).length > 0);
-  const listed = open.filter((s) => levelOf(s) !== undefined);
-  const addable = open.filter((s) => levelOf(s) === undefined);
+  const listed: { subject: AccessSubject; level: L; levels: AccessLevel<L>[] }[] = [];
+  const addable: AccessSubject[] = [];
+  const addableById = new Map<string, { subject: AccessSubject; defaultLevel: L }>();
+  for (let i = 0; i < subjects.length; i++) {
+    const s = subjects[i] as AccessSubject;
+    const levels = levelsFor(s);
+    if (levels.length === 0) continue;
+    const level = levelOf(s);
+    if (level !== undefined) {
+      listed.push({ subject: s, level, levels });
+    } else {
+      addable.push(s);
+      const last = levels[levels.length - 1];
+      if (last) addableById.set(s.id, { subject: s, defaultLevel: last.value });
+    }
+  }
   return (
     <Dialog
       open
@@ -157,9 +170,8 @@ export function AccessDialog<L extends string = string>({
               }))
             }
             onValueChange={(id) => {
-              const subject = addable.find((s) => s.id === id);
-              const level = subject && levelsFor(subject).at(-1);
-              if (subject && level) onLevelChange(subject, level.value);
+              const entry = addableById.get(id);
+              if (entry) onLevelChange(entry.subject, entry.defaultLevel);
             }}
           />
           <div className="ac-access__list">
@@ -173,12 +185,12 @@ export function AccessDialog<L extends string = string>({
                 onChange={(v) => b.onChange(v as L)}
               />
             ))}
-            {listed.map((s) => (
+            {listed.map(({ subject: s, level, levels }) => (
               <AccessRow
                 key={s.id}
                 subject={s}
-                value={levelOf(s) as string}
-                options={levelsFor(s)}
+                value={level}
+                options={levels}
                 label={labels.levelOf(s.name)}
                 onChange={(v) => onLevelChange(s, v as L)}
                 onRemove={() => onLevelChange(s, null)}

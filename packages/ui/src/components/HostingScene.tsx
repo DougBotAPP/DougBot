@@ -1,14 +1,32 @@
-import { type CSSProperties, useMemo } from "react";
+import { type CSSProperties, lazy, Suspense, useMemo } from "react";
 import { PIXEL_ART } from "../brand/doug";
 import { cx } from "../cx";
-import { useDawn } from "../hooks/useDawn";
-import { HOSTING_CAST, type Hosting, teamSky } from "../sky/team";
+import type { Hosting } from "../sky/team";
 import { Avatar } from "./Avatar";
 import { ComputerPortrait } from "./Computer";
 import { DougMark } from "./Logo";
-import { PixelSky } from "./PixelSky";
 
 export type { Hosting };
+
+const HOSTING_CAST = [
+  { name: "a", look: { color: "amber", eyes: "round" } },
+  { name: "b", look: { color: "sky", eyes: "round" } },
+  { name: "c", look: { color: "green", eyes: "round" } },
+] as const;
+
+const LazyHostingPixelSky = PIXEL_ART
+  ? lazy(() =>
+      Promise.all([import("../hooks/useDawn"), import("../sky/team"), import("./PixelSky")]).then(
+        ([{ useDawn }, { teamSky }, { PixelSky }]) => ({
+          default: function HostingPixelSky({ cloud, fixed }: { cloud: boolean; fixed?: boolean }) {
+            const day = useDawn(cloud, { dusk: true });
+            const options = useMemo(() => teamSky(fixed ? 1 : day), [fixed, day]);
+            return <PixelSky options={options} />;
+          },
+        }),
+      ),
+    )
+  : null;
 
 /**
  * The choice of where a workspace lives, drawn: on the Cloud, day, the always-on server lit and the team up under it;
@@ -18,11 +36,13 @@ export type { Hosting };
  */
 export function HostingScene({ hosting, shape = "band" }: { hosting: Hosting; shape?: "band" | "tall" }) {
   const cloud = hosting === "cloud";
-  const day = useDawn(cloud, { dusk: true });
-  const options = useMemo(() => teamSky(day), [day]);
   return (
     <div className={cx("ac-hosting", `ac-hosting--${shape}`)} data-hosting={hosting} aria-hidden="true">
-      <PixelSky options={options} />
+      {LazyHostingPixelSky && (
+        <Suspense fallback={null}>
+          <LazyHostingPixelSky cloud={cloud} />
+        </Suspense>
+      )}
       <div className="ac-hosting__row">
         <span className="ac-hosting__cast" data-awake={cloud ? "" : undefined}>
           {HOSTING_CAST.map((a, i) => (
@@ -113,10 +133,13 @@ export function PlaceScene({
   computer?: "mac" | "windows" | "linux";
   shape?: "band" | "tall";
 }) {
-  const options = useMemo(() => teamSky(1), []);
   return (
     <div className={cx("ac-hosting", `ac-hosting--${shape}`, "ac-place")} data-place={place} aria-hidden="true">
-      <PixelSky options={options} />
+      {LazyHostingPixelSky && (
+        <Suspense fallback={null}>
+          <LazyHostingPixelSky cloud fixed />
+        </Suspense>
+      )}
       <div className="ac-hosting__row">
         <span className="ac-hosting__cast" data-awake="">
           {HOSTING_CAST.map((a, i) => (

@@ -154,14 +154,16 @@ export const WIDGET_SCHEDULE_CRON: Record<Exclude<WidgetSchedule, "manual">, str
   week: "0 8 * * 1",
 };
 
-export const isWidgetKind = (v: unknown): v is WidgetKind =>
-  typeof v === "string" && (WIDGET_KINDS as readonly string[]).includes(v);
-export const isWidgetFormat = (v: unknown): v is WidgetFormat =>
-  typeof v === "string" && (WIDGET_FORMATS as readonly string[]).includes(v);
+const WIDGET_KIND_SET: ReadonlySet<string> = new Set(WIDGET_KINDS);
+const WIDGET_FORMAT_SET: ReadonlySet<string> = new Set(WIDGET_FORMATS);
+const WIDGET_SCHEDULE_SET: ReadonlySet<string> = new Set(WIDGET_SCHEDULES);
+const WIDGET_SIZE_SET: ReadonlySet<string> = new Set(WIDGET_SIZES);
+
+export const isWidgetKind = (v: unknown): v is WidgetKind => typeof v === "string" && WIDGET_KIND_SET.has(v);
+export const isWidgetFormat = (v: unknown): v is WidgetFormat => typeof v === "string" && WIDGET_FORMAT_SET.has(v);
 export const isWidgetSchedule = (v: unknown): v is WidgetSchedule =>
-  typeof v === "string" && (WIDGET_SCHEDULES as readonly string[]).includes(v);
-export const isWidgetSize = (v: unknown): v is WidgetSize =>
-  typeof v === "string" && (WIDGET_SIZES as readonly string[]).includes(v);
+  typeof v === "string" && WIDGET_SCHEDULE_SET.has(v);
+export const isWidgetSize = (v: unknown): v is WidgetSize => typeof v === "string" && WIDGET_SIZE_SET.has(v);
 
 /** S, M or L as a board's width and height. */
 export function sizeToLayout(size: WidgetSize): { w: 1 | 2; h: 1 | 2 } {
@@ -195,6 +197,10 @@ export type SpecCheck = { ok: true; spec: WidgetSpec } | { ok: false; error: str
 
 const isObject = (v: unknown): v is Record<string, unknown> => !!v && typeof v === "object" && !Array.isArray(v);
 
+const LONE_HIGH_SURROGATE = /[\uD800-\uDBFF]$/;
+const TRAILING_CLIP_PUNCT = /[\s,;:–—-]+$/;
+const WS_RUN = /\s+/g;
+
 /**
  * `text` at most `max` characters long: a longer one ends at the last whole word that fits, with "…" (cut inside a
  * word only when one word alone is longer than half of `max`). Nothing is ever cut mid-word to fit a box, nor between
@@ -202,17 +208,17 @@ const isObject = (v: unknown): v is Record<string, unknown> => !!v && typeof v =
  */
 export function clipText(text: string, max: number): string {
   if (text.length <= max) return text;
-  const cut = text.slice(0, Math.max(0, max - 1)).replace(/[\uD800-\uDBFF]$/, "");
+  const cut = text.slice(0, Math.max(0, max - 1)).replace(LONE_HIGH_SURROGATE, "");
   const space = cut.lastIndexOf(" ");
   const kept = space >= max / 2 ? cut.slice(0, space) : cut;
-  return `${kept.replace(/[\s,;:–—-]+$/, "")}…`;
+  return `${kept.replace(TRAILING_CLIP_PUNCT, "")}…`;
 }
 
 /** A trimmed string clipped to `max` (`clipText`), or null when it isn't text. Numbers are taken as text ("2024"). */
 function str(v: unknown, max: number): string | null {
   if (typeof v === "number" && Number.isFinite(v)) return clipText(String(v), max);
   if (typeof v !== "string") return null;
-  const t = v.replace(/\s+/g, " ").trim();
+  const t = v.replace(WS_RUN, " ").trim();
   return t ? clipText(t, max) : null;
 }
 
@@ -370,15 +376,19 @@ export const widgetSpecOf = (raw: unknown): WidgetSpec | null => {
 /** Units a chart writes before its number (as the chat's chart does). */
 const PREFIX_UNITS = new Set(["R$", "US$", "$", "€", "£"]);
 
+const DELTA_RE = /^([+\-−–]?\s?[\d.,]+\s?(?:%|pp|p\.p\.)?)(?:\s+(.*))?$/;
+const DELTA_DOWN_RE = /^[-−–]/;
+const CHART_FENCE = /```chart[^\S\n]*\n([\s\S]*?)\n?```/g;
+
 /**
  * A delta as the chat writes it ("+0.8 pp vs the week before", "−4% vs. last week") split into what moved and
  * the words after it: a first word that starts with a sign or a digit is the move, the rest the note. A move that
  * starts with a minus reads as down.
  */
 export function splitDelta(delta: string): { text: string; up: boolean; note?: string } {
-  const t = delta.replace(/\s+/g, " ").trim();
-  const m = /^([+\-−–]?\s?[\d.,]+\s?(?:%|pp|p\.p\.)?)(?:\s+(.*))?$/.exec(t);
-  const down = /^[-−–]/.test(t);
+  const t = delta.replace(WS_RUN, " ").trim();
+  const m = DELTA_RE.exec(t);
+  const down = DELTA_DOWN_RE.test(t);
   if (!m?.[1]) return { text: clipText(t, WIDGET_LIMITS.delta), up: !down };
   const out: { text: string; up: boolean; note?: string } = {
     text: clipText(m[1].trim(), WIDGET_LIMITS.delta),
@@ -438,9 +448,13 @@ export function chartBlockToWidgetSpec(chart: unknown): { title: string; spec: W
 
 /** The ```chart fences of a message body, in order (their JSON text). */
 export function chartBlocksOf(body: string): string[] {
+  if (!body.includes("```chart")) return [];
   const out: string[] = [];
-  const fence = /```chart[^\S\n]*\n([\s\S]*?)\n?```/g;
-  for (const m of body.matchAll(fence)) if (m[1]?.trim()) out.push(m[1].trim());
+  CHART_FENCE.lastIndex = 0;
+  for (let m = CHART_FENCE.exec(body); m !== null; m = CHART_FENCE.exec(body)) {
+    const block = m[1]?.trim();
+    if (block) out.push(block);
+  }
   return out;
 }
 

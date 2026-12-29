@@ -1,4 +1,4 @@
-import type { CSSProperties } from "react";
+import { type CSSProperties, useMemo } from "react";
 import { type AgenteParaBot, botDoAgente } from "../brand/dougbot-time";
 import { cx } from "../cx";
 import type { AgentColor, AgentEyes } from "./AgentLook";
@@ -87,6 +87,9 @@ export function RunStrip({
   );
 }
 
+const msOf = (d: string | Date) => (typeof d === "string" ? Date.parse(d) : d.getTime());
+const roundCoord = (v: number) => Number(v.toFixed(2));
+
 /**
  * One routine's lane on the time horizon: a hairline, past runs as small bars standing on it, future runs as dots
  * and the next one as the agent's bot on the line. While it runs the bot stands at "now", working.
@@ -115,14 +118,73 @@ export function RunLane({
   running?: boolean;
   className?: string;
 }) {
-  const span = to.getTime() - from.getTime() || 1;
-  const at = (d: string | Date) => ((new Date(d).getTime() - from.getTime()) / span) * 100;
+  const fromMs = from.getTime();
+  const span = to.getTime() - fromMs || 1;
+  const at = (d: string | Date) => roundCoord(((msOf(d) - fromMs) / span) * 100);
   const next = running ? undefined : future[0];
-  const dots = [...new Set(future.map(at))];
-  if (!running) dots.shift();
+  const seenDots = new Set<number>();
+  const dots: number[] = [];
+  let skippedFirst = running;
+  for (let i = 0; i < future.length; i++) {
+    const pos = at(future[i] as string | Date);
+    if (seenDots.has(pos)) continue;
+    seenDots.add(pos);
+    if (!skippedFirst) {
+      skippedFirst = true;
+      continue;
+    }
+    dots.push(pos);
+  }
+  const whoName = who?.name ?? "";
+  const whoHandle = who?.handle;
+  const whoRole = who?.role;
+  const whoBuiltin = who?.builtin;
+  const lookColor = who?.look?.color;
+  const lookEyes = who?.look?.eyes;
+  const lookAccessory = who?.look?.accessory;
+  const lookShape = who?.look?.shape;
+  const lookFigure = who?.look?.figure;
+  const lookMaterial = who?.look?.material;
+  const hasLook = who?.look != null;
+  const bot = useMemo(
+    () =>
+      botDoAgente({
+        name: whoName,
+        handle: whoHandle,
+        role: whoRole,
+        builtin: whoBuiltin,
+        look: hasLook
+          ? {
+              color: lookColor,
+              eyes: lookEyes,
+              accessory: lookAccessory,
+              shape: lookShape,
+              figure: lookFigure,
+              material: lookMaterial,
+            }
+          : null,
+      }),
+    [
+      whoName,
+      whoHandle,
+      whoRole,
+      whoBuiltin,
+      hasLook,
+      lookColor,
+      lookEyes,
+      lookAccessory,
+      lookShape,
+      lookFigure,
+      lookMaterial,
+    ],
+  );
   // Where the bot stands: on its run, never nearer to "now" than its own half and a breath (12 px).
-  const left =
-    running || next === undefined ? `calc(${at(now)}% + 12px)` : `max(${at(next)}%, calc(${at(now)}% + 12px))`;
+  const nowPos = at(now);
+  const left = running || next === undefined ? `calc(${nowPos}% + 12px)` : `max(${at(next)}%, calc(${nowPos}% + 12px))`;
+  let dotsPath = "";
+  if (dots.length > 2) {
+    for (let i = 0; i < dots.length; i++) dotsPath += `M${dots[i]} 1.5h0`;
+  }
   return (
     <span aria-hidden="true" className={cx("ac-run-lane", className)}>
       <span className="ac-run-lane__line">
@@ -132,13 +194,7 @@ export function RunLane({
         ))}
         {dots.length > 2 ? (
           <svg aria-hidden="true" className="ac-run-lane__dots" viewBox="0 0 100 3" preserveAspectRatio="none">
-            <path
-              d={dots.map((position) => `M${position} 1.5h0`).join("")}
-              vectorEffect="non-scaling-stroke"
-              strokeLinecap="round"
-              strokeWidth="3"
-              fill="none"
-            />
+            <path d={dotsPath} vectorEffect="non-scaling-stroke" strokeLinecap="round" strokeWidth="3" fill="none" />
           </svg>
         ) : (
           dots.map((position) => <i key={position} className="ac-run-lane__dot" style={{ left: `${position}%` }} />)
@@ -146,7 +202,7 @@ export function RunLane({
       </span>
       {(running || next !== undefined) && (
         <span className="ac-run-lane__bot" style={{ left }} data-running={running || undefined}>
-          <BotFace bot={botDoAgente(who ?? { name: "" })} estado={running ? "trabalhando" : "ok"} guess={20} />
+          <BotFace bot={bot} estado={running ? "trabalhando" : "ok"} guess={20} />
         </span>
       )}
     </span>
@@ -210,27 +266,35 @@ export function MonthRuns({
   color?: AgentColor;
   className?: string;
 }) {
-  const byDay = new Map(perDay.map((d) => [d.day, d]));
-  const max = Math.max(1, ...perDay.map((d) => d.runs));
+  const count = Math.max(0, days);
+  const byDay: (MonthDay | undefined)[] = new Array(count + 1);
+  let max = 1;
+  for (let i = 0; i < perDay.length; i++) {
+    const entry = perDay[i];
+    if (!entry) continue;
+    if (entry.day >= 1 && entry.day <= count) byDay[entry.day] = entry;
+    if (entry.runs > max) max = entry.runs;
+  }
+  const items = new Array(count);
+  for (let d = 1; d <= count; d++) {
+    const day = byDay[d];
+    const empty = d > today || !day || day.runs === 0;
+    items[d - 1] = (
+      <span
+        key={d}
+        className="ac-month-runs__day"
+        data-empty={empty || undefined}
+        data-today={(d === today && !empty) || undefined}
+        data-failed={(!empty && day.failed > 0) || undefined}
+        style={empty ? undefined : ({ "--h": (day.runs / max).toFixed(3) } as Vars)}
+      >
+        <i />
+      </span>
+    );
+  }
   return (
     <span aria-hidden="true" className={cx("ac-month-runs", className)}>
-      {Array.from({ length: Math.max(0, days) }, (_, k) => {
-        const d = k + 1;
-        const day = byDay.get(d);
-        const empty = d > today || !day || day.runs === 0;
-        return (
-          <span
-            key={d}
-            className="ac-month-runs__day"
-            data-empty={empty || undefined}
-            data-today={(d === today && !empty) || undefined}
-            data-failed={(!empty && (day?.failed ?? 0) > 0) || undefined}
-            style={empty ? undefined : ({ "--h": ((day?.runs ?? 0) / max).toFixed(3) } as Vars)}
-          >
-            <i />
-          </span>
-        );
-      })}
+      {items}
     </span>
   );
 }
@@ -400,6 +464,16 @@ const PAGE_BLOCKS: [number, number, number, number][] = [
   [0.7, 0.76, 0.9, 0.82],
 ];
 
+const PAGE_BLOCK_STYLES: readonly { key: string; style: CSSProperties }[] = PAGE_BLOCKS.map(([x0, y0, x1, y1]) => ({
+  key: `${x0}-${y0}`,
+  style: {
+    left: `${x0 * 100}%`,
+    top: `${y0 * 100}%`,
+    width: `${(x1 - x0) * 100}%`,
+    height: `${(y1 - y0) * 100}%`,
+  },
+}));
+
 /**
  * The agent's browser after it closed: the shape of a page, never the real one, as quiet blocks of glass on a pane
  * that fades toward the bottom. Still. Decorative (the text beside it says what the page was).
@@ -407,16 +481,8 @@ const PAGE_BLOCKS: [number, number, number, number][] = [
 export function PageSilhouette({ className }: { color?: AgentColor; className?: string }) {
   return (
     <span aria-hidden="true" className={cx("ac-page-silhouette", className)}>
-      {PAGE_BLOCKS.map(([x0, y0, x1, y1]) => (
-        <i
-          key={`${x0}-${y0}`}
-          style={{
-            left: `${x0 * 100}%`,
-            top: `${y0 * 100}%`,
-            width: `${(x1 - x0) * 100}%`,
-            height: `${(y1 - y0) * 100}%`,
-          }}
-        />
+      {PAGE_BLOCK_STYLES.map(({ key, style }) => (
+        <i key={key} style={style} />
       ))}
     </span>
   );
