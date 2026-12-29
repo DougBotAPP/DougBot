@@ -2,17 +2,20 @@ import type { ImageFailure } from "@dougbot/client";
 import { useArtifact } from "@dougbot/client";
 import { arrowHeadPoints, type Point, routeArrow, type ShapeView, strokePath } from "@dougbot/live/canvas";
 import { Button, Icon, PixelSpinner, Tip } from "@dougbot/ui";
-import { type CSSProperties, memo, useState } from "react";
+import { type CSSProperties, lazy, memo, Suspense, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { AgentAvatar, PersonAvatar } from "@/components/AgentAvatar";
-import { ArtifactCard } from "@/components/artifacts/ArtifactCard";
-import { HtmlFrame } from "@/components/artifacts/HtmlFrame";
 import { useOrg } from "@/components/org-context";
 import { colorOf, ImageSky } from "@/components/Sky";
 import { useDirectory } from "@/hooks/useDirectory";
 import { useCanvasEnv } from "./context";
 import { fillStyle, strokeStyle } from "./palette";
 import { CanvasRich } from "./text";
+
+const LazyArtifactCard = lazy(() =>
+  import("@/components/artifacts/ArtifactCard").then((m) => ({ default: m.ArtifactCard })),
+);
+const LazyHtmlFrame = lazy(() => import("@/components/artifacts/HtmlFrame").then((m) => ({ default: m.HtmlFrame })));
 
 /**
  * The shapes of a canvas as the plane draws them (ADR 0196 §2, ADR 0197), each in world units inside the plane's
@@ -225,7 +228,9 @@ function PageShape({ shape, interacting }: { shape: ShapeView; interacting: bool
   return (
     <div className="cnv-page" data-live={interacting || undefined}>
       {html !== null ? (
-        <HtmlFrame html={html} title={a?.title ?? t("live.canvas.kinds.html")} thumbnail={!interacting} />
+        <Suspense fallback={<span className="cnv-page__status small muted">{t("live.canvas.loadingFile")}</span>}>
+          <LazyHtmlFrame html={html} title={a?.title ?? t("live.canvas.kinds.html")} thumbnail={!interacting} />
+        </Suspense>
       ) : (
         <span className="cnv-page__status small muted">
           {query.isError ? t("live.canvas.fileMissing") : t("live.canvas.loadingFile")}
@@ -248,7 +253,9 @@ function FileShape({ shape }: { shape: ShapeView }) {
   if (!shape.artifact) return null;
   return (
     <div className="cnv-file">
-      <ArtifactCard artifact={{ id: shape.artifact }} />
+      <Suspense fallback={null}>
+        <LazyArtifactCard artifact={{ id: shape.artifact }} />
+      </Suspense>
     </div>
   );
 }

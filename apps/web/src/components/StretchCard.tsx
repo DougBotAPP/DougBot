@@ -8,11 +8,19 @@ import { can } from "@dougbot/client/lib/permissions";
 import { EventPillAction } from "@dougbot/ui";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { usd } from "@/components/AgentFields";
 import { useOrg } from "@/components/org-context";
 import { RequestDone, RequestOpen } from "@/components/RequestCard";
 import { useDirectory } from "@/hooks/useDirectory";
 import { useToast } from "@/lib/toast";
+
+/** "$10", "US$ 12,50": whole amounts without cents, as the language writes dollars. */
+const usd = (locale: string, n: number) =>
+  new Intl.NumberFormat(locale, {
+    style: "currency",
+    currency: "USD",
+    minimumFractionDigits: 0,
+    maximumFractionDigits: 2,
+  }).format(n);
 
 /**
  * A stretch's pause (ADR 0089), in place of its text, as a waiting pill: the agents did what they may do on their own
@@ -34,7 +42,7 @@ export function StretchCardView({ message, card }: { message: Message; card: Str
   const budget = first ? (dir.agentById.get(first)?.monthlyBudgetUsd ?? settings.data?.defaultAgentBudgetUsd) : null;
   const cost =
     card.reason === "spend" && can(org, "view_usage") && typeof budget === "number" && card.agentIds.length === 1
-      ? usd(t, i18n.language, (budget * card.limit) / 100)
+      ? usd(i18n.language, (budget * card.limit) / 100)
       : null;
   const continued = card.state === "continued";
   const by = card.continuedByUserId;
@@ -52,9 +60,8 @@ export function StretchCardView({ message, card }: { message: Message; card: Str
       await api.chat.answerNow(org.id, message.id);
     } catch (error) {
       toast.show(errorText(t, error), "error");
-    } finally {
-      setPending(false);
     }
+    setPending(false);
   };
   const text = stretchCardText(t, card, names, cost);
   if (continued) {

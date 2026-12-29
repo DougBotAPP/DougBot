@@ -97,22 +97,10 @@ function PinsPopover({
   align: "start" | "end";
   children: ReactNode;
 }) {
-  const { t, i18n } = useTranslation();
-  const { org } = useOrg();
-  const dir = useDirectory(org.id);
-  const actions = useChannelActions();
-  const pin = usePinMessage(org.id);
+  const { t } = useTranslation();
   const [own, setOwn] = useState(false);
   const open = control?.open ?? own;
   const setOpen = control?.onOpenChange ?? setOwn;
-  const pins = pinsIn(usePins(org.id, channelId).data ?? [], threadId);
-  const mayUnpin = can(org, "post");
-  const go = (p: MessagePin) => {
-    setOpen(false);
-    if (!threadId && p.threadId && actions?.openThread) actions.openThread(p.threadId, p.messageId);
-    else actions?.jumpTo?.(p.messageId);
-  };
-  const title = channelName ? t("channel.pins.in", { channel: channelName }) : t("channel.pins.title");
   return (
     <Popover
       open={open}
@@ -123,6 +111,47 @@ function PinsPopover({
       label={channelName ? t("channel.pins.label", { channel: channelName }) : t("channel.pins.title")}
       trigger={children}
     >
+      {open && (
+        <PinsPopoverBody
+          channelId={channelId}
+          channelName={channelName}
+          threadId={threadId}
+          open={open}
+          onClose={() => setOpen(false)}
+        />
+      )}
+    </Popover>
+  );
+}
+
+function PinsPopoverBody({
+  channelId,
+  channelName,
+  threadId,
+  open,
+  onClose,
+}: {
+  channelId: string;
+  channelName?: string;
+  threadId?: string;
+  open: boolean;
+  onClose: () => void;
+}) {
+  const { t, i18n } = useTranslation();
+  const { org } = useOrg();
+  const dir = useDirectory(org.id);
+  const actions = useChannelActions();
+  const pin = usePinMessage(org.id);
+  const pins = pinsIn(usePins(org.id, channelId, open).data ?? [], threadId);
+  const mayUnpin = can(org, "post");
+  const go = (p: MessagePin) => {
+    onClose();
+    if (!threadId && p.threadId && actions?.openThread) actions.openThread(p.threadId, p.messageId);
+    else actions?.jumpTo?.(p.messageId);
+  };
+  const title = channelName ? t("channel.pins.in", { channel: channelName }) : t("channel.pins.title");
+  return (
+    <>
       <div className="thread-pop__head">
         <b>{title}</b>
         <small>{pins.length}</small>
@@ -166,6 +195,6 @@ function PinsPopover({
           );
         })}
       </div>
-    </Popover>
+    </>
   );
 }

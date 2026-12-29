@@ -24,7 +24,7 @@ import { useTranslation } from "react-i18next";
 import { useMoveAgent } from "@/hooks/useMoveAgent";
 import { useTextLimit } from "@/hooks/useTextLimit";
 import type { MenuEntry } from "@/lib/context-menu";
-import { MenuEntries } from "./DesktopMenus";
+import { MenuEntries } from "./menu-entries";
 import { useOrg } from "./org-context";
 import "./roles/roles.css";
 

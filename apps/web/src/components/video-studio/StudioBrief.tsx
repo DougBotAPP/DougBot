@@ -9,8 +9,81 @@ import { useApi } from "@/api/context";
 import { AgentAvatar } from "@/components/AgentAvatar";
 import { useOrg } from "@/components/org-context";
 
-import { DropFile, Progress } from "@/components/video-review/TaskVideoDelivery";
+import { DropFile, Progress } from "@/components/video-review/delivery-parts";
 import { useReviewWords } from "@/components/video-review/words";
+
+type ArtifactsClient = ReturnType<typeof useApi>["artifacts"];
+
+async function uploadStudioBatch(
+  artifacts: ArtifactsClient,
+  orgId: string,
+  batch: File[],
+  sent: WeakMap<File, string>,
+  signal: AbortSignal,
+  setProgress: (next: { i: number; n: number; share: number } | undefined) => void,
+) {
+  const ids: string[] = [];
+  for (const [index, file] of batch.entries()) {
+    const cached = sent.get(file);
+    if (cached) {
+      ids.push(cached);
+      continue;
+    }
+    const onProgress = (share: number) => setProgress({ i: index + 1, n: batch.length, share });
+    onProgress(0);
+    const uploaded = await artifacts.upload(orgId, file, { signal, onProgress });
+    sent.set(file, uploaded.id);
+    signal.throwIfAborted();
+    ids.push(uploaded.id);
+  }
+  setProgress(undefined);
+  return ids;
+}
+
+function buildStudioStart(params: {
+  footage: boolean;
+  local: boolean;
+  language: StudioStart["language"];
+  briefText: string;
+  client: string;
+  remember: boolean;
+  aspect: StudioStart["aspect"];
+  preference: StudioStart["preference"];
+  count: number;
+  bible: string;
+  ids: string[];
+  mode: StudioStart["mode"];
+  team: StudioTeam;
+  voice: string;
+}): StudioStart {
+  const { footage, local, language, briefText, client, remember, aspect, preference, count, bible, ids, mode, team } =
+    params;
+  const fallback =
+    language === "pt"
+      ? "Monte um vídeo na ordem dos arquivos e corte as pausas."
+      : "Join the files in order and trim pauses.";
+  const trimmedClient = client.trim();
+  const trimmedVoice = params.voice.trim();
+  return {
+    brief: local
+      ? language === "pt"
+        ? "Junte os vídeos e remova as pausas."
+        : "Join the videos and trim pauses."
+      : briefText.trim() || fallback,
+    client: trimmedClient,
+    remember: !!trimmedClient && remember,
+    language,
+    aspect,
+    preference,
+    count,
+    bible: local ? "" : bible,
+    sources: footage ? ids : [],
+    mode: footage ? mode : "plan",
+    ...(!footage && ids[0] ? { referenceId: ids[0] } : {}),
+    ...(!local && Object.keys(team).length ? { team } : {}),
+    ...(!local && trimmedVoice ? { voice: trimmedVoice } : {}),
+  };
+}
 
 interface Props {
   api: StudioApi;
@@ -160,53 +233,33 @@ export function StudioBrief({ api, footage, busy, setBusy, pt, onCreated }: Prop
     controller.current = cancel;
     setError(undefined);
     setBusy(true);
+    const briefText = brief[key];
+    const sceneCount = footage ? files.length : Number(count);
     try {
-      const ids: string[] = [];
-      for (const [index, file] of batch.entries()) {
-        const cached = sent.current.get(file);
-        if (cached) {
-          ids.push(cached);
-          continue;
-        }
-        const onProgress = (share: number) => setProgress({ i: index + 1, n: batch.length, share });
-        onProgress(0);
-        const uploaded = await artifacts.upload(org.id, file, { signal: cancel.signal, onProgress });
-        sent.current.set(file, uploaded.id);
-        cancel.signal.throwIfAborted();
-        ids.push(uploaded.id);
-      }
-      setProgress(undefined);
-      const fallback =
-        language === "pt"
-          ? "Monte um vídeo na ordem dos arquivos e corte as pausas."
-          : "Join the files in order and trim pauses.";
-      const input: StudioStart = {
-        brief: local
-          ? language === "pt"
-            ? "Junte os vídeos e remova as pausas."
-            : "Join the videos and trim pauses."
-          : brief[key].trim() || fallback,
-        client: client.trim(),
-        remember: !!client.trim() && remember,
+      const ids = await uploadStudioBatch(artifacts, org.id, batch, sent.current, cancel.signal, setProgress);
+      const input = buildStudioStart({
+        footage,
+        local,
         language,
+        briefText,
+        client,
+        remember,
         aspect,
         preference,
-        count: footage ? files.length : Number(count),
-        bible: local ? "" : bible,
-        sources: footage ? ids : [],
-        mode: footage ? mode : "plan",
-        ...(!footage && ids[0] ? { referenceId: ids[0] } : {}),
-        ...(!local && Object.keys(team).length ? { team } : {}),
-        ...(!local && voice.trim() ? { voice: voice.trim() } : {}),
-      };
+        count: sceneCount,
+        bible,
+        ids,
+        mode,
+        team,
+        voice,
+      });
       onCreated(await api.create(org.id, input));
     } catch (e) {
       if (!cancel.signal.aborted) setError(errorText(t, e));
-    } finally {
-      controller.current = null;
-      setProgress(undefined);
-      setBusy(false);
     }
+    controller.current = null;
+    setProgress(undefined);
+    setBusy(false);
   };
   const invalidCount = !footage && (!Number.isInteger(Number(count)) || Number(count) < 1 || Number(count) > 40);
   const invalidVoice = !local && !!voice.trim() && !/^[a-zA-Z0-9_-]{1,100}$/.test(voice.trim());

@@ -5,8 +5,13 @@ import { connectorDescription, connectorName } from "@dougbot/client/lib/scopes"
 import { Button, Dialog, DialogBody, DialogFooter, GroupHeading, Icon, SearchField } from "@dougbot/ui";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { ConnectorIcon, searchCatalog } from "@/components/ConnectorCatalog";
+import { ConnectorIcon } from "@/components/connector-icon";
 import "./new-agent-card.css";
+
+function searchCatalog(list: ConnectorDef[], query: string, shown: (d: ConnectorDef) => string) {
+  const q = query.trim().toLowerCase();
+  return q ? list.filter((d) => `${d.label} ${d.id} ${d.description} ${shown(d)}`.toLowerCase().includes(q)) : list;
+}
 
 /**
  * "Outro app" on a new agent's card (ADR 0164): the catalog as rows, its starting point's apps on top. A connected
@@ -51,8 +56,15 @@ export function AppsPickerDialog({
   );
   const found = searchCatalog(offered, q, (d) => `${connectorName(t, d)} ${connectorDescription(t, d)}`);
   const byName = (a: ConnectorDef, b: ConnectorDef) => connectorName(t, a).localeCompare(connectorName(t, b));
-  const top = suggested.flatMap((id) => found.filter((d) => d.id === id));
-  const rest = found.filter((d) => !suggested.includes(d.id));
+  const foundById = new Map<string, ConnectorDef>();
+  for (const d of found) foundById.set(d.id, d);
+  const suggestedSet = new Set(suggested);
+  const top: ConnectorDef[] = [];
+  for (const id of suggested) {
+    const match = foundById.get(id);
+    if (match) top.push(match);
+  }
+  const rest = found.filter((d) => !suggestedSet.has(d.id));
   // The rest: what is connected here first (one click away), then the catalog by name.
   const groups = [
     {

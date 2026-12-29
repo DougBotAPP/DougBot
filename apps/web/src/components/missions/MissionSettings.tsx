@@ -28,7 +28,7 @@ import {
   SettingsSection,
   Switch,
 } from "@dougbot/ui";
-import { useId, useState } from "react";
+import { lazy, Suspense, useId, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { AgentAvatar } from "@/components/AgentAvatar";
 import { brainModelLabel } from "@/components/AgentBrain";
@@ -37,8 +37,9 @@ import { useOrg } from "@/components/org-context";
 import { useDirectory } from "@/hooks/useDirectory";
 import { lookOf } from "@/lib/look";
 import { useToast } from "@/lib/toast";
-import { MissionAiSwitch } from "./MissionAiPicker";
 import { COMMAND_APPROVALS, ExecutorMark } from "./MissionBits";
+
+const LazyMissionAiSwitch = lazy(() => import("./MissionAiPicker").then((m) => ({ default: m.MissionAiSwitch })));
 
 /**
  * "Configurações da missão", opened from the
@@ -50,12 +51,23 @@ import { COMMAND_APPROVALS, ExecutorMark } from "./MissionBits";
  * only says so and has Pronto.
  */
 export function MissionSettingsDialog({
-  mission: m,
+  mission,
   open,
   onOpenChange,
 }: {
   mission: Mission;
   open: boolean;
+  onOpenChange: (open: boolean) => void;
+}) {
+  if (!open) return null;
+  return <MissionSettingsDialogOpen mission={mission} onOpenChange={onOpenChange} />;
+}
+
+function MissionSettingsDialogOpen({
+  mission: m,
+  onOpenChange,
+}: {
+  mission: Mission;
   onOpenChange: (open: boolean) => void;
 }) {
   const { t } = useTranslation();
@@ -66,7 +78,7 @@ export function MissionSettingsDialog({
   const [savedNow, setSavedNow] = useState(false);
   return (
     <DetailsDialog
-      open={open}
+      open
       onOpenChange={(o) => {
         if (!o) setSavedNow(false);
         onOpenChange(o);
@@ -97,7 +109,7 @@ export function MissionSettingsDialog({
         </div>
       }
     >
-      {open && <SettingsBody mission={m} agentName={agentName} onSaved={() => setSavedNow(true)} />}
+      <SettingsBody mission={m} agentName={agentName} onSaved={() => setSavedNow(true)} />
     </DetailsDialog>
   );
 }
@@ -289,11 +301,13 @@ function SettingsBody({
           description={t("missions.settings.executor.sub")}
         >
           {picks ? (
-            <MissionAiSwitch
-              mission={m}
-              agent={picks}
-              onSwitched={(who) => saved(t("missions.settings.executor.saved", { name: who }))}
-            />
+            <Suspense fallback={null}>
+              <LazyMissionAiSwitch
+                mission={m}
+                agent={picks}
+                onSwitched={(who) => saved(t("missions.settings.executor.saved", { name: who }))}
+              />
+            </Suspense>
           ) : (
             <SettingRow
               title={
