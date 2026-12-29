@@ -364,6 +364,18 @@ export function invalidateRecentMessageByChannel(channelId: string, messageId?: 
   if (messageId) caches.recentMessages.delete(`${orgId}:${messageId}`);
 }
 
+/**
+ * A message was posted in `channelId`: its kept page goes, unless whoever posted it already put it there
+ * (`appendChannelLatestView`). Every post is announced, so none is missing for someone who opens the conversation.
+ */
+export function evictLatestWithout(channelId: string, messageId: string): void {
+  const orgId = channelLatestOrg.get(channelId);
+  if (!orgId) return;
+  const key = `${orgId}:${channelId}`;
+  const kept = caches.channelLatest.get(key) as { views?: { id: string }[] } | undefined;
+  if (kept?.views?.at(-1)?.id !== messageId) caches.channelLatest.delete(key);
+}
+
 /** Forgets everything about an org (used after broad changes and in tests). */
 export function invalidateOrg(orgId: string) {
   for (const c of Object.values(caches)) c.deletePrefix(`${orgId}:`);
