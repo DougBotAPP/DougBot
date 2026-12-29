@@ -1,5 +1,12 @@
 import { MODEL_CATALOG } from "./catalog";
-import { sseData } from "./sse";
+import {
+  DEFAULT_MAX_RETRIES,
+  isAbortError,
+  parseRetryAfterMs,
+  retrySleepDelayMs,
+  sleepWithAbort,
+  sseData,
+} from "./sse";
 import { estimatedUsage, initialUsage } from "./stream-usage";
 import {
   type ContentBlock,
@@ -110,10 +117,18 @@ interface Built {
  * - A blocked reply is a refusal. Mid-stream failures carry what was received (`ProviderError.partial`), and a call
  *   stopped after Google created the interaction carries one even before its first words (the prompt is estimated).
  */
+/** Pre-stream HTTP statuses eligible for bounded fast in-process retry before falling back to the outbox. */
+const GEMINI_RETRY_STATUSES = new Set([429, 500, 502, 503, 504]);
+
 export function createGeminiProvider(
-  options: { /** Tests only: a scripted transport. */ fetch?: typeof fetch } = {},
+  options: {
+    maxRetries?: number;
+    /** Tests only: a scripted transport. */
+    fetch?: typeof fetch;
+  } = {},
 ): ModelProvider {
   const http = options.fetch ?? fetch;
+  const maxRetries = Math.max(0, options.maxRetries ?? DEFAULT_MAX_RETRIES);
   return {
     id: "gemini",
     async stream(input, { apiKey, session, onDelta, onReasoning, onOutput }): Promise<ModelResult> {
@@ -132,24 +147,70 @@ export function createGeminiProvider(
         onOutput?.();
       };
       try {
-        let res: Response;
-        try {
-          res = await http("https://generativelanguage.googleapis.com/v1beta/interactions", {
-            method: "POST",
-            headers: { "content-type": "application/json", "x-goog-api-key": apiKey },
-            body: JSON.stringify(toBody(request, Boolean(onReasoning), session)),
-            signal: request.signal,
-          });
-        } catch {
-          throw new ProviderError("could not reach provider", true);
+        const body = JSON.stringify(toBody(request, Boolean(onReasoning), session));
+        const headers = { "content-type": "application/json", "x-goog-api-key": apiKey };
+        let bodyStream: ReadableStream<Uint8Array> | undefined;
+        let retryAfter: string | null = null;
+        let lastError: ProviderError | undefined;
+        let sleptMs = 0;
+
+        for (let attempt = 0; ; attempt++) {
+          if (request.signal?.aborted) throw new ProviderError("request aborted", false);
+          let current: Response;
+          try {
+            current = await http("https://generativelanguage.googleapis.com/v1beta/interactions", {
+              method: "POST",
+              headers,
+              body,
+              signal: request.signal,
+            });
+          } catch (err) {
+            if (request.signal?.aborted || isAbortError(err)) throw new ProviderError("request aborted", false);
+            const networkError = new ProviderError("could not reach provider", true);
+            const delayMs = attempt < maxRetries ? retrySleepDelayMs(attempt, sleptMs, undefined) : null;
+            if (delayMs === null) throw networkError;
+            await sleepWithAbort(delayMs, request.signal);
+            sleptMs += delayMs;
+            continue;
+          }
+
+          if (current.ok && current.body) {
+            bodyStream = current.body;
+            retryAfter = current.headers.get("retry-after");
+            break;
+          }
+
+          // Guard against scripted test transports that return the same consumed Response instance across retries.
+          if (current.bodyUsed && lastError) throw lastError;
+
+          const now = Date.now();
+          const currentRetryAfter = current.headers.get("retry-after");
+          const { code, message, details } = failureOf(await current.json().catch(() => null));
+          const mapped = errorOf(current.status, code, message, details, currentRetryAfter);
+          lastError = mapped;
+
+          const headerDelayMs = parseRetryAfterMs(current.headers, now);
+          const bodyDelayMs =
+            mapped.retryNotBefore !== undefined ? Math.max(0, mapped.retryNotBefore - now) : undefined;
+          const advertisedMs =
+            headerDelayMs !== undefined && bodyDelayMs !== undefined
+              ? Math.max(headerDelayMs, bodyDelayMs)
+              : (headerDelayMs ?? bodyDelayMs);
+
+          const canRetry =
+            attempt < maxRetries &&
+            GEMINI_RETRY_STATUSES.has(current.status) &&
+            mapped.retryable &&
+            !mapped.quota &&
+            !request.signal?.aborted;
+          const delayMs = canRetry ? retrySleepDelayMs(attempt, sleptMs, advertisedMs) : null;
+          if (delayMs === null) throw mapped;
+          await sleepWithAbort(delayMs, request.signal);
+          sleptMs += delayMs;
         }
-        const retryAfter = res.headers.get("retry-after");
-        if (!res.ok || !res.body) {
-          const { code, message, details } = failureOf(await res.json().catch(() => null));
-          throw errorOf(res.status, code, message, details, retryAfter);
-        }
+
         reading = true;
-        for await (const data of sseData(res.body)) {
+        for await (const data of sseData(bodyStream)) {
           if (data === "[DONE]") break;
           const event = JSON.parse(data) as StreamEvent;
           const built = event.index === undefined ? undefined : steps[event.index];
