@@ -1,19 +1,15 @@
-import type { SharedMarketplaceItem } from "@dougbot/client";
-import {
-  useAuthConfig,
-  useImportSharedMarketplace,
-  useMe,
-  useReportSharedMarketplace,
-  useSharedMarketplaceItem,
-} from "@dougbot/client";
+import type { ImportSharedMarketplaceItemInput, SharedMarketplaceItem } from "@dougbot/client";
+import { invalidate, keys, useApi, useAuthConfig, useMe } from "@dougbot/client/boot";
 import { signInPath } from "@dougbot/client/lib/guards";
 import { can } from "@dougbot/client/lib/permissions";
-import { Button, Icon, Input, PixelSpinner, Select } from "@dougbot/ui";
+import { PixelSpinner, Select } from "@dougbot/ui";
+import { Button, Icon, Input } from "@dougbot/ui/boot";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import type { ReactNode } from "react";
 import { type FormEvent, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { AgentAvatar } from "@/components/AgentAvatar";
+import { AgentAvatarView } from "@/components/AgentAvatarView";
 import { coverOf, MoreInMarketplace } from "@/components/marketplace/PublicCard";
 import { categoryName, useMarketplaceError, useMarketplaceWords } from "@/components/marketplace/words";
 import { LandingBar, LandingFoot } from "./SharedItemFrame";
@@ -70,7 +66,14 @@ export function serverOrigin(typed: string): string | null {
  */
 export function SharedItemPage({ shareId }: { shareId: string }) {
   const w = useMarketplaceWords().share;
-  const item = useSharedMarketplaceItem(shareId);
+  const api = useApi();
+  const item = useQuery({
+    queryKey: ["marketplace-share", shareId] as const,
+    queryFn: () => api.marketplace.shared(shareId),
+    enabled: Boolean(shareId),
+    retry: false,
+    staleTime: 60_000,
+  });
   const adder = useSharedAdder(shareId);
   return (
     <ItemPageFrame>
@@ -127,7 +130,22 @@ export const addedHref = (orgId: string, done: { kind: "bot" | "skill"; agentId?
 
 function useSharedAdder(shareId: string): ItemAdder {
   const { i18n } = useTranslation();
-  const add = useImportSharedMarketplace();
+  const api = useApi();
+  const qc = useQueryClient();
+  const add = useMutation({
+    meta: { silent: true },
+    mutationFn: ({
+      orgId,
+      shareId: sid,
+      input,
+    }: {
+      orgId: string;
+      shareId: string;
+      input?: ImportSharedMarketplaceItemInput;
+    }) => api.marketplace.importShared(orgId, sid, input),
+    onSuccess: (_result, { orgId }) =>
+      invalidate(qc, keys.marketplace(orgId), keys.agents(orgId), keys.team(orgId), keys.skills(orgId)),
+  });
   return {
     pending: add.isPending,
     add: (orgId, done, fail) =>
@@ -174,16 +192,7 @@ export function ItemCard({
       <header className="share-card__head">
         <span className="share-card__face">
           {item.bot ? (
-            <AgentAvatar
-              agent={{
-                name: item.name,
-                handle: item.bot.handle,
-                role: item.bot.role,
-                appearance: item.bot.appearance ?? undefined,
-              }}
-              name={item.name}
-              size="xl"
-            />
+            <AgentAvatarView agent={{ ...item.bot, name: item.name }} name={item.name} size="xl" />
           ) : (
             <span className="share-card__tile">
               <Icon name="bulb" size={20} />
@@ -443,7 +452,8 @@ function OtherServer({ path, first = false }: { path: string; first?: boolean })
 /** "Denunciar": to whoever can take the link down (DougBot's site for a link there, else this server's workspace). */
 function ReportShared({ shareId }: { shareId: string }) {
   const w = useMarketplaceWords().share;
-  const report = useReportSharedMarketplace();
+  const api = useApi();
+  const report = useMutation({ mutationFn: (sid: string) => api.marketplace.reportShared(sid) });
   if (report.isSuccess) return <p className="share-report">{w.reported}</p>;
   return (
     <button

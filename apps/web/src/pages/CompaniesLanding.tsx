@@ -1,9 +1,9 @@
-import { desktopBuildDisplayName } from "@dougbot/client/lib/machines";
 import { PHONE_STORES } from "@dougbot/client/lib/phone-stores";
 import { type AppLocale, isAppLocale, readyLocales } from "@dougbot/i18n/locale";
-import { Button, Icon, Input, ProviderLogo } from "@dougbot/ui";
+import { Button, Icon, Input } from "@dougbot/ui/boot";
 import { type CSSProperties, useEffect, useRef } from "react";
 import { useTranslation } from "react-i18next";
+import { GitHubMark } from "@/components/GitHubMark";
 import { directDownload, install } from "./landing/actions";
 import { CONNECTIONS, DESKTOP, GITHUB_URL, MODELS, SCREENS, SUPPORT_EMAIL, TEAM, WAYS } from "./landing/catalog";
 import { Doug, Face, Signature } from "./landing/Doug";
@@ -13,6 +13,17 @@ import { vpsCommand } from "./landing/vps";
 import { bindWaitlist } from "./landing/waitlist";
 
 const SELF_HOST_COMMAND = "curl -fsSL https://dougbot.app/install | sh";
+const ArrowRightIcon = () => (
+  <svg viewBox="0 0 20 20" className="ac-icon" aria-hidden="true" focusable="false">
+    <path d="M4 10h12M11 5l5 5-5 5" />
+  </svg>
+);
+const desktopBuildDisplayName = (
+  target: "darwin" | "windows" | "linux",
+  arm: boolean,
+  system: string,
+  armLabel: string,
+) => (target === "darwin" ? `${system} (${arm ? "Apple Silicon" : "Intel"})` : arm ? armLabel : system);
 const NAV = { telas: "screens", time: "team", conexoes: "connections", instalar: "install" } as const;
 const prefix = "companies.landing";
 const cast = {
@@ -77,13 +88,20 @@ function Stores() {
     <>
       <Button asChild>
         <a href={GITHUB_URL} aria-label={t(`${prefix}.github`)} target="_blank" rel="noopener noreferrer">
-          <ProviderLogo id="github" size="xs" /> GitHub
+          <span className="ac-brand ac-brand--xs ac-brand--mono" data-mark="github" aria-hidden="true">
+            <GitHubMark />
+          </span>{" "}
+          GitHub
         </a>
       </Button>
       {PHONE_STORES.appStore && (
         <Button asChild>
           <a href={PHONE_STORES.appStore} target="_blank" rel="noopener noreferrer">
-            <ProviderLogo id="apple" size="xs" />
+            <span className="ac-brand ac-brand--xs ac-brand--mono" data-mark="apple" aria-hidden="true">
+              <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+                <path d="M16.4 12.6c0-2.6 2.1-3.8 2.2-3.9-1.2-1.8-3.1-2-3.7-2-1.6-.2-3.1.9-3.9.9-.8 0-2-.9-3.4-.9a5 5 0 0 0-4.2 2.6c-1.8 3.1-.5 7.7 1.3 10.2.8 1.2 1.8 2.6 3.1 2.5 1.3 0 1.7-.8 3.2-.8s1.9.8 3.2.8c1.3 0 2.2-1.2 3-2.5a10 10 0 0 0 1.4-2.8c-.1 0-2.6-1-2.6-4.1ZM13.9 5c.7-.8 1.2-2 1-3.1-1 0-2.2.7-2.9 1.5-.6.7-1.2 1.9-1 3 1.1.1 2.2-.6 2.9-1.4Z" />
+              </svg>
+            </span>
             <span>
               <small>{t(`${prefix}.appStore.small`)} </small>App Store
             </span>
@@ -110,7 +128,7 @@ function Hero() {
           <Button size="lg" variant="primary" asChild>
             <a href="/download" data-start="">
               <span>{t(`${hero}.install`)}</span>
-              <Icon name="arrowRight" />
+              <ArrowRightIcon />
             </a>
           </Button>
           <Button size="lg" asChild>
@@ -440,7 +458,7 @@ function Join({ join, formScript }: { join: JoinState; formScript?: string }) {
           <div className="human-check" style={{ display: "contents" }} />
           <Button variant="primary" type="submit" size="lg">
             {t(`${key}.submit`)}
-            <Icon name="arrowRight" />
+            <ArrowRightIcon />
           </Button>
           <p role="alert" id="lp-error" hidden />
           <p>

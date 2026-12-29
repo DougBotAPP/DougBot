@@ -1,17 +1,22 @@
-import { useApi } from "@dougbot/client";
+import { useApi } from "@dougbot/client/boot";
 import { Button, Icon, PageHeader, Tabs } from "@dougbot/ui";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Fragment, useState } from "react";
+import { Fragment, lazy, Suspense, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useOrg } from "@/components/org-context";
 import { ACTIVE_STATES, type MeetingFocus, platformName, sessionStatusName } from "@/meetings/hub-format";
-import { InsightsTab } from "@/meetings/InsightsTab";
-import { LibraryTab } from "@/meetings/LibraryTab";
-import { MeetingCaptureDialog } from "@/meetings/MeetingCaptureDialog";
-import { LiveMeetingProgress } from "@/meetings/MeetingProgress";
 import { UpcomingTab } from "@/meetings/UpcomingTab";
 import { useCapture } from "@/meetings/useCapture";
 import "./meetings.css";
+
+const InsightsTab = lazy(() => import("@/meetings/InsightsTab").then((m) => ({ default: m.InsightsTab })));
+const LibraryTab = lazy(() => import("@/meetings/LibraryTab").then((m) => ({ default: m.LibraryTab })));
+const MeetingCaptureDialog = lazy(() =>
+  import("@/meetings/MeetingCaptureDialog").then((m) => ({ default: m.MeetingCaptureDialog })),
+);
+const LiveMeetingProgress = lazy(() =>
+  import("@/meetings/MeetingProgress").then((m) => ({ default: m.LiveMeetingProgress })),
+);
 
 type HubTab = "upcoming" | "library" | "insights";
 
@@ -45,7 +50,11 @@ export function MeetingsPage({ tab, onTab, session }: { tab: HubTab; session?: s
         }
       />
       <ActiveCallBanner />
-      {capture && <LiveMeetingProgress sessionId={capture.sessionId} />}
+      {capture && (
+        <Suspense fallback={null}>
+          <LiveMeetingProgress sessionId={capture.sessionId} />
+        </Suspense>
+      )}
       <div className="tabs-bar">
         <Tabs
           value={tab}
@@ -65,10 +74,22 @@ export function MeetingsPage({ tab, onTab, session }: { tab: HubTab; session?: s
       </div>
       <div className="mh-body">
         {tab === "upcoming" && <UpcomingTab />}
-        {tab === "library" && <LibraryTab focus={focus} />}
-        {tab === "insights" && <InsightsTab onOpen={openAt} />}
+        {tab === "library" && (
+          <Suspense fallback={null}>
+            <LibraryTab focus={focus} />
+          </Suspense>
+        )}
+        {tab === "insights" && (
+          <Suspense fallback={null}>
+            <InsightsTab onOpen={openAt} />
+          </Suspense>
+        )}
       </div>
-      {recording && <MeetingCaptureDialog onClose={() => setRecording(false)} />}
+      {recording && (
+        <Suspense fallback={null}>
+          <MeetingCaptureDialog onClose={() => setRecording(false)} />
+        </Suspense>
+      )}
     </div>
   );
 }
@@ -126,7 +147,9 @@ function ActiveCallBanner() {
               {t(s.platform === "computer" ? "meetings.capture.stop" : "meetings.card.leave")}
             </Button>
           </div>
-          <LiveMeetingProgress sessionId={s.id} />
+          <Suspense fallback={null}>
+            <LiveMeetingProgress sessionId={s.id} />
+          </Suspense>
         </Fragment>
       ))}
     </div>

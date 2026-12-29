@@ -1,11 +1,10 @@
 import { useAuthConfig } from "@dougbot/client/boot";
-import { Button, Spinner } from "@dougbot/ui";
+import { Button, Skeleton } from "@dougbot/ui/boot";
 import { useSearch } from "@tanstack/react-router";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { AuthShell } from "@/components/AuthLayout";
 import { chooseLocale } from "@/i18n";
-import { useDocumentTitle } from "@/lib/desktop";
 import { CompaniesLanding } from "./CompaniesLanding";
 import "./companies-landing.css";
 import "./landing/scenes.css";
@@ -36,7 +35,14 @@ export function CompaniesPage() {
     lista,
     delete: deleteToken,
   } = useSearch({ strict: false }) as { confirm?: string; lista?: string; delete?: string };
-  useDocumentTitle(t("companies.landing.docTitle"));
+  const title = t("companies.landing.docTitle");
+  useEffect(() => {
+    const before = document.title;
+    document.title = title;
+    return () => {
+      document.title = before;
+    };
+  }, [title]);
   const [state, setState] = useState<State>(
     lista ? { step: "lista" } : confirm ? { step: "confirm" } : deleteToken ? { step: "delete" } : { step: "form" },
   );
@@ -86,6 +92,19 @@ export function CompaniesPage() {
   );
 }
 
+async function postJsonOk(path: string, body: Record<string, unknown>): Promise<boolean> {
+  try {
+    const res = await fetch(path, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify(body),
+    });
+    return res.ok;
+  } catch {
+    return false;
+  }
+}
+
 /**
  * The delete link's page: it asks first, then erases on a POST to `/api/companies/delete` (a scanner that only fetches
  * the link deletes nothing). An unknown or expired link says so, with a way back to the form.
@@ -97,19 +116,10 @@ function DeleteRequest({ token, onDeleted, onFailed }: { token: string; onDelete
   const erase = async () => {
     if (pending) return;
     setPending(true);
-    try {
-      const res = await fetch("/api/companies/delete", {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({ token }),
-      });
-      if (res.ok) onDeleted();
-      else onFailed();
-    } catch {
-      onFailed();
-    } finally {
-      setPending(false);
-    }
+    const ok = await postJsonOk("/api/companies/delete", { token });
+    setPending(false);
+    if (ok) onDeleted();
+    else onFailed();
   };
 
   return (
@@ -167,25 +177,17 @@ function ConfirmRequest({
   const [pending, setPending] = useState(true);
   // The confirm runs once per token, whatever renders the parent does (its `onDone` is a new function each time).
   const done = useRef(onDone);
-  done.current = onDone;
+  useEffect(() => {
+    done.current = onDone;
+  });
   useEffect(() => {
     let live = true;
-    (async () => {
-      try {
-        const res = await fetch(path, {
-          method: "POST",
-          headers: { "content-type": "application/json" },
-          body: JSON.stringify({ token }),
-        });
-        if (!live) return;
-        if (res.ok) done.current();
-        else setFailed(true);
-      } catch {
-        if (live) setFailed(true);
-      } finally {
-        if (live) setPending(false);
-      }
-    })();
+    void postJsonOk(path, { token }).then((ok) => {
+      if (!live) return;
+      setPending(false);
+      if (ok) done.current();
+      else setFailed(true);
+    });
     return () => {
       live = false;
     };
@@ -206,7 +208,7 @@ function ConfirmRequest({
           </Button>
         </div>
       ) : (
-        pending && <Spinner />
+        pending && <Skeleton height={20} width={140} />
       )}
     </>
   );

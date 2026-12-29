@@ -10,14 +10,35 @@ import { errorText } from "@dougbot/client/lib/errors";
 import { Button, DougTileLogo, Icon, type IconName, Menu, MenuItem, TabPanel, Tabs } from "@dougbot/ui";
 import { DOUG_COLOR_HEX } from "@dougbot/ui/brand/doug-colors";
 import type { TFunction } from "i18next";
-import { type CSSProperties, useEffect, useMemo, useState } from "react";
+import { type CSSProperties, lazy, Suspense, useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useToast } from "@/lib/toast";
 import { ActivityList, type ActivityTab } from "./Activity";
-import { DecisionDialogs, type DecisionSheet } from "./DecisionDialogs";
+import type { DecisionSheet } from "./DecisionDialogs";
 import { FollowUps } from "./FollowUps";
 import { type CentralDecision, type CentralWorkspace, dougName, useOpenPlace } from "./model";
 import { DougId } from "./Roster";
+
+const LazyDecisionDialogs = lazy(() => import("./DecisionDialogs").then((m) => ({ default: m.DecisionDialogs })));
+
+const dueDateFormats = new Map<string, Intl.DateTimeFormat>();
+const dueTimeFormats = new Map<string, Intl.DateTimeFormat>();
+function formatDueDate(locale: string, date: Date) {
+  let fmt = dueDateFormats.get(locale);
+  if (!fmt) {
+    fmt = new Intl.DateTimeFormat(locale, { day: "numeric", month: "short" });
+    dueDateFormats.set(locale, fmt);
+  }
+  return fmt.format(date);
+}
+function formatDueTime(locale: string, date: Date) {
+  let fmt = dueTimeFormats.get(locale);
+  if (!fmt) {
+    fmt = new Intl.DateTimeFormat(locale, { hour: "numeric", minute: "2-digit" });
+    dueTimeFormats.set(locale, fmt);
+  }
+  return fmt.format(date);
+}
 
 export type TriageTab = "decisions" | ActivityTab;
 
@@ -34,10 +55,10 @@ export function dueText(t: TFunction, locale: string, dueAt: string | null, now 
   if (urgency === "overdue") return { urgency, text: t("dougCentral.triage.due.overdue") };
   const at = new Date(dueAt);
   if (urgency === "later") {
-    const date = new Intl.DateTimeFormat(locale, { day: "numeric", month: "short" }).format(at);
+    const date = formatDueDate(locale, at);
     return { urgency, text: t("dougCentral.triage.due.byDate", { date }) };
   }
-  const time = new Intl.DateTimeFormat(locale, { hour: "numeric", minute: "2-digit" }).format(at);
+  const time = formatDueTime(locale, at);
   return { urgency, text: t("dougCentral.triage.due.byTime", { time }) };
 }
 
@@ -95,8 +116,10 @@ export function Triage({
 
   // A decided or delegated decision leaves the list: the selection keeps only what is still there.
   useEffect(() => {
+    const valid = new Set(decisions.map((d) => d.key));
     setSelected((s) => {
-      const still = new Set([...s].filter((k) => decisions.some((d) => d.key === k)));
+      if (s.size === 0) return s;
+      const still = new Set([...s].filter((k) => valid.has(k)));
       return still.size === s.size ? s : still;
     });
   }, [decisions]);
@@ -287,15 +310,19 @@ export function Triage({
           )}
         </TabPanel>
       </Tabs>
-      <DecisionDialogs
-        sheet={sheet}
-        workspaces={workspaces}
-        onClose={() => setSheet(null)}
-        onDone={() => {
-          setSelecting(false);
-          setSelected(new Set());
-        }}
-      />
+      {sheet && (
+        <Suspense fallback={null}>
+          <LazyDecisionDialogs
+            sheet={sheet}
+            workspaces={workspaces}
+            onClose={() => setSheet(null)}
+            onDone={() => {
+              setSelecting(false);
+              setSelected(new Set());
+            }}
+          />
+        </Suspense>
+      )}
     </section>
   );
 }

@@ -25,20 +25,41 @@ import {
   useElementWidth,
 } from "@dougbot/ui";
 import { Link } from "@tanstack/react-router";
-import { useEffect, useRef, useState } from "react";
+import { lazy, Suspense, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useApi } from "@/api/context";
 import { AgentAvatar, PersonAvatar } from "@/components/AgentAvatar";
 import { ErrorState } from "@/components/Loading";
 import { useOrg } from "@/components/org-context";
 import { useWhen } from "@/components/video-review/ReviewRounds";
-import { SendWorkDialog } from "@/components/video-review/SendWork";
 import { type ReviewWords, useReviewWords } from "@/components/video-review/words";
 import { useDecisionsCount } from "@/hooks/useDecisionsCount";
 import { useToast } from "@/lib/toast";
-import { NotificationsPage } from "./NotificationsPage";
-import { clock, ReviewPreview } from "./ReviewPreview";
 import "./review-home.css";
+
+const LazySendWorkDialog = lazy(() =>
+  import("@/components/video-review/SendWork").then((m) => ({ default: m.SendWorkDialog })),
+);
+const LazyNotificationsPage = lazy(() => import("./NotificationsPage").then((m) => ({ default: m.NotificationsPage })));
+const LazyReviewPreview = lazy(() => import("./ReviewPreview").then((m) => ({ default: m.ReviewPreview })));
+
+const OPEN_FILTERS: readonly ReviewFeedFilter[] = ["all", "video", "design"];
+const HISTORY_FILTERS: readonly ReviewFeedFilter[] = ["all", "changes", "approved", "dismissed"];
+
+function clock(ms: number) {
+  const s = Math.max(0, Math.floor(ms / 1000));
+  return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
+}
+
+const timeFormats = new Map<string, Intl.DateTimeFormat>();
+function formatUpdatedTime(locale: string, timestamp: number) {
+  let fmt = timeFormats.get(locale);
+  if (!fmt) {
+    fmt = new Intl.DateTimeFormat(locale, { hour: "2-digit", minute: "2-digit" });
+    timeFormats.set(locale, fmt);
+  }
+  return fmt.format(timestamp);
+}
 
 export type ReviewPart = "materials" | "decisions";
 type Preview = { review: VideoReviewSummary; asking: boolean };
@@ -56,12 +77,14 @@ export function ReviewHome({ part }: { part?: ReviewPart }) {
   const [sending, setSending] = useState(false);
   const [preview, setPreview] = useState<Preview | null>(null);
   const all = reviews.data ?? [];
-  const rows = (key: ReviewFeedFilter) => reviewFeedRows(all, me.user.id, key, history);
-  const count = rows("all").length;
-  const visible = rows(filter);
-  const filters: ReviewFeedFilter[] = history
-    ? ["all", "changes", "approved", "dismissed"]
-    : ["all", "video", "design"];
+  const filters = history ? HISTORY_FILTERS : OPEN_FILTERS;
+  const rowsByFilter = useMemo(() => {
+    const map = new Map<ReviewFeedFilter, VideoReviewSummary[]>();
+    for (const key of filters) map.set(key, reviewFeedRows(all, me.user.id, key, history));
+    return map;
+  }, [all, me.user.id, filters, history]);
+  const count = rowsByFilter.get("all")?.length ?? 0;
+  const visible = rowsByFilter.get(filter) ?? [];
   const materialTitle = history ? w.feed.history : w.filters.open;
   const decisionTitle = t("places.decisions");
   const wide = width >= 660;
@@ -84,7 +107,7 @@ export function ReviewHome({ part }: { part?: ReviewPart }) {
             onClick={() => setFilter(key)}
           >
             {key === "approved" ? w.status.approved : key === "changes" ? w.status.changes : w.feed[key]}
-            {key !== "all" && <span>{rows(key).length}</span>}
+            {key !== "all" && <span>{rowsByFilter.get(key)?.length ?? 0}</span>}
           </button>
         ))}
       </fieldset>
@@ -113,7 +136,11 @@ export function ReviewHome({ part }: { part?: ReviewPart }) {
       )}
     </div>
   );
-  const pending = <NotificationsPage waitingOnly embedded />;
+  const pending = (
+    <Suspense fallback={null}>
+      <LazyNotificationsPage waitingOnly embedded />
+    </Suspense>
+  );
   const sections = [
     {
       value: "materials",
@@ -136,16 +163,7 @@ export function ReviewHome({ part }: { part?: ReviewPart }) {
         <PageHeader
           title={w.title}
           lead={<DougMark size={44} label="" />}
-          meta={
-            reviews.dataUpdatedAt
-              ? w.feed.updated(
-                  new Date(reviews.dataUpdatedAt).toLocaleTimeString(i18n.language, {
-                    hour: "2-digit",
-                    minute: "2-digit",
-                  }),
-                )
-              : false
-          }
+          meta={reviews.dataUpdatedAt ? w.feed.updated(formatUpdatedTime(i18n.language, reviews.dataUpdatedAt)) : false}
           actions={
             <>
               <Link
@@ -221,9 +239,15 @@ export function ReviewHome({ part }: { part?: ReviewPart }) {
           </Tabs>
         )}
       </div>
-      {sending && <SendWorkDialog onClose={() => setSending(false)} />}
+      {sending && (
+        <Suspense fallback={null}>
+          <LazySendWorkDialog onClose={() => setSending(false)} />
+        </Suspense>
+      )}
       {preview && (
-        <ReviewPreview summary={preview.review} asking={preview.asking} w={w} onClose={() => setPreview(null)} />
+        <Suspense fallback={null}>
+          <LazyReviewPreview summary={preview.review} asking={preview.asking} w={w} onClose={() => setPreview(null)} />
+        </Suspense>
       )}
     </div>
   );
@@ -252,18 +276,19 @@ function FeedRow({
   const by = [client, maker].filter(Boolean).join(" · ");
   const busy = decide.isPending || dismiss.isPending;
   const fail = (e: unknown) => toast.show(errorText(t, e), "error");
-  const setDismissed = async (dismissed: boolean) => {
-    try {
-      await dismiss.mutateAsync({ version: r.version, dismissed });
-      setConfirm(null);
-      toast.show(
-        dismissed ? w.feed.hidden : w.feed.undone,
-        "success",
-        dismissed ? { label: t("notifications.toast.undo"), run: () => setDismissed(false) } : undefined,
-      );
-    } catch (e) {
-      fail(e);
-    }
+  const setDismissed = (dismissed: boolean) => {
+    const message = dismissed ? w.feed.hidden : w.feed.undone;
+    const action = dismissed ? { label: t("notifications.toast.undo"), run: () => setDismissed(false) } : undefined;
+    dismiss.mutate(
+      { version: r.version, dismissed },
+      {
+        onSuccess: () => {
+          setConfirm(null);
+          toast.show(message, "success", action);
+        },
+        onError: fail,
+      },
+    );
   };
   const approve = () =>
     decide.mutate({ version: r.version, decision: "approve" }, { onSuccess: () => setConfirm(null), onError: fail });

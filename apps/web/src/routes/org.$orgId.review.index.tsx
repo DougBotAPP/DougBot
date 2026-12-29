@@ -1,7 +1,12 @@
 import { createFileRoute } from "@tanstack/react-router";
+import { lazy, Suspense } from "react";
 import { Main } from "@/components/Main";
-import type { ReviewPart } from "@/pages/ReviewHome";
-import { VideoReviewsPage } from "@/pages/VideoReviewPage";
+import { useOrg } from "@/components/org-context";
+import { ReviewHome, type ReviewPart } from "@/pages/ReviewHome";
+
+const LazyVideoReviewsPage = lazy(() =>
+  import("@/pages/VideoReviewPage").then((m) => ({ default: m.VideoReviewsPage })),
+);
 
 export const Route = createFileRoute("/org/$orgId/review/")({
   validateSearch: (search: Record<string, unknown>): { view?: "list"; part?: ReviewPart } => ({
@@ -10,9 +15,16 @@ export const Route = createFileRoute("/org/$orgId/review/")({
   }),
   component: function VideoReviews() {
     const { view, part } = Route.useSearch();
+    const { org, me } = useOrg();
     return (
       <Main>
-        <VideoReviewsPage view={view} part={part} />
+        {view === "list" ? (
+          <Suspense fallback={null}>
+            <LazyVideoReviewsPage view={view} part={part} />
+          </Suspense>
+        ) : (
+          <ReviewHome key={`${org.id}:${me.user.id}:${part}`} part={part} />
+        )}
       </Main>
     );
   },

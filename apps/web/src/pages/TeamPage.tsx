@@ -7,28 +7,35 @@ import { isRightHand } from "@dougbot/client/lib/right-hand";
 import { modeKey } from "@dougbot/client/lib/workspace-mode";
 import { Button, Card, EmptyState, Icon, PageHeader, Segmented } from "@dougbot/ui";
 import { Link } from "@tanstack/react-router";
-import { useState } from "react";
+import { lazy, Suspense, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { AgentAvatar } from "@/components/AgentAvatar";
-import { CommonInstructionsDialog } from "@/components/CommonInstructionsCard";
-import { DeleteAgentDialog } from "@/components/DeleteAgentDialog";
 import { ErrorState, LoadingCards } from "@/components/Loading";
 import { useMarketplaceWords } from "@/components/marketplace/words";
+import { CreateAgentButton } from "@/components/new-agent/CreateAgentTrigger";
 import { useOrg } from "@/components/org-context";
-import { TeamTemplatesDialog } from "@/components/TeamPlan";
-import { TeamChart } from "@/components/team/TeamChart";
-import { TeamList } from "@/components/team/TeamList";
-import { TeamMap } from "@/components/team/TeamMap";
 import { TeamNow } from "@/components/team/TeamNow";
-import { TeamOffice } from "@/components/team/TeamOffice";
-import { TeamSectors } from "@/components/team/TeamSectors";
-import { TeamUsage } from "@/components/team/TeamUsage";
 import { useDirectory } from "@/hooks/useDirectory";
 import { useRightHandLook } from "@/hooks/useRightHandLook";
 import { useToast } from "@/lib/toast";
-import "./team.css";
-import { CreateAgentButton } from "@/components/new-agent/CreateAgentTrigger";
 import { TEAM_VIEWS, type TeamView } from "./team-views";
+import "./team.css";
+
+const CommonInstructionsDialog = lazy(() =>
+  import("@/components/CommonInstructionsCard").then((m) => ({ default: m.CommonInstructionsDialog })),
+);
+const DeleteAgentDialog = lazy(() =>
+  import("@/components/DeleteAgentDialog").then((m) => ({ default: m.DeleteAgentDialog })),
+);
+const TeamTemplatesDialog = lazy(() =>
+  import("@/components/TeamPlan").then((m) => ({ default: m.TeamTemplatesDialog })),
+);
+const TeamChart = lazy(() => import("@/components/team/TeamChart").then((m) => ({ default: m.TeamChart })));
+const TeamList = lazy(() => import("@/components/team/TeamList").then((m) => ({ default: m.TeamList })));
+const TeamMap = lazy(() => import("@/components/team/TeamMap").then((m) => ({ default: m.TeamMap })));
+const TeamOffice = lazy(() => import("@/components/team/TeamOffice").then((m) => ({ default: m.TeamOffice })));
+const TeamSectors = lazy(() => import("@/components/team/TeamSectors").then((m) => ({ default: m.TeamSectors })));
+const TeamUsage = lazy(() => import("@/components/team/TeamUsage").then((m) => ({ default: m.TeamUsage })));
 
 /**
  * Equipe (ADR 0148): one page, seven views of the same people, agents and setores. It opens on "Seu time agora"
@@ -138,7 +145,11 @@ export function TeamPage({ view, onView }: { view: TeamView; onView: (view: Team
       {view !== "usage" && data && agents.length > 0 && lookupFailed && (
         <ErrorState error={lookupFailed.error} onRetry={() => void lookupFailed.refetch()} />
       )}
-      {maker && <TeamTemplatesDialog open={templates} onClose={() => setTemplates(false)} />}
+      {maker && templates && (
+        <Suspense fallback={null}>
+          <TeamTemplatesDialog open={templates} onClose={() => setTemplates(false)} />
+        </Suspense>
+      )}
       {noAgents && (
         <EmptyState
           size="page"
@@ -159,12 +170,36 @@ export function TeamPage({ view, onView }: { view: TeamView; onView: (view: Team
         </EmptyState>
       )}
       {shown && view === "now" && <TeamNow team={shown} />}
-      {shown && view === "office" && <TeamOffice key={org.id} team={shown} />}
-      {shown && view === "list" && <TeamList team={shown} groups={groups} />}
-      {shown && view === "chart" && <TeamChart team={shown} groups={groups} />}
-      {shown && view === "map" && <TeamMap team={shown} />}
-      {shown && view === "sectors" && <TeamSectors team={shown} groups={groups} />}
-      {view === "usage" && <TeamUsage />}
+      {shown && view === "office" && (
+        <Suspense fallback={null}>
+          <TeamOffice key={org.id} team={shown} />
+        </Suspense>
+      )}
+      {shown && view === "list" && (
+        <Suspense fallback={null}>
+          <TeamList team={shown} groups={groups} />
+        </Suspense>
+      )}
+      {shown && view === "chart" && (
+        <Suspense fallback={null}>
+          <TeamChart team={shown} groups={groups} />
+        </Suspense>
+      )}
+      {shown && view === "map" && (
+        <Suspense fallback={null}>
+          <TeamMap team={shown} />
+        </Suspense>
+      )}
+      {shown && view === "sectors" && (
+        <Suspense fallback={null}>
+          <TeamSectors team={shown} groups={groups} />
+        </Suspense>
+      )}
+      {view === "usage" && (
+        <Suspense fallback={null}>
+          <TeamUsage />
+        </Suspense>
+      )}
       {view === "list" && archived.length > 0 && (
         <Card className="team-archived">
           <div className="team-archived__head">
@@ -205,8 +240,16 @@ export function TeamPage({ view, onView }: { view: TeamView; onView: (view: Team
           ))}
         </Card>
       )}
-      <DeleteAgentDialog agent={deleting} onClose={() => setDeleting(null)} />
-      <CommonInstructionsDialog open={commonOpen} onClose={() => setCommonOpen(false)} />
+      {deleting && (
+        <Suspense fallback={null}>
+          <DeleteAgentDialog agent={deleting} onClose={() => setDeleting(null)} />
+        </Suspense>
+      )}
+      {commonOpen && (
+        <Suspense fallback={null}>
+          <CommonInstructionsDialog open={commonOpen} onClose={() => setCommonOpen(false)} />
+        </Suspense>
+      )}
     </div>
   );
 }
