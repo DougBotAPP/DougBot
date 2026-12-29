@@ -215,8 +215,9 @@
   display: inline-flex;
   align-items: center;
   gap: var(--space-1);
-  padding: var(--space-1) var(--space-2);
-  border-radius: var(--radius-full);
+  padding: var(--space-1) var(--space-3);
+  /* Round ends on one line; on a phone's two or three, corners its words stay clear of. */
+  border-radius: var(--space-4);
   border: 1px solid var(--line);
   background: var(--sunken);
   font-size: var(--text-xs);

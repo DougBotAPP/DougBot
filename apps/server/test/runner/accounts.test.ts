@@ -2038,6 +2038,15 @@ test("a Codex sign-in says which ChatGPT account it is only in its id_token's cl
   expect(
     codexIdentity(auth({ email: "ana@estudio.com", "https://api.openai.com/auth": { chatgpt_plan_type: "Pro" } })),
   ).toEqual({ email: "ana@estudio.com", plan: "pro" });
+  // A personal plan and a Business seat of one email are told apart by the ChatGPT account.
+  const openai = (id: string) => ({
+    email: "ana@estudio.com",
+    "https://api.openai.com/auth": { chatgpt_account_id: id },
+  });
+  expect(codexIdentity(auth(openai("acc-business"))).providerOrgId).toBe("acc-business");
+  expect(
+    codexIdentity({ tokens: { ...auth(openai("not an id!")).tokens, account_id: "acc-plus" } }).providerOrgId,
+  ).toBe("acc-plus");
   // A free account names no plan; a claim that isn't a plain word or an email is dropped.
   expect(
     codexIdentity(auth({ email: "ana@estudio.com", "https://api.openai.com/auth": { chatgpt_plan_type: "free" } })),

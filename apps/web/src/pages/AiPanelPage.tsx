@@ -18,7 +18,7 @@ import {
   useSimulateAiCockpit,
   useUpdateGuardrailPolicies,
 } from "@dougbot/client";
-import { partitionAccountSlots } from "@dougbot/client/lib/ai-cockpit";
+import { modelOptionsByKind, partitionAccountSlots } from "@dougbot/client/lib/ai-cockpit";
 import { CONTEXT_LIMITS, contextSize } from "@dougbot/client/lib/context-limits";
 import { errorText } from "@dougbot/client/lib/errors";
 import { aiSourcesOf, canOpenGovernance } from "@dougbot/client/lib/governance";
@@ -30,7 +30,7 @@ import type { TFunction } from "i18next";
 import { useId, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { AgentAvatar } from "@/components/AgentAvatar";
-import { AccountSlotsCard, type BrainModelChoiceList } from "@/components/ai/AccountSlotsCard";
+import { AccountSlotsCard } from "@/components/ai/AccountSlotsCard";
 import { ChangeAiDialog } from "@/components/ai/ChangeAiDialog";
 import { NoQuota } from "@/components/ai/NoQuota";
 import { useConnectAi, useMayConnectAi } from "@/components/ConnectAi";
@@ -263,15 +263,6 @@ export function AiPanelPage({ agentId, onDone }: { agentId?: string | undefined;
   const queueSlots = partitionAccountSlots(myAccounts).queue;
   const primaryAccount = queueSlots[0]?.account;
 
-  const modelOptionsByKind: BrainModelChoiceList = {};
-  for (const ag of cockpit.data?.agents ?? []) {
-    for (const opt of ag.options) {
-      if (opt.kind !== "model" && opt.models.length > 0 && !modelOptionsByKind[opt.kind]) {
-        modelOptionsByKind[opt.kind] = opt.models.map((m) => ({ value: m.value, label: m.label }));
-      }
-    }
-  }
-
   const agents = cockpit.data?.agents ?? [];
   const editableIds = agents.filter((a) => a.canEdit).map((a) => a.agentId);
   const allSelected = editableIds.length > 0 && editableIds.every((id) => selectedIds.has(id));
@@ -446,7 +437,7 @@ export function AiPanelPage({ agentId, onDone }: { agentId?: string | undefined;
         <>
           <AccountSlotsCard
             data={cockpit.data}
-            modelOptionsByKind={modelOptionsByKind}
+            modelOptionsByKind={modelOptionsByKind(cockpit.data)}
             computerId={computerId}
             onComputerChange={setComputerId}
           />

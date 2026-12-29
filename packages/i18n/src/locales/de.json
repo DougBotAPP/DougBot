@@ -11858,6 +11858,8 @@
       "limited": "Am Limit",
       "signed_out": "Abgemeldet"
     },
+    "queueNextFor": "Als Nächstes nur für: {{origins}}",
+    "queueOnlyFor": "Nur für: {{origins}}",
     "roleIsolated": "Nur isoliert",
     "rolePaused": "Hier pausiert",
     "ceilingLabel": "Nutzungsobergrenze in der App",

@@ -122,3 +122,11 @@ outlived the wait. A run parked at its plan's limit and woken with nothing back 
 reserves again, and parked until its own account's reset alone, though a reserve renewed hours before. Parking at the
 limit now clears the mark, as the wait for a provider's outage already did: the next look asks the whole order, and the
 wait follows the first account to have room. A turn only its own account may finish keeps it.
+
+## Addendum 2026-12-29: a passing failure with no known words
+
+A CLI's failure the runner marks `retryable`, with no cause and in words `classifyTurnFailure` doesn't map, read as
+`other`: the run waited it out as a provider outage without asking the next account of the order. It now reads as
+`provider_unavailable`, before and after the turn worked, so the order is walked first and the run waits only when no
+account can take it. Safety refusals, the codes that never fail over and failures not marked `retryable` stay as they
+were, and so do pinned agents.

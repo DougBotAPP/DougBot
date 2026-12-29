@@ -1858,15 +1858,24 @@ export async function updateSkill(
       .where(eq(skills.id, s.id));
     return getSkill(deps.db, actorId, orgId, id);
   }
-  return saveSkill(deps, actorId, orgId, {
-    name: s.name,
-    description: input.description ?? s.description,
-    body: input.body ?? s.body,
-    metadata: s.metadata,
-    source: "manual",
-    sourceUrl: s.sourceUrl,
-    defaultForNewAgents: input.defaultForNewAgents,
-    owner: s.ownerUserId,
+  return deps.db.transaction(async (tx) => {
+    const db = tx as unknown as Database;
+    // What a person writes is what every agent reads from now on: none stays on a revision it learned before
+    // (docs/adr/doug-0096-memory-reviewer.md, addendum 2026-12-29). Those revisions stay in `skill_revisions`.
+    await db
+      .update(agentSkills)
+      .set({ installedRevision: null })
+      .where(and(eq(agentSkills.orgId, orgId), eq(agentSkills.skillId, s.id)));
+    return saveSkill({ ...deps, db }, actorId, orgId, {
+      name: s.name,
+      description: input.description ?? s.description,
+      body: input.body ?? s.body,
+      metadata: s.metadata,
+      source: "manual",
+      sourceUrl: s.sourceUrl,
+      defaultForNewAgents: input.defaultForNewAgents,
+      owner: s.ownerUserId,
+    });
   });
 }
 

@@ -39,6 +39,7 @@ import {
   skillsPromptBlock,
   skillUpdateVerdict,
   type ToolContext,
+  updateSkill,
   withReviewNote,
 } from "../src";
 import { addMember, type Fixture, setup } from "./fixtures";
@@ -633,6 +634,19 @@ describe("same-turn task rules, permissions, priority & reviewer protection (ADR
       .from(schema.agentSkills)
       .where(and(eq(schema.agentSkills.agentId, sharedAgent.id), eq(schema.agentSkills.skillId, skill.id)));
     expect(linkRow?.installedRevision).toBeNull();
+
+    // An agent back on a revision of its own reads what a person writes by hand, and keeps its history.
+    await f.db
+      .update(schema.agentSkills)
+      .set({ installedRevision: 1 })
+      .where(and(eq(schema.agentSkills.agentId, sharedAgent.id), eq(schema.agentSkills.skillId, skill.id)));
+    expect((await agentSkillByName(f.db, f.org.id, sharedAgent.id, "ops-report"))?.body).toBe("1. Title.\n2. Body.");
+    await updateSkill({ db: f.db, blobs: f.artifactDeps.blobs }, f.owner.id, f.org.id, skill.id, {
+      body: "1. By hand.\n2. Body.",
+    });
+    expect((await agentSkillByName(f.db, f.org.id, sharedAgent.id, "ops-report"))?.body).toBe("1. By hand.\n2. Body.");
+    const kept = await f.db.select().from(schema.skillRevisions).where(eq(schema.skillRevisions.skillId, skill.id));
+    expect(kept.some((r) => r.revision === 1)).toBe(true);
 
     // Locked agent skill stays refused
     await setSkillLocked(f.db, f.owner.id, f.org.id, skill.id, true);

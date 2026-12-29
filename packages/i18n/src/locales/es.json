@@ -12253,6 +12253,8 @@
       "limited": "En el límite",
       "signed_out": "Sesión cerrada"
     },
+    "queueNextFor": "Siguiente en la fila solo para {{origins}}",
+    "queueOnlyFor": "Solo para {{origins}}",
     "roleIsolated": "Solo aislada",
     "rolePaused": "Pausada aquí",
     "ceilingLabel": "Tope de uso en la app",

@@ -417,7 +417,7 @@ describe("Grupo", () => {
     expect(state.calls.some((c) => c.method === "approvals.approve")).toBe(true);
   });
 
-  test("the dock is one line with no keys line, and its × closes the request through the card: the agent goes on without it", async () => {
+  test("the dock is one line with no keys line, and its × puts an approval away without deciding it", async () => {
     const { state } = await open();
     await settle(2);
     const dock = document.querySelector(".ask-dock") as HTMLElement;
@@ -429,12 +429,11 @@ describe("Grupo", () => {
     await act(async () => fireEvent.click(close));
     expect(document.querySelector(".ask-dock")).toBeNull();
     await settle(4);
-    // An approval closed is refused with no reason.
-    expect(state.calls.find((c) => c.method === "approvals.refuse")?.args.slice(0, 3)).toEqual([
-      ORG_ID,
-      "ap-merge",
-      undefined,
-    ]);
+    // Closing never decides: the request still waits in its card.
+    expect(state.calls.some((c) => c.method === "approvals.refuse")).toBe(false);
+    expect(state.approvals.find((a) => a.id === "ap-merge")?.status).toBe("pending");
+    const card = screen().getByRole("group", { name: "Pedido de autorização" });
+    expect(within(card).getByRole("button", { name: "Recusar" })).toBeTruthy();
   });
 
   test("the mouse resting on the docked request shows its card whole above the dock, answered from there", async () => {
@@ -478,7 +477,7 @@ describe("Grupo", () => {
     expect(card.classList.contains("rq--flash")).toBe(true);
   });
 
-  test("the peek's × closes the request as the dock's does: refused with no reason, the peek and the dock gone", async () => {
+  test("the peek's × puts the request away as the dock's does: nothing refused, the peek and the dock gone", async () => {
     const { state } = await open();
     await settle(2);
     const dock = document.querySelector(".ask-dock") as HTMLElement;
@@ -491,11 +490,7 @@ describe("Grupo", () => {
     expect(document.querySelector(".ask-peek")).toBeNull();
     expect(document.querySelector(".ask-dock")).toBeNull();
     await settle(4);
-    expect(state.calls.find((c) => c.method === "approvals.refuse")?.args.slice(0, 3)).toEqual([
-      ORG_ID,
-      "ap-merge",
-      undefined,
-    ]);
+    expect(state.calls.some((c) => c.method === "approvals.refuse")).toBe(false);
   });
 
   test("the dock says what a decision is in plain words: the agent's first sentence of why, not the tool's title", async () => {

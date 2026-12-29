@@ -12277,6 +12277,8 @@
       "limited": "Limite raggiunto",
       "signed_out": "Disconnesso"
     },
+    "queueNextFor": "Prossimo in coda solo per: {{origins}}",
+    "queueOnlyFor": "Solo per: {{origins}}",
     "roleIsolated": "Solo isolato",
     "rolePaused": "In pausa qui",
     "ceilingLabel": "Tetto d'uso nell'app",
