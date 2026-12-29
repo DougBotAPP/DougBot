@@ -5,9 +5,11 @@ setupDom();
 
 import type { ManagedTask } from "@dougbot/client";
 import { act, cleanup, fireEvent, within } from "@testing-library/react";
+import { pinFileClock } from "./clock";
 import { ADA_ID, createFakeApi, ENG_ID, ORG_ID, seedLegacyState, seedState } from "./fake-api";
 import { renderApp, screen, settle, showIn } from "./render";
 
+pinFileClock();
 afterEach(() => cleanup());
 
 // The geometry check lays these screens out at 1280, 390 and 320: what a request card must survive.

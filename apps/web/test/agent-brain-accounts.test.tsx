@@ -6,9 +6,12 @@ setupDom();
 
 import { act, cleanup, fireEvent, within } from "@testing-library/react";
 import { brainDialog, brainLines, brainRows, brainScreen, done, mainButton, pickRow, toScreen } from "./ai-picker";
+import { pinFileClock } from "./clock";
 import { ADA_ID, ATLAS_ID, createFakeApi, fakeAgentBrain, fakeMachinesOf, NOW, ORG_ID, seedState } from "./fake-api";
 import { hintOf, shownText } from "./hint";
 import { renderApp, screen, settle } from "./render";
+
+pinFileClock();
 
 /*
  * "Quem pensa" and the accounts on the agent's computer (ADR 0041, ADR 0059; the dialog of ADR 0032 §5, addendum

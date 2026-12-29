@@ -3,17 +3,28 @@
  * `rules.js` on them. No dev server. Fails on an offender that isn't in `baseline.json`.
  *
  *   GEOMETRY_OUT=<states dir> bun test --preload ./scripts/geometry/capture.ts apps/web packages/ui
- *   bun run check:geometry <states dir> [--report <file>] [--update] [--text-size xs,xl] [--shard 1/4]
+ *   bun run check:geometry <states dir> [--report <file>] [--update] [--text-size xs,xl] [--shard 1/4] [--css-dir <dir>] [--skip-self-test]
  *   bun run check:geometry <states dir> --list  # the selected filenames, for CI's archive
+ *   bun run check:geometry --build-css <dir>    # prebuild app + reverse CSS once for CI shards
  *
  * `--update` rewrites the baseline: after fixing offenders, or to accept one the rules got wrong. `--text-size` lays a
  * screen with messages out again at those steps of Tamanho do texto (`html[data-text-size]`), the only screens it
  * changes. Chromium comes from CHROME_BIN, or a Chrome found on the machine, over plain DevTools Protocol: the check
  * needs no browser library.
  */
-import { copyFileSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import {
+  copyFileSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  statSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
-import { dirname, join, relative } from "node:path";
+import { dirname, join, relative, resolve } from "node:path";
 
 const HERE = import.meta.dir;
 const ROOT = join(HERE, "../..");
@@ -176,6 +187,40 @@ export async function bundleCss(out: string, order: "app" | "reverse" = "app") {
   return relative(out, css.path);
 }
 
+/** Prebuild both CSS orders into `dir` with a `manifest.json` so CI shards skip `Bun.build` and `bun install`. */
+export async function buildCssDir(dir: string) {
+  mkdirSync(dir, { recursive: true });
+  const [css, reverse] = await Promise.all([bundleCss(dir, "app"), bundleCss(dir, "reverse")]);
+  const manifest = { css, reverse };
+  writeFileSync(join(dir, "manifest.json"), `${JSON.stringify(manifest)}\n`);
+  return manifest;
+}
+
+/** Read prebuilt app + reverse CSS relative paths produced by `buildCssDir`. */
+export function readCssDir(dir: string): { css: string; reverse: string } {
+  const manifestPath = join(dir, "manifest.json");
+  let css: string | undefined;
+  let reverse: string | undefined;
+  if (existsSync(manifestPath)) {
+    const parsed = JSON.parse(readFileSync(manifestPath, "utf8")) as { css?: string; reverse?: string };
+    css = parsed.css;
+    reverse = parsed.reverse;
+  } else {
+    const findIn = (sub: string) => {
+      const subDir = join(dir, sub);
+      if (!existsSync(subDir)) return undefined;
+      const found = readdirSync(subDir).find((f) => f.endsWith(".css"));
+      return found ? `${sub}/${found}` : undefined;
+    };
+    css = findIn("css-app");
+    reverse = findIn("css-reverse");
+  }
+  if (!css || !reverse || !existsSync(join(dir, css)) || !existsSync(join(dir, reverse))) {
+    throw new Error(`Invalid prebuilt CSS directory: ${dir}`);
+  }
+  return { css, reverse };
+}
+
 /**
  * The page the screens are laid out in, and its twin with the CSS in the reverse order. Two small sheets go into both,
  * after the bundle in the first and before it in the twin: `cascadeorder`'s offender and its sound twin.
@@ -191,23 +236,80 @@ export function writeFrame(out: string, css: string, reverse: string) {
   return { url: `file://${join(out, "frame.html")}`, reverse: `file://${join(out, "frame-rev.html")}` };
 }
 
-export async function launch(bin: string, profile: string) {
-  const chrome = Bun.spawn(
-    [
-      bin,
-      "--headless=new",
-      "--remote-debugging-port=0",
-      `--user-data-dir=${profile}`,
-      "--allow-file-access-from-files",
-      // Text advances as on every machine, not hinted to this one's pixels.
-      "--font-render-hinting=none",
-      "--hide-scrollbars",
-      "--no-first-run",
-      "--no-sandbox",
-      "about:blank",
-    ],
-    { stderr: "pipe", stdout: "ignore" },
-  );
+/**
+ * Serves `frame.html` and `frame-rev.html` over two distinct `127.0.0.1` loopback origins so Chromium Site Isolation
+ * spawns two parallel renderer processes per browser instead of serializing both tabs on a shared `file://` renderer.
+ */
+export function serveFrames(frameDir: string, cssDir = frameDir) {
+  const frameRoot = resolve(frameDir);
+  const cssRoot = resolve(cssDir);
+  const fetch = (req: Request) => {
+    const rawPath = decodeURIComponent(new URL(req.url).pathname).replace(/^\/+/, "");
+    if (!rawPath) return new Response("Not found", { status: 404 });
+    const useCss = rawPath.startsWith("css-app/") || rawPath.startsWith("css-reverse/");
+    const root = useCss ? cssRoot : frameRoot;
+    const candidate = resolve(root, rawPath);
+    if (candidate !== root && !candidate.startsWith(`${root}/`)) return new Response("Forbidden", { status: 403 });
+    if (!existsSync(candidate) || !statSync(candidate).isFile()) return new Response("Not found", { status: 404 });
+    const file = Bun.file(candidate);
+    return new Response(file, {
+      headers: {
+        "Content-Type": file.type || "application/octet-stream",
+        "Cache-Control": "public, max-age=3600",
+        "Origin-Agent-Cluster": "?1",
+      },
+    });
+  };
+  const appServer = Bun.serve({ hostname: "127.0.0.1", port: 0, fetch });
+  const revServer = Bun.serve({ hostname: "127.0.0.1", port: 0, fetch });
+  const appOrigin = `http://127.0.0.1:${appServer.port}`;
+  const revOrigin = `http://127.0.0.1:${revServer.port}`;
+  return {
+    url: `${appOrigin}/frame.html`,
+    reverse: `${revOrigin}/frame-rev.html`,
+    origins: [appOrigin, revOrigin] as [string, string],
+    close: () => {
+      appServer.stop(true);
+      revServer.stop(true);
+    },
+  };
+}
+
+/** Headless Chromium flags: deterministic fonts, zero background throttling, isolated dual-origin renderers. */
+export function chromeArgs(profile: string, isolateOrigins: string[] = []) {
+  return [
+    "--headless=new",
+    "--remote-debugging-port=0",
+    `--user-data-dir=${profile}`,
+    "--allow-file-access-from-files",
+    // Text advances as on every machine, not hinted to this one's pixels.
+    "--font-render-hinting=none",
+    "--hide-scrollbars",
+    "--no-first-run",
+    "--no-sandbox",
+    "--disable-gpu",
+    "--disable-dev-shm-usage",
+    "--disable-extensions",
+    "--disable-background-networking",
+    "--disable-default-apps",
+    "--disable-sync",
+    "--disable-translate",
+    "--disable-component-update",
+    "--metrics-recording-only",
+    "--mute-audio",
+    "--no-default-browser-check",
+    "--disable-background-timer-throttling",
+    "--disable-backgrounding-occluded-windows",
+    "--disable-renderer-backgrounding",
+    "--disable-ipc-flooding-protection",
+    "--disable-features=Translate,BackForwardCache,AcceptCHFrame,MediaRouter,OptimizationHints",
+    ...(isolateOrigins.length ? [`--isolate-origins=${isolateOrigins.join(",")}`] : []),
+    "about:blank",
+  ];
+}
+
+export async function launch(bin: string, profile: string, isolateOrigins: string[] = []) {
+  const chrome = Bun.spawn([bin, ...chromeArgs(profile, isolateOrigins)], { stderr: "pipe", stdout: "ignore" });
   let log = "";
   const reader = chrome.stderr.getReader();
   const decoder = new TextDecoder();
@@ -262,12 +364,27 @@ export async function openTab(send: Send, url: string) {
     return r.result.value;
   };
   for (let i = 0; i < 200 && !(await run<boolean>("document.readyState === 'complete' && !!window.geometry")); i++) {
-    await Bun.sleep(50);
+    await Bun.sleep(20);
   }
+  let currentWidth = 0;
+  let currentHeight = 0;
+  let currentTouch: boolean | undefined;
   const resize = async (width: number, height = HEIGHT) => {
-    await send("Emulation.setDeviceMetricsOverride", { width, height, deviceScaleFactor: 1, mobile: false }, sessionId);
+    const touch = width < 640;
+    const ops: Promise<unknown>[] = [];
+    if (width !== currentWidth || height !== currentHeight) {
+      currentWidth = width;
+      currentHeight = height;
+      ops.push(
+        send("Emulation.setDeviceMetricsOverride", { width, height, deviceScaleFactor: 1, mobile: false }, sessionId),
+      );
+    }
     // Below the desktop width a screen is on a phone, whose touch sizes the kit grows controls to.
-    await send("Emulation.setTouchEmulationEnabled", { enabled: width < 640, maxTouchPoints: 1 }, sessionId);
+    if (touch !== currentTouch) {
+      currentTouch = touch;
+      ops.push(send("Emulation.setTouchEmulationEnabled", { enabled: touch, maxTouchPoints: 1 }, sessionId));
+    }
+    if (ops.length) await Promise.all(ops);
   };
   return { run, resize, send: (method: string, params: object = {}) => send(method, params, sessionId) };
 }
@@ -353,7 +470,7 @@ async function findingsAt(tab: Tab, width: number) {
   const found = await tab.run<Finding[]>("geometry.detect()");
   if (!found.some((f) => f.rule === "sliver")) return found;
   await tab.resize(width, HEIGHT + TALLER);
-  return lasting(found, await tab.run<Finding[]>("geometry.detect()"), width);
+  return lasting(found, await tab.run<Finding[]>('geometry.detectOnly("sliver")'), width);
 }
 
 /**
@@ -471,9 +588,20 @@ async function main() {
   const args = process.argv.slice(2);
   const flag = (name: string) => args.includes(name);
   const value = (name: string) => (flag(name) ? args[args.indexOf(name) + 1] : undefined);
+  const buildCssOut = value("--build-css");
+  if (buildCssOut) {
+    const built = await buildCssDir(buildCssOut);
+    console.log(`Built geometry CSS in ${buildCssOut} (${built.css}, ${built.reverse})`);
+    return;
+  }
   const dir = args[0];
-  if (!dir) throw new Error("Usage: check.ts <states dir> [--report <file>] [--update] [--text-size xs,xl]");
+  if (!dir || dir.startsWith("--"))
+    throw new Error(
+      "Usage: check.ts <states dir> [--report <file>] [--update] [--text-size xs,xl] [--shard 1/4] [--css-dir <dir>] [--skip-self-test]",
+    );
   const textSizes = value("--text-size")?.split(",").filter(Boolean) ?? [];
+  const cssDir = value("--css-dir");
+  const skipSelfTest = flag("--skip-self-test");
   const captured = readdirSync(dir).filter((f) => f.endsWith(".html"));
   if (captured.length < MIN_STATES) throw new Error(`Only ${captured.length} screens captured: the capture broke`);
   const read = (name: string) => readFileSync(join(dir, name), "utf8");
@@ -490,16 +618,24 @@ async function main() {
   console.log(`Measuring ${measured} of ${selected.length} layouts with ${BROWSERS} browsers`);
 
   const out = mkdtempSync(join(tmpdir(), "geometry-"));
-  const browsers = await Promise.all(
-    Array.from({ length: BROWSERS }, (_, i) => launch(findChrome(), join(out, `profile-${i}`))),
-  );
+  const servers = serveFrames(out, cssDir ?? out);
+  const bin = findChrome();
+  let browsers: Awaited<ReturnType<typeof launch>>[] = [];
   try {
-    const frames = writeFrame(out, await bundleCss(out), await bundleCss(out, "reverse"));
+    const cssPromise = cssDir
+      ? Promise.resolve(readCssDir(cssDir))
+      : Promise.all([bundleCss(out, "app"), bundleCss(out, "reverse")]).then(([css, reverse]) => ({ css, reverse }));
+    const [launched, { css, reverse }] = await Promise.all([
+      Promise.all(Array.from({ length: BROWSERS }, (_, i) => launch(bin, join(out, `profile-${i}`), servers.origins))),
+      cssPromise,
+    ]);
+    browsers = launched;
+    writeFrame(out, css, reverse);
     // Each browser lays a screen out twice: in the app's CSS order and in the reverse one, for `cascadeorder`.
     const pairs = await Promise.all(
-      browsers.map(async (b) => [await openTab(b.send, frames.url), await openTab(b.send, frames.reverse)] as const),
+      browsers.map(async (b) => [await openTab(b.send, servers.url), await openTab(b.send, servers.reverse)] as const),
     );
-    await selfTest(...(pairs[0] as (typeof pairs)[number]));
+    if (!skipSelfTest) await selfTest(...(pairs[0] as (typeof pairs)[number]));
 
     let completed = 0;
     const hits: Hit[] = [];
@@ -553,6 +689,7 @@ async function main() {
     process.exitCode = fresh.length ? 1 : 0;
   } finally {
     for (const b of browsers) b.close();
+    servers.close();
     rmSync(out, { recursive: true, force: true });
   }
 }

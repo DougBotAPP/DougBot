@@ -15,6 +15,7 @@
     "moduleDetection": "force",
     "skipLibCheck": true,
     "resolveJsonModule": true,
+    "allowArbitraryExtensions": true,
     "noEmit": true
   },
   "include": [
