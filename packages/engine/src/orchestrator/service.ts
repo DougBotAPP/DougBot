@@ -66,7 +66,7 @@ export async function delegateTask(
   const body = [
     `Role: ${role}. ${framing[role]}`,
     isolation === "worktree"
-      ? "Use a separate Git worktree from the requested base. Report its branch and commit. If unavailable, stop before editing."
+      ? "A separate Git worktree is provisioned automatically when a git repository and runner are attached. Work only in that worktree and report its branch and commit SHA. If unavailable, stop before editing."
       : "Use the shared workspace. Preserve concurrent changes.",
     input.task.trim(),
   ].join("\n\n");

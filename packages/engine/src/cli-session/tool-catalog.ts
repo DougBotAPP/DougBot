@@ -113,17 +113,12 @@ const MAX_EXPOSURE_SESSIONS = 256;
 
 /**
  * Minimal core tools listed up front in `dynamic` and `deferred-proxy` modes (ADR doug-0251).
- * Everything else (connectors, browser, issues, wiki, skills, etc.) loads on demand via `tool_search`.
+ * Matches T3 Code's ultra-lean eager core (orchestrator + status + search) plus DougBot's `say_now`
+ * and `permission_prompt`. Everything else (cards, deliverables, history, connectors, browser, skills,
+ * issues, wiki) loads natively on demand via `tool_search` + `notifications/tools/list_changed`.
  */
 export const DYNAMIC_DIRECT_TOOLS: ReadonlySet<string> = new Set([
   "say_now",
-  "ask_user",
-  "ask_choices",
-  "request_approval",
-  "request_secret",
-  "upload_file",
-  "create_artifact",
-  "search_context",
   "orchestrator_capabilities",
   "delegate_task",
   "task_status",

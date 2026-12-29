@@ -116,6 +116,7 @@ import {
   onApiPlanStandIn,
   pendingApiPlanStandIn,
 } from "./brains/api-plan-stand-in";
+import { capabilitiesOf } from "./brains/capabilities";
 import {
   brainSessionId,
   claudeToolsMissing,
@@ -140,6 +141,7 @@ import {
   planPreTurnCompaction,
   saveBrainSessionBudget,
 } from "./brains/compaction";
+import { type CompactionRuntime, compactionLifecycleEvent, liveCompactionRuntime } from "./brains/compaction-runtime";
 import {
   adaptMessagesForProvider,
   effectiveFallbackMode,
@@ -412,6 +414,7 @@ import {
   recordConversationBrain,
   sessionHandoffInfo,
 } from "./history/handoff";
+import { buildPortableHandoff } from "./history/portable-handoff";
 import { HISTORY_READ_TOOL, HISTORY_SEARCH_TOOL } from "./history/tools";
 import { houseThinker } from "./house-ai";
 import { instinctModeOf, leaveByWords } from "./instinct";
@@ -479,6 +482,7 @@ import {
 import { openRequestNudge, openRequestsOf, WITHDRAW_REQUEST_TOOL } from "./open-requests";
 import { resolveTarget, withOrchestratorTarget } from "./orchestrator/capabilities";
 import type { DelegationMetadata } from "./orchestrator/types";
+import { applyDelegatedWorktreeToCode, ensureDelegatedWorktree } from "./orchestrator/worktree";
 import { enqueue, PermanentJobError } from "./outbox";
 import { type OutsideMemo, personWords, runReadOutside } from "./outside";
 import { hiddenInPageRef } from "./page-ref";
@@ -876,6 +880,10 @@ export interface EngineDeps {
   /** Overrides the model's context window from the catalog (tests). */
   contextWindowTokens?: number;
   contextMessages: number;
+  /** How MCP tools are exposed to CLI sessions (`MCP_TOOL_EXPOSURE`, ADR doug-0251); absent: `auto`. */
+  mcpExposure?: "auto" | "dynamic" | "deferred-proxy" | "legacy";
+  /** Live warm-cache & background compaction tracker (ADR doug-0253); defaults to process-wide `liveCompactionRuntime`. */
+  compactionRuntime?: CompactionRuntime;
   /** How long Claude's API keeps an agent's prompt (`PROMPT_CACHE_TTL`, `promptCacheTtl`); absent: `auto`. */
   promptCacheTtl?: PromptCacheTtlSetting;
   /** Tool Gateway. Without it agents can only chat. */
@@ -4123,6 +4131,11 @@ async function executeRunInner(
               describeCapabilities(tools, pending, noComputer, {
                 // A CLI session reads the same rules in fewer words (doug-0068 addendum 2026-12-05).
                 compact: agent.cliSession === true,
+                dynamic:
+                  agent.cliSession === true &&
+                  (deps.mcpExposure === "dynamic" ||
+                    ((deps.mcpExposure ?? "auto") === "auto" &&
+                      capabilitiesOf(brainOf(agent.brain)).dynamicMcpListChanged)),
                 answering: answerPrompt,
                 failureReport: !!ctx.failureReport,
                 personalApps: listing?.personalApps,
@@ -8744,11 +8757,13 @@ async function executeRunInner(
             standingKey: standing,
           });
           sessionCompaction = compactionStateOf(sessionRow);
+          const compactionRuntime = deps.compactionRuntime ?? liveCompactionRuntime;
           const compactionPlan = planPreTurnCompaction(sessionCompaction, compactionMode, prompt, agent.contextTokens, {
             autoCompact: agent.autoCompact !== false,
           });
           if (compactionPlan.action === "rotate_handoff") {
             const oldSessionId = turnPlan.session.id;
+            compactionRuntime.recordEvent({ type: "session_ended", sessionId: oldSessionId });
             const conversation = replyThreadId ?? run.channelId;
             const freshId = brainSessionId(
               agent.id,
@@ -8807,6 +8822,26 @@ async function executeRunInner(
             });
             sessionCompaction = compactionStateOf(freshRow);
           } else if (compactionPlan.action === "compact_first") {
+            compactFirst = true;
+            compactInstructions = sessionCompaction.compactionInstructions?.trim() || undefined;
+            compactionTimeoutMs = DEFAULT_COMPACTION_TIMEOUT_MS;
+          } else if (
+            agent.autoCompact !== false &&
+            (compactionMode === "native" || compactionMode === "events") &&
+            compactionRuntime.shouldCompactWarmIdle({
+              sessionId: turnPlan.session.id,
+              mode: compactionMode,
+              autoCompact: true,
+              compaction: sessionCompaction,
+              lastRun: {
+                id: run.id,
+                status: "done",
+                message: prompt,
+                model: turnPlan.model ?? null,
+              },
+              model: turnPlan.model ?? null,
+            })
+          ) {
             compactFirst = true;
             compactInstructions = sessionCompaction.compactionInstructions?.trim() || undefined;
             compactionTimeoutMs = DEFAULT_COMPACTION_TIMEOUT_MS;
@@ -8901,26 +8936,60 @@ async function executeRunInner(
                   }),
                 )
             : needsHandoff && !emptyFreshChat
-              ? buildReplacementHandoff(db, run, {
-                  excludeMessageId: computerTurns === 0 ? run.triggerMessageId : null,
-                  requesterId: triggerMessage?.authorUserId,
-                  readReports:
-                    computerTurns === 0 &&
-                    !steered &&
-                    !Object.keys(triggerMessage?.meta ?? {}).length &&
-                    turnTools.some((t) => !t.connectionId && t.name === HISTORY_READ_TOOL),
-                  searchable:
-                    agent.cliSession === true &&
-                    !!turnPlan.session?.id &&
-                    !transcript.answerCatalog &&
-                    turnTools.some((t) => !t.connectionId && t.name === HISTORY_SEARCH_TOOL) &&
-                    turnTools.some((t) => !t.connectionId && t.name === HISTORY_READ_TOOL),
-                  // These lines already follow the trigger in this turn's prompt.
-                  burstIds: computerTurns === 0 && steered ? [...readIds] : undefined,
-                  question: triggerMessage && ownTyped(triggerMessage) ? triggerMessage.body : undefined,
-                  routine: Boolean(viaRoutine) || run.background,
-                  ...(sessionCap ? { capped: true } : {}),
-                }).catch(() => null)
+              ? agent.cliSession === true &&
+                turnPlan.session?.replacedFrom &&
+                !viaRoutine &&
+                !run.background &&
+                !sessionCap
+                ? buildPortableHandoff(db, run, {
+                    excludeIds: [
+                      ...(computerTurns === 0 ? [run.triggerMessageId] : []),
+                      ...(computerTurns === 0 && steered ? [...readIds] : []),
+                    ],
+                  })
+                    .then((portable) =>
+                      portable
+                        ? {
+                            text: portable.text,
+                            stats: {
+                              chars: portable.text.length,
+                              recent: portable.stats.included.message,
+                              older: portable.stats.omitted.message,
+                              steps:
+                                portable.stats.included.command +
+                                portable.stats.included.file_change +
+                                portable.stats.included.plan,
+                              hasOlder: portable.stats.hasOlder,
+                            },
+                          }
+                        : buildReplacementHandoff(db, run, {
+                            excludeMessageId: computerTurns === 0 ? run.triggerMessageId : null,
+                            requesterId: triggerMessage?.authorUserId,
+                            burstIds: computerTurns === 0 && steered ? [...readIds] : undefined,
+                            question: triggerMessage && ownTyped(triggerMessage) ? triggerMessage.body : undefined,
+                          }),
+                    )
+                    .catch(() => null)
+                : buildReplacementHandoff(db, run, {
+                    excludeMessageId: computerTurns === 0 ? run.triggerMessageId : null,
+                    requesterId: triggerMessage?.authorUserId,
+                    readReports:
+                      computerTurns === 0 &&
+                      !steered &&
+                      !Object.keys(triggerMessage?.meta ?? {}).length &&
+                      turnTools.some((t) => !t.connectionId && t.name === HISTORY_READ_TOOL),
+                    searchable:
+                      agent.cliSession === true &&
+                      !!turnPlan.session?.id &&
+                      !transcript.answerCatalog &&
+                      turnTools.some((t) => !t.connectionId && t.name === HISTORY_SEARCH_TOOL) &&
+                      turnTools.some((t) => !t.connectionId && t.name === HISTORY_READ_TOOL),
+                    // These lines already follow the trigger in this turn's prompt.
+                    burstIds: computerTurns === 0 && steered ? [...readIds] : undefined,
+                    question: triggerMessage && ownTyped(triggerMessage) ? triggerMessage.body : undefined,
+                    routine: Boolean(viaRoutine) || run.background,
+                    ...(sessionCap ? { capped: true } : {}),
+                  }).catch(() => null)
               : Promise.resolve(null),
           turnPlan.kind === "model"
             ? Promise.resolve(undefined as BrainIdleTier | undefined)
@@ -8977,12 +9046,39 @@ async function executeRunInner(
               : {}),
             ...(idleTier ? { idleTier } : {}),
             // Synced during the quiet window for this very turn; where it starts is picked again from its words now
-            // (what came in meanwhile may name another repository).
+            // (what came in meanwhile may name another repository). When `delegation.isolation === "worktree"`,
+            // provision a physical isolated Git worktree via `mission.worktree ensure` (ADR doug-0252).
             ...(earlyCode?.plan === turnPlan && computerTurns === 0
               ? {
                   code: startAgain(earlyCode.code, {
                     trigger: prompt,
                     messages: transcript.messages.map((m) => ({ content: flattenContent(m.content) })),
+                  }).then(async (setup) => {
+                    if (
+                      !setup ||
+                      delegation?.isolation !== "worktree" ||
+                      !deps.machines ||
+                      !("call" in deps.machines) ||
+                      typeof deps.machines.call !== "function" ||
+                      turnPlan.kind === "model" ||
+                      !turnPlan.session?.machineId
+                    ) {
+                      return setup;
+                    }
+                    const wt = await ensureDelegatedWorktree({
+                      machines: deps.machines as Pick<MachineCaller, "status" | "call">,
+                      orgId: run.orgId,
+                      machineId: turnPlan.session.machineId,
+                      taskId: run.id,
+                      role: delegation.role,
+                      repoDir: setup.cwd,
+                      agent: {
+                        id: agent.id,
+                        handle: agent.handle,
+                        ...(agent.name ? { name: agent.name } : {}),
+                      },
+                    });
+                    return wt ? applyDelegatedWorktreeToCode(setup, wt) : setup;
                   }),
                 }
               : {}),
@@ -9134,11 +9230,30 @@ async function executeRunInner(
                   awaitingPostCompactionUsage,
                 );
                 recordCompaction(activeSessionId, observed);
+                (deps.compactionRuntime ?? liveCompactionRuntime).recordUsage({
+                  conversationId: replyThreadId ?? run.channelId,
+                  sessionId: activeSessionId,
+                  nativeSessionId: turnPlan.session?.id ?? null,
+                  accountId: turnPlan.account?.id ?? null,
+                  model: u.model ?? turnPlan.model ?? null,
+                  lastContextTokens: u.lastContextTokens,
+                  contextWindow: u.contextWindow,
+                  explicitAgentLimit: agent.contextTokens,
+                  billing: turnPlan.account ? "subscription" : "api",
+                  usage: {
+                    cacheReadTokens: u.cacheRead,
+                    cacheWriteTokens: u.cacheWrite,
+                    cacheCreation: u.cacheCreation,
+                  },
+                });
               }
             },
             onCompaction: (ev) => {
               if (!activeSessionId || ev.status === "started") return;
               if (ev.status === "completed") later(async () => sessionTurn?.compacted());
+              (deps.compactionRuntime ?? liveCompactionRuntime).recordEvent(
+                compactionLifecycleEvent(activeSessionId, ev.status),
+              );
               recordCompaction(activeSessionId, onCompactionResult(sessionCompaction, ev, agent.contextTokens));
             },
             onRetry: (ev) => {
@@ -11700,6 +11815,7 @@ async function thinkOnce(
       cacheWrite?: number;
       lastContextTokens?: number;
       contextWindow?: number;
+      cacheCreation?: { ephemeral_1h_input_tokens?: number; ephemeral_5m_input_tokens?: number };
     }): void;
     /** Protocol 73 (docs/adr/doug-0093-stable-cli-session.md): pre-turn or native compaction outcome. */
     onCompaction?(event: Extract<BrainEvent, { type: "compaction" }>): void;

@@ -3273,6 +3273,8 @@ export type WireBrainEvent =
        */
       lastContextTokens?: number;
       contextWindow?: number;
+      /** Provider-reported prompt cache write breakdown for warm-cache TTL tracking (ADR doug-0253). */
+      cacheCreation?: { ephemeral_1h_input_tokens?: number; ephemeral_5m_input_tokens?: number };
     }
   | { type: "limit"; resetsAt?: string }
   | { type: "done"; text: string; session?: { id: string }; timings?: BrainTurnTimings }
@@ -5440,6 +5442,18 @@ export function parseBrainEvent(v: unknown): WireBrainEvent | null {
         ...(num(v.maxContext) > 0 ? { maxContext: num(v.maxContext) } : {}),
         ...(num(v.lastContextTokens) > 0 ? { lastContextTokens: num(v.lastContextTokens) } : {}),
         ...(num(v.contextWindow) > 0 ? { contextWindow: num(v.contextWindow) } : {}),
+        ...(isObject(v.cacheCreation)
+          ? {
+              cacheCreation: {
+                ...(num(v.cacheCreation.ephemeral_1h_input_tokens) > 0
+                  ? { ephemeral_1h_input_tokens: num(v.cacheCreation.ephemeral_1h_input_tokens) }
+                  : {}),
+                ...(num(v.cacheCreation.ephemeral_5m_input_tokens) > 0
+                  ? { ephemeral_5m_input_tokens: num(v.cacheCreation.ephemeral_5m_input_tokens) }
+                  : {}),
+              },
+            }
+          : {}),
       };
     case "limit":
       return { type: "limit", ...(isString(v.resetsAt) ? { resetsAt: v.resetsAt.slice(0, 40) } : {}) };

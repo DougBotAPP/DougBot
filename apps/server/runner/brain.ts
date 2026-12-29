@@ -724,6 +724,16 @@ export class ClaudeStreamParser {
     const usage = isObj(ev.usage) ? ev.usage : {};
     const cacheRead = num(usage.cache_read_input_tokens);
     const cacheWrite = num(usage.cache_creation_input_tokens);
+    const rawCacheCreation = isObj(usage.cache_creation) ? usage.cache_creation : null;
+    const e1h = rawCacheCreation ? num(rawCacheCreation.ephemeral_1h_input_tokens) : 0;
+    const e5m = rawCacheCreation ? num(rawCacheCreation.ephemeral_5m_input_tokens) : 0;
+    const cacheCreation =
+      e1h > 0 || e5m > 0
+        ? {
+            ...(e1h > 0 ? { ephemeral_1h_input_tokens: e1h } : {}),
+            ...(e5m > 0 ? { ephemeral_5m_input_tokens: e5m } : {}),
+          }
+        : undefined;
     const input = num(usage.input_tokens) + cacheRead + cacheWrite;
     const output = num(usage.output_tokens);
     const models = isObj(ev.modelUsage) ? Object.keys(ev.modelUsage) : [];
@@ -761,6 +771,7 @@ export class ClaudeStreamParser {
         ...(maxContext > 0 ? { maxContext } : {}),
         ...(this.lastContext && this.lastContext > 0 ? { lastContextTokens: this.lastContext } : {}),
         ...(contextWindow ? { contextWindow } : {}),
+        ...(cacheCreation ? { cacheCreation } : {}),
       });
     }
     this.tools.clear();

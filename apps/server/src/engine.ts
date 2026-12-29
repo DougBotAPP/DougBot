@@ -1989,6 +1989,7 @@ export function buildEngine(o: EngineOptions) {
     statusJudge: config.STATUS_JUDGE === "on",
     conductJudges,
     looseEndsPolicing: config.LOOSE_ENDS_POLICING,
+    mcpExposure: config.MCP_TOOL_EXPOSURE,
     // Tools on demand (ADR 0043): each run lists what the judge expects it to need; the rest behind `find_tools`.
     toolsOnDemand: o.toolsOnDemand ?? true,
     warmBrowser,
