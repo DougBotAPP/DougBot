@@ -1,7 +1,5 @@
-import Anthropic from "@anthropic-ai/sdk";
 import type {
   BetaBase64ImageSource,
-  BetaContentBlock,
   BetaContentBlockParam,
   BetaMessage,
   BetaMessageParam,
@@ -10,6 +8,7 @@ import type {
   BetaToolResultContentBlockParam,
 } from "@anthropic-ai/sdk/resources/beta/messages/messages";
 import { MODEL_CATALOG } from "./catalog";
+import { sseData } from "./sse";
 import { initialUsage } from "./stream-usage";
 import {
   type ContentBlock,
@@ -33,15 +32,144 @@ import {
   withoutImages,
 } from "./types";
 
+const ANTHROPIC_API = "https://api.anthropic.com";
+const ANTHROPIC_VERSION = "2023-06-01";
+/** Never stall failover behind a long `Retry-After` sleep (429/529/503): let the engine fail over immediately. */
+const MAX_RETRY_SLEEP_MS = 1_500;
+
 /** The tool a compatible endpoint gives structured output through: its input is the reply. */
 const STRUCTURED_OUTPUT = "structured_output";
 
 /** Lets a request say what happens to thinking the API can no longer read back (`block_binding`). */
 const THINKING_BINDING_BETA = "thinking-binding-controls-2026-08-01";
 
+type Raw = Record<string, unknown>;
+const obj = (v: unknown): Raw | null => (v && typeof v === "object" && !Array.isArray(v) ? (v as Raw) : null);
+
+interface StreamBlockState {
+  block: Raw;
+  text: string;
+  partialJson: string;
+}
+
+class AnthropicApiError extends Error {
+  constructor(
+    public readonly status: number | undefined,
+    public readonly type: string | undefined,
+    public readonly rawMessage: string | undefined,
+  ) {
+    super(rawMessage ?? type ?? "provider error");
+    this.name = "AnthropicApiError";
+  }
+}
+
+class ToolJsonParseError extends SyntaxError {
+  constructor(message: string) {
+    super(`Unable to parse tool parameter JSON from model: ${message}`);
+    this.name = "ToolJsonParseError";
+  }
+}
+
+class AbortRequestError extends Error {
+  constructor() {
+    super("request aborted");
+    this.name = "AbortRequestError";
+  }
+}
+
+function parseRetryAfterMs(headers: Headers): number | null {
+  const ms = headers.get("retry-after-ms");
+  if (ms !== null) {
+    const parsed = Number.parseFloat(ms);
+    if (Number.isFinite(parsed) && parsed >= 0) return parsed;
+  }
+  const raw = headers.get("retry-after")?.trim();
+  if (!raw) return null;
+  if (/^\d+(?:\.\d+)?$/.test(raw)) return Number.parseFloat(raw) * 1000;
+  const dateMs = Date.parse(raw);
+  return Number.isFinite(dateMs) ? Math.max(0, dateMs - Date.now()) : null;
+}
+
+function sleepAbortable(ms: number, signal?: AbortSignal): Promise<void> {
+  if (ms <= 0) return Promise.resolve();
+  if (signal?.aborted) return Promise.reject(new AbortRequestError());
+  return new Promise((resolve, reject) => {
+    const onAbort = () => {
+      clearTimeout(timer);
+      reject(new AbortRequestError());
+    };
+    const timer = setTimeout(() => {
+      signal?.removeEventListener("abort", onAbort);
+      resolve();
+    }, ms);
+    signal?.addEventListener("abort", onAbort, { once: true });
+  });
+}
+
+function isTimeoutError(error: unknown): boolean {
+  return error instanceof Error && (error.name === "TimeoutError" || /timed?\s*out/i.test(error.message));
+}
+
+function isAbortError(error: unknown, signal?: AbortSignal): boolean {
+  return (
+    Boolean(signal?.aborted) ||
+    error instanceof AbortRequestError ||
+    (error instanceof Error && error.name === "AbortError")
+  );
+}
+
+async function fetchAnthropic(
+  http: typeof fetch,
+  url: string,
+  init: RequestInit,
+  maxRetries: number,
+): Promise<Response> {
+  for (let attempt = 0; ; attempt++) {
+    let res: Response;
+    try {
+      res = await http(url, init);
+    } catch (error) {
+      if (isAbortError(error, init.signal ?? undefined)) throw new AbortRequestError();
+      if (attempt < maxRetries) {
+        await sleepAbortable(Math.min(250 * 2 ** attempt, 1_000), init.signal ?? undefined);
+        continue;
+      }
+      throw new ProviderError(isTimeoutError(error) ? "provider timed out" : "could not reach provider", true);
+    }
+    if (res.ok) return res;
+    const retryableStatus = res.status === 408 || res.status === 409 || res.status === 429 || res.status >= 500;
+    if (attempt < maxRetries && retryableStatus) {
+      const retryAfterMs = parseRetryAfterMs(res.headers);
+      // Bail out immediately on long Retry-After headers so the engine's failover runs instead of sleeping up to 120s.
+      if (retryAfterMs === null || retryAfterMs <= MAX_RETRY_SLEEP_MS) {
+        await res.body?.cancel().catch(() => {});
+        const delay = retryAfterMs !== null ? retryAfterMs : Math.min(250 * 2 ** attempt, 1_000);
+        await sleepAbortable(delay, init.signal ?? undefined);
+        continue;
+      }
+    }
+    return res;
+  }
+}
+
+async function httpFailure(res: Response): Promise<AnthropicApiError> {
+  const text = await res.text().catch(() => "");
+  let parsed: Raw | null = null;
+  if (text) {
+    try {
+      parsed = obj(JSON.parse(text));
+    } catch {
+      parsed = null;
+    }
+  }
+  const errObj = obj(parsed?.error) ?? parsed;
+  const type = typeof errObj?.type === "string" ? errObj.type : undefined;
+  const message = typeof errObj?.message === "string" ? errObj.message : undefined;
+  return new AnthropicApiError(res.status, type, message);
+}
+
 /**
- * Anthropic Messages API, streaming. A client is created per call with the
- * org's decrypted key (never cached or logged).
+ * Anthropic Messages API, streaming directly over `fetch` + `sseData` (no per-call SDK client/wrapper overhead).
  *
  * - Prompt caching: the stable tools go first (`ToolSpec.stable`) with a
  *   breakpoint after the last one, so loading a tool group keeps them cached;
@@ -71,14 +199,14 @@ const THINKING_BINDING_BETA = "thinking-binding-controls-2026-08-01";
  *   a refused request keeps the API's error type and words.
  *
  * `compat` points it at another company's Anthropic-compatible endpoint
- * (`baseURL`, `id`). It keeps the beta client and the system blocks' cache
- * breakpoints, and leaves out what they don't all take: top-level caching
- * (each caches prompt prefixes by itself), fallbacks, eager input
- * streaming, `countTokens` and `output_config.format`. Structured output is a
- * `structured_output` tool, forced where `tool_choice: any` is honored, and
- * its input comes back as the reply's JSON text. Medium effort is sent as
- * `high`: Kimi and GLM take only low, high and max. Tool results' images are left out too, unless `compat.images`
- * says the model reads them (Claude served by Amazon Bedrock).
+ * (`baseURL`, `id`). It keeps the system blocks' cache breakpoints, and leaves
+ * out what they don't all take: top-level caching (each caches prompt prefixes
+ * by itself), fallbacks, eager input streaming, `countTokens` and
+ * `output_config.format`. Structured output is a `structured_output` tool,
+ * forced where `tool_choice: any` is honored, and its input comes back as the
+ * reply's JSON text. Medium effort is sent as `high`: Kimi and GLM take only
+ * low, high and max. Tool results' images are left out too, unless
+ * `compat.images` says the model reads them (Claude served by Amazon Bedrock).
  */
 export function createAnthropicProvider(
   options: {
@@ -93,23 +221,27 @@ export function createAnthropicProvider(
 ): ModelProvider {
   const id = options.id ?? "anthropic";
   const { compat } = options;
-  const client = (apiKey: string, workspaceId?: string, baseURL?: string) =>
-    new Anthropic({
-      apiKey,
-      baseURL: baseURL ?? options.baseURL,
-      maxRetries: options.maxRetries ?? 2,
-      fetch: options.fetch,
-      // Keys not scoped to a workspace must name one on every request.
-      ...(workspaceId ? { defaultHeaders: { "anthropic-workspace-id": workspaceId } } : {}),
-    });
+  const maxRetries = Math.max(0, options.maxRetries ?? 0);
+  const endpointOf = (baseURL?: string) => (baseURL ?? options.baseURL ?? ANTHROPIC_API).replace(/\/+$/, "");
+  const headersOf = (apiKey: string, workspaceId: string | undefined, betas: string[], accept: string) => ({
+    "content-type": "application/json",
+    accept,
+    "x-api-key": apiKey,
+    "anthropic-version": ANTHROPIC_VERSION,
+    ...(betas.length > 0 ? { "anthropic-beta": betas.join(",") } : {}),
+    // Keys not scoped to a workspace must name one on every request.
+    ...(workspaceId ? { "anthropic-workspace-id": workspaceId } : {}),
+  });
 
   return {
     id,
     async stream(input, { apiKey, workspaceId, endpoint, onDelta, onReasoning, onOutput }): Promise<ModelResult> {
+      const http = options.fetch ?? globalThis.fetch;
       const request = laidOut(input);
       // A key that names its own address (a workspace endpoint, or DougBot's wallet relay serving a house key,
       // docs/adr/doug-0135-doug-wallet.md §8.5) is sent there instead of the provider's.
       const baseURL = endpoint?.style === "anthropic" ? endpoint.baseURL : undefined;
+      const messagesUrl = `${endpointOf(baseURL)}/v1/messages`;
       const info = MODEL_CATALOG[request.model];
       const fallback = !compat && info?.serverSideFallback === true;
       const format = compat ? undefined : request.outputSchema;
@@ -137,14 +269,14 @@ export function createAnthropicProvider(
       const partial = initialUsage();
       const textOnly = Boolean(compat && !compat.images);
       const leftOut = textOnly && hasToolImages(request.messages);
-      const params = (withThinking: boolean) => {
+      const buildParams = (withThinking: boolean) => {
         // `block_binding` is taken only with thinking on; the call made without thinking goes plain.
         const bind = withThinking && !compat && !thinkingOff;
         const betas = [
           ...(fallback ? ["server-side-fallback-2026-07-01"] : []),
           ...(bind ? [THINKING_BINDING_BETA] : []),
         ];
-        return {
+        const body = {
           model: request.model,
           max_tokens: request.maxTokens,
           system: toSystem(request, compat ? undefined : room(request)),
@@ -177,17 +309,27 @@ export function createAnthropicProvider(
                 },
               }
             : {}),
-          ...(betas.length > 0 ? { betas } : {}),
           ...(fallback ? { fallbacks: "default" as const } : {}),
         };
+        return { body, betas };
       };
       // Pre-warm (`maxTokens` 0): the API writes the prompt to the cache and answers nothing, billing no output.
       if (request.maxTokens === 0 && !compat) {
         try {
-          const message = await client(apiKey, workspaceId, baseURL).beta.messages.create(
-            { ...params(true), max_tokens: 0, stream: false },
-            { signal: request.signal },
+          const { body, betas } = buildParams(true);
+          const res = await fetchAnthropic(
+            http,
+            messagesUrl,
+            {
+              method: "POST",
+              headers: headersOf(apiKey, workspaceId, betas, "application/json"),
+              body: JSON.stringify({ ...body, max_tokens: 0, stream: false }),
+              signal: request.signal,
+            },
+            maxRetries,
           );
+          if (!res.ok) throw await httpFailure(res);
+          const message = (await res.json()) as BetaMessage;
           return {
             text: "",
             content: [],
@@ -200,42 +342,177 @@ export function createAnthropicProvider(
         }
       }
       const call = async (withThinking: boolean): Promise<ModelResult> => {
-        const stream = client(apiKey, workspaceId, baseURL).beta.messages.stream(params(withThinking), {
-          signal: request.signal,
-        });
-        stream.on("streamEvent", (event) => {
-          if (event.type === "content_block_start" || event.type === "content_block_delta") onOutput?.();
-          if (event.type === "message_start") {
-            partial.inputTokens = event.message.usage.input_tokens;
-            partial.cacheReadTokens = event.message.usage.cache_read_input_tokens ?? 0;
-            partial.cacheWriteTokens = event.message.usage.cache_creation_input_tokens ?? 0;
-            const long = event.message.usage.cache_creation?.ephemeral_1h_input_tokens ?? 0;
-            if (long > 0) partial.cacheWriteLongTokens = long;
-          } else if (event.type === "message_delta") {
-            partial.outputTokens = event.usage.output_tokens;
-          } else if (event.type === "content_block_delta" && event.delta.type === "input_json_delta") {
-            partial.outputChars += event.delta.partial_json.length;
-          } else if (event.type === "content_block_delta" && event.delta.type === "thinking_delta") {
-            partial.outputChars += event.delta.thinking.length;
-            onReasoning?.(event.delta.thinking);
-          }
-        });
-        stream.on("text", (delta) => {
-          partial.outputChars += delta.length;
-          onDelta(delta);
-        });
+        const { body, betas } = buildParams(withThinking);
+        const res = await fetchAnthropic(
+          http,
+          messagesUrl,
+          {
+            method: "POST",
+            headers: headersOf(apiKey, workspaceId, betas, "text/event-stream"),
+            body: JSON.stringify({ ...body, stream: true }),
+            signal: request.signal,
+          },
+          maxRetries,
+        );
+        if (!res.ok) throw await httpFailure(res);
+        if (!res.body) throw droppedReply("could not read the model's reply: empty response body");
         // Anthropic took the call: what fails from here on broke the reply off.
-        let reading = false;
-        stream.on("connect", () => {
-          reading = true;
-        });
-        const message = await stream.finalMessage().catch((error: unknown) => {
+        let reading = true;
+        let model = request.model;
+        let stopReason: string | null = null;
+        let stopped = false;
+        let inputTokens = 0;
+        let outputTokens = 0;
+        let cacheReadTokens = 0;
+        let cacheWriteTokens = 0;
+        let cacheWriteLongTokens = 0;
+        let transformations: { type?: string; reason?: string }[] = [];
+        const states: (StreamBlockState | undefined)[] = [];
+        try {
+          for await (const rawData of sseData(res.body)) {
+            const event = JSON.parse(rawData) as Raw;
+            const eventType = event.type;
+            if (eventType === "content_block_delta") {
+              onOutput?.();
+              const delta = obj(event.delta);
+              const idx = typeof event.index === "number" ? event.index : -1;
+              const entry = idx >= 0 ? states[idx] : undefined;
+              if (!delta || !entry) continue;
+              const dType = delta.type;
+              if (dType === "text_delta" && typeof delta.text === "string") {
+                entry.text += delta.text;
+                partial.outputChars += delta.text.length;
+                onDelta(delta.text);
+              } else if (dType === "input_json_delta" && typeof delta.partial_json === "string") {
+                entry.partialJson += delta.partial_json;
+                partial.outputChars += delta.partial_json.length;
+              } else if (dType === "thinking_delta" && typeof delta.thinking === "string") {
+                const prev = typeof entry.block.thinking === "string" ? entry.block.thinking : "";
+                entry.block.thinking = `${prev}${delta.thinking}`;
+                partial.outputChars += delta.thinking.length;
+                onReasoning?.(delta.thinking);
+              } else if (dType === "signature_delta" && typeof delta.signature === "string") {
+                const prev = typeof entry.block.signature === "string" ? entry.block.signature : "";
+                entry.block.signature = `${prev}${delta.signature}`;
+              } else if (dType === "citations_delta" && delta.citation !== undefined) {
+                const list = Array.isArray(entry.block.citations) ? entry.block.citations : [];
+                list.push(delta.citation);
+                entry.block.citations = list;
+              }
+            } else if (eventType === "content_block_start") {
+              onOutput?.();
+              const idx = typeof event.index === "number" ? event.index : states.length;
+              const cb = obj(event.content_block);
+              if (cb) {
+                states[idx] = {
+                  block: { ...cb },
+                  text: typeof cb.text === "string" ? cb.text : "",
+                  partialJson: "",
+                };
+              }
+            } else if (eventType === "content_block_stop") {
+              const idx = typeof event.index === "number" ? event.index : -1;
+              const entry = idx >= 0 ? states[idx] : undefined;
+              if (entry && entry.block.type === "tool_use" && entry.partialJson) {
+                try {
+                  entry.block.input = JSON.parse(entry.partialJson);
+                } catch (err) {
+                  throw new ToolJsonParseError(err instanceof Error ? err.message : String(err));
+                }
+                entry.partialJson = "";
+              }
+            } else if (eventType === "message_start") {
+              const msg = obj(event.message);
+              if (msg) {
+                if (typeof msg.model === "string" && msg.model) model = msg.model;
+                if (Array.isArray(msg.input_transformations)) {
+                  transformations = msg.input_transformations as { type?: string; reason?: string }[];
+                }
+                const u = obj(msg.usage);
+                if (u) {
+                  if (typeof u.input_tokens === "number") {
+                    inputTokens = u.input_tokens;
+                    partial.inputTokens = u.input_tokens;
+                  }
+                  if (typeof u.output_tokens === "number") outputTokens = u.output_tokens;
+                  const read = typeof u.cache_read_input_tokens === "number" ? u.cache_read_input_tokens : 0;
+                  const write = typeof u.cache_creation_input_tokens === "number" ? u.cache_creation_input_tokens : 0;
+                  cacheReadTokens = read;
+                  cacheWriteTokens = write;
+                  partial.cacheReadTokens = read;
+                  partial.cacheWriteTokens = write;
+                  const cc = obj(u.cache_creation);
+                  const long = typeof cc?.ephemeral_1h_input_tokens === "number" ? cc.ephemeral_1h_input_tokens : 0;
+                  if (long > 0) {
+                    cacheWriteLongTokens = long;
+                    partial.cacheWriteLongTokens = long;
+                  }
+                }
+              }
+            } else if (eventType === "message_delta") {
+              const delta = obj(event.delta);
+              if (delta && "stop_reason" in delta) {
+                stopReason = typeof delta.stop_reason === "string" ? delta.stop_reason : null;
+              }
+              const u = obj(event.usage);
+              if (u) {
+                if (typeof u.output_tokens === "number") {
+                  outputTokens = u.output_tokens;
+                  partial.outputTokens = u.output_tokens;
+                }
+                // Compatible endpoints (MiniMax) send the prompt token count on `message_delta`.
+                if (typeof u.input_tokens === "number") {
+                  inputTokens = u.input_tokens;
+                  partial.inputTokens = u.input_tokens;
+                }
+                if (typeof u.cache_read_input_tokens === "number") {
+                  cacheReadTokens = u.cache_read_input_tokens;
+                  partial.cacheReadTokens = u.cache_read_input_tokens;
+                }
+                if (typeof u.cache_creation_input_tokens === "number") {
+                  cacheWriteTokens = u.cache_creation_input_tokens;
+                  partial.cacheWriteTokens = u.cache_creation_input_tokens;
+                }
+                const cc = obj(u.cache_creation);
+                if (typeof cc?.ephemeral_1h_input_tokens === "number" && cc.ephemeral_1h_input_tokens > 0) {
+                  cacheWriteLongTokens = cc.ephemeral_1h_input_tokens;
+                  partial.cacheWriteLongTokens = cc.ephemeral_1h_input_tokens;
+                }
+              }
+            } else if (eventType === "message_stop") {
+              stopped = true;
+              break;
+            } else if (eventType === "error" || typeof eventType !== "string") {
+              // An `event: error` with `{}` or `{ type: "error", error: { type, message } }`.
+              const errObj = obj(event.error);
+              const errType = typeof errObj?.type === "string" ? errObj.type : undefined;
+              const errMsg = typeof errObj?.message === "string" ? errObj.message : undefined;
+              throw new AnthropicApiError(undefined, errType, errMsg);
+            }
+          }
+          if (!stopped) throw droppedReply("could not read the model's reply: the stream ended early");
+          reading = false;
+        } catch (error) {
           throw reading && !request.signal?.aborted ? brokenOff(error) : error;
-        });
+        }
+
         const dropped: Record<string, number> = {};
-        for (const t of message.input_transformations ?? [])
-          if (t.type === "thinking_dropped") dropped[t.reason] = (dropped[t.reason] ?? 0) + 1;
-        const blocks = message.content.map((b) => fromContentBlock(b, id));
+        for (const t of transformations)
+          if (t.type === "thinking_dropped" && t.reason) dropped[t.reason] = (dropped[t.reason] ?? 0) + 1;
+        const blocks: ContentBlock[] = [];
+        for (const entry of states) {
+          if (!entry) continue;
+          const b = entry.block;
+          if (b.type === "text") blocks.push({ type: "text", text: entry.text });
+          else if (b.type === "tool_use")
+            blocks.push({
+              type: "tool_use",
+              id: String(b.id ?? ""),
+              name: String(b.name ?? ""),
+              input: (b.input ?? {}) as Record<string, unknown>,
+            });
+          else blocks.push({ type: "opaque", provider: id, data: b });
+        }
         const answer = answerSchema ? blocks.find(isAnswer) : undefined;
         // The answer as `output_config.format` gives it: the JSON as the only text, after any thinking.
         const content: ContentBlock[] = answer
@@ -247,9 +524,15 @@ export function createAnthropicProvider(
         return {
           text: textOf(content),
           content,
-          model: message.model,
-          stopReason: answer ? "end_turn" : mapStopReason(message.stop_reason),
-          usage: usageOf(message),
+          model,
+          stopReason: answer ? "end_turn" : mapStopReason(stopReason),
+          usage: {
+            inputTokens,
+            outputTokens,
+            cacheReadTokens,
+            cacheWriteTokens,
+            ...(cacheWriteLongTokens > 0 ? { cacheWriteLongTokens } : {}),
+          },
           ...(Object.keys(dropped).length > 0 ? { thinking: { dropped } } : {}),
           ...(leftOut ? { imagesLeftOut: true as const } : {}),
         };
@@ -286,13 +569,25 @@ export function createAnthropicProvider(
       ? {}
       : {
           async countTokens(request: ModelRequest, { apiKey, workspaceId }: { apiKey: string; workspaceId?: string }) {
+            const http = options.fetch ?? globalThis.fetch;
             try {
-              const result = await client(apiKey, workspaceId).beta.messages.countTokens({
-                model: request.model,
-                system: toSystem(request),
-                messages: toMessageParams(request.messages, id),
-                ...(request.tools && request.tools.length > 0 ? { tools: toTools(request.tools, true) } : {}),
-              });
+              const res = await fetchAnthropic(
+                http,
+                `${endpointOf()}/v1/messages/count_tokens`,
+                {
+                  method: "POST",
+                  headers: headersOf(apiKey, workspaceId, [], "application/json"),
+                  body: JSON.stringify({
+                    model: request.model,
+                    system: toSystem(request),
+                    messages: toMessageParams(request.messages, id),
+                    ...(request.tools && request.tools.length > 0 ? { tools: toTools(request.tools, true) } : {}),
+                  }),
+                },
+                maxRetries,
+              );
+              if (!res.ok) throw await httpFailure(res);
+              const result = (await res.json()) as { input_tokens: number };
               return result.input_tokens;
             } catch (error) {
               throw toProviderError(error);
@@ -439,16 +734,9 @@ function usageOf(message: BetaMessage): ModelUsage {
   };
 }
 
-function fromContentBlock(block: BetaContentBlock, provider: string): ContentBlock {
-  if (block.type === "text") return { type: "text", text: block.text };
-  if (block.type === "tool_use")
-    return { type: "tool_use", id: block.id, name: block.name, input: (block.input ?? {}) as Record<string, unknown> };
-  return { type: "opaque", provider, data: block as unknown as Record<string, unknown> };
-}
-
 /** A 400 about the thinking sent back (a signature it can't verify, a block out of place): worth a call without it. */
 const refusesThinking = (error: unknown) =>
-  error instanceof Anthropic.BadRequestError && /thinking|signature/i.test(error.message);
+  error instanceof AnthropicApiError && error.status === 400 && /thinking|signature/i.test(error.rawMessage ?? "");
 
 function mapStopReason(reason: string | null): StopReason {
   if (reason === "end_turn" || reason === "max_tokens" || reason === "refusal" || reason === "tool_use") return reason;
@@ -456,9 +744,8 @@ function mapStopReason(reason: string | null): StopReason {
 }
 
 /** What the API said about a refused request. */
-function saidIn(error: InstanceType<typeof Anthropic.APIError>) {
-  const body = error.error as { error?: { message?: unknown } } | undefined;
-  return (typeof body?.error?.message === "string" && shortSaid(body.error.message)) || undefined;
+function saidIn(error: AnthropicApiError) {
+  return (error.rawMessage && shortSaid(error.rawMessage)) || undefined;
 }
 
 /**
@@ -467,28 +754,27 @@ function saidIn(error: InstanceType<typeof Anthropic.APIError>) {
  * it names, and a tool input the model sampled wrong, stay as they are.
  */
 function brokenOff(error: unknown): unknown {
-  if (error instanceof ProviderError || error instanceof Anthropic.APIUserAbortError) return error;
-  if (error instanceof Anthropic.APIError) {
+  if (error instanceof ProviderError || error instanceof AbortRequestError) return error;
+  if (error instanceof AnthropicApiError) {
     const serverSide = !error.type || error.type === "api_error" || error.type === "overloaded_error";
     if (error.status !== undefined || !serverSide) return error;
-  } else if (error instanceof Error && error.message.startsWith("Unable to parse tool parameter JSON")) return error;
+  } else if (error instanceof ToolJsonParseError) return error;
   const mapped = toProviderError(error);
   return droppedReply(mapped.message, mapped.said);
 }
 
 function toProviderError(error: unknown): ProviderError {
   if (error instanceof ProviderError) return error;
-  // Most specific first: rate limits and server errors are worth retrying, bad requests and auth are not.
-  if (error instanceof Anthropic.RateLimitError) return new ProviderError("rate limited by provider", true, 429);
-  if (error instanceof Anthropic.AuthenticationError) return new ProviderError("invalid provider API key", false, 401);
-  if (error instanceof Anthropic.PermissionDeniedError) return deniedError(error.type, saidIn(error));
-  if (error instanceof Anthropic.InternalServerError) return new ProviderError("provider error", true, error.status);
-  if (error instanceof Anthropic.APIConnectionTimeoutError) return new ProviderError("provider timed out", true);
-  if (error instanceof Anthropic.APIConnectionError) return new ProviderError("could not reach provider", true);
-  if (error instanceof Anthropic.APIUserAbortError) return new ProviderError("request aborted", false);
-  if (error instanceof Anthropic.APIError) {
+  if (error instanceof AbortRequestError || (error instanceof Error && error.name === "AbortError"))
+    return new ProviderError("request aborted", false);
+  if (error instanceof AnthropicApiError) {
     const status = error.status;
     const said = saidIn(error);
+    // Most specific first: rate limits and server errors are worth retrying, bad requests and auth are not.
+    if (status === 429) return new ProviderError("rate limited by provider", true, 429);
+    if (status === 401) return new ProviderError("invalid provider API key", false, 401);
+    if (status === 403) return deniedError(error.type, said);
+    if (status !== undefined && status >= 500) return new ProviderError("provider error", true, status);
     // Failed mid-stream with no words: the request was taken, so nothing says it was refused.
     if (status === undefined && !said && !error.type) return new ProviderError("provider error", true);
     const what = [status ?? "?", error.type].filter(Boolean).join(" ");
@@ -501,7 +787,7 @@ function toProviderError(error: unknown): ProviderError {
     );
   }
   // With eager input streaming a tool input can arrive as unparseable JSON: retrying the turn is the fix.
-  if (error instanceof Anthropic.AnthropicError || error instanceof SyntaxError) {
+  if (error instanceof SyntaxError) {
     return new ProviderError(`could not read the model's reply: ${error.message}`, true);
   }
   return new ProviderError(error instanceof Error ? error.message : String(error), false);

@@ -1642,13 +1642,18 @@ async function sessionFor(
   // A routine is bound (its turns keep the lean system text, skills and the event log); a firing resumes the last
   // firing's session while it holds less than `ROUTINE_SESSION_CAP`, else binds a new one: resuming without a cap made
   // one routine re-read 200k+ tokens a call (doug-0068 addenda 2026-12-05 and 2026-12-06).
-  const piece =
-    agent.cliSession === true && kind !== "model" ? await pieceOf(db, run, conversation, options.triggerMeta) : null;
+  const wantsCli = agent.cliSession === true && kind !== "model";
+  const [piece, openEarly] = wantsCli
+    ? await Promise.all([
+        pieceOf(db, run, conversation, options.triggerMeta),
+        !options.fresh && !run.background ? workingsOpenInRun(db, run, agent) : Promise.resolve<boolean | null>(null),
+      ])
+    : [null, null];
   const firing = routineFiringSession(piece);
   const bound = piece !== null && (firing || (!options.fresh && !run.background));
   // A run that can't read the agent's private workings never resumes a session that did, nor the other way round
   // (docs/adr/doug-0201-agents-answer-the-whole-team.md §3): the two keep a session each in the conversation.
-  const open = !bound || (await workingsOpenInRun(db, run, agent));
+  const open = !bound || (openEarly !== null ? openEarly : await workingsOpenInRun(db, run, agent));
   const bindingId = (id: string) => (open ? id : withheldConversation(id));
   const key = { orgId: run.orgId, agentId: agent.id, conversation: bindingId(piece?.id ?? conversation), brain: kind };
   if (bound) {
@@ -1724,14 +1729,15 @@ async function sessionFor(
       binding.machineId === machineId &&
       (binding.accountId ?? null) === accountId &&
       binding.state === "live";
-    const [boundRow] = await Promise.all([
+    const [boundRow, , used] = await Promise.all([
       keepLive
         ? Promise.resolve(binding)
         : bindSession(db, key, { sessionId, machineId, accountId, delivered: binding?.delivered }, now),
       db.update(schema.agentRuns).set({ brainSessionId: sessionId }).where(eq(schema.agentRuns.id, run.id)),
+      binding && binding.delivered === null ? sessionUsed(db, run, kind, sessionId) : Promise.resolve(false),
     ]);
     seedRunReadMemo(`cliBinding:${run.orgId}:${agent.id}:${sessionId}`, boundRow);
-    const resume = binding ? binding.delivered !== null || (await sessionUsed(db, run, kind, sessionId)) : false;
+    const resume = binding ? binding.delivered !== null || used : false;
     if (!resume) recordSessionStart(kind, startReason, { agentId: agent.id, sessionId });
     return {
       id: sessionId,
@@ -1829,8 +1835,10 @@ async function sessionFor(
     }
   }
   const sessionId = id ?? brainSessionId(agent.id, `${conversation}:${run.id}`, kind);
-  await db.update(schema.agentRuns).set({ brainSessionId: sessionId }).where(eq(schema.agentRuns.id, run.id));
-  const resume = id ? await sessionUsed(db, run, kind, sessionId) : false;
+  const [, resume] = await Promise.all([
+    db.update(schema.agentRuns).set({ brainSessionId: sessionId }).where(eq(schema.agentRuns.id, run.id)),
+    id ? sessionUsed(db, run, kind, sessionId) : Promise.resolve(false),
+  ]);
   if (!resume) {
     if (id) startReason = "missing-session";
     recordSessionStart(kind, startReason, { agentId: agent.id, sessionId });
@@ -1924,27 +1932,60 @@ export async function resolveBrain(
     mayResumeWith?: (references: SessionReferences) => Promise<boolean>;
   } = {},
 ): Promise<BrainPlan> {
-  const mission: MissionTurn | null = await missionTurnFor(deps.db, run).catch(() => null);
-  // The right hand: the AI of the person whose DM this is, else the workspace's; on a plan, its computer and owner.
-  const person = await rightHandPerson(deps.db, given, run);
-  const thinker = options.thinker ?? (await thinkingAgent(deps.db, given, person));
-  // A routine's or handoff's own AI thinks for its run, in place of the agent's brain (docs/adr/doug-0085-routine-brain.md, docs/adr/doug-0171-surgical-plan-control.md).
-  const agent = options.thinker ? thinker : await withRoutineBrain(deps.db, thinker, run);
+  const rightHand = isRightHand(given);
+  const directRoutine = !options.thinker && !rightHand;
+  const [mission, person, origin, guardrails, earlyAgent] = await Promise.all([
+    missionTurnFor(deps.db, run).catch(() => null),
+    // The right hand: the AI of the person whose DM this is, else the workspace's; on a plan, its computer and owner.
+    rightHandPerson(deps.db, given, run),
+    runOriginOf(deps.db, run).catch(() => "chat" as AccountRunOrigin),
+    getGuardrailsConfig(deps.db, (options.thinker ?? given).orgId).catch(() => DEFAULT_GUARDRAILS),
+    // For non-right-hand agents, `thinkingAgent` is a no-op so `withRoutineBrain` can overlap with Wave 1.
+    directRoutine ? withRoutineBrain(deps.db, given, run) : Promise.resolve(null),
+  ]);
+  const { aiSources } = guardrails;
+  let thinker: Agent;
+  let agent: Agent;
+  let waits: boolean;
+  if (options.thinker) {
+    thinker = options.thinker;
+    agent = options.thinker;
+    waits = await waitsForItsPlan(deps.db, run, origin);
+  } else if (earlyAgent !== null) {
+    thinker = given;
+    agent = earlyAgent;
+    waits = await waitsForItsPlan(deps.db, run, origin);
+  } else {
+    const [resolvedThinker, resolvedWaits] = await Promise.all([
+      thinkingAgent(deps.db, given, person),
+      waitsForItsPlan(deps.db, run, origin),
+    ]);
+    thinker = resolvedThinker;
+    waits = resolvedWaits;
+    // A routine's or handoff's own AI thinks for its run, in place of the agent's brain (docs/adr/doug-0085-routine-brain.md, docs/adr/doug-0171-surgical-plan-control.md).
+    agent = await withRoutineBrain(deps.db, thinker, run);
+  }
   const contextOverridden = agent !== thinker;
-  const origin = await runOriginOf(deps.db, run).catch(() => "chat" as AccountRunOrigin);
-  const waits = await waitsForItsPlan(deps.db, run, origin);
   const chain = readAgentBrainChain(agent.brainChain);
   const pinned = Boolean(agent.brainAccountPinned || chain?.mode === "pinned");
   let kind = brainFor(agent, run, mission);
   const fallbackMode = effectiveFallbackMode(agent);
   const nowMs = (options.now ?? new Date()).getTime();
   const base = mission ? { missionId: mission.missionId } : {};
-  const { aiSources } = await getGuardrailsConfig(deps.db, agent.orgId).catch(() => DEFAULT_GUARDRAILS);
   let customSlotKey: string | undefined;
 
   if (kind === "model") {
     const effort = brainEffortFor(agent, kind);
-    const primaryBlocked = await apiModelBlockedReason(deps.db, agent.orgId, agent.model, aiSources, onHouseAi(agent));
+    const checkCustomCred =
+      fallbackMode === "custom" && !mission && !options.thinker && !isAutoModel(agent.model) && Boolean(deps.gateway);
+    const [primaryBlocked, hasCred] = await Promise.all([
+      apiModelBlockedReason(deps.db, agent.orgId, agent.model, aiSources, onHouseAi(agent)),
+      checkCustomCred && deps.gateway
+        ? deps.gateway
+            .hasModelCredential({ orgId: agent.orgId, model: agent.model, credentialId: agent.credentialId })
+            .catch(() => false)
+        : Promise.resolve(true),
+    ]);
     if (
       fallbackMode === "custom" &&
       !mission &&
@@ -1954,12 +1995,7 @@ export async function resolveBrain(
       const held = !isAutoModel(agent.model)
         ? providerFailureHeld(apiFailureKey(agent.orgId, agent.credentialId, agent.model), nowMs) !== null
         : false;
-      const missingCred =
-        !isAutoModel(agent.model) && deps.gateway
-          ? !(await deps.gateway
-              .hasModelCredential({ orgId: agent.orgId, model: agent.model, credentialId: agent.credentialId })
-              .catch(() => false))
-          : false;
+      const missingCred = checkCustomCred ? !hasCred : false;
       if (primaryBlocked !== null || held || missingCred) {
         const slots = await loadAgentFallbacks(deps.db, agent.orgId, agent.id);
         const chosen = slots.length
@@ -2020,21 +2056,23 @@ export async function resolveBrain(
   }
   let model = brainModelFor(kind, agent, mission);
   let targetMachineId = mission?.session?.machineId ?? agent.machineId ?? null;
-  const status =
-    targetMachineId && deps.machines ? await deps.machines.status(targetMachineId).catch(() => null) : null;
-  let account = await brainAccountFor(deps.db, agent, kind, targetMachineId, waits);
-  if (
+  const wantsPrimary =
     !mission &&
     !contextOverridden &&
-    targetMachineId &&
+    Boolean(targetMachineId) &&
     !pinned &&
     chain?.mode === "queue" &&
-    chain.followPrimary &&
-    agent.ownerUserId
-  ) {
-    const primary = await primaryQueueAccount(deps.db, agent.orgId, agent.ownerUserId, targetMachineId).catch(
-      () => undefined,
-    );
+    Boolean(chain.followPrimary) &&
+    Boolean(agent.ownerUserId);
+  const [status, initialAccount, primary] = await Promise.all([
+    targetMachineId && deps.machines ? deps.machines.status(targetMachineId).catch(() => null) : Promise.resolve(null),
+    brainAccountFor(deps.db, agent, kind, targetMachineId, waits),
+    wantsPrimary && targetMachineId && agent.ownerUserId
+      ? primaryQueueAccount(deps.db, agent.orgId, agent.ownerUserId, targetMachineId).catch(() => undefined)
+      : Promise.resolve(undefined),
+  ]);
+  let account = initialAccount;
+  if (wantsPrimary && targetMachineId) {
     const rightHandAllowed =
       !isRightHand(agent) ||
       (primary !== undefined &&
@@ -2069,13 +2107,19 @@ export async function resolveBrain(
     kind = instead.kind;
     account = instead.account;
   }
-  const accountState = targetMachineId
-    ? await storedPlanAccountState(deps.db, agent.orgId, targetMachineId, kind, account?.id).catch(() => ({
-        usage: null,
-        accountRole: "queue",
-        policy: null,
-      }))
-    : { usage: null, accountRole: "queue", policy: null };
+  const [accountState, rhRefusal, thinksForPlan] = await Promise.all([
+    targetMachineId
+      ? storedPlanAccountState(deps.db, agent.orgId, targetMachineId, kind, account?.id).catch(() => ({
+          usage: null,
+          accountRole: "queue",
+          policy: null,
+        }))
+      : Promise.resolve({ usage: null, accountRole: "queue", policy: null }),
+    isRightHand(agent) && agent.brainAccountId
+      ? rightHandPlanRefusal(deps.db, agent, run, status)
+      : Promise.resolve(null),
+    targetMachineId && deps.machines ? planThinksFor(deps.db, agent, targetMachineId, account) : Promise.resolve(true),
+  ]);
   let usage = deps.machines || accountState.policy || accountState.accountRole !== "queue" ? accountState.usage : null;
   // A plan's model kept while another account thinks (or none): what that one runs instead, so no turn asks a
   // provider for a model it doesn't have.
@@ -2108,7 +2152,7 @@ export async function resolveBrain(
   const computerSourceBlocked = aiSourceBlockedReason(aiSources, freeComputer ? "free_model" : "subscription");
   let unavailable: BrainUnavailability | null =
     (computerSourceBlocked ? aiSourceUnavailability(computerSourceBlocked) : null) ??
-    (isRightHand(agent) && agent.brainAccountId ? await rightHandPlanRefusal(deps.db, agent, run, status) : null) ??
+    rhRefusal ??
     policyBlock ??
     (targetMachineId && !deps.machines
       ? null
@@ -2118,7 +2162,7 @@ export async function resolveBrain(
           status,
           nowMs,
           account,
-          targetMachineId ? await planThinksFor(deps.db, agent, targetMachineId, account) : true,
+          thinksForPlan,
           usage,
           // "Automático" runs another model where the one it maps to is held (`autoPlanModel`).
           checkedModel,
@@ -2211,27 +2255,27 @@ export async function resolveBrain(
     chain.apiFallback?.model
   ) {
     const fb = chain.apiFallback;
-    const fbBlocked = await apiModelBlockedReason(deps.db, agent.orgId, fb.model, aiSources);
-    if (fbBlocked === "paid_api_blocked") {
-      paidApiFallbackBlocked = true;
-    } else if (!fbBlocked) {
-      const ready = deps.gateway
-        ? await deps.gateway
+    const [fbBlocked, ready] = await Promise.all([
+      apiModelBlockedReason(deps.db, agent.orgId, fb.model, aiSources),
+      deps.gateway
+        ? deps.gateway
             .hasModelCredential({
               orgId: agent.orgId,
               model: fb.model,
               credentialId: fb.credentialId ?? agent.credentialId ?? null,
             })
             .catch(() => false)
-        : true;
-      if (ready) {
-        return {
-          kind: "model",
-          model: fb.model,
-          ...(fb.credentialId !== undefined ? { credentialId: fb.credentialId } : {}),
-          ...base,
-        };
-      }
+        : Promise.resolve(true),
+    ]);
+    if (fbBlocked === "paid_api_blocked") {
+      paidApiFallbackBlocked = true;
+    } else if (!fbBlocked && ready) {
+      return {
+        kind: "model",
+        model: fb.model,
+        ...(fb.credentialId !== undefined ? { credentialId: fb.credentialId } : {}),
+        ...base,
+      };
     }
   }
   if (

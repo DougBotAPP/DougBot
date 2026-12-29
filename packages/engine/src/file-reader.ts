@@ -2,6 +2,7 @@ import { inflateSync } from "node:zlib";
 import { PDF_MEDIA_TYPE, type ToolImage } from "@dougbot/providers";
 import { MODEL_IMAGE_BYTES, sniffModelImage } from "./avatars";
 import { decodeXmlEntities, formatBytes, tableToCsv, textOfBytes } from "./format";
+import { imageSize } from "./image-size";
 import { inflateZipEntry, listZip, type ZipListing } from "./zip";
 
 /**
@@ -117,6 +118,83 @@ export function pdfPages(bytes: Uint8Array): number {
 /** What the AI is told of a file past `MODEL_FILE_READ_BYTES`, read by its name and type alone. */
 export const tooBigToReadNote = (name: string, contentType: string, size: number) =>
   `It is a file of ${formatBytes(size)} (${extensionOf(name) ? `.${extensionOf(name)}, ` : ""}${contentType}), too big to open here. Tell the person exactly that. ${WITH_COMPUTER}`;
+
+/** Longest edge kept for vision model turns (matches provider server-side downscale caps). */
+export const MODEL_IMAGE_MAX_EDGE = 1568;
+/** Images at or below this byte size and within `MODEL_IMAGE_MAX_EDGE` pass through unchanged. */
+export const MODEL_IMAGE_RESIZE_BYTES = 300 * 1024;
+/** Maximum decoded pixel budget to prevent decompression bombs. */
+const MODEL_IMAGE_MAX_PIXELS = 50_000_000;
+
+/**
+ * Prepares a raster image for a vision model turn: preserves small crisp images and GIFs untouched, and downscales
+ * oversized PNG/JPEG/WebP images (`> 1,568 px` or `> 300 KB`, including `> 3.5 MB` smartphone photos) via native
+ * `Bun.Image` before base64 encoding. Fails open to raw bytes when within `maxBytes`, or returns `null` if the file
+ * is not a model-readable image or still exceeds `maxBytes`.
+ */
+export async function prepareModelImage(
+  bytes: Uint8Array,
+  options: { maxBytes?: number; maxEdge?: number; resizeBytes?: number } = {},
+): Promise<ToolImage | null> {
+  const mediaType = sniffModelImage(bytes);
+  if (!mediaType) return null;
+  const maxBytes = options.maxBytes ?? MODEL_IMAGE_BYTES;
+  const maxEdge = options.maxEdge ?? MODEL_IMAGE_MAX_EDGE;
+  const resizeBytes = options.resizeBytes ?? MODEL_IMAGE_RESIZE_BYTES;
+  // Preserve GIF untouched so animated frames stay intact.
+  if (mediaType === "image/gif") {
+    return bytes.byteLength <= maxBytes ? { mediaType, data: Buffer.from(bytes).toString("base64") } : null;
+  }
+  const dims = imageSize(bytes);
+  if (bytes.byteLength <= resizeBytes && (!dims || (dims.width <= maxEdge && dims.height <= maxEdge))) {
+    return bytes.byteLength <= maxBytes ? { mediaType, data: Buffer.from(bytes).toString("base64") } : null;
+  }
+  try {
+    const img = new Bun.Image(bytes, { maxPixels: MODEL_IMAGE_MAX_PIXELS });
+    const meta = dims ?? (await img.metadata());
+    const needsResize = Boolean(meta.width && meta.height && (meta.width > maxEdge || meta.height > maxEdge));
+    const pipeline = needsResize ? img.resize(maxEdge, maxEdge, { fit: "inside", withoutEnlargement: true }) : img;
+    const isJpeg = mediaType === "image/jpeg";
+    let encoded = isJpeg ? await pipeline.jpeg({ quality: 82 }).bytes() : await pipeline.webp({ quality: 82 }).bytes();
+    let outType: "image/jpeg" | "image/webp" = isJpeg ? "image/jpeg" : "image/webp";
+    if (encoded.byteLength > maxBytes) {
+      const fallbackEdge = Math.min(maxEdge, 1280);
+      encoded = await new Bun.Image(bytes, { maxPixels: MODEL_IMAGE_MAX_PIXELS })
+        .resize(fallbackEdge, fallbackEdge, { fit: "inside", withoutEnlargement: true })
+        .jpeg({ quality: 72 })
+        .bytes();
+      outType = "image/jpeg";
+    }
+    if (encoded.byteLength <= maxBytes && (bytes.byteLength > maxBytes || encoded.byteLength < bytes.byteLength)) {
+      return { mediaType: outType, data: Buffer.from(encoded).toString("base64") };
+    }
+  } catch {
+    // Fail-open to raw bytes below if within `maxBytes`.
+  }
+  return bytes.byteLength <= maxBytes ? { mediaType, data: Buffer.from(bytes).toString("base64") } : null;
+}
+
+/** Async version of `readForModel` that downscales large raster images before base64 encoding. */
+export async function readForModelAsync(file: {
+  name: string;
+  contentType: string;
+  bytes: Uint8Array;
+}): Promise<ModelFile> {
+  if (sniffModelImage(file.bytes)) {
+    const prepared = await prepareModelImage(file.bytes);
+    if (prepared) {
+      return {
+        images: [prepared],
+        note: "It is a picture: shown to you with this result.",
+      };
+    }
+    const size = formatBytes(file.bytes.byteLength);
+    return {
+      note: `It is a picture of ${size}, past the ${formatBytes(MODEL_IMAGE_BYTES)} an AI is shown at once, so it can't be shown to you here. Tell the person exactly that: a screenshot or a smaller copy of it would go through. ${WITH_COMPUTER}`,
+    };
+  }
+  return readForModel(file);
+}
 
 /** What `readForModel` makes of one file's bytes (an audio file's words are the caller's). */
 export function readForModel(file: { name: string; contentType: string; bytes: Uint8Array }): ModelFile {

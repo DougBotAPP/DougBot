@@ -1,5 +1,3 @@
-import OpenAI from "openai";
-import type { ChatCompletionCreateParamsStreaming } from "openai/resources/chat/completions";
 import {
   isCustomModel,
   type ModelInfo,
@@ -9,7 +7,8 @@ import {
   type TokenPrices,
   usdToNanoUsd,
 } from "./catalog";
-import { brokenOff, cachesAtBreakpoints, openAIError, saidIn } from "./openai";
+import { cachesAtBreakpoints } from "./openai";
+import { sseData } from "./sse";
 import { estimatedUsage, initialUsage } from "./stream-usage";
 import {
   type ContentBlock,
@@ -23,9 +22,13 @@ import {
   type ModelUsage,
   ProviderError,
   type StopReason,
+  shortSaid,
   stableToolsFirst,
   withoutImages,
 } from "./types";
+
+/** Never stall failover behind a long `Retry-After` sleep (429/529/503): let the engine fail over immediately. */
+const MAX_RETRY_SLEEP_MS = 1_500;
 
 /**
  * OpenRouter (ADR 0087): one key for many makers' models, over OpenAI's Chat Completions. Its models come from its
@@ -486,14 +489,133 @@ function nearestEffort(wanted: string, supported: readonly string[]): string | u
   return best;
 }
 
+class ChatApiError extends Error {
+  constructor(
+    public readonly status: number | undefined,
+    public readonly code: string | number | undefined,
+    public readonly rawMessage: string | undefined,
+    public readonly said: string | undefined,
+  ) {
+    super(rawMessage ?? "provider error");
+    this.name = "ChatApiError";
+  }
+}
+
+class ChatAbortError extends Error {
+  constructor() {
+    super("request aborted");
+    this.name = "ChatAbortError";
+  }
+}
+
+function upstreamWords(raw: unknown): string {
+  if (typeof raw !== "string") return "";
+  if (!/^\s*[{[<]/.test(raw)) return raw;
+  try {
+    const body = JSON.parse(raw) as { message?: unknown; error?: { message?: unknown } } | null;
+    const message = body?.error?.message ?? body?.message;
+    return typeof message === "string" ? message : "";
+  } catch {
+    return "";
+  }
+}
+
+function saidFromPayload(errObj: Raw | null): string | undefined {
+  if (!errObj) return undefined;
+  const upstream = upstreamWords(obj(errObj.metadata)?.raw);
+  return shortSaid(upstream || (typeof errObj.message === "string" ? errObj.message : "")) || undefined;
+}
+
+function parseRetryAfterMs(headers: Headers): number | null {
+  const ms = headers.get("retry-after-ms");
+  if (ms !== null) {
+    const parsed = Number.parseFloat(ms);
+    if (Number.isFinite(parsed) && parsed >= 0) return parsed;
+  }
+  const raw = headers.get("retry-after")?.trim();
+  if (!raw) return null;
+  if (/^\d+(?:\.\d+)?$/.test(raw)) return Number.parseFloat(raw) * 1000;
+  const dateMs = Date.parse(raw);
+  return Number.isFinite(dateMs) ? Math.max(0, dateMs - Date.now()) : null;
+}
+
+function sleepAbortable(ms: number, signal?: AbortSignal): Promise<void> {
+  if (ms <= 0) return Promise.resolve();
+  if (signal?.aborted) return Promise.reject(new ChatAbortError());
+  return new Promise((resolve, reject) => {
+    const onAbort = () => {
+      clearTimeout(timer);
+      reject(new ChatAbortError());
+    };
+    const timer = setTimeout(() => {
+      signal?.removeEventListener("abort", onAbort);
+      resolve();
+    }, ms);
+    signal?.addEventListener("abort", onAbort, { once: true });
+  });
+}
+
+async function fetchChat(http: typeof fetch, url: string, init: RequestInit, maxRetries: number): Promise<Response> {
+  for (let attempt = 0; ; attempt++) {
+    let res: Response;
+    try {
+      res = await http(url, init);
+    } catch (error) {
+      if (
+        init.signal?.aborted ||
+        error instanceof ChatAbortError ||
+        (error instanceof Error && error.name === "AbortError")
+      ) {
+        throw new ChatAbortError();
+      }
+      if (attempt < maxRetries) {
+        await sleepAbortable(Math.min(250 * 2 ** attempt, 1_000), init.signal ?? undefined);
+        continue;
+      }
+      const timedOut = error instanceof Error && (error.name === "TimeoutError" || /timed?\s*out/i.test(error.message));
+      throw new ProviderError(timedOut ? "provider timed out" : "could not reach provider", true);
+    }
+    if (res.ok) return res;
+    const retryableStatus = res.status === 408 || res.status === 409 || res.status === 429 || res.status >= 500;
+    if (attempt < maxRetries && retryableStatus) {
+      const retryAfterMs = parseRetryAfterMs(res.headers);
+      if (retryAfterMs === null || retryAfterMs <= MAX_RETRY_SLEEP_MS) {
+        await res.body?.cancel().catch(() => {});
+        const delay = retryAfterMs !== null ? retryAfterMs : Math.min(250 * 2 ** attempt, 1_000);
+        await sleepAbortable(delay, init.signal ?? undefined);
+        continue;
+      }
+    }
+    return res;
+  }
+}
+
+async function chatHttpFailure(res: Response): Promise<ChatApiError> {
+  const text = await res.text().catch(() => "");
+  let parsed: Raw | null = null;
+  if (text) {
+    try {
+      parsed = obj(JSON.parse(text));
+    } catch {
+      parsed = null;
+    }
+  }
+  const errObj = obj(parsed?.error) ?? parsed;
+  const code = typeof errObj?.code === "string" || typeof errObj?.code === "number" ? errObj.code : undefined;
+  const rawMessage = typeof errObj?.message === "string" ? errObj.message : text ? text.slice(0, 300) : undefined;
+  const said = saidFromPayload(errObj);
+  return new ChatApiError(res.status, code, rawMessage, said);
+}
+
 /**
  * What a compatible endpoint's 400 says about the effort it refused, when it says. Mistral, for one, has no `medium`:
  * `reasoning_effort 'medium' is not supported for this model; supported values: ['none', 'low', 'high', 'xhigh', 'max']`.
  */
 function effortRefusal(error: unknown): { wanted: string; supported: string[] } | undefined {
-  if (!(error instanceof OpenAI.APIError) || error.status !== 400) return undefined;
-  const wanted = /reasoning_effort\s+['"]?([a-z]+)['"]?\s+is not supported/i.exec(error.message)?.[1];
-  const listed = /supported values?:\s*\[?([^\]\n]+?)\]?\s*$/im.exec(error.message)?.[1];
+  if (!(error instanceof ChatApiError) || error.status !== 400) return undefined;
+  const msg = error.rawMessage ?? error.message;
+  const wanted = /reasoning_effort\s+['"]?([a-z]+)['"]?\s+is not supported/i.exec(msg)?.[1];
+  const listed = /supported values?:\s*\[?([^\]\n]+?)\]?\s*$/im.exec(msg)?.[1];
   if (!wanted || !listed) return undefined;
   const supported = listed
     .split(",")
@@ -565,17 +687,26 @@ function toBody(request: ModelRequest, compatible: boolean, id?: string, session
   };
 }
 
-/** Streamed `reasoning_details`, merged by `index`: text pieces joined, the signature and ids kept as they come. */
-function mergeDetail(into: Raw[], d: Raw) {
-  const at = typeof d.index === "number" ? into.find((x) => x.index === d.index && x.type === d.type) : undefined;
+/** Streamed `reasoning_details`, merged by `index` in O(1) via `byKey`: returns delta char count without `JSON.stringify`. */
+function mergeDetail(into: Raw[], byKey: Map<string, Raw>, d: Raw): number {
+  let chars = 0;
+  const key = typeof d.index === "number" ? `${typeof d.type === "string" ? d.type : ""}:${d.index}` : undefined;
+  const at = key !== undefined ? byKey.get(key) : undefined;
   if (!at) {
-    into.push({ ...d });
-    return;
+    const copy: Raw = { ...d };
+    into.push(copy);
+    if (key !== undefined) byKey.set(key, copy);
+    for (const v of Object.values(d)) {
+      if (typeof v === "string") chars += v.length;
+    }
+    return chars || 16;
   }
   for (const [k, v] of Object.entries(d)) {
     if (v === null || v === undefined || v === "") continue;
+    if (typeof v === "string") chars += v.length;
     at[k] = (k === "text" || k === "summary" || k === "data") && typeof at[k] === "string" ? `${at[k]}${v}` : v;
   }
+  return chars;
 }
 
 function usageOf(u: Usage): ModelUsage {
@@ -609,31 +740,50 @@ function statusError(status: number | undefined, said = ""): ProviderError {
 }
 
 function routerError(error: unknown, compatible: boolean): ProviderError {
-  if (error instanceof OpenAI.APIConnectionError || error instanceof OpenAI.APIUserAbortError)
-    return openAIError(error);
-  if (error instanceof OpenAI.APIError) {
-    const status = error.status ?? (Number(error.code) || undefined);
-    const said = saidIn(error);
+  if (error instanceof ProviderError) return error;
+  if (error instanceof ChatAbortError || (error instanceof Error && error.name === "AbortError"))
+    return new ProviderError("request aborted", false);
+  if (error instanceof ChatApiError) {
+    if (error.code === "insufficient_quota") {
+      const why = `no prepaid credit left at the provider (429 insufficient_quota)${error.said ? `: ${error.said}` : ""}`;
+      return new ProviderError(why, false, error.status ?? 429, undefined, error.said);
+    }
+    const status = error.status ?? (typeof error.code === "number" ? error.code : Number(error.code) || undefined);
+    if (status === undefined) {
+      if (error.code === "rate_limit_exceeded") return new ProviderError("rate limited by provider", true, 429);
+      if (error.code === "invalid_api_key") return new ProviderError("invalid provider API key", false, 401);
+      if (error.code === "server_error") return new ProviderError("provider error", true);
+    }
     // A workspace's own endpoint: its admin reads the server's words to fix it (a model name, a missing feature).
-    if (compatible && error.message) {
+    if (compatible && error.rawMessage) {
       const mapped = statusError(status);
       return new ProviderError(
-        `${mapped.message}: ${error.message.slice(0, 300)}`,
+        `${mapped.message}: ${error.rawMessage.slice(0, 300)}`,
         mapped.retryable,
         mapped.status,
         undefined,
-        said,
+        error.said,
       );
     }
-    const mapped = statusError(status, said);
-    mapped.said = said;
+    const mapped = statusError(status, error.said);
+    mapped.said = error.said;
     return mapped;
   }
-  return openAIError(error);
+  if (error instanceof SyntaxError) {
+    return new ProviderError(`could not read the model's reply: ${error.message}`, true);
+  }
+  return new ProviderError(error instanceof Error ? error.message : String(error), false);
+}
+
+function chatBrokenOff(error: unknown, mapped: ProviderError): ProviderError {
+  if (error instanceof ProviderError || error instanceof ChatAbortError) return mapped;
+  if (mapped.status !== undefined) return mapped;
+  const code = error instanceof ChatApiError ? error.code : undefined;
+  return code && code !== "server_error" ? mapped : droppedReply(mapped.message, mapped.said);
 }
 
 /**
- * OpenRouter over Chat Completions, streaming, through the OpenAI SDK.
+ * OpenRouter over Chat Completions, streaming directly via `fetch` + `sseData` (no per-call SDK client overhead).
  *
  * - System blocks as one system message; tool calls and results as `tool_calls` and `tool` messages; tools (the
  *   stable ones first, each part by name) sent on every call. Claude's ids get cache breakpoints (its system blocks
@@ -661,9 +811,11 @@ export function createOpenRouterProvider(
   } = {},
 ): ModelProvider {
   const compatible = options.compatible;
+  const maxRetries = Math.max(0, options.maxRetries ?? 0);
   return {
     id: compatible?.id ?? "openrouter",
     async stream(input, { apiKey, endpoint, session, onDelta, onReasoning, onOutput }): Promise<ModelResult> {
+      const httpFetch = options.fetch ?? globalThis.fetch;
       const request = laidOut(input);
       // OpenRouter's calls on a key that names its own address: DougBot's wallet relay serving the navigator
       // (docs/adr/doug-0135-doug-wallet.md §8.5), which answers in OpenRouter's own shape, its cost included.
@@ -672,6 +824,14 @@ export function createOpenRouterProvider(
       // model (docs/adr/doug-0135-doug-wallet.md, addendum 2026-12-11), in that provider's own shape. A workspace's own
       // endpoint names the address it was made with, so nothing changes there.
       const keyBase = compatible && endpoint?.style === "openai" ? endpoint.baseURL : undefined;
+      const base = (keyBase ?? compatible?.baseURL ?? relayed ?? OPENROUTER_API).replace(/\/+$/, "");
+      const url = `${base}/chat/completions`;
+      const headers: Record<string, string> = {
+        "content-type": "application/json",
+        accept: "text/event-stream",
+        authorization: `Bearer ${apiKey}`,
+        ...(compatible ? {} : ATTRIBUTION),
+      };
       const partial = initialUsage();
       let model = request.model;
       let usage: Usage | undefined;
@@ -679,16 +839,10 @@ export function createOpenRouterProvider(
       let text = "";
       const calls: { id: string; name: string; args: string }[] = [];
       const details: Raw[] = [];
+      const detailByKey = new Map<string, Raw>();
       /** The server took the call and its reply is being read: what fails now broke the reply off. */
       let reading = false;
       try {
-        const client = new OpenAI({
-          apiKey,
-          baseURL: keyBase ?? compatible?.baseURL ?? relayed ?? OPENROUTER_API,
-          ...(compatible ? {} : { defaultHeaders: ATTRIBUTION }),
-          maxRetries: options.maxRetries ?? 2,
-          fetch: options.fetch,
-        });
         // An effort the endpoint refused before goes out already mapped, so only the first turn pays for learning it.
         const body = toBody(request, compatible !== undefined, compatible?.id, session) as unknown as Record<
           string,
@@ -701,13 +855,19 @@ export function createOpenRouterProvider(
           const near = nearestEffort(asked, support);
           if (near) body.reasoning_effort = near;
         }
-        const open = (payload: Record<string, unknown>) =>
-          client.chat.completions.create(payload as unknown as ChatCompletionCreateParamsStreaming, {
-            signal: request.signal,
-          });
-        let stream: Awaited<ReturnType<typeof open>>;
+        const open = async (payload: Record<string, unknown>) => {
+          const res = await fetchChat(
+            httpFetch,
+            url,
+            { method: "POST", headers, body: JSON.stringify(payload), signal: request.signal },
+            maxRetries,
+          );
+          if (!res.ok) throw await chatHttpFailure(res);
+          return res;
+        };
+        let res: Response;
         try {
-          stream = await open(body);
+          res = await open(body);
         } catch (error) {
           // A 400 comes before any stream: nothing was said yet, so the nearest effort it does take is worth one retry.
           const refused = supportKey ? effortRefusal(error) : undefined;
@@ -715,11 +875,20 @@ export function createOpenRouterProvider(
           if (!refused || !near || !supportKey) throw error;
           effortSupport.set(supportKey, refused.supported);
           body.reasoning_effort = near;
-          stream = await open(body);
+          res = await open(body);
         }
+        if (!res.body) throw droppedReply("could not read the model's reply: empty response body");
         reading = true;
-        for await (const raw of stream) {
-          const chunk = raw as unknown as Chunk;
+        for await (const rawData of sseData(res.body)) {
+          if (rawData === "[DONE]") break;
+          const chunk = JSON.parse(rawData) as Chunk & { error?: Raw };
+          const streamErr = obj(chunk.error);
+          if (streamErr) {
+            const code =
+              typeof streamErr.code === "string" || typeof streamErr.code === "number" ? streamErr.code : undefined;
+            const rawMessage = typeof streamErr.message === "string" ? streamErr.message : undefined;
+            throw new ChatApiError(undefined, code, rawMessage, saidFromPayload(streamErr));
+          }
           if (typeof chunk.model === "string" && chunk.model) model = chunk.model;
           if (chunk.usage) usage = chunk.usage;
           const choice = chunk.choices?.[0];
@@ -767,8 +936,7 @@ export function createOpenRouterProvider(
           }
           for (const d of delta?.reasoning_details ?? []) {
             if (!obj(d)) continue;
-            mergeDetail(details, d);
-            partial.outputChars += JSON.stringify(d).length;
+            partial.outputChars += mergeDetail(details, detailByKey, d);
             if (!reasoningText) {
               const piece =
                 d.type === "reasoning.text" && typeof d.text === "string"
@@ -815,7 +983,7 @@ export function createOpenRouterProvider(
           : error instanceof ProviderError
             ? error
             : routerError(error, compatible !== undefined);
-        const mapped = reading && !request.signal?.aborted ? brokenOff(error, known) : known;
+        const mapped = reading && !request.signal?.aborted ? chatBrokenOff(error, known) : known;
         if (partial.outputChars > 0 || usage) mapped.partial = { ...partial, ...(usage ? usageOf(usage) : {}) };
         throw mapped;
       }

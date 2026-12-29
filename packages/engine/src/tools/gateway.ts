@@ -61,6 +61,7 @@ import {
   catalogEntryOf,
   catalogLineage,
   catalogToolNote,
+  type DataCatalog,
   getDataCatalog,
   maskCatalogResult,
   masksResults,
@@ -1262,8 +1263,11 @@ export function createToolGateway(deps: {
     ctx: ToolContext,
     pageTotals: boolean,
     recordKey?: RecordSelection,
+    dataCatalog?: DataCatalog,
   ): Promise<ToolOutput> {
-    const entry = tool.connectionId ? catalogEntryOf(await getDataCatalog(ctx.db, ctx.orgId), tool.connectionId) : null;
+    const entry = tool.connectionId
+      ? catalogEntryOf(dataCatalog ?? (await getDataCatalog(ctx.db, ctx.orgId)), tool.connectionId)
+      : null;
     // Thrown errors already have an envelope around just the connector's words.
     if (text !== undefined) {
       const frame = (value: string) => {
@@ -1336,14 +1340,22 @@ export function createToolGateway(deps: {
       approvalsGiven = 0,
       pageTotals = false,
       recordKey,
-    }: { approvalsGiven?: number; pageTotals?: boolean; recordKey?: RecordSelection } = {},
+      dataCatalog,
+      deferWrites,
+    }: {
+      approvalsGiven?: number;
+      pageTotals?: boolean;
+      recordKey?: RecordSelection;
+      dataCatalog?: DataCatalog;
+      deferWrites?: Promise<unknown>[];
+    } = {},
   ): Promise<ToolOutput> {
-    const output = await prepareResult(tool, await outputOf(tool, input, ctx), ctx, pageTotals, recordKey);
+    const output = await prepareResult(tool, await outputOf(tool, input, ctx), ctx, pageTotals, recordKey, dataCatalog);
     if (tool.connector) {
       const { orgId, agentId } = ctx;
       const errors = output.isError ? 1 : 0;
       const costNanoUsd = output.costNanoUsd;
-      await countToolCall(ctx.db, {
+      const count = countToolCall(ctx.db, {
         orgId,
         agentId,
         connector: tool.connector,
@@ -1352,6 +1364,8 @@ export function createToolGateway(deps: {
         approvalsGiven,
         costNanoUsd,
       });
+      if (deferWrites) deferWrites.push(count);
+      else await count;
     }
     return output;
   }
@@ -1846,6 +1860,7 @@ export function createToolGateway(deps: {
     const tool = listed.get(approval.tool);
     // Why the approved action can't run any more; null = it may.
     let auditInput = approval.params;
+    let dataCatalog: DataCatalog | undefined;
     const refusal = async (): Promise<string | ToolOutput | null> => {
       if (expected !== approval.actionHash) return "Approval does not match the action";
       if (!tool) {
@@ -1854,10 +1869,12 @@ export function createToolGateway(deps: {
       }
       if (!tool || tool.scope !== approval.scope || (tool.connectionId ?? null) !== approval.connectionId)
         return `The tool ${approval.tool} is no longer available (its connector was removed or changed since the approval): say so, and that once it's connected again, asking again runs it`;
-      const [keys, rules] = await Promise.all([
+      const [keys, rules, catalog] = await Promise.all([
         freshGrantedKeys(ctx.db, ctx.orgId, ctx.agentId),
         freshGuardrailsConfig(ctx.db, ctx.orgId),
+        getDataCatalog(ctx.db, ctx.orgId),
       ]);
+      dataCatalog = catalog;
       const access = accessWithNeeds(keys, tool);
       // The exact approved arguments are immutable. If they now require redaction, refuse the send.
       const dlp = rules.dlp;
@@ -1893,6 +1910,7 @@ export function createToolGateway(deps: {
     };
     let output: ToolOutput;
     let outside = false;
+    const postApprovedWrites: Promise<unknown>[] = [];
     const refused = await refusal();
     if (refused || !tool)
       output = typeof refused === "object" && refused ? refused : { content: refused ?? "Not allowed", isError: true };
@@ -1923,70 +1941,86 @@ export function createToolGateway(deps: {
         tool,
         approval.params,
         { ...ctx, toolUseId, approved: true, ...(approvedBy ? { approvedBy } : {}) },
-        { approvalsGiven: 1 },
+        { approvalsGiven: 1, dataCatalog, deferWrites: postApprovedWrites },
       );
       outside = readsOutsideText(tool, output);
       // Team actions (ADR 0064): what a person approved and went out is the team's too. Not of a person's own
       // connection: the record is told to anyone's run on the agent.
       if (isOutsideTool(tool, approval.params) && !output.isError && !tool.ownerUserId) {
-        await recordTeamAction(ctx.db, {
-          orgId: ctx.orgId,
-          agentId: ctx.agentId,
-          runId: ctx.runId || null,
-          channelId: approval.channelId,
-          source: "approval",
-          tool: tool.name,
-          summary: summarizeCall(tool, approval.params),
-          targets: callTargets(approval.params, output.data),
-        });
+        postApprovedWrites.push(
+          recordTeamAction(ctx.db, {
+            orgId: ctx.orgId,
+            agentId: ctx.agentId,
+            runId: ctx.runId || null,
+            channelId: approval.channelId,
+            source: "approval",
+            tool: tool.name,
+            summary: summarizeCall(tool, approval.params),
+            targets: callTargets(approval.params, output.data),
+          }),
+        );
       }
     }
-    await ctx.db
-      .update(approvals)
-      .set({
-        result: {
-          content: shown(output.shownContent ?? output.content),
-          isError: output.isError === true,
-          // Why it failed, so its card can say it in the reader's language.
-          ...(output.isError && typeof output.data?.code === "string" ? { code: output.data.code } : {}),
-        },
-      })
-      .where(sql`${approvals.id} = ${approval.id}`);
-    await recordToolRead(ctx, approval.tool, output, approval.params);
-    await addRunStep(ctx.db, { id: ctx.runId, orgId: ctx.orgId }, "tool_result", {
-      toolUseId,
-      name: approval.tool,
-      approvalId: approval.id,
-      ...resultStep(output),
-      ...(tool?.external ? { external: true } : {}),
-      ...(output.data || outside ? { data: { ...output.data, ...(outside ? { outside: true } : {}) } } : {}),
-    });
+    const approvedFinishWrites: Promise<unknown>[] = [
+      ...postApprovedWrites,
+      ctx.db
+        .update(approvals)
+        .set({
+          result: {
+            content: shown(output.shownContent ?? output.content),
+            isError: output.isError === true,
+            // Why it failed, so its card can say it in the reader's language.
+            ...(output.isError && typeof output.data?.code === "string" ? { code: output.data.code } : {}),
+          },
+        })
+        .where(sql`${approvals.id} = ${approval.id}`),
+      recordToolRead(ctx, approval.tool, output, approval.params).then(() =>
+        addRunStep(ctx.db, { id: ctx.runId, orgId: ctx.orgId }, "tool_result", {
+          toolUseId,
+          name: approval.tool,
+          approvalId: approval.id,
+          ...resultStep(output),
+          ...(tool?.external ? { external: true } : {}),
+          ...(output.data || outside ? { data: { ...output.data, ...(outside ? { outside: true } : {}) } } : {}),
+        }),
+      ),
+    ];
     // The audit: the approved action ran (or couldn't any more). Who approved it is the approval's row.
     if (tool) {
       const kind = toolKind(tool).kind;
       const outcome: AuditOutcome = refused ? "refused" : output.isError ? "failed" : "done";
       if (auditsCall(kind, tool, outcome)) {
-        await recordToolCall(ctx.db, {
-          orgId: ctx.orgId,
-          agentId: ctx.agentId,
-          runId: ctx.runId || null,
-          channelId: approval.channelId,
-          authority: await authorityOf(ctx).catch(() => null),
-          tool: tool.name,
-          kind,
-          connector: tool.connectorLabel ?? null,
-          title: auditInput === approval.params ? approval.title : callTitle(tool, auditInput),
-          input: auditInput,
-          refusal: typeof output.data?.refusal === "string" ? output.data.refusal : null,
-          outcome,
-          reason: outcome === "done" ? null : shown(output.shownContent ?? output.content),
-          approvalId: approval.id,
-          approvalRules: approval.ruleId ? [approval.ruleId] : null,
-          personalOf: tool.ownerUserId ?? null,
-          data: catalogLineage(catalogEntryOf(await getDataCatalog(ctx.db, ctx.orgId), tool.connectionId)),
-        });
+        const at = tool;
+        approvedFinishWrites.push(
+          (async () => {
+            const [auth, catalog] = await Promise.all([
+              authorityOf(ctx).catch(() => null),
+              dataCatalog ? Promise.resolve(dataCatalog) : getDataCatalog(ctx.db, ctx.orgId),
+            ]);
+            await recordToolCall(ctx.db, {
+              orgId: ctx.orgId,
+              agentId: ctx.agentId,
+              runId: ctx.runId || null,
+              channelId: approval.channelId,
+              authority: auth,
+              tool: at.name,
+              kind,
+              connector: at.connectorLabel ?? null,
+              title: auditInput === approval.params ? approval.title : callTitle(at, auditInput),
+              input: auditInput,
+              refusal: typeof output.data?.refusal === "string" ? output.data.refusal : null,
+              outcome,
+              reason: outcome === "done" ? null : shown(output.shownContent ?? output.content),
+              approvalId: approval.id,
+              approvalRules: approval.ruleId ? [approval.ruleId] : null,
+              personalOf: at.ownerUserId ?? null,
+              data: catalogLineage(catalogEntryOf(catalog, at.connectionId)),
+            });
+          })(),
+        );
       }
     }
+    await Promise.all(approvedFinishWrites);
     return output;
   }
 
@@ -2017,16 +2051,37 @@ export function createToolGateway(deps: {
         name === ON_DEMAND_FIND && ctx.loadedGroups != null
           ? searchListing(directoryQueries(requested.input))
           : undefined;
-      const [listed, authority] = await Promise.all([
+      const [listed, authority, freshKeys, guardrails, dataCatalog] = await Promise.all([
         nativeVoice
           ? personalAppTools(ctx)
           : full
             ? allTools(ctx, search)
             : toolsForNames(ctx, [target], requested.name),
         authorityOf(ctx),
+        freshGrantedKeys(ctx.db, ctx.orgId, ctx.agentId),
+        getGuardrailsConfig(ctx.db, ctx.orgId),
+        getDataCatalog(ctx.db, ctx.orgId),
       ]);
       let all = listed;
-      const level = await effectiveApprovalsLevel(ctx.db, ctx, authority);
+      const levelPromise = effectiveApprovalsLevel(ctx.db, ctx, authority);
+      levelPromise.catch(() => {});
+      let levelAwaited = false;
+      const readLevel = () => {
+        levelAwaited = true;
+        return levelPromise;
+      };
+      let toolCallStep: Promise<void> | null = null;
+      const ensureToolCallStep = () => {
+        const pending = toolCallStep;
+        toolCallStep = null;
+        return pending ?? Promise.resolve();
+      };
+      const postWrites: Promise<unknown>[] = [];
+      const flushPostWrites = async () => {
+        if (postWrites.length === 0) return;
+        const batch = postWrites.splice(0, postWrites.length);
+        await Promise.all(batch);
+      };
       // A directory (tools/directory.ts): `use_tool` runs the tool it names by that tool's own name, so everything
       // below (steps, policy, scope, schema, checks, approval) is that tool's; `find_tools` runs as is. Any tool goes
       // through any `use_tool`, a directory's own and one already listed too: a computer brain's harness may still
@@ -2129,7 +2184,7 @@ export function createToolGateway(deps: {
           : null;
       const detail = toolDetail(call.name, call.input);
       const command = toolCommand(call.name, call.input);
-      await record(ctx.db, step, "tool_call", {
+      toolCallStep = record(ctx.db, step, "tool_call", {
         toolUseId: call.toolUseId,
         name: call.name,
         input: call.input,
@@ -2143,6 +2198,7 @@ export function createToolGateway(deps: {
         ...(tool?.serviceIcon ? { serviceIcon: tool.serviceIcon } : {}),
         ...(tool?.ownerUserId ? { personal: true, personalOf: tool.ownerUserId } : {}),
       });
+      toolCallStep.catch(() => {});
       /** The rules ("Aprovar sempre") this call ran under instead of asking. */
       let approvedBy: string[] | null = null;
       /** The yes in words (`approval_grants`) this call ran under instead of asking. */
@@ -2172,27 +2228,25 @@ export function createToolGateway(deps: {
         const kind = toolKind(tool).kind;
         if (!auditsCall(kind, tool, outcome)) return Promise.resolve();
         const at = tool;
-        return getDataCatalog(ctx.db, ctx.orgId).then((catalog) =>
-          recordToolCall(ctx.db, {
-            orgId: ctx.orgId,
-            agentId: ctx.agentId,
-            runId: ctx.runId || null,
-            channelId: actionChannel || null,
-            authority,
-            tool: at.name,
-            kind,
-            connector: at.connectorLabel ?? null,
-            title: callTitle(at, auditedInput()),
-            input: auditedInput(),
-            outcome,
-            approvalRules: approvedBy,
-            approvalGrants: approvedByGrants,
-            unasked: unasked && outcome !== "refused",
-            personalOf: at.ownerUserId ?? null,
-            data: catalogLineage(catalogEntryOf(catalog, at.connectionId)),
-            ...extra,
-          }),
-        );
+        return recordToolCall(ctx.db, {
+          orgId: ctx.orgId,
+          agentId: ctx.agentId,
+          runId: ctx.runId || null,
+          channelId: actionChannel || null,
+          authority,
+          tool: at.name,
+          kind,
+          connector: at.connectorLabel ?? null,
+          title: callTitle(at, auditedInput()),
+          input: auditedInput(),
+          outcome,
+          approvalRules: approvedBy,
+          approvalGrants: approvedByGrants,
+          unasked: unasked && outcome !== "refused",
+          personalOf: at.ownerUserId ?? null,
+          data: catalogLineage(catalogEntryOf(dataCatalog, at.connectionId)),
+          ...extra,
+        });
       };
       /** What the server changed in the call to run it (`madeWhole`), said on top of its answer. */
       let putRight: string[] = [];
@@ -2201,64 +2255,77 @@ export function createToolGateway(deps: {
        * tool itself answered (not a gateway refusal).
        */
       const finish = async (output: ToolOutput, outcome?: AuditOutcome, ran = false) => {
+        // Ensure `tool_call` step is persisted before `tool_result` so step `seq` ordering stays intact.
+        if (!levelAwaited) {
+          levelAwaited = true;
+          await Promise.all([ensureToolCallStep(), levelPromise.catch(() => {})]);
+        } else {
+          await ensureToolCallStep();
+        }
         // A result read from outside marks the run (`runReadOutside`, ADR 0117), an error too: its text came from there.
         const outside = ran && tool && readsOutsideText(tool, output) ? { outside: true } : null;
         const whole = ran && putRight.length > 0 ? { madeWhole: true } : null;
         const data = output.data || outside || whole ? { ...output.data, ...outside, ...whole } : null;
-        await recordToolRead(ctx, call.name, output, call.input);
-        await record(ctx.db, step, "tool_result", {
-          toolUseId: call.toolUseId,
-          name: call.name,
-          ...resultStep(output),
-          ...(authority?.kind === "routine" &&
-          authority.brief?.review &&
-          ran &&
-          tool &&
-          toolKind(tool).kind === "read" &&
-          !output.isError &&
-          !dlpFound &&
-          (authority.brief.review.kind !== "whatsapp" || tool.name === "whatsapp_read") &&
-          (authority.brief.review.kind !== "mail" ||
-            tool.connector?.tool === "search" ||
-            tool.connector?.tool === "read") &&
-          (authority.brief.review.kind !== "database" || tool.connector?.tool === "query")
-            ? { reviewRead: authority.brief.review.id }
-            : {}),
-          ...(routineRead && ran && !dlpFound && !output.isError && !output.images?.length ? { routineRead } : {}),
-          // Pictures put before the model: what a run's usage detail counts (docs/adr/0063-usage-views.md).
-          ...(output.images?.length ? { images: output.images.length } : {}),
-          // `shown` drops the outside-content envelope; learning still needs to know the text came from outside.
-          ...(tool?.external ? { external: true } : {}),
-          ...(data ? { data } : {}),
-          ...(autoApproved ? { autoApproved } : {}),
-        });
+        const stepWrite = recordToolRead(ctx, call.name, output, call.input).then(() =>
+          record(ctx.db, step, "tool_result", {
+            toolUseId: call.toolUseId,
+            name: call.name,
+            ...resultStep(output),
+            ...(authority?.kind === "routine" &&
+            authority.brief?.review &&
+            ran &&
+            tool &&
+            toolKind(tool).kind === "read" &&
+            !output.isError &&
+            !dlpFound &&
+            (authority.brief.review.kind !== "whatsapp" || tool.name === "whatsapp_read") &&
+            (authority.brief.review.kind !== "mail" ||
+              tool.connector?.tool === "search" ||
+              tool.connector?.tool === "read") &&
+            (authority.brief.review.kind !== "database" || tool.connector?.tool === "query")
+              ? { reviewRead: authority.brief.review.id }
+              : {}),
+            ...(routineRead && ran && !dlpFound && !output.isError && !output.images?.length ? { routineRead } : {}),
+            // Pictures put before the model: what a run's usage detail counts (docs/adr/0063-usage-views.md).
+            ...(output.images?.length ? { images: output.images.length } : {}),
+            // `shown` drops the outside-content envelope; learning still needs to know the text came from outside.
+            ...(tool?.external ? { external: true } : {}),
+            ...(data ? { data } : {}),
+            ...(autoApproved ? { autoApproved } : {}),
+          }),
+        );
         const refusal = typeof output.data?.refusal === "string" ? output.data.refusal : null;
         // A page that hid instructions for AI agents (ADR 0117 addendum): its hosts go to the audit, never its text, and
         // Governance counts them (ADR doug-0136).
         const hiddenHosts = ran && tool ? hiddenHostsOf(output.data?.hiddenInstructions) : [];
-        if (hiddenHosts.length > 0 && tool) {
-          await recordAudit(ctx.db, {
-            orgId: ctx.orgId,
-            actor: { type: "agent", id: ctx.agentId },
-            action: PROMPT_INJECTION_AUDIT,
-            target: { type: "tool", id: tool.name },
-            details: {
-              tool: tool.name,
-              hiddenInstructions: hiddenHosts,
-              ...(tool.ownerUserId ? { personalOf: tool.ownerUserId } : {}),
-            },
-            runId: ctx.runId || null,
-            channelId: actionChannel || null,
-            onBehalfOfUserId: authority?.personId ?? null,
-          }).catch(() => {});
-        }
-        if (outcome)
-          await audit(
-            outcome,
-            outcome === "done"
-              ? { about: callSubject(output) }
-              : { reason: shown(output.shownContent ?? output.content), refusal },
-          );
+        const auditWrite = (async () => {
+          if (hiddenHosts.length > 0 && tool) {
+            await recordAudit(ctx.db, {
+              orgId: ctx.orgId,
+              actor: { type: "agent", id: ctx.agentId },
+              action: PROMPT_INJECTION_AUDIT,
+              target: { type: "tool", id: tool.name },
+              details: {
+                tool: tool.name,
+                hiddenInstructions: hiddenHosts,
+                ...(tool.ownerUserId ? { personalOf: tool.ownerUserId } : {}),
+              },
+              runId: ctx.runId || null,
+              channelId: actionChannel || null,
+              onBehalfOfUserId: authority?.personId ?? null,
+            }).catch(() => {});
+          }
+          if (outcome) {
+            await audit(
+              outcome,
+              outcome === "done"
+                ? { about: callSubject(output) }
+                : { reason: shown(output.shownContent ?? output.content), refusal },
+            );
+          }
+        })();
+        const extraWrites = postWrites.splice(0, postWrites.length);
+        await Promise.all([...extraWrites, stepWrite, auditWrite]);
         // The server's own line on top, outside the envelope of what came from outside; the step keeps the answer alone.
         const said = whole ? { ...output, content: `${madeWholeNote(putRight)}\n\n${output.content}` } : output;
         return { type: "result" as const, output: said, ...(autoApproved ? { autoApproved } : {}) };
@@ -2302,13 +2369,11 @@ export function createToolGateway(deps: {
       }
       // A tool that runs other actions (Composio's executor): a call whose actions all only read is the
       // connection's read, when the agent may read the connection. Everything below then sees a read.
-      let freshKeys: Set<string> | undefined;
       if (tool.actions && tool.readScope) {
         const bare = takeWhy(tool.inputSchema, call.input).input;
         const actions = tool.actions(bare);
         if (actions?.length && actions.every((a) => actionLevel(a) === "read")) {
           const read: ToolDefinition = { ...tool, scope: tool.readScope, sensitive: false };
-          freshKeys = await freshGrantedKeys(ctx.db, ctx.orgId, ctx.agentId);
           if (isAllowed(accessWithNeeds(freshKeys, read).state)) {
             tool = read;
             call = { ...call, input: bare };
@@ -2322,19 +2387,22 @@ export function createToolGateway(deps: {
       }
       if (tool.sensitive && tool.asksNobody?.(call.input)) tool = { ...tool, sensitive: false };
       const builtIn = isBuiltIn(tool);
-      const decides = level === "risky" && (await creatorDecides(ctx, authority));
+      const level = await readLevel();
+      const [decides, hand, oneOffSend] = await Promise.all([
+        level === "risky" ? creatorDecides(ctx, authority) : Promise.resolve(false),
+        Promise.resolve(rightHandRoutine(ctx, authority, level)),
+        otherOneOffSend(ctx, authority, tool),
+      ]);
       // A call that only looks is judged as at the default level: an agent that always asks asks for changes.
       const byPolicy = policyFor(
         authority,
         tool,
         tool.looksOnly?.(call.input) ? DEFAULT_APPROVALS_LEVEL : level,
         decides,
-        await rightHandRoutine(ctx, authority, level),
+        hand,
       );
       const policyDecision: PolicyDecision =
-        byPolicy.action !== "refuse" && (await otherOneOffSend(ctx, authority, tool))
-          ? { action: "refuse", reason: REFUSALS.oneOffSend }
-          : byPolicy;
+        byPolicy.action !== "refuse" && oneOffSend ? { action: "refuse", reason: REFUSALS.oneOffSend } : byPolicy;
       // A one-off task's send its creator approved ahead for this very run goes the way an approved call goes (the
       // approval below is the one they gave); without that approval, it stays refused like any routine's.
       const oneOffAllowed =
@@ -2365,7 +2433,7 @@ export function createToolGateway(deps: {
       }
       // A directory's search lists only tools the agent already holds; each real tool is checked on its own.
       if (tool !== directoryTool) {
-        const granted = freshKeys ?? (await freshGrantedKeys(ctx.db, ctx.orgId, ctx.agentId));
+        const granted = freshKeys;
         const access = accessWithNeeds(granted, tool);
         if (!isAllowed(access.state)) {
           const refusal = await refusalOf(ctx, tool, access, granted);
@@ -2492,7 +2560,6 @@ export function createToolGateway(deps: {
       }
       // The workspace's guardrails (docs/adr/doug-0136-guardrails-and-governance.md), on every brain: the web domains
       // and recipients it allows, what DLP finds in what leaves, and the calls it says a person approves.
-      const guardrails = await getGuardrailsConfig(ctx.db, ctx.orgId);
       const destination = destinationBlock(guardrails, tool, call.input);
       if (destination) return finish(destination, "refused");
       /** Why the workspace's DLP holds this call for a person (`approve`), when it does. */
@@ -2547,10 +2614,10 @@ export function createToolGateway(deps: {
        * standing rule, a merge allowed alone, "Nunca perguntar"), and its card offers no "Aprovar sempre".
        */
       // A source the data catalog classifies sensitive: a person approves every access (docs/adr/doug-0152-data-foundation.md).
-      const catalogAsks = asksForAccess(catalogEntryOf(await getDataCatalog(ctx.db, ctx.orgId), tool.connectionId))
+      const catalogAsks = asksForAccess(catalogEntryOf(dataCatalog, tool.connectionId))
         ? "The workspace's data catalog classifies this source as sensitive: a person approves every access."
         : null;
-      const check = await checkToolCall(tool, call.input, ctx);
+      const [, check] = await Promise.all([ensureToolCallStep(), checkToolCall(tool, call.input, ctx)]);
       if (!check.ok) return finish({ content: check.message, isError: true, data: check.data ?? {} }, "refused");
       const personalMachineId =
         !tool.connectionId && (tool.name === "apps_act" || tool.name === "desktop_do")
@@ -2978,11 +3045,18 @@ export function createToolGateway(deps: {
         if (!row) throw new Error("approval insert returned nothing");
         if (row.ruleId) {
           const output = withRepo(await runAsApproved(ctx, row, call.toolUseId));
-          const [ran] = await ctx.db.select().from(approvals).where(eq(approvals.id, row.id));
+          const [[ran]] = await Promise.all([
+            ctx.db.select().from(approvals).where(eq(approvals.id, row.id)),
+            flushPostWrites(),
+          ]);
           return { type: "result", output, ran: ran ?? row, ...(autoApproved ? { autoApproved } : {}) };
         }
-        await record(ctx.db, step, "approval", { approvalId: row.id, toolUseId: call.toolUseId, title: row.title });
-        await audit("pending", { reason: why || null, approvalId: row.id });
+        await ensureToolCallStep();
+        await Promise.all([
+          flushPostWrites(),
+          record(ctx.db, step, "approval", { approvalId: row.id, toolUseId: call.toolUseId, title: row.title }),
+          audit("pending", { reason: why || null, approvalId: row.id }),
+        ]);
         return { type: "approval", approval: row };
       };
       if (approves) {
@@ -3014,7 +3088,14 @@ export function createToolGateway(deps: {
           /(^|_)use_tool$/.test(name) &&
           requested.input.pageTotals === true &&
           !!requested.input.arguments);
-      let output = withRepo(await run(tool, call.input, runCtx, { pageTotals, recordKey: requested.recordKey }));
+      let output = withRepo(
+        await run(tool, call.input, runCtx, {
+          pageTotals,
+          recordKey: requested.recordKey,
+          dataCatalog,
+          deferWrites: postWrites,
+        }),
+      );
       // The computer held a command for a person (a merge, a deploy): the card goes out now, as a call with `why`
       // would have asked, so it never rests on the agent calling again. Approved, it runs the approved way.
       const held = tool.whyAsks && ctx.runId && !ctx.approved ? heldCommandReason(output) : null;
@@ -3025,7 +3106,9 @@ export function createToolGateway(deps: {
         // our git proxy refuses) comes back refused again.
         const heldKinds = never ? [] : await rememberKinds(tool, call.input, authority, level);
         if (never || (await coveredBy(heldKinds))) {
-          output = withRepo(await run(tool, call.input, { ...runCtx, approved: true }));
+          output = withRepo(
+            await run(tool, call.input, { ...runCtx, approved: true }, { dataCatalog, deferWrites: postWrites }),
+          );
           unasked = never;
         } else if (held || stillAsks) {
           return askPerson(why || (held ?? ""), heldKinds[0] ?? null);
@@ -3034,42 +3117,54 @@ export function createToolGateway(deps: {
         return askPerson(why || (held ?? ""), (await rememberKinds(tool, call.input, authority, level))[0] ?? null);
       }
       const merged = mergeAlone ?? (tool.whyAsks ? (output.data?.merge as MergeDone | undefined) : null);
-      if (merged && !output.isError) await recordMergeDone(ctx, merged, tool.name).catch(() => {});
+      if (merged && !output.isError) postWrites.push(recordMergeDone(ctx, merged, tool.name).catch(() => {}));
       // A person's own connection's call is theirs alone: the record is told to anyone's run on the agent.
       if (outside && !output.isError && !tool.ownerUserId) {
-        await recordAction({
-          source: "tool",
-          tool: tool.name,
-          summary: summarizeCall(tool, call.input),
-          targets: callTargets(call.input, output.data),
-        });
+        postWrites.push(
+          recordAction({
+            source: "tool",
+            tool: tool.name,
+            summary: summarizeCall(tool, call.input),
+            targets: callTargets(call.input, output.data),
+          }),
+        );
       }
       if (prompt) {
         const answer = promptAnswer(output.content);
         if (prompt.action && (answer.behavior === "allow" || answer.status === "pending")) {
           // A command waiting for a person counts already; it goes away if they say no.
-          await recordAction({
-            source: "command",
-            tool: prompt.action.tool,
-            summary: prompt.action.command,
-            targets: prompt.action.targets,
-            ...(answer.status === "pending" && answer.request_id ? { ref: answer.request_id } : {}),
-          });
+          postWrites.push(
+            recordAction({
+              source: "command",
+              tool: prompt.action.tool,
+              summary: prompt.action.command,
+              targets: prompt.action.targets,
+              ...(answer.status === "pending" && answer.request_id ? { ref: answer.request_id } : {}),
+            }),
+          );
         }
-        if (prompt.poll && answer.behavior === "deny") await forgetPendingCommand(ctx.db, ctx.orgId, prompt.poll);
+        if (prompt.poll && answer.behavior === "deny") {
+          postWrites.push(forgetPendingCommand(ctx.db, ctx.orgId, prompt.poll));
+        }
       }
       if (builtIn && output.waitForAnswer?.text) {
+        await flushPostWrites();
         return { type: "question", ...output.waitForAnswer, why };
       }
       const asked = tool.connectionId ? undefined : output.waitForApproval;
       if (asked) {
-        await record(ctx.db, step, "approval", { approvalId: asked.id, toolUseId: call.toolUseId, title: asked.title });
-        await audit("pending", { reason: asked.why || null, approvalId: asked.id });
+        const extra = postWrites.splice(0, postWrites.length);
+        await Promise.all([
+          ...extra,
+          record(ctx.db, step, "approval", { approvalId: asked.id, toolUseId: call.toolUseId, title: asked.title }),
+          audit("pending", { reason: asked.why || null, approvalId: asked.id }),
+        ]);
         return { type: "approval", approval: asked };
       }
       if (!tool.connectionId && output.waitForSecret?.requestId) {
         // The reader follows the request (delivered, declined, expired) from here.
-        await audit("pending", { secretRequestId: output.waitForSecret.requestId });
+        const extra = postWrites.splice(0, postWrites.length);
+        await Promise.all([...extra, audit("pending", { secretRequestId: output.waitForSecret.requestId })]);
         return { type: "secret", requestId: output.waitForSecret.requestId };
       }
       return finish(output, prompt ? promptOutcome(prompt, output) : output.isError ? "failed" : "done", true);
