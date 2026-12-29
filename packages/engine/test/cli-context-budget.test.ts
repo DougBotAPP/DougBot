@@ -188,6 +188,16 @@ test("typical CLI agent stays within context-budget.json and dynamic mode cuts d
   expect(searchRes.result.isError).not.toBe(true);
   const afterNames = (await bridgeToolsFor(m.deps, m.id, { exposure: "dynamic" })).map((t) => t.name);
   expect(afterNames).toContain("asana_list_tasks");
+
+  // `auto` resolves dynamically from BrainCapabilities: Claude Code -> dynamic (no tool_call),
+  // Antigravity -> deferred-proxy (includes tool_call).
+  const autoClaude = (await bridgeToolsFor(m.deps, m.id, { exposure: "auto" })).map((t) => t.name);
+  expect(autoClaude).toContain("tool_search");
+  expect(autoClaude).not.toContain("tool_call");
+  await f.db.update(schema.agents).set({ brain: "antigravity" }).where(eq(schema.agents.id, f.agent.id));
+  const autoAgy = (await bridgeToolsFor(m.deps, m.id, { exposure: "auto" })).map((t) => t.name);
+  expect(autoAgy).toContain("tool_search");
+  expect(autoAgy).toContain("tool_call");
 });
 
 test("right-hand agent stays within context-budget.json", async () => {

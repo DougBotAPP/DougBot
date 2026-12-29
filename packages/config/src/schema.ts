@@ -2502,6 +2502,12 @@ export const envVars = {
       "`on` (default, ADR doug-0251): an agent made from now on runs as a CLI session (docs/adr/doug-0068-agent-as-cli-session.md), unless its workspace turned that off in its settings. `off`: new agents don't, whatever the workspace says; existing agents never change.",
     section: "Operator",
   },
+  MCP_TOOL_EXPOSURE: {
+    schema: z.enum(["auto", "dynamic", "deferred-proxy", "legacy"]).default("auto"),
+    description:
+      "How a CLI session exposes deferred MCP tools on the runner bridge (ADR doug-0251). `auto` (default): `dynamic` (`notifications/tools/list_changed`) for brains that support it (Claude Code), `deferred-proxy` (8 KB schema cap + `tool_call`) for static-list brains. `legacy`: historical `DIRECT_TOOLS` listing.",
+    section: "Operator",
+  },
   LAB_PATH_DEFAULT: {
     schema: z.enum(["off", "free"]).default("off"),
     description:

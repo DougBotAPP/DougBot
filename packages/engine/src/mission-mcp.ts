@@ -10,6 +10,7 @@ import { eq, schema } from "@dougbot/db";
 import type { ToolImage } from "@dougbot/providers";
 import { getAgentCached } from "./agents";
 import { recordAudit } from "./audit";
+import type { McpExposureMode } from "./cli-session/tool-catalog";
 import { mcpListing, recordToolsList } from "./cli-session/weight";
 import { getContextItems, personMayRead } from "./context/items";
 import { ValidationError } from "./errors";
@@ -329,6 +330,8 @@ type HookDeps = MissionDeps & {
    * (ADR 0032). Without it a run's token gets no tools.
    */
   tools?: ToolGateway | null;
+  /** How CLI sessions expose deferred MCP tools on the runner bridge (ADR doug-0251). */
+  mcpExposure?: McpExposureMode | "auto";
 };
 
 /** The task's mission tools on their own gateway: a task's executor never gets the agent's other tools. */
@@ -418,6 +421,7 @@ export async function handleMissionMcpList(
     const tools = await bridgeToolsFor(
       { db: deps.db, tools: id.taskId ? taskGatewayOf(deps) : (deps.tools ?? null) },
       id,
+      deps.mcpExposure ? { exposure: deps.mcpExposure } : undefined,
     );
     const listed = mcpListing(tools);
     if (!id.taskId) recordToolsList(deps.db, id, listed, tools.length);

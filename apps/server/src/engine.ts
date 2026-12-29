@@ -1431,7 +1431,12 @@ export function buildEngine(o: EngineOptions) {
   });
   // Mission tasks' tools and computer-brain runs' tools come through the hub's MCP bridge (ADR 0032).
   // Runs waiting for a device (bring your own devices) go on when its computer is back or its phones report it free.
-  const missionHooks = createMissionHooks({ db, ...missionDeps, tools });
+  const missionHooks = createMissionHooks({
+    db,
+    ...missionDeps,
+    tools,
+    mcpExposure: config.MCP_TOOL_EXPOSURE,
+  });
   const deviceWaits = deviceWaitHooks({ db, pubsub: adapters.pubsub });
   const hooks = {
     ...missionHooks,
