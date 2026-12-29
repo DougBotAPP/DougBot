@@ -39,6 +39,7 @@ import {
 import { resolveChannelLead } from "./channel-lead";
 import { postRefusal, requireChannelAccess } from "./channels";
 import { cleanGoogleFileRef, type OpenGoogleFileInput } from "./connectors/google-doc-ref";
+import { promptNames } from "./context/person-notes";
 import { localDesktopCommand } from "./desktop/spoken-control";
 import { ConflictError, NotFoundError, ValidationError } from "./errors";
 import {
@@ -1606,6 +1607,17 @@ async function markOpenedByReply(db: Database, reply: Message, userId: string): 
  * `post` permission are checked, then message + outbox event commit together,
  * then the message is published to real-time subscribers.
  */
+type Settled<T> = { ok: true; value: T } | { ok: false; error: unknown };
+const settle = <T>(p: Promise<T>): Promise<Settled<T>> =>
+  p.then(
+    (value): Settled<T> => ({ ok: true, value }),
+    (error: unknown): Settled<T> => ({ ok: false, error }),
+  );
+const unwrap = <T>(s: Settled<T>): T => {
+  if (!s.ok) throw s.error;
+  return s.value;
+};
+
 /**
  * A resend's answer: the message already written. Its runs, receipts and jobs went out with the first send;
  * only `message.created` goes again (idempotent), in case the first send died before publishing it.
@@ -1725,33 +1737,21 @@ export async function postPersonMessage(
   const closed = closedRefusal(membership.standing);
   if (closed) throw closed;
   if (!can(membership, "post")) throw postRefusal(workspace);
-  // A person's DM with someone who blocked them, or whom they blocked, is closed (docs/adr/doug-0120-report-and-block.md).
-  if (channel.kind === "dm") await assertNoBlockInDm(deps.db, orgId, userId, channel.dmKey);
-  // A task's conversation (ADR 0145): an agent mentioned there that sees the task joins it, so the mention wakes it,
-  // and so does the task's agent, which answers what names nobody there (`taskAgentSql`).
-  if (channel.kind === "task") {
-    await admitTaskAgents(deps.db, orgId, channelId, {
-      handles: await currentHandles(deps.db, orgId, parseMentionHandles(input.body)),
-      taskAgent: true,
-    });
-  }
-  // A live file's conversation (ADR 0199): an agent mentioned there joins it when it may work on the file.
-  if (channel.kind === "file") {
-    await admitFileAgents(deps.db, orgId, channelId, {
-      handles: await currentHandles(deps.db, orgId, parseMentionHandles(input.body)),
-    });
-  }
-  if (input.liveRef && channel.kind !== "file") {
-    throw new ValidationError("Only a message in a live file's conversation points at the file", "message.live_ref");
-  }
-  const liveRef = input.liveRef ? await liveRefFor(deps.db, orgId, channelId, input.liveRef) : null;
-  if (input.comment && !liveRef) {
-    throw new ValidationError("A comment points at part of a live file", "message.comment");
-  }
-  const comment = input.comment && liveRef ? OPEN_COMMENT : null;
-  const page = input.page ? cleanPageRef(input.page) : null;
-  const googleFile = input.googleFile ? cleanGoogleFileRef(input.googleFile) : null;
-  const screen = input.screen ? cleanScreenRef(input.screen) : null;
+  const validateSyncRefs = () => {
+    if (input.liveRef && channel.kind !== "file") {
+      throw new ValidationError("Only a message in a live file's conversation points at the file", "message.live_ref");
+    }
+    if (input.comment && !input.liveRef) {
+      throw new ValidationError("A comment points at part of a live file", "message.comment");
+    }
+    return {
+      page: input.page ? cleanPageRef(input.page) : null,
+      googleFile: input.googleFile ? cleanGoogleFileRef(input.googleFile) : null,
+      screen: input.screen ? cleanScreenRef(input.screen) : null,
+    };
+  };
+  // In a DM, a block refusal takes precedence over payload validation; elsewhere fail fast before any pre-commit reads.
+  let syncRefs = channel.kind === "dm" ? null : validateSyncRefs();
   // Only what the person typed in DougBot's own apps can say it came from their browser.
   const fromBrowser = input.fromBrowser === true && (input.origin ?? "app") === "app";
   const qa = fromBrowser && input.qa === true;
@@ -1761,29 +1761,91 @@ export async function postPersonMessage(
       : undefined;
   const panelSession = fromBrowser && input.panelSession === true && !input.threadId;
   const clientId = normalizeClientId(input.clientId);
+
+  const rawHandles = parseMentionHandles(input.body);
+  const mayJudgeAddressees = Boolean(deps.judge && rawHandles.length >= 2);
+  const mayJudgeEveryone = Boolean(deps.judge && channel.kind !== "dm" && mentionsEveryone(withoutQuotes(input.body)));
+  const needsHandles =
+    rawHandles.length > 0 &&
+    (channel.kind === "task" || channel.kind === "file" || mayJudgeAddressees || mayJudgeEveryone);
+
+  // Wave 1 (all pure pre-commit reads in parallel): DM block check, live file ref, idempotency lookup, mention handle
+  // resolution, quote reply, attachments, and media. Zero DB mutations or judge calls run here, so a blocked DM,
+  // validation error, or idempotent duplicate never mutates state or bills the judge.
+  const [blockCheck, liveRefRes, resentRes, handlesRes, replyRes, filesRes, mediaRes] = await Promise.all([
+    channel.kind === "dm" ? settle(assertNoBlockInDm(deps.db, orgId, userId, channel.dmKey)) : null,
+    input.liveRef && channel.kind === "file" ? settle(liveRefFor(deps.db, orgId, channelId, input.liveRef)) : null,
+    clientId ? settle(sentWithClientId(deps.db, orgId, userId, clientId)) : null,
+    needsHandles ? settle(currentHandles(deps.db, orgId, rawHandles)) : null,
+    input.replyTo ? settle(replyRefFor(deps.db, orgId, channelId, input.replyTo, input.threadId)) : null,
+    input.attachments?.length ? settle(attachmentRefsFor(deps.db, userId, orgId, channelId, input.attachments)) : null,
+    input.media ? settle(resolveMedia(deps, orgId, input.media)) : null,
+  ]);
+
+  // Preserve exact error precedence and duplicate short-circuiting before any mutation or judge call.
+  if (blockCheck) unwrap(blockCheck);
+  syncRefs ??= validateSyncRefs();
+  const { page, googleFile, screen } = syncRefs;
+  const liveRef = liveRefRes ? unwrap(liveRefRes) : null;
+  if (input.comment && !liveRef) {
+    throw new ValidationError("A comment points at part of a live file", "message.comment");
+  }
+  const comment = input.comment && liveRef ? OPEN_COMMENT : null;
   // A resend found before the judge call (no cost again); a resend racing the first send is caught by the insert.
-  const resent = clientId ? await sentWithClientId(deps.db, orgId, userId, clientId) : null;
+  const resent = resentRes ? unwrap(resentRes) : null;
   if (resent) return resendView(deps, orgId, resent);
-  // Quote, files and media: checked and resolved here, so the run's context reads them from the meta (no query there).
-  const [replyTo, files, media] = await Promise.all([
-    input.replyTo ? replyRefFor(deps.db, orgId, channelId, input.replyTo, input.threadId) : null,
-    input.attachments?.length ? attachmentRefsFor(deps.db, userId, orgId, channelId, input.attachments) : null,
-    input.media ? resolveMedia(deps, orgId, input.media) : null,
-  ]);
-  // The agent's offer is spent only once the message is sure to be written: a refused send keeps it for the retry.
-  const openedBy =
+  const replyTo = replyRes ? unwrap(replyRes) : null;
+  const files = filesRes ? unwrap(filesRes) : null;
+  const media = mediaRes ? unwrap(mediaRes) : null;
+  const resolvedHandles = handlesRes ? unwrap(handlesRes) : rawHandles;
+
+  // Wave 2 (pre-commit mutations and judge classification):
+  // - The agent's offer is spent only once all validations and duplicate checks have passed (a refused send keeps it).
+  // - In task/file conversations (ADR 0145 / ADR 0199), newly mentioned agents must join `channel_members` before
+  //   `classifyAddressees`/`classifyEveryone` read channel members, while `takeOpenedSession` overlaps with admission.
+  // - Elsewhere, `takeOpenedSession`, `classifyAddressees`, and `classifyEveryone` are independent and overlap.
+  const admitPromise =
+    channel.kind === "task"
+      ? admitTaskAgents(deps.db, orgId, channelId, { handles: resolvedHandles, taskAgent: true })
+      : channel.kind === "file" && resolvedHandles.length > 0
+        ? admitFileAgents(deps.db, orgId, channelId, { handles: resolvedHandles })
+        : null;
+  const openedSessionPromise =
     panelSession && input.openedSession
-      ? await takeOpenedSession(deps.db, { orgId, userId, token: input.openedSession })
+      ? takeOpenedSession(deps.db, { orgId, userId, token: input.openedSession })
       : null;
-  // Several agents mentioned / mention of everyone: classify in parallel when a judge is present.
-  const [addressees, everyone] = await Promise.all([
-    deps.judge
-      ? classifyAddressees(deps.db, deps.judge, { orgId, channelId, userId, body: input.body })
-      : Promise.resolve(null),
-    deps.judge && channel.kind !== "dm"
-      ? classifyEveryone(deps.db, deps.judge, { orgId, channelId, userId, body: input.body })
-      : Promise.resolve(null),
-  ]);
+
+  const runClassifiers = () =>
+    Promise.all([
+      mayJudgeAddressees && deps.judge
+        ? classifyAddressees(
+            deps.db,
+            deps.judge,
+            { orgId, channelId, userId, body: input.body },
+            { handles: resolvedHandles },
+          )
+        : Promise.resolve(null),
+      mayJudgeEveryone && deps.judge
+        ? classifyEveryone(
+            deps.db,
+            deps.judge,
+            { orgId, channelId, userId, body: input.body },
+            { handles: resolvedHandles },
+          )
+        : Promise.resolve(null),
+    ]);
+
+  let openedBy: Awaited<ReturnType<typeof takeOpenedSession>> = null;
+  let addressees: AddresseeDecision | null = null;
+  let everyone: (AddresseeDecision & { shape: EveryoneShapeMeta }) | null = null;
+  if (admitPromise) {
+    [, openedBy] = await Promise.all([admitPromise, openedSessionPromise]);
+    if (mayJudgeAddressees || mayJudgeEveryone) {
+      [addressees, everyone] = await runClassifiers();
+    }
+  } else {
+    [openedBy, [addressees, everyone]] = await Promise.all([openedSessionPromise, runClassifiers()]);
+  }
   const referencedIds = [...new Set([...(addressees?.referenced ?? []), ...(everyone?.referenced ?? [])])];
   const meta =
     replyTo ||
@@ -1843,6 +1905,14 @@ export async function postPersonMessage(
   if (duplicate) return resendView(deps, orgId, message);
   markRunsStarted(message.id);
   options.onCommitted?.(message.id);
+  // One decision per message: the named agents' when there are several, else the mention of everyone's.
+  const decision = addressees ?? (message.meta.mentionsEveryone === true ? everyone : null);
+  // Start DB-only post-commit writes (no pubsub side effects) immediately so they overlap with `withWikiLinks` and
+  // `publishMessageCreated`, without delaying `publishMessageCreated` when there are no wiki links.
+  const recordDecisionPromise = decision ? recordAddressees(deps.db, message, decision) : null;
+  const openThreadPromise =
+    input.openThread && message.threadId ? settle(markOpenedByReply(deps.db, message, userId)) : null;
+
   const [view] = (await withWikiLinks(deps.db, orgId, [messageView(message)])) as [MessageView];
   if (cachesEnabled() && !message.threadId) {
     const isPlainTopLevel =
@@ -1864,62 +1934,7 @@ export async function postPersonMessage(
   }
   // Right after the commit, before any routing: the sender's optimistic copy reconciles by `clientId`.
   await publishMessageCreated(deps.pubsub, view, { orgId });
-  // One decision per message: the named agents' when there are several, else the mention of everyone's.
-  const decision = addressees ?? (message.meta.mentionsEveryone === true ? everyone : null);
-  if (decision) await recordAddressees(deps.db, message, decision);
-  // People mentioned by handle hear about it on their own topic (notifications).
-  if (message.mentionedUserIds.length > 0) {
-    await Promise.all(
-      message.mentionedUserIds.map((mentioned) =>
-        publishUserEvent(deps.pubsub, orgId, mentioned, {
-          type: "mention",
-          channelId,
-          messageId: message.id,
-          threadId: message.threadId,
-          byUserId: userId,
-        }),
-      ),
-    );
-  }
-  if (input.openThread && message.threadId && (await markOpenedByReply(deps.db, message, userId))) {
-    await publishChannelEvent(deps.pubsub, {
-      type: "thread.updated",
-      channelId,
-      threadId: message.threadId,
-      change: "created",
-    });
-  }
-  if (reopened && message.threadId) {
-    await publishChannelEvent(deps.pubsub, {
-      type: "thread.updated",
-      channelId,
-      threadId: message.threadId,
-      change: "reopened",
-      state: "open",
-    });
-  }
-  const answers = message.meta.answersQuestionId;
-  if (typeof answers === "string") await afterReplyAnswered(deps, orgId, answers);
-  // Agents this person can't talk to: no run; only they hear why ("Theo only replies to …").
-  if (blocked.length > 0) {
-    view.notices = await notifyBlocked(deps, orgId, userId, {
-      agentIds: blocked,
-      channelId,
-      threadId: message.threadId,
-      messageId: message.id,
-    });
-  }
-  // Delivered to the agent's task in progress: it reads it at its next step, now, or wakes from a wait.
-  if (steered.length > 0) {
-    await afterSteered(deps, {
-      orgId,
-      userId,
-      channelId,
-      message,
-      runIds: steered.map((s) => s.id),
-      now: input.steer === "now",
-    });
-  }
+
   // Receipts: who answers it — new runs, the task in progress it was steered into, the run its
   // answer resumes — and the mentioned agents that won't. Nothing else routes this message.
   const answering = [
@@ -1934,9 +1949,79 @@ export async function postPersonMessage(
       ? message.mentionedAgentIds.filter((id) => !picked.has(id) && !referenced.includes(id))
       : [];
   const hint = runs.length ? generationHint(message.body) : undefined;
-  const tailEvents: Promise<unknown>[] = [];
+  const answers = message.meta.answersQuestionId;
+
+  const postCommit: Promise<unknown>[] = [];
+  if (recordDecisionPromise) postCommit.push(recordDecisionPromise);
+  // People mentioned by handle hear about it on their own topic (notifications).
+  for (const mentioned of message.mentionedUserIds) {
+    postCommit.push(
+      publishUserEvent(deps.pubsub, orgId, mentioned, {
+        type: "mention",
+        channelId,
+        messageId: message.id,
+        threadId: message.threadId,
+        byUserId: userId,
+      }),
+    );
+  }
+  if (openThreadPromise && message.threadId) {
+    const threadId = message.threadId;
+    postCommit.push(
+      openThreadPromise.then((res) => {
+        if (unwrap(res)) {
+          return publishChannelEvent(deps.pubsub, {
+            type: "thread.updated",
+            channelId,
+            threadId,
+            change: "created",
+          });
+        }
+      }),
+    );
+  }
+  if (reopened && message.threadId) {
+    postCommit.push(
+      publishChannelEvent(deps.pubsub, {
+        type: "thread.updated",
+        channelId,
+        threadId: message.threadId,
+        change: "reopened",
+        state: "open",
+      }),
+    );
+  }
+  if (typeof answers === "string") {
+    postCommit.push(afterReplyAnswered(deps, orgId, answers));
+  }
+  // Agents this person can't talk to: no run; only they hear why ("Theo only replies to …").
+  if (blocked.length > 0) {
+    postCommit.push(
+      notifyBlocked(deps, orgId, userId, {
+        agentIds: blocked,
+        channelId,
+        threadId: message.threadId,
+        messageId: message.id,
+      }).then((notices) => {
+        view.notices = notices;
+      }),
+    );
+  }
+  // Delivered to the agent's task in progress: it reads it at its next step, now, or wakes from a wait.
+  if (steered.length > 0) {
+    postCommit.push(
+      afterSteered(deps, {
+        orgId,
+        userId,
+        channelId,
+        message,
+        runIds: steered.map((s) => s.id),
+        now: input.steer === "now",
+      }),
+    );
+  }
   if (answering.length > 0 || wontAnswer.length > 0 || referenced.length > 0) {
-    tailEvents.push(
+    postCommit.push(
       publishChannelEvent(deps.pubsub, {
         type: "message.routed",
         channelId,
@@ -1951,7 +2036,7 @@ export async function postPersonMessage(
     );
   }
   for (const run of runs) {
-    tailEvents.push(
+    postCommit.push(
       publishChannelEvent(deps.pubsub, {
         type: "agent.thinking",
         channelId,
@@ -1962,7 +2047,7 @@ export async function postPersonMessage(
       }),
     );
   }
-  if (tailEvents.length > 0) await Promise.all(tailEvents);
+  if (postCommit.length > 0) await Promise.all(postCommit);
   return view;
 }
 
@@ -2014,31 +2099,33 @@ export async function classifyAddressees(
   db: Executor,
   judge: Judge,
   input: { orgId: string; channelId: string; userId: string; body: string },
-  options: { timeoutMs?: number } = {},
+  options: { timeoutMs?: number; handles?: string[] } = {},
 ): Promise<AddresseeDecision | null> {
-  const handles = await currentHandles(db, input.orgId, parseMentionHandles(input.body));
+  const rawHandles = options.handles ?? parseMentionHandles(input.body);
+  if (rawHandles.length < 2) return null;
+  const handles = options.handles ?? (await currentHandles(db, input.orgId, rawHandles));
   if (handles.length < 2) return null;
-  const targets = await db
-    .select({ id: agents.id, handle: agents.handle, name: agents.name, role: agents.role })
-    .from(agents)
-    .innerJoin(
-      channelMembers,
-      and(eq(channelMembers.agentId, agents.id), eq(channelMembers.channelId, input.channelId)),
-    )
-    .where(and(eq(agents.orgId, input.orgId), inArray(agents.handle, handles), isNull(agents.archivedAt)));
+  const [targets, authorRes] = await Promise.all([
+    db
+      .select({ id: agents.id, handle: agents.handle, name: agents.name, role: agents.role })
+      .from(agents)
+      .innerJoin(
+        channelMembers,
+        and(eq(channelMembers.agentId, agents.id), eq(channelMembers.channelId, input.channelId)),
+      )
+      .where(and(eq(agents.orgId, input.orgId), inArray(agents.handle, handles), isNull(agents.archivedAt))),
+    settle(promptNames(db, new Set([input.userId]))),
+  ]);
   if (targets.length < 2) return null;
   const everyone = targets.map((t) => t.id);
   let timer: ReturnType<typeof setTimeout> | undefined;
   try {
-    const [author] = await db
-      .select({ name: schema.users.name })
-      .from(schema.users)
-      .where(eq(schema.users.id, input.userId));
+    const authorName = unwrap(authorRes).get(input.userId);
     const judged = await Promise.race([
       personMentionAddressees(judge, {
         orgId: input.orgId,
         body: input.body,
-        author: author?.name ?? "a person",
+        author: authorName ?? "a person",
         targets: targets.map((t) => ({ agentId: t.id, handle: t.handle, name: t.name, role: t.role || null })),
       }),
       new Promise<never>((_, reject) => {
@@ -2110,10 +2197,11 @@ export async function classifyEveryone(
   db: Executor,
   judge: Judge,
   input: { orgId: string; channelId: string; userId: string; body: string },
-  options: { timeoutMs?: number } = {},
+  options: { timeoutMs?: number; handles?: string[] } = {},
 ): Promise<(AddresseeDecision & { shape: EveryoneShapeMeta }) | null> {
   if (!mentionsEveryone(withoutQuotes(input.body))) return null;
-  const handles = `{${(await currentHandles(db, input.orgId, parseMentionHandles(input.body))).join(",")}}`;
+  const resolvedHandles = options.handles ?? (await currentHandles(db, input.orgId, parseMentionHandles(input.body)));
+  const handles = `{${resolvedHandles.join(",")}}`;
   const inChannel = { channelId: sql`${input.channelId}::uuid` };
   const targets = rowsOf<{ id: string; handle: string; name: string; role: string | null }>(
     await db.execute(sql`select a.id, a.handle, a.name, a.role from ${agents} a
@@ -2127,22 +2215,25 @@ export async function classifyEveryone(
   );
   const [first] = targets;
   if (!first) return null;
-  const named =
-    rowsOf(
-      await db.execute(sql`select 1 from ${agents} a
+  const [namedRows, leadId, authorRes] = await Promise.all([
+    resolvedHandles.length > 0
+      ? db.execute(sql`select 1 from ${agents} a
         where a.org_id = ${input.orgId}::uuid and a.archived_at is null and a.handle = any(${handles}::text[])
           and (exists (select 1 from ${channelMembers} cm where cm.agent_id = a.id
               and cm.channel_id = ${input.channelId}::uuid)
             or ${rightHandReaches(sql`a`, sql`${input.channelId}::uuid`)})
-        limit 1`),
-    ).length > 0;
+        limit 1`)
+      : null,
+    resolveChannelLead(db as Database, {
+      orgId: input.orgId,
+      channelId: input.channelId,
+      authorUserId: input.userId,
+      candidates: targets.map((t) => ({ id: t.id })),
+    }),
+    settle(promptNames(db, new Set([input.userId]))),
+  ]);
+  const named = namedRows ? rowsOf(namedRows).length > 0 : false;
   const ids = targets.map((t) => t.id);
-  const leadId = await resolveChannelLead(db as Database, {
-    orgId: input.orgId,
-    channelId: input.channelId,
-    authorUserId: input.userId,
-    candidates: targets.map((t) => ({ id: t.id })),
-  });
   const decide = (answer: EveryoneAnswer, best: string, error?: string) => {
     const chosen = answer === "one" && !named ? (leadId ?? best) : null;
     const runs = answer === "each" ? ids : chosen ? [chosen] : [];
@@ -2159,15 +2250,12 @@ export async function classifyEveryone(
   };
   let timer: ReturnType<typeof setTimeout> | undefined;
   try {
-    const [author] = await db
-      .select({ name: schema.users.name })
-      .from(schema.users)
-      .where(eq(schema.users.id, input.userId));
+    const authorName = unwrap(authorRes).get(input.userId);
     const judged = await Promise.race([
       everyoneShape(judge, {
         orgId: input.orgId,
         body: input.body,
-        author: author?.name ?? "a person",
+        author: authorName ?? "a person",
         targets: targets.map((t) => ({ agentId: t.id, handle: t.handle, name: t.name, role: t.role || null })),
       }),
       new Promise<never>((_, reject) => {
