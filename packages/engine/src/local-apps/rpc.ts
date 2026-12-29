@@ -109,12 +109,13 @@ export function fitResult(value: unknown, secrets: readonly string[] = [], maxBy
   }
   if (Array.isArray(sanitized)) {
     const kept: unknown[] = [];
+    // Byte length of `{"items":[],"truncated":true}` in UTF-8.
+    let bytes = 29;
     for (const item of sanitized) {
+      const add = Buffer.byteLength(JSON.stringify(item) ?? "null", "utf8") + (kept.length > 0 ? 1 : 0);
+      if (bytes + add > maxBytes) break;
       kept.push(item);
-      if (Buffer.byteLength(JSON.stringify({ items: kept, truncated: true }), "utf8") > maxBytes) {
-        kept.pop();
-        break;
-      }
+      bytes += add;
     }
     return { items: kept, truncated: true, total: sanitized.length };
   }

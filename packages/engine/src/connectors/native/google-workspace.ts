@@ -10,12 +10,17 @@ import type { NativeService } from "./types";
  * excerpts (docs/adr/doug-0233-google-docs-edits.md) through one direct Google OAuth 2.0 connection with incremental
  * permission bundles.
  */
+let cachedTools: NativeService["tools"] | undefined;
+
 export const googleWorkspace: NativeService = {
-  tools: {
-    ...gmailTools,
-    ...calendarTools,
-    ...driveTools,
-    ...docsTools,
+  get tools() {
+    cachedTools ??= {
+      ...gmailTools,
+      ...calendarTools,
+      ...driveTools,
+      ...docsTools,
+    };
+    return cachedTools;
   },
   account: googleAccount,
   revoke: googleRevoke,

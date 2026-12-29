@@ -42,8 +42,23 @@ export const isCompoundFile = (bytes: Uint8Array) => CFB_MAGIC.every((b, i) => b
 export const isZipFile = (bytes: Uint8Array) =>
   bytes[0] === 0x50 && bytes[1] === 0x4b && (bytes[2] === 0x03 || bytes[2] === 0x05);
 
+const UTF8_DECODER = new TextDecoder();
+const UTF16LE_DECODER = new TextDecoder("utf-16le");
+const UTF16BE_DECODER = new TextDecoder("utf-16be");
+
 /** A package path without a leading slash, with `.` and `..` resolved; null when it climbs out of the package. */
 export function normalizePath(path: string): string | null {
+  if (!path) return "";
+  if (
+    path.charCodeAt(0) !== 47 &&
+    path.charCodeAt(path.length - 1) !== 47 &&
+    path.charCodeAt(0) !== 46 &&
+    !path.includes("\\") &&
+    !path.includes("//") &&
+    !path.includes("/.")
+  ) {
+    return path;
+  }
   const out: string[] = [];
   for (const part of path.replace(/\\/g, "/").split("/")) {
     if (part === "" || part === ".") continue;
@@ -141,9 +156,9 @@ export class OfficePackage {
   text(path: string): string | null {
     const bytes = this.bytes(path);
     if (!bytes) return null;
-    if (bytes[0] === 0xff && bytes[1] === 0xfe) return new TextDecoder("utf-16le").decode(bytes.subarray(2));
-    if (bytes[0] === 0xfe && bytes[1] === 0xff) return new TextDecoder("utf-16be").decode(bytes.subarray(2));
-    return new TextDecoder().decode(bytes);
+    if (bytes[0] === 0xff && bytes[1] === 0xfe) return UTF16LE_DECODER.decode(bytes.subarray(2));
+    if (bytes[0] === 0xfe && bytes[1] === 0xff) return UTF16BE_DECODER.decode(bytes.subarray(2));
+    return UTF8_DECODER.decode(bytes);
   }
 
   /** A part's root element (parsed once); null when there is no such part. */

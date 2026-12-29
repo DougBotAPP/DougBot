@@ -176,7 +176,7 @@ const tools: Record<string, NativeTool> = {
               "content-length": String(end - start),
               "content-range": `bytes ${start}-${end - 1}/${size}`,
             },
-            body: file.bytes.slice(start, end),
+            body: file.bytes.subarray(start, end),
           })
           .catch(() => null);
         if (!res || res.status >= 400) {

@@ -75,11 +75,13 @@ const DATE_1904_OFFSET = 1462;
 const damaged = () => officeUnreadable("it is damaged");
 const tooOld = () => officeUnreadable("it was saved by an Excel older than 97; save it as .xlsx and send it again");
 
+const NO_BREAKS: readonly number[] = [];
+
 /** One record, its `CONTINUE` records joined on, with where each of them started. */
 interface Rec {
   type: number;
   data: Uint8Array;
-  breaks: number[];
+  breaks: readonly number[];
 }
 
 /** The records of a stream from `from` on, `CONTINUE`s joined to the record they continue. */
@@ -95,35 +97,38 @@ class Records {
     this.pos = from;
   }
 
-  private header(at: number): { type: number; size: number } | null {
-    if (at + 4 > this.stream.byteLength) return null;
-    const type = this.view.getUint16(at, true);
-    const size = this.view.getUint16(at + 2, true);
-    if (at + 4 + size > this.stream.byteLength) throw damaged();
-    return { type, size };
-  }
-
   next(): Rec | null {
-    const head = this.header(this.pos);
-    if (!head) return null;
-    const parts = [this.stream.subarray(this.pos + 4, this.pos + 4 + head.size)];
-    this.pos += 4 + head.size;
-    const breaks: number[] = [];
-    let length = head.size;
-    for (let more = this.header(this.pos); more && more.type === R.CONTINUE; more = this.header(this.pos)) {
-      breaks.push(length);
-      parts.push(this.stream.subarray(this.pos + 4, this.pos + 4 + more.size));
-      length += more.size;
-      this.pos += 4 + more.size;
+    const len = this.stream.byteLength;
+    if (this.pos + 4 > len) return null;
+    const type = this.view.getUint16(this.pos, true);
+    const size = this.view.getUint16(this.pos + 2, true);
+    const start = this.pos + 4;
+    const end = start + size;
+    if (end > len) throw damaged();
+    this.pos = end;
+    if (this.pos + 4 > len || this.view.getUint16(this.pos, true) !== R.CONTINUE) {
+      return { type, data: this.stream.subarray(start, end), breaks: NO_BREAKS };
     }
-    if (parts.length === 1) return { type: head.type, data: parts[0] as Uint8Array, breaks };
+    const parts = [this.stream.subarray(start, end)];
+    const breaks: number[] = [];
+    let length = size;
+    while (this.pos + 4 <= len && this.view.getUint16(this.pos, true) === R.CONTINUE) {
+      const moreSize = this.view.getUint16(this.pos + 2, true);
+      const moreStart = this.pos + 4;
+      const moreEnd = moreStart + moreSize;
+      if (moreEnd > len) throw damaged();
+      breaks.push(length);
+      parts.push(this.stream.subarray(moreStart, moreEnd));
+      length += moreSize;
+      this.pos = moreEnd;
+    }
     const data = new Uint8Array(length);
     let at = 0;
     for (const part of parts) {
       data.set(part, at);
       at += part.byteLength;
     }
-    return { type: head.type, data, breaks };
+    return { type, data, breaks };
   }
 }
 
@@ -182,6 +187,9 @@ class Fields {
     this.pos += 8;
     return v;
   }
+  f64At(at: number) {
+    return this.view.getFloat64(at, true);
+  }
   bytes(n: number): Uint8Array {
     this.need(n);
     const out = this.data.subarray(this.pos, this.pos + n);
@@ -209,8 +217,11 @@ class Fields {
       const n = Math.min(left, Math.floor((end - this.pos) / width));
       if (n <= 0) throw damaged();
       const part = this.data.subarray(this.pos, this.pos + n * width);
-      if (wide) out += UTF16.decode(part);
-      else for (let i = 0; i < part.byteLength; i += 8192) out += String.fromCharCode(...part.subarray(i, i + 8192));
+      const chunk = wide
+        ? UTF16.decode(part)
+        : Buffer.from(part.buffer, part.byteOffset, part.byteLength).toString("latin1");
+      if (out === "") out = chunk;
+      else out += chunk;
       this.pos += n * width;
       left -= n;
     }
@@ -289,7 +300,7 @@ class Globals {
   readonly supbooks: Supbook[] = [];
   readonly externSheets: { book: number; first: number; last: number }[] = [];
   readonly names: (string | null)[] = [];
-  private readonly made = new Map<number, CellStyle | undefined>();
+  private readonly made: (CellStyle | null | undefined)[] = [];
 
   /** A palette color; null for the automatic and system colors (64 and up). */
   color(icv: number): string | null {
@@ -304,9 +315,11 @@ class Globals {
 
   /** The style of a cell format index, or undefined when it looks like the workbook's default. */
   style(index: number): CellStyle | undefined {
-    if (this.made.has(index)) return this.made.get(index);
+    if (index < 0 || index >= this.xfs.length) return undefined;
+    const cached = this.made[index];
+    if (cached !== undefined) return cached ?? undefined;
     const style = this.build(index);
-    this.made.set(index, style);
+    this.made[index] = style ?? null;
     return style;
   }
 
@@ -495,16 +508,60 @@ function readGlobals(stream: Uint8Array): Globals {
   return g;
 }
 
+const RK_BUF = new ArrayBuffer(8);
+const RK_VIEW = new DataView(RK_BUF);
+
 /** A 30-bit integer or the top 30 bits of a double, maybe divided by 100 (`RK`). */
 function rkValue(rk: number): number {
   let v: number;
   if (rk & 0x02) v = (rk | 0) >> 2;
   else {
-    const view = new DataView(new ArrayBuffer(8));
-    view.setUint32(4, rk & 0xfffffffc, true);
-    v = view.getFloat64(0, true);
+    RK_VIEW.setUint32(0, 0, true);
+    RK_VIEW.setUint32(4, rk & 0xfffffffc, true);
+    v = RK_VIEW.getFloat64(0, true);
   }
   return rk & 0x01 ? v / 100 : v;
+}
+
+function skipContinues(view: DataView, len: number, pos: number): number {
+  let at = pos;
+  while (at + 4 <= len && view.getUint16(at, true) === R.CONTINUE) {
+    const size = view.getUint16(at + 2, true);
+    const next = at + 4 + size;
+    if (next > len) throw damaged();
+    at = next;
+  }
+  return at;
+}
+
+function joinContinues(
+  stream: Uint8Array,
+  view: DataView,
+  len: number,
+  start: number,
+  end: number,
+): { data: Uint8Array; breaks: number[]; pos: number } {
+  const parts = [stream.subarray(start, end)];
+  const breaks: number[] = [];
+  let length = end - start;
+  let at = end;
+  while (at + 4 <= len && view.getUint16(at, true) === R.CONTINUE) {
+    const size = view.getUint16(at + 2, true);
+    const nextStart = at + 4;
+    const nextEnd = nextStart + size;
+    if (nextEnd > len) throw damaged();
+    breaks.push(length);
+    parts.push(stream.subarray(nextStart, nextEnd));
+    length += size;
+    at = nextEnd;
+  }
+  const data = new Uint8Array(length);
+  let off = 0;
+  for (const part of parts) {
+    data.set(part, off);
+    off += part.byteLength;
+  }
+  return { data, breaks, pos: at };
 }
 
 type Cell = SheetData["cells"][number];
@@ -519,12 +576,16 @@ class CellBudget {
 
 /** One worksheet substream, read from its `BOF`; null for a substream that isn't a worksheet. */
 function readSheet(stream: Uint8Array, entry: BoundSheet, g: Globals, budget: CellBudget): SheetData | null {
-  const records = new Records(stream, entry.at);
-  const bof = records.next();
-  if (!bof || bof.type !== R.BOF) throw damaged();
-  const head = new Fields(bof.data);
-  if (head.u16() !== BIFF8) throw tooOld();
-  if (head.u16() !== WORKSHEET) return null;
+  const sView = new DataView(stream.buffer, stream.byteOffset, stream.byteLength);
+  const sLen = stream.byteLength;
+  let pos = entry.at;
+  if (pos + 4 > sLen) throw damaged();
+  const bofType = sView.getUint16(pos, true);
+  const bofSize = sView.getUint16(pos + 2, true);
+  if (bofType !== R.BOF || pos + 4 + bofSize > sLen || bofSize < 4) throw damaged();
+  if (sView.getUint16(pos + 4, true) !== BIFF8) throw tooOld();
+  if (sView.getUint16(pos + 6, true) !== WORKSHEET) return null;
+  pos = skipContinues(sView, sLen, pos + 4 + bofSize);
   const ctx = g.formulaContext();
   const sheet: SheetData = { name: entry.name, rows: 0, cols: 0, cells: [] };
   const colWidths: Record<number, number> = {};
@@ -543,42 +604,159 @@ function readSheet(stream: Uint8Array, entry: BoundSheet, g: Globals, budget: Ce
   let depth = 1;
 
   /** Puts a cell on the sheet once it holds something (a value, a formula, an error or a style). */
-  const keep = (cell: Cell) => {
-    if (added.has(cell)) return;
+  const keep = (cell: Cell, track = false) => {
+    if (track && added.has(cell)) return;
     if (cell.v === undefined && cell.f === undefined && cell.e === undefined && cell.s === undefined) return;
     budget.add();
-    added.add(cell);
+    if (track) added.add(cell);
     sheet.cells.push(cell);
     if (cell.r > maxRow) maxRow = cell.r;
     if (cell.c > maxCol) maxCol = cell.c;
   };
 
-  const make = (r: number, c: number, xf: number, value: Partial<Cell>): Cell | null => {
+  const make = (r: number, c: number, xf: number, value: Partial<Cell>, track = false): Cell | null => {
     if (r >= MAX_A1_ROWS || c >= MAX_A1_COLS) return null;
     const style = g.style(xf);
     const cell: Cell = { r, c, ...value };
     if (typeof cell.v === "number" && g.date1904 && isDateFormat(style?.nf)) cell.v += DATE_1904_OFFSET;
     if (style) cell.s = style;
-    keep(cell);
+    keep(cell, track);
     return cell;
   };
 
-  for (let rec = records.next(); rec; rec = records.next()) {
-    if (rec.type === R.BOF) {
+  const addNumberCell = (r: number, c: number, xf: number, raw: number) => {
+    if (r >= MAX_A1_ROWS || c >= MAX_A1_COLS) return;
+    const style = g.style(xf);
+    const v = g.date1904 && style?.nf && isDateFormat(style.nf) ? raw + DATE_1904_OFFSET : raw;
+    budget.add();
+    sheet.cells.push(style ? { r, c, v, s: style } : { r, c, v });
+    if (r > maxRow) maxRow = r;
+    if (c > maxCol) maxCol = c;
+  };
+
+  const addBlankCell = (r: number, c: number, xf: number) => {
+    if (r >= MAX_A1_ROWS || c >= MAX_A1_COLS) return;
+    const style = g.style(xf);
+    if (!style) return;
+    budget.add();
+    sheet.cells.push({ r, c, s: style });
+    if (r > maxRow) maxRow = r;
+    if (c > maxCol) maxCol = c;
+  };
+
+  const addStringCell = (r: number, c: number, xf: number, s: string | undefined) => {
+    if (r >= MAX_A1_ROWS || c >= MAX_A1_COLS) return;
+    const style = g.style(xf);
+    if (s !== undefined && s !== "") {
+      budget.add();
+      sheet.cells.push(style ? { r, c, v: s, s: style } : { r, c, v: s });
+      if (r > maxRow) maxRow = r;
+      if (c > maxCol) maxCol = c;
+    } else if (style) {
+      budget.add();
+      sheet.cells.push({ r, c, s: style });
+      if (r > maxRow) maxRow = r;
+      if (c > maxCol) maxCol = c;
+    }
+  };
+
+  while (pos + 4 <= sLen) {
+    const type = sView.getUint16(pos, true);
+    const size = sView.getUint16(pos + 2, true);
+    const start = pos + 4;
+    const end = start + size;
+    if (end > sLen) throw damaged();
+    pos = end;
+    const hasContinue = pos + 4 <= sLen && sView.getUint16(pos, true) === R.CONTINUE;
+
+    if (type === R.BOF) {
+      if (hasContinue) pos = skipContinues(sView, sLen, pos);
       depth++;
       continue;
     }
-    if (rec.type === R.EOF) {
+    if (type === R.EOF) {
+      if (hasContinue) pos = skipContinues(sView, sLen, pos);
       if (--depth === 0) break;
       continue;
     }
-    if (depth > 1) continue;
-    const f = new Fields(rec.data, rec.breaks);
-    switch (rec.type) {
+    if (depth > 1) {
+      if (hasContinue) pos = skipContinues(sView, sLen, pos);
+      continue;
+    }
+
+    // Direct stream DataView fast path for non-CONTINUED hot cell records (avoids per-record Fields/DataView/WeakSet).
+    if (!hasContinue) {
+      if (type === R.RK) {
+        if (size < 10) throw damaged();
+        addNumberCell(
+          sView.getUint16(start, true),
+          sView.getUint16(start + 2, true),
+          sView.getUint16(start + 4, true),
+          rkValue(sView.getUint32(start + 6, true)),
+        );
+        continue;
+      }
+      if (type === R.MULRK) {
+        if (size < 4) throw damaged();
+        const r = sView.getUint16(start, true);
+        let c = sView.getUint16(start + 2, true);
+        for (let p = start + 4; end - p >= 8; p += 6) {
+          addNumberCell(r, c++, sView.getUint16(p, true), rkValue(sView.getUint32(p + 2, true)));
+        }
+        continue;
+      }
+      if (type === R.NUMBER) {
+        if (size < 14) throw damaged();
+        const r = sView.getUint16(start, true);
+        const c = sView.getUint16(start + 2, true);
+        const xf = sView.getUint16(start + 4, true);
+        const n = sView.getFloat64(start + 6, true);
+        if (Number.isFinite(n)) addNumberCell(r, c, xf, n);
+        else addBlankCell(r, c, xf);
+        continue;
+      }
+      if (type === R.LABELSST) {
+        if (size < 10) throw damaged();
+        addStringCell(
+          sView.getUint16(start, true),
+          sView.getUint16(start + 2, true),
+          sView.getUint16(start + 4, true),
+          g.strings[sView.getUint32(start + 6, true)],
+        );
+        continue;
+      }
+      if (type === R.BLANK) {
+        if (size < 6) throw damaged();
+        addBlankCell(sView.getUint16(start, true), sView.getUint16(start + 2, true), sView.getUint16(start + 4, true));
+        continue;
+      }
+      if (type === R.MULBLANK) {
+        if (size < 4) throw damaged();
+        const r = sView.getUint16(start, true);
+        let c = sView.getUint16(start + 2, true);
+        for (let p = start + 4; end - p >= 4; p += 2) {
+          addBlankCell(r, c++, sView.getUint16(p, true));
+        }
+        continue;
+      }
+    }
+
+    let data: Uint8Array;
+    let breaks: readonly number[];
+    if (hasContinue) {
+      const joined = joinContinues(stream, sView, sLen, start, end);
+      data = joined.data;
+      breaks = joined.breaks;
+      pos = joined.pos;
+    } else {
+      data = stream.subarray(start, end);
+      breaks = NO_BREAKS;
+    }
+    const f = new Fields(data, breaks);
+    switch (type) {
       case R.LABELSST: {
         const [r, c, xf] = [f.u16(), f.u16(), f.u16()];
-        const s = g.strings[f.u32()];
-        make(r, c, xf, s !== undefined && s !== "" ? { v: s } : {});
+        addStringCell(r, c, xf, g.strings[f.u32()]);
         break;
       }
       case R.LABEL:
@@ -591,12 +769,13 @@ function readSheet(stream: Uint8Array, entry: BoundSheet, g: Globals, budget: Ce
       case R.NUMBER: {
         const [r, c, xf] = [f.u16(), f.u16(), f.u16()];
         const n = f.f64();
-        make(r, c, xf, Number.isFinite(n) ? { v: n } : {});
+        if (Number.isFinite(n)) addNumberCell(r, c, xf, n);
+        else addBlankCell(r, c, xf);
         break;
       }
       case R.RK: {
         const [r, c, xf] = [f.u16(), f.u16(), f.u16()];
-        make(r, c, xf, { v: rkValue(f.u32()) });
+        addNumberCell(r, c, xf, rkValue(f.u32()));
         break;
       }
       case R.MULRK: {
@@ -605,7 +784,7 @@ function readSheet(stream: Uint8Array, entry: BoundSheet, g: Globals, budget: Ce
         // Each entry is a format and a value; the record ends with the last column.
         while (f.left >= 8) {
           const xf = f.u16();
-          make(r, c++, xf, { v: rkValue(f.u32()) });
+          addNumberCell(r, c++, xf, rkValue(f.u32()));
         }
         break;
       }
@@ -617,17 +796,18 @@ function readSheet(stream: Uint8Array, entry: BoundSheet, g: Globals, budget: Ce
       }
       case R.BLANK: {
         const [r, c, xf] = [f.u16(), f.u16(), f.u16()];
-        make(r, c, xf, {});
+        addBlankCell(r, c, xf);
         break;
       }
       case R.MULBLANK: {
         const r = f.u16();
         let c = f.u16();
-        while (f.left >= 4) make(r, c++, f.u16(), {});
+        while (f.left >= 4) addBlankCell(r, c++, f.u16());
         break;
       }
       case R.FORMULA: {
         const [r, c, xf] = [f.u16(), f.u16(), f.u16()];
+        const resultAt = f.pos;
         const result = f.bytes(8);
         f.u16();
         f.u32();
@@ -638,7 +818,7 @@ function readSheet(stream: Uint8Array, entry: BoundSheet, g: Globals, budget: Ce
           if (result[0] === 1) value.v = result[2] !== 0;
           else if (result[0] === 2) value.e = BIFF_ERRORS[result[2] as number] ?? "#N/A";
         } else {
-          const n = new DataView(result.buffer, result.byteOffset, 8).getFloat64(0, true);
+          const n = f.f64At(resultAt);
           if (Number.isFinite(n)) value.v = n;
         }
         // A shared or array formula's cells point at the cell that starts it (`ptgExp`); its body comes later.
@@ -649,7 +829,7 @@ function readSheet(stream: Uint8Array, entry: BoundSheet, g: Globals, budget: Ce
           const text = formulaText(rgce, ctx, { row: r, col: c });
           if (text !== null) value.f = stripFunctionPrefixes(text);
         }
-        const cell = make(r, c, xf, value);
+        const cell = make(r, c, xf, value, true);
         if (cell && anchor) pending.push({ cell, anchor });
         // A text result comes in the STRING record that follows.
         stringFor = special && result[0] === 0 ? cell : null;
@@ -659,7 +839,7 @@ function readSheet(stream: Uint8Array, entry: BoundSheet, g: Globals, budget: Ce
         const s = f.unicodeString();
         if (stringFor && s !== "") {
           stringFor.v = s;
-          keep(stringFor);
+          keep(stringFor, true);
         }
         stringFor = null;
         break;
@@ -739,7 +919,7 @@ function readSheet(stream: Uint8Array, entry: BoundSheet, g: Globals, budget: Ce
     }
     if (text !== null) {
       cell.f = stripFunctionPrefixes(text);
-      keep(cell);
+      keep(cell, true);
     }
   }
 

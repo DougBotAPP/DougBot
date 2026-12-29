@@ -59,6 +59,22 @@ const NOT_FOR_US =
   /^(?:dpo|lgpd|privacidade|privacy|encarregado|no-?reply|nao-?responda|naoresponda|abuse|postmaster|webmaster|hostmaster|seu|seuemail|email|exemplo|example|nome|name|user|usuario|teste|test)(?:[._-].*)?@|@(?:.*\.)?(?:sentry\.io|wixpress\.com|example\.com|exemplo\.com(?:\.br)?|dominio\.com(?:\.br)?|email\.com|seudominio\.com(?:\.br)?|domain\.com)$|\.(?:png|jpe?g|gif|webp|svg|css|js)$/i;
 
 const EMAIL = /[a-z0-9][a-z0-9._%+-]{0,63}@(?:[a-z0-9-]+\.)+[a-z]{2,15}/gi;
+const HREF_RE = /href\s*=\s*["']([^"']{1,500})["']/gi;
+const MAILTO_RE = /^mailto:/i;
+const TEL_RE = /^tel:/i;
+const WHATSAPP_RE = /(?:wa\.me\/|whatsapp\.com\/send|whatsapp:\/\/send)/i;
+const WA_ME_RE = /wa\.me\/(\+?\d+)/i;
+const WA_PHONE_RE = /phone=([^&]+)/i;
+const SOCIAL_RE =
+  /^https?:\/\/(?:[\w-]+\.)?(instagram\.com|linkedin\.com\/(?:company|in)|facebook\.com)\/([\w.%-]{2,80})/i;
+const SOCIAL_SKIP_RE = /^(?:p|reel|reels|explore|sharer(?:\.php)?|share|tr|plugins|dialog)$/i;
+const CONTACT_PAGE_RE = /^(?:contatos?|contact|contact us|fale conosco|atendimento|fale com a gente)(?: html?| php)?$/;
+const TEAM_PAGE_RE =
+  /^(?:(?:nossa |a )?equipe|(?:nosso )?time|team|quem somos|sobre|sobre (?:nos|a .{2,30}|o .{2,30})|about(?: us)?|(?:nosso )?corpo clinico|(?:nossos )?profissionais|diretoria|lideranca|socios)(?: html?| php)?$/;
+const PAGE_HINT_RE =
+  /contato|contact|fale|atendimento|equipe|time|team|quem|sobre|about|clinico|profissionais|diretoria|lideranca|socios/i;
+const JSON_EMAIL_RE = /"email"\s*:\s*"[^"]{3,100}"/gi;
+const PHONE_LINK_RE = /(?:tel:|wa\.me\/|phone=)[^"'&]{6,30}/gi;
 
 const unique = (list: string[], max: number) => [...new Set(list)].slice(0, max);
 
@@ -102,68 +118,125 @@ function peopleOf(html: string): SiteContacts["people"] {
 
 /** What a page publishes for people to reach the company by. */
 export function contactsOf(page: Pick<SitePage, "url" | "html" | "text">): SiteContacts {
-  const hrefs = [...page.html.matchAll(/href\s*=\s*["']([^"']{1,500})["']/gi)].map((m) =>
-    decodeEntities(m[1] as string).trim(),
-  );
-  const mailto = hrefs
-    .filter((h) => /^mailto:/i.test(h))
-    .map((h) => {
-      try {
-        return decodeURIComponent(h.slice(7).split("?")[0] ?? "");
-      } catch {
-        return "";
+  let baseUrl: URL | null = null;
+  try {
+    baseUrl = new URL(page.url);
+  } catch {
+    // Malformed page URL: skip same-site page resolution, still collect direct contacts.
+  }
+  const baseHost = baseUrl?.host ?? "";
+  const baseIsRoot = baseUrl?.pathname === "/";
+  const baseHasPageHint = baseUrl !== null && PAGE_HINT_RE.test(baseUrl.pathname);
+
+  const emails = new Set<string>();
+  const whatsapp = new Set<string>();
+  const phones = new Set<string>();
+  const social = new Set<string>();
+  let contactUrl: string | null = null;
+  let contactDepth = 4;
+  let teamUrl: string | null = null;
+  let teamDepth = 4;
+
+  const addEmail = (raw: string) => {
+    if (emails.size >= 6) return;
+    const e = raw.toLowerCase().replace(/\.+$/, "");
+    if (!NOT_FOR_US.test(e)) emails.add(e);
+  };
+
+  HREF_RE.lastIndex = 0;
+  for (let m = HREF_RE.exec(page.html); m; m = HREF_RE.exec(page.html)) {
+    const raw = m[1] as string;
+    const h = (raw.includes("&") ? decodeEntities(raw) : raw).trim();
+    if (!h) continue;
+    const c0 = h.charCodeAt(0);
+    if (c0 === 35 && baseIsRoot) continue;
+    if ((c0 === 109 || c0 === 77) && MAILTO_RE.test(h)) {
+      if (emails.size < 6) {
+        try {
+          const part = decodeURIComponent(h.slice(7).split("?")[0] ?? "");
+          const ms = part.match(EMAIL);
+          if (ms) for (const e of ms) addEmail(e);
+        } catch {
+          // Malformed percent-encoding in mailto: skip.
+        }
       }
-    });
-  const emails = [
-    ...mailto,
-    ...(page.text.match(EMAIL) ?? []),
-    ...(page.html.match(/"email"\s*:\s*"[^"]{3,100}"/gi) ?? []),
-  ]
-    .flatMap((t) => t.match(EMAIL) ?? [])
-    .map((e) => e.toLowerCase().replace(/\.+$/, ""))
-    .filter((e) => !NOT_FOR_US.test(e));
-  const whatsapp = hrefs
-    .filter((h) => /(?:wa\.me\/|whatsapp\.com\/send|whatsapp:\/\/send)/i.test(h))
-    .map((h) => digits(/wa\.me\/(\+?\d+)/i.exec(h)?.[1] ?? /phone=([^&]+)/i.exec(h)?.[1] ?? ""))
-    .filter((d) => d.length >= 12 && d.length <= 13 && d.startsWith("55"))
-    .map((d) => `+55 ${phoneText(d.slice(2)) ?? d.slice(2)}`);
-  const phones = hrefs
-    .filter((h) => /^tel:/i.test(h))
-    .map((h) => phoneText(digits(h).replace(/^0?55(?=\d{10,11}$)/, "")))
-    .filter((p): p is string => p !== null);
-  const social = hrefs.flatMap((h) => {
-    const m =
-      /^https?:\/\/(?:[\w-]+\.)?(instagram\.com|linkedin\.com\/(?:company|in)|facebook\.com)\/([\w.%-]{2,80})/i.exec(h);
-    if (!m || /^(?:p|reel|reels|explore|sharer(?:\.php)?|share|tr|plugins|dialog)$/i.test(m[2] as string)) return [];
-    return [`https://www.${(m[1] as string).toLowerCase()}/${m[2]}`];
-  });
-  const own = hrefs.flatMap((h) => {
-    try {
-      const u = new URL(h, page.url);
-      u.hash = "";
-      return u.protocol.startsWith("http") && u.host === new URL(page.url).host && u.pathname !== "/" ? [u] : [];
-    } catch {
-      return [];
+      continue;
     }
-  });
-  // By the last part of the address, the shallowest first: "/quem-somos", never "/products/team-tools/pricing".
-  const pageLike = (words: RegExp) =>
-    own
-      .map((u) => ({ u, parts: u.pathname.split("/").filter(Boolean) }))
-      .filter(({ parts }) => parts.length <= 3 && words.test(plain(parts.at(-1) ?? "")))
-      .sort((x, y) => x.parts.length - y.parts.length)[0]
-      ?.u.toString() ?? null;
+    if ((c0 === 116 || c0 === 84) && TEL_RE.test(h)) {
+      if (phones.size < 4) {
+        const p = phoneText(digits(h).replace(/^0?55(?=\d{10,11}$)/, ""));
+        if (p) phones.add(p);
+      }
+      continue;
+    }
+    if (whatsapp.size < 3 && WHATSAPP_RE.test(h)) {
+      const d = digits(WA_ME_RE.exec(h)?.[1] ?? WA_PHONE_RE.exec(h)?.[1] ?? "");
+      if (d.length >= 12 && d.length <= 13 && d.startsWith("55")) {
+        whatsapp.add(`+55 ${phoneText(d.slice(2)) ?? d.slice(2)}`);
+      }
+    }
+    if (social.size < 4 && (c0 === 104 || c0 === 72)) {
+      const sm = SOCIAL_RE.exec(h);
+      if (sm && !SOCIAL_SKIP_RE.test(sm[2] as string)) {
+        social.add(`https://www.${(sm[1] as string).toLowerCase()}/${sm[2]}`);
+      }
+    }
+    // By the last part of the address, the shallowest first: "/quem-somos", never "/products/team-tools/pricing".
+    if (baseUrl !== null && (contactDepth > 1 || teamDepth > 1) && (baseHasPageHint || PAGE_HINT_RE.test(h))) {
+      try {
+        const u = new URL(h, baseUrl);
+        if (!u.protocol.startsWith("http") || u.host !== baseHost || u.pathname === "/") continue;
+        const path = u.pathname;
+        let depth = 0;
+        let lastStart = 0;
+        let lastEnd = 0;
+        let i = 0;
+        while (i < path.length) {
+          while (i < path.length && path.charCodeAt(i) === 47) i++;
+          if (i >= path.length) break;
+          const s = i;
+          while (i < path.length && path.charCodeAt(i) !== 47) i++;
+          depth++;
+          lastStart = s;
+          lastEnd = i;
+          if (depth > 3) break;
+        }
+        if (depth === 0 || depth > 3 || (depth >= contactDepth && depth >= teamDepth)) continue;
+        const seg = plain(path.slice(lastStart, lastEnd));
+        if (depth < contactDepth && CONTACT_PAGE_RE.test(seg)) {
+          u.hash = "";
+          contactUrl = u.toString();
+          contactDepth = depth;
+        }
+        if (depth < teamDepth && TEAM_PAGE_RE.test(seg)) {
+          u.hash = "";
+          teamUrl = u.toString();
+          teamDepth = depth;
+        }
+      } catch {
+        // Unresolvable href: skip.
+      }
+    }
+  }
+  if (emails.size < 6) {
+    const textEmails = page.text.match(EMAIL);
+    if (textEmails) for (const e of textEmails) addEmail(e);
+  }
+  if (emails.size < 6) {
+    const jsonEmails = page.html.match(JSON_EMAIL_RE);
+    if (jsonEmails) {
+      for (const j of jsonEmails) {
+        const ms = j.match(EMAIL);
+        if (ms) for (const e of ms) addEmail(e);
+      }
+    }
+  }
   return {
-    emails: unique(emails, 6),
-    whatsapp: unique(whatsapp, 3),
-    phones: unique(phones, 4),
-    social: unique(social, 4),
-    pages: {
-      contact: pageLike(/^(?:contatos?|contact|contact us|fale conosco|atendimento|fale com a gente)(?: html?| php)?$/),
-      team: pageLike(
-        /^(?:(?:nossa |a )?equipe|(?:nosso )?time|team|quem somos|sobre|sobre (?:nos|a .{2,30}|o .{2,30})|about(?: us)?|(?:nosso )?corpo clinico|(?:nossos )?profissionais|diretoria|lideranca|socios)(?: html?| php)?$/,
-      ),
-    },
+    emails: [...emails],
+    whatsapp: [...whatsapp],
+    phones: [...phones],
+    social: [...social],
+    pages: { contact: contactUrl, team: teamUrl },
     people: peopleOf(page.html),
   };
 }
@@ -196,24 +269,41 @@ export const bodyText = (html: string): string =>
 
 /** Why this page is the company's, or null: a name alone is never enough, many companies share one. */
 export function proofOf(page: Pick<SitePage, "host" | "html" | "text">, company: Company): CompanySite["proof"] | null {
-  if (cnpjsIn(page.text).some((c) => c.slice(0, 8) === company.cnpj.slice(0, 8))) return "cnpj";
-  const numbers =
-    digits(page.text) + digits((page.html.match(/(?:tel:|wa\.me\/|phone=)[^"'&]{6,30}/gi) ?? []).join(" "));
-  if (company.phones.some((p) => numbers.includes(digits(p).slice(-8)) && numbers.includes(digits(p)))) return "phone";
-  const text = plain(page.text);
+  const cnpjRoot = company.cnpj.slice(0, 8);
+  if (cnpjsIn(page.text).some((c) => c.slice(0, 8) === cnpjRoot)) return "cnpj";
+  if (company.phones.length > 0) {
+    const numbers = digits(page.text) + digits((page.html.match(PHONE_LINK_RE) ?? []).join(" "));
+    if (
+      company.phones.some((p) => {
+        const dp = digits(p);
+        return numbers.includes(dp.slice(-8)) && numbers.includes(dp);
+      })
+    ) {
+      return "phone";
+    }
+  }
+  let addrWords = "";
+  let addrNum = "";
   if (company.address) {
     const [street = "", number = ""] = company.address.split(/,\s*(?=\S+$)/);
     const words = plain(street).split(" ").slice(1).join(" ");
-    if (words.length > 5 && number.length > 1 && text.includes(words) && text.includes(` ${plain(number)} `))
-      return "address";
+    if (words.length > 5 && number.length > 1) {
+      addrWords = words;
+      addrNum = ` ${plain(number)} `;
+    }
   }
   const host = page.host.replace(/^www\./, "");
-  if (company.domain && (host === company.domain || host.endsWith(`.${company.domain}`))) {
+  const domainMatch = Boolean(company.domain && (host === company.domain || host.endsWith(`.${company.domain}`)));
+  if (!addrWords && !domainMatch) return null;
+  const text = plain(page.text);
+  if (addrWords && text.includes(addrWords) && text.includes(addrNum)) return "address";
+  if (domainMatch) {
     // The mailbox's domain is the company's when the page also speaks of it.
     const named = plain(company.name)
       .split(" ")
       .filter((w) => w.length > 3);
-    if (text.includes(plain(company.city)) || named.some((w) => text.includes(w) || squeezed(host).includes(w)))
+    const hostSq = squeezed(host);
+    if (text.includes(plain(company.city)) || named.some((w) => text.includes(w) || hostSq.includes(w)))
       return "mailbox";
   }
   return null;

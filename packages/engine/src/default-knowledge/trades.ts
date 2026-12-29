@@ -29,21 +29,36 @@ const word = (list: string) => new RegExp(`(?<![\\p{L}\\p{N}])(?:${list})(?![\\p
 const CODE_TALK =
   /[\w-]\.(?:[cm]?[jt]sx?|py|rb|go|rs|java|kt|swift|cpp|cs|php|sh|sql|vue|svelte)\b|(?<![\w/])(?:src|tests?)\/|`(?:bun|npm|pnpm|yarn|npx|node|deno|pytest|python3?|cargo|go|make|git|docker)\s[^`]*`/i;
 
+let codeCacheIn1 = "";
+let codeCacheOut1 = "";
+let codeCacheIn2 = "";
+let codeCacheOut2 = "";
+
 /**
  * The words without the lines that talk about code: "corrija o frete em `src/shipping.ts`" is a programmer's request,
- * and a shop's guide would only cost it a step.
+ * and a shop's guide would only cost it a step. Two-slot intra-turn cache shares the split across all trades for both
+ * conversation text and standing context.
  */
-const withoutCodeTalk = (text: string) =>
-  text
-    .split("\n")
-    .filter((line) => !CODE_TALK.test(line))
-    .join("\n");
+const withoutCodeTalk = (text: string) => {
+  if (text === codeCacheIn1) return codeCacheOut1;
+  if (text === codeCacheIn2) return codeCacheOut2;
+  const out = CODE_TALK.test(text)
+    ? text
+        .split("\n")
+        .filter((line) => !CODE_TALK.test(line))
+        .join("\n")
+    : text;
+  codeCacheIn2 = codeCacheIn1;
+  codeCacheOut2 = codeCacheOut1;
+  codeCacheIn1 = text;
+  codeCacheOut1 = out;
+  return out;
+};
 
 // ── Saúde ─────────────────────────────────────────────────────────────────────
 
-const HEALTH = word(
-  "cl[ií]nicas?|consult[óo]rios?|pacientes?|dentistas?|odontol[óo]gic[ao]s?|odonto|m[ée]dic[ao]s?|psic[óo]log[ao]s?|nutricionistas?|fisioterapeutas?|fisioterapia|est[ée]tica|harmoniza[çc][ãa]o|veterin[áa]ri[ao]s?|cfm|prontu[áa]rios?|anamnese|conv[êe]nios?",
-);
+const HEALTH_WORDS =
+  "cl[ií]nicas?|consult[óo]rios?|pacientes?|dentistas?|odontol[óo]gic[ao]s?|odonto|m[ée]dic[ao]s?|psic[óo]log[ao]s?|nutricionistas?|fisioterapeutas?|fisioterapia|est[ée]tica|harmoniza[çc][ãa]o|veterin[áa]ri[ao]s?|cfm|prontu[áa]rios?|anamnese|conv[êe]nios?";
 
 const HEALTH_BODY = `# Ofício: saúde (clínicas e consultórios)
 
@@ -75,9 +90,8 @@ Vale para clínica médica, odontológica, de estética, psicologia, nutrição,
 
 // ── Imobiliária ───────────────────────────────────────────────────────────────
 
-const REAL_ESTATE = word(
-  "imobili[áa]rias?|im[óo]veis|im[óo]vel|corretor[ae]?s?|corretagem|creci|cofeci|apartamentos?|ap[êe]s?|loca[çc][ãa]o|aluguel|alugar|inquilinos?|locat[áa]rios?|loteamentos?|lan[çc]amento imobili[áa]rio|matr[íi]cula do im[óo]vel|vistoria",
-);
+const REAL_ESTATE_WORDS =
+  "imobili[áa]rias?|im[óo]veis|im[óo]vel|corretor[ae]?s?|corretagem|creci|cofeci|apartamentos?|ap[êe]s?|loca[çc][ãa]o|aluguel|alugar|inquilinos?|locat[áa]rios?|loteamentos?|lan[çc]amento imobili[áa]rio|matr[íi]cula do im[óo]vel|vistoria";
 
 const REAL_ESTATE_BODY = `# Ofício: imobiliária e corretagem
 
@@ -109,9 +123,8 @@ const REAL_ESTATE_BODY = `# Ofício: imobiliária e corretagem
 
 // ── Loja online ───────────────────────────────────────────────────────────────
 
-const STORE = word(
-  "loja online|lojas? virtua(?:l|is)|e-?commerce|ecommerce|carrinhos?|checkout|devolu[çc][ãa]o|devolver|reembolso|estorno|frete|shopify|nuvemshop|tray|vtex|mercado livre|shopee|marketplace|cupom|cupons",
-);
+const STORE_WORDS =
+  "loja online|lojas? virtua(?:l|is)|e-?commerce|ecommerce|carrinhos?|checkout|devolu[çc][ãa]o|devolver|reembolso|estorno|frete|shopify|nuvemshop|tray|vtex|mercado livre|shopee|marketplace|cupom|cupons";
 
 const STORE_BODY = `# Ofício: loja online e varejo
 
@@ -138,9 +151,8 @@ const STORE_BODY = `# Ofício: loja online e varejo
 
 // ── Serviços (agência, consultoria, prestador) ────────────────────────────────
 
-const SERVICES = word(
-  "propostas?|or[çc]amentos?|ag[êe]ncia|consultoria|freelancers?|prestador(?:a|es)? de servi[çc]os?|mensalidade|honor[áa]rios|escopo|cobran[çc]as?|inadimpl[êe]ncia|atrasad[oa]s? (?:no|na) pagamento|retainer|fee mensal",
-);
+const SERVICES_WORDS =
+  "propostas?|or[çc]amentos?|ag[êe]ncia|consultoria|freelancers?|prestador(?:a|es)? de servi[çc]os?|mensalidade|honor[áa]rios|escopo|cobran[çc]as?|inadimpl[êe]ncia|atrasad[oa]s? (?:no|na) pagamento|retainer|fee mensal";
 
 const SERVICES_BODY = `# Ofício: serviços (agência, consultoria, prestador)
 
@@ -169,9 +181,8 @@ const SERVICES_BODY = `# Ofício: serviços (agência, consultoria, prestador)
 
 // ── Atendimento e suporte ─────────────────────────────────────────────────────
 
-const SUPPORT = word(
-  "reclame aqui|reclama[çc][ãa]o|reclama[çc][õo]es|reclamou|procon|consumidor\\.gov|suporte|atendimento ao cliente|sac|helpdesk|zendesk|freshdesk|nps|csat|avalia[çc][ãa]o negativa|review negativ[ao]",
-);
+const SUPPORT_WORDS =
+  "reclame aqui|reclama[çc][ãa]o|reclama[çc][õo]es|reclamou|procon|consumidor\\.gov|suporte|atendimento ao cliente|sac|helpdesk|zendesk|freshdesk|nps|csat|avalia[çc][ãa]o negativa|review negativ[ao]";
 
 const SUPPORT_BODY = `# Ofício: atendimento e suporte ao cliente
 
@@ -196,9 +207,8 @@ const SUPPORT_BODY = `# Ofício: atendimento e suporte ao cliente
 
 // ── Infoprodutos e cursos ─────────────────────────────────────────────────────
 
-const INFOPRODUCT = word(
-  "infoprodutos?|cursos? online|curso de|meu curso|mentorias?|lan[çc]amento do (?:meu )?(?:curso|produto|infoproduto)|hotmart|kiwify|eduzz|monetizze|cpl|carrinho aberto|abertura de carrinho|order bump|upsell|lista de espera|webin[áa]rio|aul[ãa]o|e-?books?|comunidade paga",
-);
+const INFOPRODUCT_WORDS =
+  "infoprodutos?|cursos? online|curso de|meu curso|mentorias?|lan[çc]amento do (?:meu )?(?:curso|produto|infoproduto)|hotmart|kiwify|eduzz|monetizze|cpl|carrinho aberto|abertura de carrinho|order bump|upsell|lista de espera|webin[áa]rio|aul[ãa]o|e-?books?|comunidade paga";
 
 const INFOPRODUCT_BODY = `# Ofício: infoprodutos, cursos e lançamentos
 
@@ -218,21 +228,49 @@ const INFOPRODUCT_BODY = `# Ofício: infoprodutos, cursos e lançamentos
 - Perpétuo (anúncio para aula ou webinário gravado, depois oferta) para vender entre lançamentos; recompra com produto seguinte para os alunos.
 `;
 
+/** Fast single-pass bare substring prefilter across all trades (no lookbehind), shared across trades per turn. */
+const ANY_TRADE_BARE = new RegExp(
+  [HEALTH_WORDS, REAL_ESTATE_WORDS, STORE_WORDS, SERVICES_WORDS, SUPPORT_WORDS, INFOPRODUCT_WORDS].join("|"),
+  "i",
+);
+
+let anyCacheIn1 = "";
+let anyCacheHit1 = false;
+let anyCacheIn2 = "";
+let anyCacheHit2 = false;
+
+const anyTrade = (text: string): boolean => {
+  if (text === anyCacheIn1) return anyCacheHit1;
+  if (text === anyCacheIn2) return anyCacheHit2;
+  const hit = ANY_TRADE_BARE.test(text);
+  anyCacheIn2 = anyCacheIn1;
+  anyCacheHit2 = anyCacheHit1;
+  anyCacheIn1 = text;
+  anyCacheHit1 = hit;
+  return hit;
+};
+
 function trade(
   slug: string,
   title: string,
   description: string,
   hint: string,
-  pattern: RegExp,
+  words: string,
   body: string,
 ): DefaultKnowledge {
+  const bare = new RegExp(words, "i");
+  const exact = word(words);
   return {
     slug,
     title,
     description,
     hint,
     standing: true,
-    matches: (text: string) => pattern.test(withoutCodeTalk(text)),
+    matches: (text: string) => {
+      if (!anyTrade(text) || !bare.test(text) || !exact.test(text)) return false;
+      const clean = withoutCodeTalk(text);
+      return clean === text ? true : exact.test(clean);
+    },
     body: `${body}\n${HOW_TO_DELIVER}`,
   };
 }
@@ -243,7 +281,7 @@ export const TRADE_KNOWLEDGE: readonly DefaultKnowledge[] = [
     "Ofício: saúde",
     "O ofício de clínicas e consultórios: sigilo e LGPD do dado de saúde, confirmação de consultas e faltas, regras de publicidade dos conselhos (CFO, CFM e outros), atendimento, convênio e retenção. Use antes de qualquer trabalho de clínica: atender, agendar, escrever, divulgar.",
     "oficio-saude",
-    HEALTH,
+    HEALTH_WORDS,
     HEALTH_BODY,
   ),
   trade(
@@ -251,7 +289,7 @@ export const TRADE_KNOWLEDGE: readonly DefaultKnowledge[] = [
     "Ofício: imobiliária",
     "O ofício de imobiliárias e corretores: anúncio com CRECI e sem inventar atributos, atendimento e qualificação de leads, visita e proposta, documentação e locação pela Lei do Inquilinato. Use antes de qualquer trabalho de imobiliária: anúncio, lead, visita, venda, locação.",
     "oficio-imobiliaria",
-    REAL_ESTATE,
+    REAL_ESTATE_WORDS,
     REAL_ESTATE_BODY,
   ),
   trade(
@@ -259,7 +297,7 @@ export const TRADE_KNOWLEDGE: readonly DefaultKnowledge[] = [
     "Ofício: loja online",
     "O ofício de loja online e varejo: devolução, troca e garantia pelo CDC, o que o site precisa mostrar, recuperação de carrinho com consentimento, pós-venda, marketplace e chargeback. Use antes de qualquer trabalho de loja: atender, vender, devolver, divulgar.",
     "oficio-loja",
-    STORE,
+    STORE_WORDS,
     STORE_BODY,
   ),
   trade(
@@ -267,7 +305,7 @@ export const TRADE_KNOWLEDGE: readonly DefaultKnowledge[] = [
     "Ofício: serviços",
     "O ofício de quem vende serviço (agência, consultoria, prestador): proposta com escopo e o que não inclui, preço, contrato, régua de cobrança sem constranger, onboarding e relatório. Use antes de qualquer proposta, orçamento, contrato ou cobrança de serviço.",
     "oficio-servicos",
-    SERVICES,
+    SERVICES_WORDS,
     SERVICES_BODY,
   ),
   trade(
@@ -275,7 +313,7 @@ export const TRADE_KNOWLEDGE: readonly DefaultKnowledge[] = [
     "Ofício: atendimento",
     "O ofício do atendimento ao cliente: primeira resposta, reclamação pública (Reclame Aqui, Google), Procon e consumidor.gov.br, regras do SAC e o que corrigir por dentro. Use antes de qualquer resposta a cliente insatisfeito ou trabalho de suporte.",
     "oficio-atendimento",
-    SUPPORT,
+    SUPPORT_WORDS,
     SUPPORT_BODY,
   ),
   trade(
@@ -283,7 +321,7 @@ export const TRADE_KNOWLEDGE: readonly DefaultKnowledge[] = [
     "Ofício: infoprodutos",
     "O ofício de cursos e lançamentos: fases e números do lançamento, oferta, garantia de 7 dias, promessa sem enganar, escassez verdadeira e venda perpétua. Use antes de qualquer trabalho de curso ou infoproduto: lançamento, oferta, anúncio, página.",
     "oficio-infoproduto",
-    INFOPRODUCT,
+    INFOPRODUCT_WORDS,
     INFOPRODUCT_BODY,
   ),
 ];

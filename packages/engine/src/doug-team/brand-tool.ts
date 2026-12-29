@@ -20,9 +20,9 @@ export function createBrandToolSource(deps: { pubsub?: PubSub } = {}): ToolSourc
     async tools(ctx) {
       if (!ctx.runId || ctx.background) return [];
       if ((await rightHandId(ctx.db, ctx.orgId)) !== ctx.agentId) return [];
+      if (!(await brandMissing(ctx.db, ctx.orgId))) return [];
       const person = await runPerson(ctx.db, ctx.orgId, ctx.runId).catch(() => null);
       if (!person || !(await mayWriteBrand(ctx.db, ctx.orgId, person))) return [];
-      if (!(await brandMissing(ctx.db, ctx.orgId))) return [];
       return [saveBrandTool(deps)];
     },
   };

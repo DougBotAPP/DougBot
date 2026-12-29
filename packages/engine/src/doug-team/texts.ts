@@ -116,8 +116,15 @@ export function onDougTeamTexts(listener: () => void) {
 
 /** A Markdown file's body: what follows its frontmatter, or the whole file without one. */
 export const bodyOf = (text: string) => {
-  const m = /^---\n[\s\S]*?\n---\n?([\s\S]*)$/.exec(text.replace(/\r\n?/g, "\n"));
-  return (m ? (m[1] ?? "") : text).trim();
+  const s = text.includes("\r") ? text.replace(/\r\n?/g, "\n") : text;
+  if (s.startsWith("---\n")) {
+    const close = s.indexOf("\n---", 4);
+    if (close !== -1) {
+      const after = close + 4;
+      return s.slice(s.charCodeAt(after) === 10 ? after + 1 : after).trim();
+    }
+  }
+  return text.trim();
 };
 
 /**
