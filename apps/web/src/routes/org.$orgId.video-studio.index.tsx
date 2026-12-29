@@ -1,3 +1,4 @@
+import { keys, type Me } from "@dougbot/client/boot";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { Main } from "@/components/Main";
 import { VideoStudio } from "@/components/video-studio/VideoStudio";
@@ -9,6 +10,27 @@ export const Route = createFileRoute("/org/$orgId/video-studio/")({
       : s.films === true
         ? { films: true }
         : {},
+  loaderDeps: ({ search: { project } }) => ({ project }),
+  loader: ({ context: { queryClient, api }, params: { orgId }, deps, cause }) => {
+    if (cause === "stay") return;
+    const reviews = api.videoReviews;
+    if (reviews?.list) {
+      void queryClient.prefetchQuery({
+        queryKey: ["org", orgId, "video-reviews"] as const,
+        queryFn: async () => (await reviews.list(orgId)).reviews,
+        staleTime: 30_000,
+      });
+    }
+    const studio = api.studio;
+    const userId = queryClient.getQueryData<Me | null>(keys.me)?.user.id;
+    if (!deps.project && studio?.list && userId) {
+      void queryClient.prefetchQuery({
+        queryKey: ["org", orgId, "video-studio", userId] as const,
+        queryFn: () => studio.list(orgId),
+        staleTime: 15_000,
+      });
+    }
+  },
   component: function StudioRoute() {
     const { orgId } = Route.useParams();
     const { project, films } = Route.useSearch();

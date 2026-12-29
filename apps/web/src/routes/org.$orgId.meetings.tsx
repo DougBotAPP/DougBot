@@ -11,6 +11,26 @@ export const Route = createFileRoute("/org/$orgId/meetings")({
     session: typeof search.session === "string" && /^[a-f0-9-]{36}$/i.test(search.session) ? search.session : undefined,
     tab: TABS.includes(search.tab as HubTab) && search.tab !== "upcoming" ? (search.tab as HubTab) : undefined,
   }),
+  loaderDeps: ({ search: { tab } }) => ({ tab }),
+  loader: ({ context: { queryClient, api }, params: { orgId }, deps, cause }) => {
+    const meetings = api.meetings;
+    if (cause === "stay" || !meetings) return;
+    if (meetings.list) {
+      void queryClient.prefetchQuery({
+        queryKey: ["meetings", orgId, "list"] as const,
+        queryFn: () => meetings.list(orgId, { limit: 10 }),
+        staleTime: 8_000,
+      });
+    }
+    const upcoming = meetings.upcoming;
+    if ((!deps.tab || deps.tab === "upcoming") && upcoming) {
+      void queryClient.prefetchQuery({
+        queryKey: ["meetings", orgId, "upcoming"] as const,
+        queryFn: () => upcoming.call(meetings, orgId),
+        staleTime: 30_000,
+      });
+    }
+  },
   component: MeetingsRoute,
 });
 

@@ -1,3 +1,4 @@
+import { keys } from "@dougbot/client/boot";
 import { createFileRoute, redirect } from "@tanstack/react-router";
 import { Main } from "@/components/Main";
 import { openSearch } from "@/lib/open-param";
@@ -27,6 +28,18 @@ export const Route = createFileRoute("/org/$orgId/threads/")({
         search: (search.tab === "missions" ? { view: "missions" } : {}) as never,
         replace: true,
       });
+  },
+  loaderDeps: ({ search: { tab, channel } }) => ({ tab, channel }),
+  loader: ({ context: { queryClient, api }, params: { orgId }, deps, cause }) => {
+    const threads = api.threads;
+    if (cause === "stay" || !deps.channel || deps.tab === "missions" || !threads?.list) return;
+    const filters = { tab: deps.tab ?? "all", channelId: deps.channel };
+    void queryClient.prefetchInfiniteQuery({
+      queryKey: keys.threadList(orgId, filters),
+      queryFn: ({ pageParam }) => threads.list(orgId, { ...filters, ...(pageParam ? { cursor: pageParam } : {}) }),
+      initialPageParam: "",
+      staleTime: 15_000,
+    });
   },
   component: function Threads() {
     const { tab, channel } = Route.useSearch();

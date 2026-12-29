@@ -1,3 +1,4 @@
+import { keys } from "@dougbot/client/boot";
 import { agentSearch } from "@dougbot/client/lib/agent-tabs";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { Main } from "@/components/Main";
@@ -9,6 +10,25 @@ import { AgentPage } from "@/pages/AgentPage";
  * pensa". A `?sec=` alone, as older links have it, opens Configurações at that section.
  */
 export const Route = createFileRoute("/org/$orgId/agents/$agentId/")({
+  loader: ({ context: { queryClient, api }, params: { orgId, agentId }, cause }) => {
+    if (cause === "stay") return;
+    const agents = api.agents;
+    if (agents?.detail) {
+      void queryClient.prefetchQuery({
+        queryKey: keys.agentDetail(orgId, agentId),
+        queryFn: () => agents.detail(orgId, agentId),
+        staleTime: 15_000,
+      });
+    }
+    const access = api.access;
+    if (access?.get) {
+      void queryClient.prefetchQuery({
+        queryKey: keys.agentAccess(orgId, agentId),
+        queryFn: () => access.get(orgId, agentId, { others: false }),
+        staleTime: 15_000,
+      });
+    }
+  },
   validateSearch: agentSearch,
   component: function Agent() {
     const { agentId } = Route.useParams();

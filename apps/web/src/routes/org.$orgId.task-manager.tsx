@@ -1,6 +1,13 @@
+import { keys } from "@dougbot/client/boot";
 import { createFileRoute } from "@tanstack/react-router";
 import { Main } from "@/components/Main";
 import { TaskManagerPage, type TaskManagerSearchState } from "@/pages/TaskManagerPage";
+
+function todayStart(): string {
+  const d = new Date();
+  d.setHours(0, 0, 0, 0);
+  return d.toISOString();
+}
 
 /**
  * Gerenciador de tarefas (ADR 0128): what every agent is doing now, what each task uses, and stopping it.
@@ -8,6 +15,17 @@ import { TaskManagerPage, type TaskManagerSearchState } from "@/pages/TaskManage
  * panel open (from a row of a computer's line).
  */
 export const Route = createFileRoute("/org/$orgId/task-manager")({
+  loader: ({ context: { queryClient, api }, params: { orgId }, cause }) => {
+    const working = api.working;
+    const taskManager = working?.taskManager;
+    if (cause === "stay" || !working || !taskManager) return;
+    const since = todayStart();
+    void queryClient.prefetchQuery({
+      queryKey: [...keys.taskManager(orgId), since, true],
+      queryFn: () => taskManager.call(working, orgId, since, true),
+      staleTime: 1_000,
+    });
+  },
   validateSearch: (search: Record<string, unknown>): TaskManagerSearchState => ({
     agent: typeof search.agent === "string" && search.agent ? search.agent : undefined,
     task: typeof search.task === "string" && search.task ? search.task : undefined,
