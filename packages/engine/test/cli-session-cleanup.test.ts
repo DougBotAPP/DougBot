@@ -1,5 +1,6 @@
 import { afterEach, expect, test } from "bun:test";
 import { eq, schema } from "@dougbot/db";
+import { statementsDuring } from "@dougbot/db/testing";
 import { duplicateRoutines, memoryPlanOf, pauseDuplicateRoutines, reviewAgentMemory } from "../src";
 import { type Fixture, setup } from "./fixtures";
 import { channelRoutine } from "./routine-fixtures";
@@ -97,4 +98,57 @@ test("duplicate routines: found by prompt, target and trigger; applied, all but 
 
   expect((await pauseDuplicateRoutines(f.db, { orgId: f.org.id, apply: true })).applied).toBe(true);
   expect([await active(first.id), await active(second.id), await active(other.id)]).toEqual([true, false, true]);
+});
+
+test("reviewAgentMemory batches multiple merge updates into at most 2 SQL statements", async () => {
+  f = await setup();
+  const make = async (content: string) => {
+    const [row] = await f.db
+      .insert(schema.contextItems)
+      .values({
+        orgId: f.org.id,
+        kind: "fact",
+        scopeType: "agent",
+        scopeId: f.agent.id,
+        agentId: f.agent.id,
+        content,
+      } as never)
+      .returning();
+    return row?.id as string;
+  };
+  const pairs = await Promise.all(
+    Array.from({ length: 10 }, async (_, i) => ({
+      keep: await make(`keep-${i}`),
+      dropA: await make(`dropA-${i}`),
+      dropB: await make(`dropB-${i}`),
+    })),
+  );
+  const complete = async () =>
+    JSON.stringify({
+      merge: pairs.map((p, i) => ({
+        keep: p.keep,
+        drop: [p.dropA, p.dropB],
+        ...(i % 2 === 0 ? { content: `merged-${i}` } : {}),
+      })),
+    });
+
+  const stmts = await statementsDuring(async () => {
+    const res = await reviewAgentMemory(
+      { db: f.db, complete },
+      { orgId: f.org.id, agentId: f.agent.id, apply: true, actorId: f.owner.id },
+    );
+    expect(res.applied).toBe(true);
+  });
+  const updates = stmts.filter((s) => s.toLowerCase().startsWith("update") && s.includes("context_items"));
+  expect(updates).toHaveLength(2);
+
+  const byId = new Map((await f.db.select().from(schema.contextItems)).map((r) => [r.id, r]));
+  for (const [i, p] of pairs.entries()) {
+    expect(byId.get(p.dropA)?.status).toBe("archived");
+    expect(byId.get(p.dropA)?.supersededBy).toBe(p.keep);
+    expect(byId.get(p.dropB)?.status).toBe("archived");
+    expect(byId.get(p.dropB)?.supersededBy).toBe(p.keep);
+    expect(byId.get(p.keep)?.status).toBe("active");
+    expect(byId.get(p.keep)?.content).toBe(i % 2 === 0 ? `merged-${i}` : `keep-${i}`);
+  }
 });

@@ -322,3 +322,21 @@ test("an incidental large search match stays discoverable without filling the tr
   expect(exact[1]?.inputSchema).toBe(all[1]?.inputSchema);
   expect(describeTools(all, { name: "video_review" })[0]?.inputSchema).toBe(all[1]?.inputSchema);
 });
+
+test("compiled catalog cache stays consistent across warm calls, shallow copies, and group updates", () => {
+  const tools = Array.from({ length: 12 }, (_, i) =>
+    withToolGroup(tool(`slack_post_${i}`, `Post message ${i} to a Slack channel.`), "Slack"),
+  );
+  const first = searchAnswer(tools, { query: "Slack" });
+  const warm = searchAnswer(tools, { query: "Slack" });
+  const copied = searchAnswer([...tools], { query: "Slack" });
+  expect(warm).toEqual(first);
+  expect(copied).toEqual(first);
+
+  // Appending a tool or changing a tool's group invalidates the compiled cache.
+  const extra = withToolGroup(tool("jira_create_ticket", "Create a Jira ticket."), "Jira");
+  tools.push(extra);
+  expect(searchTools(tools, { query: "jira" }).map((t) => t.name)).toEqual(["jira_create_ticket"]);
+  withToolGroup(extra, "Linear");
+  expect(searchTools(tools, { query: "linear" }).map((t) => t.name)).toEqual(["jira_create_ticket"]);
+});

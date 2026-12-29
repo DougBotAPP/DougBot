@@ -110,8 +110,10 @@ const SCHEMA_WITH_BEST = 2;
  * the tool where the bridge builds the run's list: a search for a group's name finds its tools.
  */
 const toolGroups = new WeakMap<BrainTool, string>();
+let toolGroupVersion = 0;
 export const withToolGroup = (tool: BrainTool, group: string): BrainTool => {
   toolGroups.set(tool, group);
+  toolGroupVersion++;
   return tool;
 };
 
@@ -251,6 +253,118 @@ export function catalogList(
 const IN_NAME = 5;
 const IN_TEXT = 1;
 
+interface ToolTokens {
+  name: string;
+  description: string;
+  group: string;
+  nameWords: readonly string[];
+  textWords: readonly string[];
+  groupWords: readonly string[] | null;
+  nameParts: readonly string[];
+  isBrowse: boolean;
+}
+
+const toolTokensCache = new WeakMap<BrainTool, ToolTokens>();
+
+function tokensOf(t: BrainTool): ToolTokens {
+  const group = toolGroups.get(t) ?? "";
+  const description = t.description;
+  const hit = toolTokensCache.get(t);
+  if (hit && hit.name === t.name && hit.description === description && hit.group === group) return hit;
+  const nameWords = [...new Set(toolWords(t.name))];
+  const textWords = [...new Set(toolWords(`${description} ${group}`))];
+  const groupWords = group ? labelWords(group) : null;
+  const nameParts = t.name.toLowerCase().split(/[_.-]+/);
+  const isBrowse = nameParts.some((w) => w === "list" || w === "read" || w === "search");
+  const entry: ToolTokens = { name: t.name, description, group, nameWords, textWords, groupWords, nameParts, isBrowse };
+  toolTokensCache.set(t, entry);
+  return entry;
+}
+
+interface CompiledCatalog {
+  length: number;
+  groupVersion: number;
+  behind: BrainTool[];
+  hint: ReturnType<typeof toolNameHints<BrainTool>>;
+  postings: Map<string, Map<BrainTool, number>>;
+  groups: Map<BrainTool, readonly string[]>;
+  ways: ReturnType<typeof catalogWords>;
+  rarity: (n: number) => number;
+}
+
+const catalogCache = new WeakMap<readonly BrainTool[], CompiledCatalog>();
+
+function compileCatalog(all: readonly BrainTool[]): CompiledCatalog {
+  const hit = catalogCache.get(all);
+  if (hit && hit.length === all.length && hit.groupVersion === toolGroupVersion) return hit;
+  const behind = all.filter((t) => !DISCOVERY_TOOLS.has(t.name));
+  const hint = toolNameHints(behind);
+  const postings = new Map<string, Map<BrainTool, number>>();
+  const groups = new Map<BrainTool, readonly string[]>();
+  const add = (t: BrainTool, words: readonly string[], weight: number) => {
+    for (const word of words) {
+      let hits = postings.get(word);
+      if (!hits) {
+        hits = new Map();
+        postings.set(word, hits);
+      }
+      hits.set(t, (hits.get(t) ?? 0) + weight);
+    }
+  };
+  for (const t of behind) {
+    const tok = tokensOf(t);
+    if (tok.groupWords) groups.set(t, tok.groupWords);
+    add(t, tok.nameWords, IN_NAME);
+    add(t, tok.textWords, IN_TEXT);
+  }
+  const ways = catalogWords(new Set(postings.keys()));
+  const weights: number[] = [];
+  const denom = Math.log(1 + behind.length);
+  const rarity = (n: number) => (weights[n] ??= Math.log(1 + behind.length / n) / denom);
+  const compiled: CompiledCatalog = {
+    length: all.length,
+    groupVersion: toolGroupVersion,
+    behind,
+    hint,
+    postings,
+    groups,
+    ways,
+    rarity,
+  };
+  catalogCache.set(all, compiled);
+  return compiled;
+}
+
+interface CompiledWholeGroups {
+  length: number;
+  groupVersion: number;
+  entries: { group: string; names: string[]; label: ReadonlySet<string> }[];
+}
+
+const wholeGroupsCache = new WeakMap<readonly BrainTool[], CompiledWholeGroups>();
+
+function compileWholeGroups(all: readonly BrainTool[]): CompiledWholeGroups {
+  const hit = wholeGroupsCache.get(all);
+  if (hit && hit.length === all.length && hit.groupVersion === toolGroupVersion) return hit;
+  const groups = new Map<string, string[]>();
+  for (const t of all) {
+    const group = toolGroups.get(t);
+    if (!group || DISCOVERY_TOOLS.has(t.name)) continue;
+    const names = groups.get(group);
+    if (names) names.push(t.name);
+    else groups.set(group, [t.name]);
+  }
+  const entries: CompiledWholeGroups["entries"] = [];
+  for (const [group, names] of groups) {
+    if (names.length > SEARCH_DEFAULT) {
+      entries.push({ group, names, label: new Set(labelWords(group)) });
+    }
+  }
+  const compiled: CompiledWholeGroups = { length: all.length, groupVersion: toolGroupVersion, entries };
+  wholeGroupsCache.set(all, compiled);
+  return compiled;
+}
+
 // A stemmed tie can mean "comment" vs "list comments" or "post" vs "my posts".
 // Prefer the name with fewer unrequested parts. On remaining ties, show a listing before a change.
 function tieBreaker(query: string, groupOnly: boolean) {
@@ -260,9 +374,12 @@ function tieBreaker(query: string, groupOnly: boolean) {
     if (groupOnly) return 0; // No action requested. Keep tied tools in alphabetical order.
     const known = order.get(t);
     if (known !== undefined) return known;
-    const parts = t.name.toLowerCase().split(/[_.-]+/);
-    const extra = parts.filter((w) => !words.has(w)).length;
-    const browse = parts.some((w) => w === "list" || w === "read" || w === "search");
+    const tok = toolTokensCache.get(t);
+    const parts = tok && tok.name === t.name ? tok.nameParts : t.name.toLowerCase().split(/[_.-]+/);
+    let extra = 0;
+    for (const w of parts) if (!words.has(w)) extra++;
+    const browse =
+      tok && tok.name === t.name ? tok.isBrowse : parts.some((w) => w === "list" || w === "read" || w === "search");
     const rank = 2 * extra - Number(browse);
     order.set(t, rank);
     return rank;
@@ -292,29 +409,7 @@ export function searchTools(
   const selected = new Set(lookups.filter((t): t is BrainTool => !!t && !DISCOVERY_TOOLS.has(t.name)));
   const requests = [...new Set(queries.filter((_, i) => !lookups[i]))];
   if (!requests.length || selected.size >= limit) return [...selected].slice(0, limit).map(match);
-  const behind = all.filter((t) => !DISCOVERY_TOOLS.has(t.name));
-  const hint = toolNameHints(behind);
-  const postings = new Map<string, Map<BrainTool, number>>();
-  const groups = new Map<BrainTool, string[]>();
-  const add = (t: BrainTool, words: string[], weight: number) => {
-    for (const word of new Set(words)) {
-      let hits = postings.get(word);
-      if (!hits) {
-        hits = new Map();
-        postings.set(word, hits);
-      }
-      hits.set(t, (hits.get(t) ?? 0) + weight);
-    }
-  };
-  for (const t of behind) {
-    const group = toolGroups.get(t) ?? "";
-    if (group) groups.set(t, labelWords(group));
-    add(t, toolWords(t.name), IN_NAME);
-    add(t, toolWords(`${t.description} ${group}`), IN_TEXT);
-  }
-  const ways = catalogWords(new Set(postings.keys()));
-  const weights: number[] = [];
-  const rarity = (n: number) => (weights[n] ??= Math.log(1 + behind.length / n) / Math.log(1 + behind.length));
+  const { hint, postings, groups, ways, rarity } = compileCatalog(all);
   // Like the directory, use each variant's own frequency, capped at the literal word's.
   // "Ler mensagens de chat" shouldn't count "chat" again as a synonym for "mensagens".
   const scoresFor = (term: string, terms: ReadonlySet<string>) => {
@@ -366,21 +461,14 @@ const ALL_NAMES_MAX = 200;
 function wholeGroups(all: readonly BrainTool[], input: { queries?: unknown; query?: unknown }) {
   const out: Record<string, string[]> = Object.create(null);
   let room = ALL_NAMES_MAX;
-  const groups = new Map<string, string[]>();
-  for (const t of all) {
-    const group = toolGroups.get(t);
-    if (!group || DISCOVERY_TOOLS.has(t.name)) continue;
-    const names = groups.get(group);
-    if (names) names.push(t.name);
-    else groups.set(group, [t.name]);
-  }
+  const { entries } = compileWholeGroups(all);
+  if (entries.length === 0) return out;
   for (const query of catalogQueriesOf(input)) {
     const asked = labelWords(query);
     if (asked.length === 0) continue;
-    for (const [group, names] of groups) {
+    for (const { group, names, label } of entries) {
       if (room <= 0) return out;
-      if (names.length <= SEARCH_DEFAULT || Object.hasOwn(out, group)) continue;
-      const label = new Set(labelWords(group));
+      if (Object.hasOwn(out, group)) continue;
       if (!asked.every((w) => label.has(w))) continue;
       out[group] = names.slice(0, room);
       room -= names.length;

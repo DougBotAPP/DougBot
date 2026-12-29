@@ -7,7 +7,7 @@ import {
   type WebPushResult,
   type WebPushSender,
 } from "@dougbot/adapters";
-import { and, asc, type Database, eq, gt, inArray, isNull, lte, notInArray, or, schema } from "@dougbot/db";
+import { and, asc, type Database, eq, gt, gte, inArray, isNull, lte, notInArray, or, schema } from "@dougbot/db";
 import type { ArtifactDeps } from "./artifacts";
 import { caches, cachesEnabled } from "./cache";
 import { earlierSessionOf } from "./conversation-sessions";
@@ -375,16 +375,28 @@ async function actorName(db: Database, orgId: string, actor: NotificationActor |
 /** Chat notifications, whose text is what the message said. */
 const SAID_KINDS = new Set(["dm", "mention", "agent_reply", "thread_reply", "whatsapp_message"]);
 
+const UUIDV7_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+const MESSAGE_PARTITION_PAD_MS = 15 * 60_000;
+
+/** Extracts a bounded `[ts - 15m, ts + 15m]` window from a UUIDv7 so Postgres prunes monthly `messages` partitions. */
+function messageIdWindow(id: string): { from: Date; to: Date } | null {
+  if (!UUIDV7_RE.test(id)) return null;
+  const ms = Number.parseInt(id.slice(0, 8) + id.slice(9, 13), 16);
+  if (!Number.isFinite(ms) || ms < 1_577_836_800_000) return null;
+  return { from: new Date(ms - MESSAGE_PARTITION_PAD_MS), to: new Date(ms + MESSAGE_PARTITION_PAD_MS) };
+}
+
+type SourceMessage = { body: string; meta: Record<string, unknown> } | null;
+
 /**
  * A chat message that was only a GIF or a sticker (ADR 0091): which, so the push says so instead of an empty line.
  * `latest.media` when the notification carries it, else the message's own.
  */
 async function sentMediaOf(
-  db: Database,
-  orgId: string,
   kind: string,
   source: NotificationSource,
   latest: NotificationLatest,
+  loadMessage: () => Promise<SourceMessage>,
 ): Promise<PreviewMediaKind | null> {
   if (!SAID_KINDS.has(kind)) return null;
   const carried = "media" in latest ? latest.media : undefined;
@@ -393,10 +405,7 @@ async function sentMediaOf(
   if (latest.text?.trim()) return null;
   if (carried) return carried;
   if (!source.messageId) return null;
-  const [message] = await db
-    .select({ body: schema.messages.body, meta: schema.messages.meta })
-    .from(schema.messages)
-    .where(and(eq(schema.messages.orgId, orgId), eq(schema.messages.id, source.messageId)));
+  const message = await loadMessage();
   if (!message) return null;
   return voiceOf(message.meta)
     ? "voice"
@@ -459,15 +468,10 @@ const UNATTENDED_KINDS: ReadonlySet<string> = new Set([...NOTICE_KINDS.routines,
  * and its banner already rang), so their push never holds: held, a read on the computer later meant the phone never
  * rang at all.
  */
-async function unattendedNews(db: Database, row: NotificationRow): Promise<boolean> {
+async function unattendedNews(row: NotificationRow, loadMessage: () => Promise<SourceMessage>): Promise<boolean> {
   if (UNATTENDED_KINDS.has(row.kind)) return true;
-  const messageId = (row.source as NotificationSource).messageId;
-  if (!messageId) return false;
-  const [message] = await db
-    .select({ meta: messages.meta })
-    .from(messages)
-    .where(and(eq(messages.orgId, row.orgId), eq(messages.id, String(messageId))))
-    .limit(1);
+  if (!(row.source as NotificationSource).messageId) return false;
+  const message = await loadMessage();
   const meta = message?.meta ?? {};
   return Boolean(meta.routine || meta.viaRoutine || meta.agentDm || typeof meta.reminderText === "string");
 }
@@ -508,8 +512,19 @@ export async function deliverPush(
   const { db } = deps;
   const now = deps.now?.() ?? new Date();
   const [row] = await db.select().from(notifications).where(eq(notifications.id, notificationId));
-  if (!row || !pushWorthy(row, now, await readNoticePrefs(db, row.orgId, row.userId))) return none;
-  const targets = await pushTargets(db, row.userId, now);
+  if (
+    !row ||
+    row.readAt ||
+    row.doneAt ||
+    (row.snoozedUntil && row.snoozedUntil.getTime() > now.getTime()) ||
+    (row.kind === "routine_alert" && alertDueLater(row.latest, now))
+  )
+    return none;
+  const [prefs, targets] = await Promise.all([
+    readNoticePrefs(db, row.orgId, row.userId),
+    pushTargets(db, row.userId, now),
+  ]);
+  if (!pushWorthy(row, now, prefs)) return none;
   // A browser whose session is over hears nothing more (ADR 0071); signing in there again subscribes it anew.
   if (targets.ended.length > 0) {
     await db
@@ -521,11 +536,37 @@ export async function deliverPush(
   if (phones.length === 0 && browsers.length === 0) return none;
 
   const latest = row.latest as NotificationLatest;
+  const source = row.source as NotificationSource;
+  let sourceMessagePromise: Promise<SourceMessage> | null = null;
+  const loadSourceMessage = (): Promise<SourceMessage> => {
+    if (sourceMessagePromise) return sourceMessagePromise;
+    const messageId = source.messageId ? String(source.messageId) : null;
+    if (!messageId) {
+      sourceMessagePromise = Promise.resolve(null);
+      return sourceMessagePromise;
+    }
+    const win = messageIdWindow(messageId);
+    sourceMessagePromise = db
+      .select({ body: messages.body, meta: messages.meta })
+      .from(messages)
+      .where(
+        and(
+          eq(messages.orgId, row.orgId),
+          eq(messages.id, messageId),
+          ...(win ? [gte(messages.createdAt, win.from), lte(messages.createdAt, win.to)] : []),
+        ),
+      )
+      .limit(1)
+      .then(([m]) => (m ? { body: m.body, meta: m.meta as Record<string, unknown> } : null));
+    return sourceMessagePromise;
+  };
+
   if (
     !options.held &&
     !row.waiting &&
+    !UNATTENDED_KINDS.has(row.kind) &&
     (await isLooking(deps.presence, row.orgId, row.userId)) &&
-    !(await unattendedNews(db, row))
+    !(await unattendedNews(row, loadSourceMessage))
   ) {
     await enqueue(db, {
       orgId: row.orgId,
@@ -539,17 +580,34 @@ export async function deliverPush(
     return { ...none, held: true };
   }
 
-  const source = row.source as NotificationSource;
   const actor = row.actors[0];
-  const name = await actorName(db, row.orgId, actor);
-  let highRisk = false;
-  if (row.kind === "approval" && source.approvalId) {
-    const [approval] = await db
-      .select({ tool: approvals.tool, scope: approvals.scope })
-      .from(approvals)
-      .where(and(eq(approvals.orgId, row.orgId), eq(approvals.id, source.approvalId)));
-    highRisk = approval ? approvalIsHighRisk(approval) : true;
-  }
+  const conversation = source.channelId ?? source.dmId;
+  const artifacts = deps.artifacts;
+  const messageId = source.messageId;
+  const [name, highRisk, earlier, blockBundle, media, personal] = await Promise.all([
+    actorName(db, row.orgId, actor),
+    row.kind === "approval" && source.approvalId
+      ? db
+          .select({ tool: approvals.tool, scope: approvals.scope })
+          .from(approvals)
+          .where(and(eq(approvals.orgId, row.orgId), eq(approvals.id, source.approvalId)))
+          .then(([approval]) => (approval ? approvalIsHighRisk(approval) : true))
+      : Promise.resolve(false),
+    conversation && messageId
+      ? earlierSessionOf(db, row.orgId, String(conversation), String(messageId)).catch(() => null)
+      : Promise.resolve(null),
+    artifacts && phones.length > 0 && SAID_KINDS.has(row.kind) && messageId
+      ? // Loaded here: blocks reach most of the engine, which reaches push.
+        import("./push-actions").then(async ({ pushBlockOf, blockPushActions }) => {
+          const found = await pushBlockOf(artifacts, row.orgId, messageId, phones[0]?.locale).catch(() => null);
+          return found ? { block: found, blockPushActions } : null;
+        })
+      : Promise.resolve(null),
+    sentMediaOf(row.kind, source, latest, loadSourceMessage),
+    // Read once for every device: only the words change (ADR 0159), never who is told or when.
+    isPersonalWorkspace(db, row.orgId),
+  ]);
+
   const data: Record<string, unknown> = { orgId: row.orgId, kind: row.kind, notificationId: row.id };
   if (deps.server) data.server = deps.server;
   // Whose it is: a phone or browser signed in to this server with several accounts opens it as theirs (ADR 0183).
@@ -559,28 +617,18 @@ export async function deliverPush(
   }
   // A message of an earlier session of its conversation: the apps open that session at it, not the current one
   // (docs/adr/doug-0068-agent-as-cli-session.md, addendum 2026-11-27).
-  const conversation = source.channelId ?? source.dmId;
-  if (conversation && source.messageId) {
-    const earlier = await earlierSessionOf(db, row.orgId, String(conversation), String(source.messageId)).catch(
-      () => null,
-    );
-    if (earlier) data.sessionId = earlier;
-  }
+  if (earlier) data.sessionId = earlier;
   // What an admin is asked for, a word of a list (never text): the phone opens where it is done, as its inbox row
   // does (an app to connect: Conectores, never a DM the admin can't open; docs/adr/doug-0039-connect-and-continue.md).
   if (row.kind === "admin_ask" && typeof latest.reason === "string" && /^[a-z_]{1,40}$/.test(latest.reason))
     data.reason = latest.reason;
   // A message whose live block has buttons: the phones show them (docs/adr/doug-0021-lock-screen.md). Its ids ride in
   // the data, so a press names the block whatever path the push took.
-  let block: PushBlock | null = null;
-  if (deps.artifacts && phones.length > 0 && SAID_KINDS.has(row.kind) && source.messageId) {
-    // Loaded here: blocks reach most of the engine, which reaches push.
-    const { pushBlockOf } = await import("./push-actions");
-    block = await pushBlockOf(deps.artifacts, row.orgId, source.messageId, phones[0]?.locale).catch(() => null);
-    if (block) {
-      data.blockId = block.artifactId;
-      data.blockVersion = String(block.version);
-    }
+  const block: PushBlock | null = blockBundle?.block ?? null;
+  const blockActions = blockBundle?.blockPushActions ?? null;
+  if (block) {
+    data.blockId = block.artifactId;
+    data.blockVersion = String(block.version);
   }
   const text: PushTextInput = {
     kind: row.kind,
@@ -590,7 +638,7 @@ export async function deliverPush(
     label: source.label,
     title: latest.title,
     text: pushQuote(latest),
-    media: await sentMediaOf(db, row.orgId, row.kind, source, latest),
+    media,
     suggestedBy: latest.suggestedBy ?? null,
     sender: latest.sender ?? null,
     highRisk,
@@ -602,18 +650,19 @@ export async function deliverPush(
     percent: latest.percent ?? null,
     credits: latest.credits ?? null,
     reason: typeof latest.reason === "string" ? latest.reason : null,
-    // Read once for every device: only the words change (ADR 0159), never who is told or when.
-    personal: await isPersonalWorkspace(db, row.orgId),
+    personal,
   };
 
-  let sent = 0;
-  const gone: string[] = [];
-  const failures: { retryable: boolean; error: string; status?: number | null }[] = [];
-  let phoneRequestFailed = false;
+  type Failure = { retryable: boolean; error: string; status?: number | null };
 
-  const blockActions = block ? (await import("./push-actions")).blockPushActions : null;
-  if (deps.push && phones.length > 0) {
-    const messages: PushMessage[] = phones.map((d) => ({
+  const sendPhones = async (): Promise<{
+    sent: number;
+    gone: string[];
+    failures: Failure[];
+    requestFailed: boolean;
+  }> => {
+    if (!deps.push || phones.length === 0) return { sent: 0, gone: [], failures: [], requestFailed: false };
+    const phoneMessages: PushMessage[] = phones.map((d) => ({
       to: d.token,
       platform: d.platform === "ios" ? "ios" : "android",
       // An iPhone's app and environment, as it registered them (ADR 0178).
@@ -628,28 +677,32 @@ export async function deliverPush(
       // A live block's buttons, and "Abrir" in the phone's language.
       ...(block && blockActions ? blockActions(block.buttons, pushStrings(pushLocale(d.locale)).openAction) : {}),
     }));
+    const gone: string[] = [];
+    const failures: Failure[] = [];
     try {
-      const results = await deps.push.send(messages);
-      sent += results.filter((r) => r.ok).length;
-      gone.push(...results.filter((r) => r.unregistered).map((r) => r.token));
+      const results = await deps.push.send(phoneMessages);
+      let sent = 0;
       // Phones answer one by one (FCM, APNs): one that may take it later (429, 5xx) lets the outbox try again. A
       // platform this server sends nothing to (`skipped`) is no failure: it would keep the others from a retry.
       for (const r of results) {
-        if (r.ok || r.unregistered || r.skipped) continue;
-        failures.push({ retryable: r.retryable === true, error: r.error ?? "not sent" });
+        if (r.ok) sent++;
+        else if (r.unregistered) gone.push(r.token);
+        else if (!r.skipped) failures.push({ retryable: r.retryable === true, error: r.error ?? "not sent" });
       }
+      return { sent, gone, failures, requestFailed: false };
     } catch (error) {
-      phoneRequestFailed = true;
       const retryable = (error as { retryable?: unknown } | null)?.retryable;
       failures.push({
         retryable: retryable !== false,
         error: String(error),
         status: errorNumber(error, "status", 100, 599),
       });
+      return { sent: 0, gone, failures, requestFailed: true };
     }
-  }
+  };
 
-  if (deps.webPush && browsers.length > 0) {
+  const sendBrowsers = async (): Promise<{ sent: number; gone: string[]; failures: Failure[] }> => {
+    if (!deps.webPush || browsers.length === 0) return { sent: 0, gone: [], failures: [] };
     const web = deps.webPush;
     const results = await Promise.all(
       browsers.map(async (d): Promise<[string, WebPushResult]> => {
@@ -667,13 +720,23 @@ export async function deliverPush(
         return [d.token, result];
       }),
     );
+    let sent = 0;
+    const gone: string[] = [];
+    const failures: Failure[] = [];
     // A refused signature (`unauthorized`) isn't `gone`: kept, since it is as often our own key or contact.
     for (const [token, result] of results) {
       if (result.ok) sent++;
       else if (result.gone) gone.push(token);
       else failures.push({ retryable: result.retryable, error: result.error ?? "not sent" });
     }
-  }
+    return { sent, gone, failures };
+  };
+
+  const [phoneOut, webOut] = await Promise.all([sendPhones(), sendBrowsers()]);
+  const sent = phoneOut.sent + webOut.sent;
+  const gone = [...phoneOut.gone, ...webOut.gone];
+  const failures = [...phoneOut.failures, ...webOut.failures];
+  const phoneRequestFailed = phoneOut.requestFailed;
 
   if (gone.length > 0) {
     await db.delete(pushDevices).where(and(eq(pushDevices.userId, row.userId), inArray(pushDevices.token, gone)));

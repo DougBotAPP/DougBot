@@ -1,6 +1,15 @@
 import { afterEach, expect, test } from "bun:test";
 import { eq, schema } from "@dougbot/db";
-import { createJobHandlers, drainOutbox, heldLaneOf, holdForLane, LANE_RETRY_MS, MAX_TASK_TURNS } from "../src";
+import { statementsDuring } from "@dougbot/db/testing";
+import {
+  createJobHandlers,
+  drainOutbox,
+  heldLaneOf,
+  holdForLane,
+  LANE_RETRY_MS,
+  laneHoldReason,
+  MAX_TASK_TURNS,
+} from "../src";
 import { cliAgent, post, scriptedCli, statusOf } from "./cli-session-fixtures";
 import { type Fixture, setup } from "./fixtures";
 
@@ -80,4 +89,36 @@ test("task-limit: at most four side tasks of one agent at work; its conversation
 
   await f.db.update(schema.agents).set({ cliSession: false }).where(eq(schema.agents.id, f.agent.id));
   expect(await holdForLane(f.db, task?.id as string)).toBe(false);
+});
+
+test("heldLaneOf restricts to kind='context' and laneHoldReason skips tasks subquery for main runs and fast-paths slots<=0", async () => {
+  f = await setup();
+  await cliAgent(f);
+  await post(f, "@dev oi");
+  const [run] = await runs();
+  if (!run) throw new Error("no run");
+
+  // A non-context step containing heldLane is ignored; context step is read via (run_id, kind) index.
+  await f.db.insert(schema.agentRunSteps).values([
+    { orgId: f.org.id, runId: run.id, seq: 1, kind: "context", data: { heldLane: "server-busy" } },
+    { orgId: f.org.id, runId: run.id, seq: 2, kind: "tool_result", data: { heldLane: "task-limit" } },
+  ]);
+  const heldStmts = await statementsDuring(async () => {
+    expect(await heldLaneOf(f.db, run.id)).toBe("server-busy");
+  });
+  expect(heldStmts.some((s) => s.includes('"kind" ='))).toBe(true);
+
+  // slots <= 0 short-circuits without hitting Postgres.
+  const zeroSlotStmts = await statementsDuring(async () => {
+    expect(await laneHoldReason(f.db, run, { slots: 0 })).toBe("server-busy");
+  });
+  expect(zeroSlotStmts).toHaveLength(0);
+
+  // Non-side-task main run skips the tasks subquery and bounds server count with LIMIT.
+  const mainStmts = await statementsDuring(async () => {
+    expect(await laneHoldReason(f.db, run, { slots: 16 })).toBeNull();
+  });
+  expect(mainStmts).toHaveLength(1);
+  expect(mainStmts[0]).toContain("limit");
+  expect(mainStmts[0]).not.toContain("work_id is not null");
 });

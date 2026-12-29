@@ -321,3 +321,51 @@ test("10. Mixed mail groups a GitHub notice and a customer request, suppresses p
   const digest = await f.db.select().from(schema.messages);
   expect(digest.filter((x) => x.body.includes("Maria"))).toHaveLength(1);
 });
+
+test("11. Multiple due follow-ups on one mailbox open the provider once and a removed member stops cleanly", async () => {
+  const { f, run, pending, tick, reports } = await ready();
+  m.box.add({
+    ...haircut,
+    id: "b1",
+    threadId: "t1",
+    subject: "Agendamento confirmado",
+    text: "Corte de cabelo em 31/12/2026 às 10h15.",
+  });
+  m.box.add({
+    ...haircut,
+    id: "b2",
+    from: { address: "clinic@health.example.com" },
+    threadId: "t2",
+    subject: "Exame confirmado",
+    text: "Exame em 31/12/2026 às 10h15.",
+  });
+  m.box.add({
+    ...haircut,
+    id: "b3",
+    from: { address: "voos@airline.example.com" },
+    threadId: "t3",
+    subject: "Voo confirmado",
+    text: "Voo LA1234 em 31/12/2026 às 11h15.",
+  });
+  await run();
+  expect(await pending()).toHaveLength(3);
+  const opensBefore = m.box.state.opened.length;
+  expect(await tick(at("31T08:15"))).toBe(3);
+  // All 3 due follow-ups shared the same mailbox: opened once instead of 3 times.
+  expect(m.box.state.opened.length - opensBefore).toBe(1);
+  expect(await reports()).toHaveLength(3);
+
+  // A follow-up whose owner left the workspace stops cleanly without failing the tick.
+  m.box.add({
+    ...haircut,
+    id: "b4",
+    from: { address: "later@barber.example.com" },
+    threadId: "t4",
+    date: at("28T10:30").toISOString(),
+    text: "Corte de cabelo em 31/12/2026 às 14h00.",
+  });
+  await run(at("28T11:00"));
+  await f.db.delete(schema.organizationMembers).where(eq(schema.organizationMembers.userId, f.owner.id));
+  const afterLeave = await remindMailFollowUps({ ...m.deps, pubsub: f.pubsub }, at("31T12:00"));
+  expect(afterLeave).toEqual({ sent: 0, failed: 0 });
+});

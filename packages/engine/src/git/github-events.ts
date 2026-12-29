@@ -132,9 +132,21 @@ const obj = (v: unknown): Record<string, unknown> =>
   v && typeof v === "object" && !Array.isArray(v) ? (v as Record<string, unknown>) : {};
 const str = (v: unknown) => (typeof v === "string" ? v : "");
 
+const SLUG_RE = /^[A-Za-z0-9-]+$/;
+const slugMentionCache = new Map<string, RegExp>();
+
 /** `@slug` (or `@slug[bot]`) in the text, as GitHub writes a mention. */
-const namesApp = (text: string, slug: string) =>
-  [...text.matchAll(/(?:^|[^\w/@.-])@([A-Za-z0-9-]+)/g)].some((m) => m[1]?.toLowerCase() === slug.toLowerCase());
+function namesApp(text: string, slug: string): boolean {
+  if (!slug || !SLUG_RE.test(slug)) return false;
+  const key = slug.toLowerCase();
+  let re = slugMentionCache.get(key);
+  if (!re) {
+    if (slugMentionCache.size >= 64) slugMentionCache.clear();
+    re = new RegExp(`(?:^|[^\\w/@.-])@${key}(?![A-Za-z0-9-])`, "i");
+    slugMentionCache.set(key, re);
+  }
+  return re.test(text);
+}
 
 /** Which kind of item a GitHub event is about: a comment on an issue's number may be a pull request's. */
 function itemKind(event: string, issue: Record<string, unknown>): GitHubAppEvent["item"] {
@@ -322,16 +334,19 @@ export async function handleGitHubAppEvent(
   e: GitHubAppEvent,
 ): Promise<"delivered" | "ignored"> {
   const { db } = deps;
-  if (closedRefusal(await orgStanding(db, orgId))) return "ignored";
-  const [item] = await db
-    .select()
-    .from(githubItems)
-    .where(
-      and(eq(githubItems.orgId, orgId), eq(githubItems.repo, e.repo.toLowerCase()), eq(githubItems.number, e.number)),
-    );
   const closing = e.action === "merged" || e.action === "closed";
+  const [standing, [item], member] = await Promise.all([
+    orgStanding(db, orgId),
+    db
+      .select()
+      .from(githubItems)
+      .where(
+        and(eq(githubItems.orgId, orgId), eq(githubItems.repo, e.repo.toLowerCase()), eq(githubItems.number, e.number)),
+      ),
+    linkedMember(db, orgId, e.sender.id),
+  ]);
+  if (closedRefusal(standing)) return "ignored";
   if (closing ? !item?.authored : !item && !e.mentioned) return "ignored";
-  const member = await linkedMember(db, orgId, e.sender.id);
   const dmWith = item ? null : (member?.id ?? (await installerOf(db, orgId, e.installationId)));
   const target = item
     ? { agentId: item.agentId, channelId: item.channelId, threadId: item.threadId }
@@ -339,32 +354,42 @@ export async function handleGitHubAppEvent(
       ? await rightHandConversation(db, orgId, dmWith)
       : null;
   if (!target) return "ignored";
-  const agent = await getAgent(db, orgId, target.agentId);
-  const [channel] = await db
-    .select({ kind: channels.kind, dmKey: channels.dmKey, archivedAt: channels.archivedAt })
-    .from(channels)
-    .where(and(eq(channels.orgId, orgId), eq(channels.id, target.channelId)));
+  const [agent, [channel], eligible, [seen], [task]] = await Promise.all([
+    getAgent(db, orgId, target.agentId),
+    db
+      .select({ kind: channels.kind, dmKey: channels.dmKey, archivedAt: channels.archivedAt })
+      .from(channels)
+      .where(and(eq(channels.orgId, orgId), eq(channels.id, target.channelId))),
+    // Taken out of that conversation since: never brought back there, as a mention isn't (`dispatchMentions`).
+    eligibleChannelAgents(db, orgId, target.channelId, [target.agentId]),
+    // The job ran before (a worker lost it after writing): its notice is there already. Its retries come within minutes,
+    // so a day back is plenty and keeps the read to the newest partitions.
+    e.delivery
+      ? db
+          .select({ id: messages.id })
+          .from(messages)
+          .where(
+            and(
+              eq(messages.orgId, orgId),
+              eq(messages.channelId, target.channelId),
+              gte(messages.createdAt, new Date(Date.now() - 86_400_000)),
+              eq(messages.authorAgentId, target.agentId),
+              sql`${messages.meta}->'notice'->'refs'->>'delivery' = ${e.delivery}`,
+            ),
+          )
+          .limit(1)
+      : Promise.resolve([]),
+    // The task the agent worked on when it wrote there: what a merge or a close changes.
+    closing && item?.runId
+      ? db
+          .select({ number: issues.number, title: issues.title })
+          .from(agentRuns)
+          .innerJoin(issues, and(eq(issues.id, agentRuns.issueId), eq(issues.orgId, agentRuns.orgId)))
+          .where(and(eq(agentRuns.orgId, orgId), eq(agentRuns.id, item.runId)))
+      : Promise.resolve([]),
+  ]);
   if (!agent || agent.archivedAt || !channel || channel.archivedAt) return "ignored";
-  // Taken out of that conversation since: never brought back there, as a mention isn't (`dispatchMentions`).
-  if ((await eligibleChannelAgents(db, orgId, target.channelId, [agent.id])).length === 0) return "ignored";
-  // The job ran before (a worker lost it after writing): its notice is there already. Its retries come within minutes,
-  // so a day back is plenty and keeps the read to the newest partitions.
-  if (e.delivery) {
-    const [seen] = await db
-      .select({ id: messages.id })
-      .from(messages)
-      .where(
-        and(
-          eq(messages.orgId, orgId),
-          eq(messages.channelId, target.channelId),
-          gte(messages.createdAt, new Date(Date.now() - 86_400_000)),
-          eq(messages.authorAgentId, agent.id),
-          sql`${messages.meta}->'notice'->'refs'->>'delivery' = ${e.delivery}`,
-        ),
-      )
-      .limit(1);
-    if (seen) return "ignored";
-  }
+  if (eligible.length === 0 || seen) return "ignored";
   // Work an agent was handed (the agents' DM) is read by no person: being in the workspace is what counts there.
   const membership = !member
     ? null
@@ -372,15 +397,6 @@ export async function handleGitHubAppEvent(
       ? await getMembership(db, member.id, orgId)
       : ((await requireChannelAccess(db, member.id, orgId, target.channelId).catch(() => null))?.membership ?? null);
   const behind = member && membership && canTalkTo(agent, member.id, speakerOf(membership)) ? member : null;
-  // The task the agent worked on when it wrote there: what a merge or a close changes.
-  const [task] =
-    closing && item?.runId
-      ? await db
-          .select({ number: issues.number, title: issues.title })
-          .from(agentRuns)
-          .innerJoin(issues, and(eq(issues.id, agentRuns.issueId), eq(issues.orgId, agentRuns.orgId)))
-          .where(and(eq(agentRuns.orgId, orgId), eq(agentRuns.id, item.runId)))
-      : [];
   const who = member?.name || e.sender.login;
   const notice: Notice = {
     kind: "github_event",

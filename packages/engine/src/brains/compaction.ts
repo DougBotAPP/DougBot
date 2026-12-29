@@ -3,7 +3,7 @@ import {
   type BrainCompactionTrigger,
   SESSION_COMPACTION_PROTOCOL,
 } from "@dougbot/adapters";
-import { and, desc, type Executor, eq, isNull, or, schema, sql } from "@dougbot/db";
+import { and, desc, type Executor, eq, schema, sql } from "@dougbot/db";
 import type { BrainKind } from "./types";
 
 /**
@@ -300,28 +300,53 @@ export async function loadLatestConversationBrainSession(
   channelId: string,
   opts: { threadRootId?: string | null; agentId?: string | null; since?: Date | null } = {},
 ): Promise<BrainSessionRow | null> {
-  const { agentRuns } = schema;
+  const { agentRuns, brainSessions } = schema;
+  if (opts.threadRootId) {
+    const [row] = await db
+      .select()
+      .from(brainSessions)
+      .where(
+        and(
+          eq(brainSessions.orgId, orgId),
+          eq(brainSessions.channelId, channelId),
+          eq(brainSessions.threadRootId, opts.threadRootId),
+          ...(opts.agentId ? [eq(brainSessions.agentId, opts.agentId)] : []),
+        ),
+      )
+      .orderBy(desc(brainSessions.updatedAt))
+      .limit(1);
+    return row ?? null;
+  }
+  // Split `thread_root_id IS NULL OR EXISTS (...)` into two bounded `ORDER BY updated_at DESC LIMIT 1` branches
+  // so Postgres avoids a correlated Seq Scan across every session in the channel.
+  const agentFilter = opts.agentId ? sql`and agent_id = ${opts.agentId}::uuid` : sql``;
+  const bsAgentFilter = opts.agentId ? sql`and bs.agent_id = ${opts.agentId}::uuid` : sql``;
+  const sinceFilter = opts.since ? sql`and r.created_at >= ${opts.since.toISOString()}::timestamptz` : sql``;
   const [row] = await db
     .select()
-    .from(schema.brainSessions)
+    .from(brainSessions)
     .where(
       and(
-        eq(schema.brainSessions.orgId, orgId),
-        eq(schema.brainSessions.channelId, channelId),
-        opts.threadRootId
-          ? eq(schema.brainSessions.threadRootId, opts.threadRootId)
-          : or(
-              isNull(schema.brainSessions.threadRootId),
-              sql`exists (select 1 from ${agentRuns} r
-                where r.org_id = ${orgId}::uuid and r.channel_id = ${channelId}::uuid
-                  and r.brain_session_id = ${schema.brainSessions.id}
-                  and r.thread_root_id = r.trigger_message_id and not r.reply_in_thread and not r.background
-                  ${opts.since ? sql`and r.created_at >= ${opts.since.toISOString()}::timestamptz` : sql``})`,
-            ),
-        ...(opts.agentId ? [eq(schema.brainSessions.agentId, opts.agentId)] : []),
+        eq(brainSessions.orgId, orgId),
+        eq(
+          brainSessions.id,
+          sql`(select id from (
+            (select id, updated_at from ${brainSessions}
+             where org_id = ${orgId}::uuid and channel_id = ${channelId}::uuid ${agentFilter}
+               and thread_root_id is null
+             order by updated_at desc limit 1)
+            union all
+            (select bs.id, bs.updated_at from ${brainSessions} bs
+             join ${agentRuns} r
+               on r.org_id = bs.org_id and r.channel_id = bs.channel_id and r.brain_session_id = bs.id
+             where bs.org_id = ${orgId}::uuid and bs.channel_id = ${channelId}::uuid ${bsAgentFilter}
+               and r.thread_root_id = r.trigger_message_id and not r.reply_in_thread and not r.background
+               ${sinceFilter}
+             order by bs.updated_at desc limit 1)
+          ) best order by updated_at desc limit 1)`,
+        ),
       ),
     )
-    .orderBy(desc(schema.brainSessions.updatedAt))
     .limit(1);
   return row ?? null;
 }
