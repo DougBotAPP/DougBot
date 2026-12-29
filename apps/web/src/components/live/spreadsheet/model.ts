@@ -133,43 +133,106 @@ export class Axis {
 
 // ── Merges ────────────────────────────────────────────────────────────────────────────────────────────────────────
 
+/** Merges taller than this row span stay in a compact list rather than expanding every row into `byRow`. */
+const SHORT_MERGE_MAX_SPAN = 64;
+
 /** The sheet's merged blocks, found by any cell they cover. */
 export class MergeIndex {
   private readonly byRow = new Map<number, GridRange[]>();
+  private readonly tall: GridRange[] = [];
+  private readonly minR: number;
+  private readonly maxR: number;
+  private readonly minC: number;
+  private readonly maxC: number;
+  private readonly shortMinR: number;
+  private readonly shortMaxR: number;
 
   constructor(readonly list: readonly GridRange[]) {
+    let minR = Number.POSITIVE_INFINITY;
+    let maxR = Number.NEGATIVE_INFINITY;
+    let minC = Number.POSITIVE_INFINITY;
+    let maxC = Number.NEGATIVE_INFINITY;
+    let shortMinR = Number.POSITIVE_INFINITY;
+    let shortMaxR = Number.NEGATIVE_INFINITY;
     for (const m of list) {
+      if (m.r1 < minR) minR = m.r1;
+      if (m.r2 > maxR) maxR = m.r2;
+      if (m.c1 < minC) minC = m.c1;
+      if (m.c2 > maxC) maxC = m.c2;
+      if (m.r2 - m.r1 > SHORT_MERGE_MAX_SPAN) {
+        this.tall.push(m);
+        continue;
+      }
+      if (m.r1 < shortMinR) shortMinR = m.r1;
+      if (m.r2 > shortMaxR) shortMaxR = m.r2;
       for (let r = m.r1; r <= m.r2; r++) {
         const row = this.byRow.get(r);
         if (row) row.push(m);
         else this.byRow.set(r, [m]);
       }
     }
+    this.minR = minR;
+    this.maxR = maxR;
+    this.minC = minC;
+    this.maxC = maxC;
+    this.shortMinR = shortMinR;
+    this.shortMaxR = shortMaxR;
   }
 
   /** The merge covering a cell, if any. */
   at(r: number, c: number): GridRange | undefined {
+    if (r < this.minR || r > this.maxR || c < this.minC || c > this.maxC) return undefined;
     const row = this.byRow.get(r);
-    if (!row) return undefined;
-    for (const m of row) if (c >= m.c1 && c <= m.c2) return m;
+    if (row) {
+      for (const m of row) if (c >= m.c1 && c <= m.c2) return m;
+    }
+    for (const m of this.tall) {
+      if (r >= m.r1 && r <= m.r2 && c >= m.c1 && c <= m.c2) return m;
+    }
     return undefined;
   }
 
   /** A range grown until no merge sticks out of it, as a selection over part of a merge takes all of it. */
   grow(range: GridRange): GridRange {
-    if (this.list.length === 0) return range;
+    if (
+      this.list.length === 0 ||
+      range.r2 < this.minR ||
+      range.r1 > this.maxR ||
+      range.c2 < this.minC ||
+      range.c1 > this.maxC
+    ) {
+      return range;
+    }
     const out = { ...range };
+    const absorb = (m: GridRange): boolean => {
+      if (!rangesMeet(m, out)) return false;
+      if (m.r1 < out.r1 || m.c1 < out.c1 || m.r2 > out.r2 || m.c2 > out.c2) {
+        out.r1 = Math.min(out.r1, m.r1);
+        out.c1 = Math.min(out.c1, m.c1);
+        out.r2 = Math.max(out.r2, m.r2);
+        out.c2 = Math.max(out.c2, m.c2);
+        return true;
+      }
+      return false;
+    };
     for (let changed = true, guard = 0; changed && guard < 64; guard++) {
       changed = false;
-      for (const m of this.list) {
-        if (!rangesMeet(m, out)) continue;
-        if (m.r1 < out.r1 || m.c1 < out.c1 || m.r2 > out.r2 || m.c2 > out.c2) {
-          out.r1 = Math.min(out.r1, m.r1);
-          out.c1 = Math.min(out.c1, m.c1);
-          out.r2 = Math.max(out.r2, m.r2);
-          out.c2 = Math.max(out.c2, m.c2);
-          changed = true;
+      if (this.byRow.size === 0) {
+        for (const m of this.tall) if (absorb(m)) changed = true;
+        continue;
+      }
+      const rStart = Math.max(out.r1, this.shortMinR);
+      const rEnd = Math.min(out.r2, this.shortMaxR);
+      const shortRows = rEnd >= rStart ? rEnd - rStart + 1 : 0;
+      if (shortRows <= this.list.length) {
+        for (let r = rStart; r <= rEnd; r++) {
+          const row = this.byRow.get(r);
+          if (!row) continue;
+          for (const m of row) if (absorb(m)) changed = true;
         }
+        for (const m of this.tall) if (absorb(m)) changed = true;
+      } else {
+        for (const m of this.list) if (absorb(m)) changed = true;
       }
     }
     return out;

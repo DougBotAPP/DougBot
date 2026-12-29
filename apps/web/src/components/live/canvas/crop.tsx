@@ -48,7 +48,7 @@ export function CropOverlay({
   const box = (b: Box): CSSProperties => ({ left: b.x, top: b.y, width: b.w, height: b.h });
   return (
     <div className="cnv-crop">
-      <img className="cnv-crop__ghost" src={src} alt="" draggable={false} style={box(whole)} />
+      <img className="cnv-crop__ghost" src={src} alt="" decoding="async" draggable={false} style={box(whole)} />
       <div
         className="cnv-crop__window"
         data-crop-part="move"
@@ -63,6 +63,7 @@ export function CropOverlay({
             className="cnv-crop__picture"
             src={src}
             alt=""
+            decoding="async"
             draggable={false}
             style={box({ x: whole.x - win.x, y: whole.y - win.y, w: whole.w, h: whole.h })}
           />

@@ -22,6 +22,8 @@ export class ImageView implements NodeView {
     this.dom.className = "lf-doc__img";
     this.img = document.createElement("img");
     this.img.draggable = false;
+    this.img.loading = "lazy";
+    this.img.decoding = "async";
     this.img.addEventListener("error", () => this.dom.classList.add("is-missing"));
     this.img.addEventListener("load", () => this.dom.classList.remove("is-missing"));
     this.dom.append(this.img);

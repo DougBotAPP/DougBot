@@ -21,6 +21,16 @@ export function fold(text: string): string {
   return text.normalize("NFD").replace(/[̀-ͯ]/g, "").toUpperCase();
 }
 
+const foldedNamesCache = new WeakMap<readonly FnOption[], readonly string[]>();
+
+function foldedNamesOf(options: readonly FnOption[]): readonly string[] {
+  const cached = foldedNamesCache.get(options);
+  if (cached && cached.length === options.length) return cached;
+  const folded = options.map((option) => fold(option.name));
+  foldedNamesCache.set(options, folded);
+  return folded;
+}
+
 /**
  * The functions a name being typed may be: those whose name in the reader's language (or in English, which every
  * language accepts) starts with it, the reader's own first, shorter names first.
@@ -28,14 +38,19 @@ export function fold(text: string): string {
 export function matchFunctions(word: string, options: readonly FnOption[], limit = 8): FnOption[] {
   const w = fold(word);
   if (!w) return [];
+  const folded = foldedNamesOf(options);
   const own: FnOption[] = [];
   const english: FnOption[] = [];
-  for (const option of options) {
-    if (fold(option.name).startsWith(w)) own.push(option);
+  for (let i = 0; i < options.length; i++) {
+    const option = options[i] as FnOption;
+    if ((folded[i] as string).startsWith(w)) own.push(option);
     else if (option.canonical.startsWith(w)) english.push(option);
   }
   const order = (a: FnOption, b: FnOption) => a.name.length - b.name.length || (a.name < b.name ? -1 : 1);
-  return [...own.sort(order), ...english.sort(order)].slice(0, limit);
+  own.sort(order);
+  if (limit >= 0 && own.length >= limit) return own.slice(0, limit);
+  english.sort(order);
+  return [...own, ...english].slice(0, limit);
 }
 
 /** One piece of the signature line: the function's name and punctuation, or an argument (the current one stands out). */
