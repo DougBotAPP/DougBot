@@ -187,7 +187,10 @@ function listedTool(raw: unknown): McpTool {
  * Wraps an official MCP SDK client over any transport. `mcpApps` (`MCP_APPS`, off unless said) tells the server this
  * client shows its views (docs/adr/doug-0133-mcp-apps-inline-cards.md).
  */
-export async function mcpSessionOver(transport: Transport, opts?: { mcpApps?: boolean }): Promise<McpSession> {
+export async function mcpSessionOver(
+  transport: Transport,
+  opts?: { mcpApps?: boolean; onClosed?: () => void },
+): Promise<McpSession> {
   const client = new Client(
     { name: BRAND_NAME, version: "1" },
     {
@@ -196,6 +199,13 @@ export async function mcpSessionOver(transport: Transport, opts?: { mcpApps?: bo
     },
   );
   await client.connect(transport);
+  if (opts?.onClosed) {
+    const prev = client.onclose;
+    client.onclose = () => {
+      prev?.();
+      opts.onClosed?.();
+    };
+  }
   return {
     async listTools() {
       const tools: McpTool[] = [];
@@ -301,17 +311,333 @@ export const connectOverHttp: McpConnect = (connection, headers) => openOverHttp
 
 /** `connectOverHttp` for a caller that says whether its sessions show a server's views (`MCP_APPS`). */
 export const connectOverHttpWith =
-  (opts: { mcpApps?: boolean; fetch?: FetchLike }): McpConnect =>
+  (opts: { mcpApps?: boolean; fetch?: FetchLike; pool?: boolean; idleTtlMs?: number }): McpConnect =>
   (connection, headers) =>
     openOverHttp(connection, headers, opts);
 
 /** HTTP statuses on Streamable HTTP POST that indicate a legacy HTTP+SSE server (MCP backwards-compat spec). */
 const SSE_FALLBACK_STATUSES = new Set([400, 404, 405, 415]);
 
+/** How long an idle HTTP MCP session stays warm in the pool before being closed and terminated on the server. */
+export const MCP_POOL_IDLE_TTL_MS = 90_000;
+/** Maximum total lifetime of a pooled HTTP MCP session, even when continuously reused. */
+const MCP_POOL_MAX_AGE_MS = 10 * 60_000;
+/** Maximum idle sessions retained per pool state (bounded LRU). */
+const MCP_POOL_MAX_SESSIONS = 64;
+/** Maximum idle sessions retained per unique `(url, org, owner, capabilities, headersHash)` key. */
+const MCP_POOL_MAX_PER_KEY = 4;
+/** Sweep cadence for expired idle sessions (unref'd and stopped whenever the pool is empty). */
+const MCP_POOL_SWEEP_MS = 30_000;
+/** How long a discovered transport mode (`streamable` vs legacy `sse`) is cached per endpoint URL. */
+const MCP_TRANSPORT_CACHE_TTL_MS = 10 * 60_000;
+const MCP_TRANSPORT_CACHE_MAX = 256;
+
+type McpTransportMode = "streamable" | "sse";
+
+interface PooledMcpEntry {
+  session: McpSession;
+  createdAt: number;
+  lastUsedAt: number;
+  idleTtlMs: number;
+  dead: boolean;
+  destroyed: boolean;
+}
+
+interface McpPoolState {
+  idle: Map<string, PooledMcpEntry[]>;
+  totalIdle: number;
+  transportModes: Map<string, { mode: McpTransportMode; expiresAt: number }>;
+  sweepTimer: ReturnType<typeof setInterval> | null;
+}
+
+/**
+ * Pool and transport-mode caches keyed by the underlying `fetch` function (`opts.fetch ?? globalThis.fetch`), so
+ * production shares one pool across the process while tests injecting custom or swapped `fetch` handlers stay isolated.
+ */
+const mcpPoolsByFetch = new WeakMap<FetchLike, McpPoolState>();
+const liveMcpPools = new Set<WeakRef<McpPoolState>>();
+
+function mcpPoolStateFor(fetchKey: FetchLike): McpPoolState {
+  let state = mcpPoolsByFetch.get(fetchKey);
+  if (!state) {
+    state = { idle: new Map(), totalIdle: 0, transportModes: new Map(), sweepTimer: null };
+    mcpPoolsByFetch.set(fetchKey, state);
+    liveMcpPools.add(new WeakRef(state));
+  }
+  return state;
+}
+
+function mcpSessionPoolKey(
+  url: URL,
+  connection: Parameters<McpConnect>[0],
+  headers: Record<string, string>,
+  mcpApps: boolean,
+): string {
+  const canonicalHeaders = Object.entries(headers)
+    .map(([k, v]) => [k.toLowerCase(), v] as const)
+    .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0));
+  const headersHash = sha256(JSON.stringify(canonicalHeaders));
+  return `${url.href}|${connection.orgId ?? ""}|${connection.ownerUserId ?? ""}|${mcpApps ? "1" : "0"}|${headersHash}`;
+}
+
+function destroyPooledEntry(entry: PooledMcpEntry): Promise<void> {
+  if (entry.destroyed) return Promise.resolve();
+  entry.destroyed = true;
+  entry.dead = true;
+  return entry.session.close().catch(() => {});
+}
+
+function stopSweepIfEmpty(state: McpPoolState) {
+  if (state.totalIdle === 0 && state.sweepTimer) {
+    clearInterval(state.sweepTimer);
+    state.sweepTimer = null;
+  }
+}
+
+function removeIdleEntry(state: McpPoolState, key: string, entry: PooledMcpEntry): boolean {
+  const bucket = state.idle.get(key);
+  if (!bucket) return false;
+  const idx = bucket.indexOf(entry);
+  if (idx === -1) return false;
+  bucket.splice(idx, 1);
+  state.totalIdle--;
+  if (bucket.length === 0) state.idle.delete(key);
+  stopSweepIfEmpty(state);
+  return true;
+}
+
+function sweepIdlePool(state: McpPoolState, now = Date.now()) {
+  for (const [key, bucket] of state.idle) {
+    for (let i = bucket.length - 1; i >= 0; i--) {
+      const entry = bucket[i];
+      if (!entry) continue;
+      if (entry.dead || now - entry.lastUsedAt > entry.idleTtlMs || now - entry.createdAt > MCP_POOL_MAX_AGE_MS) {
+        bucket.splice(i, 1);
+        state.totalIdle--;
+        void destroyPooledEntry(entry);
+      }
+    }
+    if (bucket.length === 0) state.idle.delete(key);
+  }
+  stopSweepIfEmpty(state);
+}
+
+function ensureSweepTimer(state: McpPoolState) {
+  if (state.sweepTimer || state.totalIdle === 0) return;
+  const timer = setInterval(() => sweepIdlePool(state), MCP_POOL_SWEEP_MS);
+  (timer as { unref?: () => void }).unref?.();
+  state.sweepTimer = timer;
+}
+
+function evictOldestIdle(state: McpPoolState) {
+  let oldestKey: string | null = null;
+  let oldestIdx = -1;
+  let oldestTime = Number.POSITIVE_INFINITY;
+  for (const [key, bucket] of state.idle) {
+    for (let i = 0; i < bucket.length; i++) {
+      const entry = bucket[i];
+      if (entry && entry.lastUsedAt < oldestTime) {
+        oldestTime = entry.lastUsedAt;
+        oldestKey = key;
+        oldestIdx = i;
+      }
+    }
+  }
+  if (!oldestKey || oldestIdx === -1) return;
+  const bucket = state.idle.get(oldestKey);
+  if (!bucket) return;
+  const [evicted] = bucket.splice(oldestIdx, 1);
+  state.totalIdle--;
+  if (bucket.length === 0) state.idle.delete(oldestKey);
+  if (evicted) void destroyPooledEntry(evicted);
+  stopSweepIfEmpty(state);
+}
+
+function evictPoolKey(state: McpPoolState, key: string) {
+  const bucket = state.idle.get(key);
+  if (!bucket) return;
+  state.idle.delete(key);
+  state.totalIdle -= bucket.length;
+  for (const entry of bucket) void destroyPooledEntry(entry);
+  stopSweepIfEmpty(state);
+}
+
+function popIdleSession(state: McpPoolState, key: string, idleTtlMs: number): PooledMcpEntry | null {
+  const bucket = state.idle.get(key);
+  if (!bucket || bucket.length === 0) return null;
+  const now = Date.now();
+  while (bucket.length > 0) {
+    const entry = bucket.pop();
+    if (!entry) break;
+    state.totalIdle--;
+    if (bucket.length === 0) state.idle.delete(key);
+    stopSweepIfEmpty(state);
+    if (
+      !entry.dead &&
+      !entry.destroyed &&
+      now - entry.lastUsedAt <= Math.min(entry.idleTtlMs, idleTtlMs) &&
+      now - entry.createdAt <= MCP_POOL_MAX_AGE_MS
+    ) {
+      return entry;
+    }
+    void destroyPooledEntry(entry);
+  }
+  return null;
+}
+
+function returnToPool(state: McpPoolState, key: string, entry: PooledMcpEntry, idleTtlMs: number) {
+  const now = Date.now();
+  if (entry.dead || entry.destroyed || now - entry.createdAt > MCP_POOL_MAX_AGE_MS || idleTtlMs <= 0) {
+    void destroyPooledEntry(entry);
+    return;
+  }
+  let bucket = state.idle.get(key);
+  if (!bucket) {
+    bucket = [];
+    state.idle.set(key, bucket);
+  }
+  while (bucket.length >= MCP_POOL_MAX_PER_KEY) {
+    const oldest = bucket.shift();
+    state.totalIdle--;
+    if (oldest) void destroyPooledEntry(oldest);
+  }
+  while (state.totalIdle >= MCP_POOL_MAX_SESSIONS) {
+    evictOldestIdle(state);
+  }
+  entry.lastUsedAt = now;
+  entry.idleTtlMs = idleTtlMs;
+  bucket.push(entry);
+  state.totalIdle++;
+  ensureSweepTimer(state);
+}
+
+function cachedTransportMode(state: McpPoolState, href: string): McpTransportMode | null {
+  const hit = state.transportModes.get(href);
+  if (!hit) return null;
+  if (hit.expiresAt <= Date.now()) {
+    state.transportModes.delete(href);
+    return null;
+  }
+  return hit.mode;
+}
+
+function rememberTransportMode(state: McpPoolState, href: string, mode: McpTransportMode) {
+  state.transportModes.delete(href);
+  state.transportModes.set(href, { mode, expiresAt: Date.now() + MCP_TRANSPORT_CACHE_TTL_MS });
+  while (state.transportModes.size > MCP_TRANSPORT_CACHE_MAX) {
+    const oldest = state.transportModes.keys().next().value;
+    if (oldest === undefined) break;
+    state.transportModes.delete(oldest);
+  }
+}
+
+/**
+ * Closes every idle pooled HTTP MCP session and clears cached transport modes (for graceful shutdown and tests).
+ */
+export async function closeMcpSessionPool(): Promise<void> {
+  const closing: Promise<void>[] = [];
+  for (const ref of liveMcpPools) {
+    const state = ref.deref();
+    if (!state) {
+      liveMcpPools.delete(ref);
+      continue;
+    }
+    if (state.sweepTimer) {
+      clearInterval(state.sweepTimer);
+      state.sweepTimer = null;
+    }
+    for (const bucket of state.idle.values()) {
+      for (const entry of bucket) closing.push(destroyPooledEntry(entry));
+    }
+    state.idle.clear();
+    state.totalIdle = 0;
+    state.transportModes.clear();
+  }
+  await Promise.allSettled(closing);
+}
+
+/** Errors proving a reused pooled session was rejected or unreachable before the server executed the call. */
+function isStalePooledSessionError(failure: McpFailure): boolean {
+  return failure.kind === "session" || failure.kind === "unreached" || failure.status === 410;
+}
+
+async function openTransportSession(
+  state: McpPoolState | null,
+  url: URL,
+  headers: Record<string, string>,
+  fetchFn: FetchLike,
+  opts: { mcpApps?: boolean; onClosed?: () => void },
+): Promise<McpSession> {
+  const href = url.href;
+  const openStreamable = async () => {
+    const streamable = new StreamableHTTPClientTransport(url, { requestInit: { headers }, fetch: fetchFn });
+    try {
+      const session = await mcpSessionOver(streamable, opts);
+      if (state) rememberTransportMode(state, href, "streamable");
+      return session;
+    } catch (error) {
+      await streamable.close().catch(() => {});
+      throw error;
+    }
+  };
+  const openSse = async () => {
+    const sse = new SSEClientTransport(url, { requestInit: { headers }, fetch: fetchFn });
+    try {
+      const session = await mcpSessionOver(sse, opts);
+      if (state) rememberTransportMode(state, href, "sse");
+      return session;
+    } catch (error) {
+      await sse.close().catch(() => {});
+      throw error;
+    }
+  };
+
+  const cached = state ? cachedTransportMode(state, href) : null;
+  if (cached === "sse") {
+    try {
+      return await openSse();
+    } catch (sseError) {
+      if (
+        sseError instanceof UnauthorizedError ||
+        (sseError instanceof SseError && (sseError.code === 401 || sseError.code === 403))
+      ) {
+        throw sseError;
+      }
+      if (sseError instanceof SseError && SSE_FALLBACK_STATUSES.has(sseError.code ?? -1)) {
+        state?.transportModes.delete(href);
+        try {
+          return await openStreamable();
+        } catch {
+          throw sseError;
+        }
+      }
+      throw sseError;
+    }
+  }
+
+  try {
+    return await openStreamable();
+  } catch (error) {
+    if (!(error instanceof StreamableHTTPError) || !SSE_FALLBACK_STATUSES.has(error.code ?? -1)) throw error;
+    state?.transportModes.delete(href);
+    try {
+      return await openSse();
+    } catch (sseError) {
+      if (
+        sseError instanceof UnauthorizedError ||
+        (sseError instanceof SseError && (sseError.code === 401 || sseError.code === 403))
+      ) {
+        throw sseError;
+      }
+      throw error;
+    }
+  }
+}
+
 async function openOverHttp(
   connection: Parameters<McpConnect>[0],
   headers: Record<string, string>,
-  opts?: { mcpApps?: boolean; fetch?: FetchLike },
+  opts?: { mcpApps?: boolean; fetch?: FetchLike; pool?: boolean; idleTtlMs?: number },
 ): Promise<McpSession> {
   const secrets = Object.entries(headers)
     // `Authorization` is a scheme and a credential: a server names the credential alone.
@@ -339,36 +665,98 @@ async function openOverHttp(
     });
   const url = new URL(connection.serverUrl);
   const fetchFn = tolerantMcpFetch(opts?.fetch ?? outboundFetch({ ownRedirects: true }));
-  const open = async () => {
-    const streamable = new StreamableHTTPClientTransport(url, { requestInit: { headers }, fetch: fetchFn });
+  const idleTtlMs = opts?.idleTtlMs ?? MCP_POOL_IDLE_TTL_MS;
+  const usePool = opts?.pool !== false && idleTtlMs > 0;
+
+  if (!usePool) {
+    const session = await masked(openTransportSession(null, url, headers, fetchFn, { mcpApps: opts?.mcpApps }));
+    return {
+      ...session,
+      redact: clean,
+      listTools: () => masked(session.listTools()),
+      callTool: async (...call) => {
+        const result = await masked(session.callTool(...call));
+        return result.isError ? { ...result, content: clean(result.content) } : result;
+      },
+    };
+  }
+
+  const state = mcpPoolStateFor(opts?.fetch ?? (globalThis.fetch as FetchLike));
+  const key = mcpSessionPoolKey(url, connection, headers, opts?.mcpApps === true);
+
+  const openFreshEntry = async (): Promise<PooledMcpEntry> => {
+    let closedEarly = false;
+    let entry: PooledMcpEntry | null = null;
+    const session = await masked(
+      openTransportSession(state, url, headers, fetchFn, {
+        mcpApps: opts?.mcpApps,
+        onClosed: () => {
+          closedEarly = true;
+          if (!entry) return;
+          entry.dead = true;
+          removeIdleEntry(state, key, entry);
+        },
+      }),
+    );
+    const now = Date.now();
+    entry = { session, createdAt: now, lastUsedAt: now, idleTtlMs, dead: closedEarly, destroyed: false };
+    return entry;
+  };
+
+  const hit = popIdleSession(state, key, idleTtlMs);
+  let current = hit ?? (await openFreshEntry());
+  let fromPool = hit !== null;
+  let tainted = false;
+  let released = false;
+
+  const runOnLease = async <T>(op: (s: McpSession) => Promise<T>, allowDroppedRetry: boolean): Promise<T> => {
     try {
-      return await mcpSessionOver(streamable, opts);
+      return await masked(op(current.session));
     } catch (error) {
-      await streamable.close().catch(() => {});
-      if (!(error instanceof StreamableHTTPError) || !SSE_FALLBACK_STATUSES.has(error.code ?? -1)) throw error;
-      const sse = new SSEClientTransport(url, { requestInit: { headers }, fetch: fetchFn });
-      try {
-        return await mcpSessionOver(sse, opts);
-      } catch (sseError) {
-        await sse.close().catch(() => {});
-        if (
-          sseError instanceof UnauthorizedError ||
-          (sseError instanceof SseError && (sseError.code === 401 || sseError.code === 403))
-        ) {
-          throw sseError;
-        }
-        throw error;
+      tainted = true;
+      const failure = mcpFailure(error, "call");
+      const stale = isStalePooledSessionError(failure);
+      void destroyPooledEntry(current);
+      if (failure.kind === "auth" || stale || failure.kind === "dropped") {
+        evictPoolKey(state, key);
       }
+      if (fromPool && (stale || (allowDroppedRetry && failure.kind === "dropped"))) {
+        fromPool = false;
+        tainted = false;
+        current = await openFreshEntry();
+        try {
+          return await masked(op(current.session));
+        } catch (retryError) {
+          tainted = true;
+          void destroyPooledEntry(current);
+          throw retryError;
+        }
+      }
+      throw error;
     }
   };
-  const session = await masked(open());
+
   return {
-    ...session,
     redact: clean,
-    listTools: () => masked(session.listTools()),
+    serverInfo: () => current.session.serverInfo?.() ?? null,
+    readUiResource: (uri) => current.session.readUiResource?.(uri) ?? Promise.resolve(null),
+    listTools: async () => {
+      const tools = await runOnLease((s) => s.listTools(), true);
+      if (tools.length === 0) tainted = true;
+      return tools;
+    },
     callTool: async (...call) => {
-      const result = await masked(session.callTool(...call));
+      const result = await runOnLease((s) => s.callTool(...call), false);
       return result.isError ? { ...result, content: clean(result.content) } : result;
+    },
+    close: () => {
+      if (released) return Promise.resolve();
+      released = true;
+      if (tainted || current.dead) {
+        return destroyPooledEntry(current);
+      }
+      returnToPool(state, key, current, idleTtlMs);
+      return Promise.resolve();
     },
   };
 }

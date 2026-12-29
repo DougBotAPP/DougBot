@@ -2,7 +2,7 @@ import type { PubSub } from "@dougbot/adapters";
 import { and, asc, type Database, desc, type Executor, eq, gte, inArray, isNull, or, schema, sql } from "@dougbot/db";
 import { serverText } from "@dougbot/i18n";
 import type { AppLocale } from "@dougbot/i18n/locale";
-import { runAuthority } from "./authority";
+import { runAuthority, transcriptKeys } from "./authority";
 import { cachesEnabled, hasOrgResource, invalidateChannelLatest, markOrgResource } from "./cache";
 import { getChannelCached } from "./context";
 import type { ContextDeps } from "./context/summaries";
@@ -33,6 +33,7 @@ import {
   personStopOf,
   replyThreadOf,
   runErrorDetail,
+  runStateColumns,
   steeredMessageIds,
 } from "./runs";
 import { runStretchOf } from "./stretch";
@@ -585,7 +586,11 @@ export async function moveToBackground(
   const { db } = deps;
   const title = await workTitle(deps, runId, input.title);
   const moved = await db.transaction(async (tx) => {
-    const [run] = await tx.select().from(agentRuns).where(eq(agentRuns.id, runId)).for("update");
+    const [run] = await tx
+      .select({ ...runStateColumns, transcript: transcriptKeys("steeredBy", "steeredRelayed") })
+      .from(agentRuns)
+      .where(eq(agentRuns.id, runId))
+      .for("update");
     if (!run || run.workId || isTerminal(run.status)) return null;
     await lockWorkCaps(tx, run.orgId);
     const home = replyThreadOf(run);
@@ -1348,7 +1353,7 @@ export async function followUpWork(
     // The run whose end queued it: a Continuar since may have the work going again, but this end is over.
     const [run] = work
       ? await tx
-          .select()
+          .select(runStateColumns)
           .from(agentRuns)
           .where(and(eq(agentRuns.id, input.runId), eq(agentRuns.workId, work.id)))
       : [];
@@ -1643,7 +1648,15 @@ export async function workBrief(db: Executor, run: Pick<AgentRun, "orgId" | "age
     await Promise.all(
       list.map(async (w) => {
         const [current] = await db
-          .select()
+          .select({
+            id: agentRuns.id,
+            orgId: agentRuns.orgId,
+            status: agentRuns.status,
+            transcript: sql<Record<
+              string,
+              unknown
+            > | null>`case when ${agentRuns.status} in ('waiting_input', 'waiting_approval') then ${transcriptKeys("waitingForBrain", "pending")} else null end`,
+          })
           .from(agentRuns)
           .where(and(eq(agentRuns.workId, w.id), eq(agentRuns.orgId, w.orgId)))
           .orderBy(desc(agentRuns.createdAt), desc(agentRuns.id))
@@ -1822,7 +1835,16 @@ export async function steerWork(
       const live = { db: deps.db, pubsub: deps.pubsub };
       await deliverLive(live, target, { messageId: m.id, urgent: false });
       // Read again: it may have stopped, or been moved on by the message before this one.
-      const [now] = await deps.db.select().from(agentRuns).where(eq(agentRuns.id, target.id));
+      const [now] = await deps.db
+        .select({
+          ...runStateColumns,
+          transcript: sql<Record<
+            string,
+            unknown
+          > | null>`case when ${agentRuns.status} = 'waiting_input' then ${transcriptKeys("waitingForBrain", "pending")} else null end`,
+        })
+        .from(agentRuns)
+        .where(eq(agentRuns.id, target.id));
       const [message] = await deps.db
         .select()
         .from(messages)
@@ -1830,7 +1852,18 @@ export async function steerWork(
       if (now?.status === "waiting_input" && message) await onMessageWhileWaiting(live, now, message).catch(() => null);
     }
   }
-  const [after] = await deps.db.select().from(agentRuns).where(eq(agentRuns.id, target.id));
+  const [after] = await deps.db
+    .select({
+      id: agentRuns.id,
+      orgId: agentRuns.orgId,
+      status: agentRuns.status,
+      transcript: sql<Record<
+        string,
+        unknown
+      > | null>`case when ${agentRuns.status} in ('waiting_input', 'waiting_approval') then ${transcriptKeys("waitingForBrain", "pending")} else null end`,
+    })
+    .from(agentRuns)
+    .where(eq(agentRuns.id, target.id));
   const waitingOn = after ? await waitsInWords(deps.db, after).catch(() => null) : null;
   return { ok: true, delivered, kept: [...kept], waitingOn };
 }
@@ -1893,7 +1926,14 @@ export async function ensureWorkCard(
   let [work] = await deps.db.select().from(agentWorks).where(eq(agentWorks.id, workId));
   if (!work || work.issueId) return work?.issueId ?? null;
   const [run] = await deps.db
-    .select()
+    .select({
+      id: agentRuns.id,
+      orgId: agentRuns.orgId,
+      agentId: agentRuns.agentId,
+      channelId: agentRuns.channelId,
+      issueId: agentRuns.issueId,
+      triggerMessageId: agentRuns.triggerMessageId,
+    })
     .from(agentRuns)
     .where(eq(agentRuns.workId, work.id))
     .orderBy(desc(agentRuns.createdAt))

@@ -66,6 +66,7 @@ import {
   outageParkedSql,
   type RunStatus,
   replyThreadOf,
+  runStateColumns,
   steeredMessageIds,
 } from "./runs";
 import { MAX_HANDOFF_LINKS, refusedAtLimit } from "./stretch";
@@ -1546,7 +1547,11 @@ async function recordClose(
   if (!closed) return null;
   // Locked until this commits: a run that asked from an agents' DM neither ends nor reads its inbox in between, so
   // what came back is in what it owes before anything settles that.
-  const [asker] = await tx.select().from(agentRuns).where(eq(agentRuns.id, closed.askerRunId)).for("update");
+  const [asker] = await tx
+    .select(runStateColumns)
+    .from(agentRuns)
+    .where(eq(agentRuns.id, closed.askerRunId))
+    .for("update");
   const handle = await handleOf(tx, closed.orgId, closed.targetAgentId);
   const between = Boolean(asker && isAsyncConsultation(closed) && (await inAgentsDm(tx, asker)));
   const delivered = asker && between ? await handBack(tx, asker, closed, handle, Boolean(options.told)) : null;
@@ -1611,7 +1616,13 @@ async function reportClose(deps: Deps, out: NonNullable<Awaited<ReturnType<typeo
  * an agents' DM to read a result (`handOn` leaves one unread there): no person would read what it says. Returns the
  * notice to publish.
  */
-async function handBack(tx: Executor, asker: AgentRun, closed: AgentConsultationRow, handle: string, told: boolean) {
+async function handBack(
+  tx: Executor,
+  asker: Omit<AgentRun, "transcript">,
+  closed: AgentConsultationRow,
+  handle: string,
+  told: boolean,
+) {
   if (told) return null;
   const [reply] = closed.expectsReply
     ? await tx
@@ -1675,7 +1686,15 @@ async function endedWhy(db: Executor, runId: string, status: string, error: stri
   if (!by) return error?.slice(0, 500) ?? status;
   const [person] = await db.select({ name: users.name }).from(users).where(eq(users.id, by));
   // Stopped to read a message the person sent it: no stop on purpose, it goes on from that message.
-  const [run] = await db.select().from(agentRuns).where(eq(agentRuns.id, runId));
+  const [run] = await db
+    .select({
+      id: agentRuns.id,
+      orgId: agentRuns.orgId,
+      channelId: agentRuns.channelId,
+      createdAt: agentRuns.createdAt,
+    })
+    .from(agentRuns)
+    .where(eq(agentRuns.id, runId));
   if (run && (await stoppedToSend(db, run)))
     return `${person?.name || "A person"} sent it a message that it stopped to read, so it did not get to this`;
   return `${person?.name || "A person"} stopped it on purpose, so don't ask it again or hand it to anyone else unless a person asks you to`;
@@ -1860,7 +1879,7 @@ async function handOffTeam(tx: Executor, orgId: string, askerRunIds: string[], c
  * them.`). For a single colleague, `stillRunning === 0` delivers immediately. Only for a run in a person's
  * conversation (an agents' DM hands back instead).
  */
-export async function reportHandOffs(deps: Pick<Deps, "db" | "pubsub">, asker: AgentRun) {
+export async function reportHandOffs(deps: Pick<Deps, "db" | "pubsub">, asker: Omit<AgentRun, "transcript">) {
   const delivered = await deps.db.transaction(async (tx) => {
     await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`handoffs:${asker.id}`}))`);
     const claimed = await tx
@@ -2069,7 +2088,7 @@ export async function onConsultedRunFinished(
         ),
       );
     for (const { id } of askers) {
-      const [asker] = await deps.db.select().from(agentRuns).where(eq(agentRuns.id, id));
+      const [asker] = await deps.db.select(runStateColumns).from(agentRuns).where(eq(agentRuns.id, id));
       if (asker && !(await inAgentsDm(deps.db, asker))) await reportHandOffs(deps, asker).catch(() => {});
     }
     return [];
@@ -2134,7 +2153,7 @@ async function noteReply(
   )
     return null;
   const [sender] = await deps.db
-    .select()
+    .select(runStateColumns)
     .from(agentRuns)
     .where(and(eq(agentRuns.id, senderRunId), eq(agentRuns.orgId, run.orgId)));
   if (!sender) return null;
