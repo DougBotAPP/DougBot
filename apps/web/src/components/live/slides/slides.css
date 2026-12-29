@@ -311,6 +311,8 @@
   display: grid;
   grid-template-columns: 32px minmax(0, 1fr);
   align-items: start;
+  content-visibility: auto;
+  contain-intrinsic-size: auto 108px;
 }
 .sl-rail__item.is-dragged {
   opacity: 0.5;

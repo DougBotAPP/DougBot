@@ -20,6 +20,8 @@ html[data-shape="lab"]
 :is(
   .dg-glass,
   .ac-glass,
+  .ac-menu,
+  .ac-toast,
   .ac-dialog__scrim,
   .ac-mo__scrim,
   .sidebar,

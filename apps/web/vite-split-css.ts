@@ -398,6 +398,13 @@ function stripAttrValues(fragment: string): string {
   return fragment.replace(/\[([A-Za-z0-9_-]+)(?:[^\]"']|"[^"]*"|'[^']*')*\]/g, "[$1]");
 }
 
+const NON_CRITICAL_DATA_ATTRS = new Set<string>([
+  "data-simple-mode",
+  "data-desktop",
+  "data-desktop-renderer",
+  "data-rail",
+]);
+
 function simpleTokensCritical(fragment: string): boolean {
   const clean = stripAttrValues(fragment);
   for (const match of clean.matchAll(/\.([A-Za-z_-][A-Za-z0-9_\\-]*)/g)) {
@@ -406,6 +413,7 @@ function simpleTokensCritical(fragment: string): boolean {
   }
   for (const match of clean.matchAll(/\[([A-Za-z0-9_-]+)\]/g)) {
     const attr = match[1]!;
+    if (NON_CRITICAL_DATA_ATTRS.has(attr)) return false;
     if (!attr.startsWith("data-") && !CRITICAL_ATTRS.has(attr)) return false;
   }
   for (const match of clean.matchAll(/#([A-Za-z_-][A-Za-z0-9_\\-]*)/g)) {
@@ -484,32 +492,415 @@ function rewriteCriticalGrain(ruleRaw: string, deferredExtra: string[]): string 
   return `${ruleRaw.slice(0, match.index)}--vd-grain:none${ruleRaw.slice(match.index + match[0].length)}`;
 }
 
+interface RootConstraints {
+  theme?: "dark" | "light";
+  lab?: "yes" | "no";
+  desktop?: "yes" | "no";
+}
+
+interface MediaConstraints {
+  minW: number;
+  maxW: number;
+  motion?: "reduce" | "no-preference";
+}
+
+interface SelectorPartInfo {
+  sel: string;
+  spec: string;
+  pseudo: string;
+  tag: string;
+  root: RootConstraints;
+  media: MediaConstraints;
+}
+
+interface DeclInfo {
+  fam: string;
+  imp: 0 | 1;
+  raw: string;
+}
+
+const PROP_PREFIX_FAMILIES: readonly string[] = [
+  "background",
+  "border",
+  "outline",
+  "margin",
+  "padding",
+  "flex",
+  "grid",
+  "animation",
+  "transition",
+  "overflow",
+  "mask",
+  "list-style",
+  "text-decoration",
+  "text-emphasis",
+  "scroll-margin",
+  "scroll-padding",
+  "overscroll-behavior",
+  "container",
+  "contain-intrinsic",
+  "offset",
+];
+
+function propFamily(prop: string): string {
+  let p = prop.trim().toLowerCase();
+  if (p.startsWith("--")) return p;
+  if (p.startsWith("-webkit-")) p = p.slice(8);
+  else if (p.startsWith("-moz-")) p = p.slice(5);
+  if (p === "all") return "*";
+  if (p === "top" || p === "right" || p === "bottom" || p === "left" || p.startsWith("inset")) return "inset";
+  if (
+    p === "gap" ||
+    p === "row-gap" ||
+    p === "column-gap" ||
+    p === "grid-gap" ||
+    p === "grid-row-gap" ||
+    p === "grid-column-gap"
+  ) {
+    return "gap";
+  }
+  if (p === "place-items" || p === "align-items" || p === "justify-items") return "place-items";
+  if (p === "place-content" || p === "align-content" || p === "justify-content") return "place-content";
+  if (p === "place-self" || p === "align-self" || p === "justify-self") return "place-self";
+  if (p === "line-height" || p.startsWith("font")) return "font";
+  if (p === "columns" || p.startsWith("column-")) return "column";
+  if (p.startsWith("text-wrap") || p.startsWith("white-space")) return "white-space";
+  for (const prefix of PROP_PREFIX_FAMILIES) {
+    if (p === prefix || p.startsWith(`${prefix}-`)) return prefix;
+  }
+  return p;
+}
+
+function parseSpecificity(sel: string): [number, number, number] {
+  let a = 0;
+  let b = 0;
+  let c = 0;
+  let i = 0;
+  const len = sel.length;
+
+  const maxOfList = (inner: string): [number, number, number] => {
+    let ma = 0;
+    let mb = 0;
+    let mc = 0;
+    for (const part of splitTopLevelCommas(inner)) {
+      const [pa, pb, pc] = parseSpecificity(part.trim());
+      if (pa > ma || (pa === ma && pb > mb) || (pa === ma && pb === mb && pc > mc)) {
+        ma = pa;
+        mb = pb;
+        mc = pc;
+      }
+    }
+    return [ma, mb, mc];
+  };
+
+  while (i < len) {
+    const ch = sel[i]!;
+    if (
+      ch === " " ||
+      ch === ">" ||
+      ch === "+" ||
+      ch === "~" ||
+      ch === "*" ||
+      ch === "|" ||
+      ch === "\t" ||
+      ch === "\n"
+    ) {
+      i++;
+      continue;
+    }
+    if (ch === "#") {
+      a++;
+      i++;
+      while (i < len && /[A-Za-z0-9_\\-]/.test(sel[i]!)) {
+        if (sel[i] === "\\") i++;
+        i++;
+      }
+      continue;
+    }
+    if (ch === ".") {
+      b++;
+      i++;
+      while (i < len && /[A-Za-z0-9_\\-]/.test(sel[i]!)) {
+        if (sel[i] === "\\") i++;
+        i++;
+      }
+      continue;
+    }
+    if (ch === "[") {
+      b++;
+      i++;
+      let inStr: string | null = null;
+      while (i < len) {
+        const c2 = sel[i]!;
+        if (inStr) {
+          if (c2 === "\\") i++;
+          else if (c2 === inStr) inStr = null;
+        } else if (c2 === '"' || c2 === "'") {
+          inStr = c2;
+        } else if (c2 === "]") {
+          i++;
+          break;
+        }
+        i++;
+      }
+      continue;
+    }
+    if (ch === ":") {
+      const dbl = sel[i + 1] === ":";
+      i += dbl ? 2 : 1;
+      const start = i;
+      while (i < len && /[A-Za-z0-9_-]/.test(sel[i]!)) i++;
+      const name = sel.slice(start, i).toLowerCase();
+      let inner: string | null = null;
+      if (sel[i] === "(") {
+        let depth = 1;
+        let k = i + 1;
+        let inStr: string | null = null;
+        while (k < len && depth > 0) {
+          const c2 = sel[k]!;
+          if (inStr) {
+            if (c2 === "\\") k++;
+            else if (c2 === inStr) inStr = null;
+          } else if (c2 === '"' || c2 === "'") {
+            inStr = c2;
+          } else if (c2 === "(") {
+            depth++;
+          } else if (c2 === ")") {
+            depth--;
+          }
+          k++;
+        }
+        inner = sel.slice(i + 1, k - 1);
+        i = k;
+      }
+      if (dbl || name === "before" || name === "after" || name === "first-line" || name === "first-letter") {
+        c++;
+      } else if (name === "where") {
+        // Zero specificity per CSS Selectors Level 4.
+      } else if (name === "is" || name === "not" || name === "has") {
+        if (inner !== null) {
+          const [ma, mb, mc] = maxOfList(inner);
+          a += ma;
+          b += mb;
+          c += mc;
+        }
+      } else if (name === "nth-child" || name === "nth-last-child") {
+        b++;
+        if (inner) {
+          const ofIdx = inner.toLowerCase().indexOf(" of ");
+          if (ofIdx >= 0) {
+            const [ma, mb, mc] = maxOfList(inner.slice(ofIdx + 4));
+            a += ma;
+            b += mb;
+            c += mc;
+          }
+        }
+      } else {
+        b++;
+      }
+      continue;
+    }
+    if (/[A-Za-z_-]/.test(ch)) {
+      c++;
+      while (i < len && /[A-Za-z0-9_\\-]/.test(sel[i]!)) {
+        if (sel[i] === "\\") i++;
+        i++;
+      }
+      continue;
+    }
+    i++;
+  }
+  return [a, b, c];
+}
+
+function subjectCompound(sel: string): string {
+  let lastComb = -1;
+  let paren = 0;
+  let bracket = 0;
+  let inStr: string | null = null;
+  for (let i = 0; i < sel.length; i++) {
+    const ch = sel[i]!;
+    if (inStr) {
+      if (ch === "\\" && i + 1 < sel.length) {
+        i++;
+        continue;
+      }
+      if (ch === inStr) inStr = null;
+      continue;
+    }
+    if (ch === '"' || ch === "'") inStr = ch;
+    else if (ch === "(") paren++;
+    else if (ch === ")" && paren > 0) paren--;
+    else if (ch === "[") bracket++;
+    else if (ch === "]" && bracket > 0) bracket--;
+    else if (paren === 0 && bracket === 0 && (ch === " " || ch === ">" || ch === "+" || ch === "~")) {
+      lastComb = i;
+    }
+  }
+  return sel.slice(lastComb + 1).trim();
+}
+
+function subjectTag(sel: string): string {
+  const subj = subjectCompound(sel);
+  if (subj.startsWith(":root")) return "html";
+  const match = /^([a-z][a-z0-9-]*)/i.exec(subj);
+  return match ? match[1]!.toLowerCase() : "";
+}
+
+function pseudoElementOf(sel: string): string {
+  const match = /(?:::([a-z-]+(?:\([^)]*\))?)|:(before|after|first-line|first-letter))\s*$/i.exec(sel);
+  return match ? (match[1] ?? match[2] ?? "").toLowerCase() : "";
+}
+
+/** Root-level `html` attribute constraints that are provably mutually exclusive across rules. */
+function rootConstraints(sel: string): RootConstraints {
+  const c: RootConstraints = {};
+  if (/html(?:\[[^\]]*\])*\[data-theme=(?:"dark"|'dark'|dark)\]/.test(sel)) c.theme = "dark";
+  else if (/html(?:\[[^\]]*\])*\[data-theme=(?:"light"|'light'|light)\]/.test(sel)) c.theme = "light";
+  if (/html(?:\[[^\]]*\])*:not\(\[data-shape=(?:"lab"|'lab'|lab)\]\)/.test(sel)) c.lab = "no";
+  else if (/html(?:\[[^\]]*\])*\[data-shape=(?:"lab"|'lab'|lab)\]/.test(sel)) c.lab = "yes";
+  if (/html(?:\[[^\]]*\])*:not\(\[data-desktop\]\)/.test(sel)) c.desktop = "no";
+  else if (/html(?:\[[^\]]*\])*\[data-desktop(?:[=\]])/.test(sel)) c.desktop = "yes";
+  return c;
+}
+
+function mediaConstraints(medias: readonly string[]): MediaConstraints {
+  let minW = 0;
+  let maxW = Number.POSITIVE_INFINITY;
+  let motion: "reduce" | "no-preference" | undefined;
+  for (const m of medias) {
+    // Disjoint comma-separated media queries (`@media a, b`) stay unconstrained.
+    if (m.includes(",")) continue;
+    const minMatch = /(?:min-width\s*:\s*(\d+(?:\.\d+)?)px|width\s*>=\s*(\d+(?:\.\d+)?)px)/.exec(m);
+    if (minMatch) minW = Math.max(minW, Number(minMatch[1] ?? minMatch[2]));
+    const maxMatch = /(?:max-width\s*:\s*(\d+(?:\.\d+)?)px|width\s*<=\s*(\d+(?:\.\d+)?)px)/.exec(m);
+    if (maxMatch) maxW = Math.min(maxW, Number(maxMatch[1] ?? maxMatch[2]));
+    if (/prefers-reduced-motion\s*:\s*reduce\b/.test(m)) motion = "reduce";
+    else if (/prefers-reduced-motion\s*:\s*no-preference\b/.test(m)) motion = "no-preference";
+  }
+  return { minW, maxW, motion };
+}
+
+function arePotentiallyCompatible(a: SelectorPartInfo, b: SelectorPartInfo): boolean {
+  if (a.tag && b.tag && a.tag !== b.tag) return false;
+  if (a.root.theme && b.root.theme && a.root.theme !== b.root.theme) return false;
+  if (a.root.lab && b.root.lab && a.root.lab !== b.root.lab) return false;
+  if (a.root.desktop && b.root.desktop && a.root.desktop !== b.root.desktop) return false;
+  if (a.media.minW > b.media.maxW || b.media.minW > a.media.maxW) return false;
+  if (a.media.motion && b.media.motion && a.media.motion !== b.media.motion) return false;
+  return true;
+}
+
+function parseDeclarations(body: string): DeclInfo[] | null {
+  const decls: DeclInfo[] = [];
+  let i = 0;
+  const len = body.length;
+  while (i < len) {
+    while (i < len && /[\s;]/.test(body[i]!)) i++;
+    if (i >= len) break;
+    if (body[i] === "/" && body[i + 1] === "*") {
+      const end = body.indexOf("*/", i + 2);
+      i = end === -1 ? len : end + 2;
+      continue;
+    }
+    const dStart = i;
+    while (i < len && body[i] !== ":" && body[i] !== ";" && body[i] !== "{") i++;
+    if (body[i] === "{") return null;
+    if (body[i] === ":") {
+      const prop = body.slice(dStart, i).trim();
+      let paren = 0;
+      let inStr: string | null = null;
+      i++;
+      const vStart = i;
+      while (i < len) {
+        const ch = body[i]!;
+        if (inStr) {
+          if (ch === "\\" && i + 1 < len) {
+            i += 2;
+            continue;
+          }
+          if (ch === inStr) inStr = null;
+        } else if (ch === '"' || ch === "'") {
+          inStr = ch;
+        } else if (ch === "(") {
+          paren++;
+        } else if (ch === ")" && paren > 0) {
+          paren--;
+        } else if (ch === "{" && paren === 0) {
+          return null;
+        } else if (ch === ";" && paren === 0) {
+          break;
+        }
+        i++;
+      }
+      const val = body.slice(vStart, i);
+      const raw = body.slice(dStart, i).trim();
+      if (prop) {
+        decls.push({ fam: propFamily(prop), imp: /!important\s*$/i.test(val) ? 1 : 0, raw });
+      }
+      if (body[i] === ";") i++;
+    } else {
+      while (i < len && body[i] !== ";") i++;
+      i++;
+    }
+  }
+  return decls;
+}
+
 /**
- * Splits a built initial CSS bundle into `app-critical-*.css` (including all `@font-face` rules so late stylesheet
- * injection never invalidates Chromium's `CSSFontSelector` for an artificial late LCP, plus critical/boot rules and
- * `--vd-grain:none`) and an async `app-deferred-*.css` carrying every style rule of the bundle in its own order (the
- * critical ones again), unused `@keyframes` and desktop `--vd-grain`.
+ * Splits a built initial CSS bundle into `app-critical-*.css` (including all Inter Variable `@font-face` rules so late
+ * stylesheet injection never invalidates Chromium's `CSSFontSelector` for an artificial late LCP, plus critical/boot
+ * rules and `--vd-grain:none`) and an async `app-deferred-*.css` carrying deferred rules, unused `@keyframes`, desktop
+ * `--vd-grain`, and only the critical declarations that could lose a same-layer, same-specificity cascade tie to an
+ * earlier deferred rule (with inductive closure).
  *
- * Why the critical rules come again: two files reorder the cascade. A rule of a page (`arrival.css`) left in the
- * deferred file would come after a kit rule kept in the critical one (vidro.css's `:where([data-theme] .ac-card)`), and
- * putting the page's rules in a layer to hold them under it makes them lose to every unlayered rule, whatever their
- * specificity (a dialog's card showed its edge again). With the whole sequence in the deferred file, once it loads the
- * cascade is the bundle's own: the critical file only paints the first frame. No layer is added.
+ * `app-critical-*.css` stays mounted permanently and no extra `@layer` is added, so specificity and cascade order
+ * across `@layer base`, unlayered app sheets, and lazy route stylesheets remain identical to the unsplit bundle.
  */
 export function splitCriticalCss(css: string): { critical: string; deferred: string } {
   const keyframes = new Map<string, string[]>();
   const deferredExtra: string[] = [];
+  const emittedBuckets = new Map<string, SelectorPartInfo[]>();
 
-  /** `crit`: what paints the first frame; `all`: every style rule in order, the critical ones as `crit` has them. */
-  function walk(nodes: CssNode[], top: boolean): { crit: string[]; all: string[]; fontsDef: string[] } {
+  const recordEmitted = (layer: string, items: readonly SelectorPartInfo[], decls: readonly DeclInfo[]) => {
+    for (const it of items) {
+      for (const d of decls) {
+        const key = `${layer}|${it.spec}|${it.pseudo}|${d.imp}|${d.fam}`;
+        const list = emittedBuckets.get(key);
+        if (list) list.push(it);
+        else emittedBuckets.set(key, [it]);
+      }
+    }
+  };
+
+  const partsInfo = (selector: string, media: MediaConstraints): SelectorPartInfo[] =>
+    splitTopLevelCommas(selector)
+      .map((p) => p.trim())
+      .filter(Boolean)
+      .map((p) => ({
+        sel: p,
+        spec: parseSpecificity(p).join(","),
+        pseudo: pseudoElementOf(p),
+        tag: subjectTag(p),
+        root: rootConstraints(p),
+        media,
+      }));
+
+  /** `crit`: what paints the first frame; `def`: deferred rules + cascade-required critical overrides in order. */
+  function walk(
+    nodes: CssNode[],
+    top: boolean,
+    layer: string,
+    medias: readonly string[],
+  ): { crit: string[]; def: string[]; fontsDef: string[] } {
     const crit: string[] = [];
-    const all: string[] = [];
+    const def: string[] = [];
     const fontsDef: string[] = [];
 
     for (const node of nodes) {
       if (node.kind === "stmt") {
         crit.push(node.raw);
-        if (node.header.startsWith("@layer")) all.push(node.raw);
+        if (node.header.startsWith("@layer")) def.push(node.raw);
         continue;
       }
 
@@ -526,7 +917,7 @@ export function splitCriticalCss(css: string): { critical: string; deferred: str
           if (list) list.push(node.raw);
           else keyframes.set(name, [node.raw]);
         } else {
-          all.push(node.raw);
+          def.push(node.raw);
         }
       } else if (
         h.startsWith("@layer ") ||
@@ -536,26 +927,74 @@ export function splitCriticalCss(css: string): { critical: string; deferred: str
         h.startsWith("@starting-style")
       ) {
         if (h === "@media print" || h.startsWith("@media print ")) {
-          all.push(node.raw);
+          def.push(node.raw);
           continue;
         }
-        const inner = walk(parseCssBlocks(node.body), false);
+        const nextLayer = h.startsWith("@layer ")
+          ? layer
+            ? `${layer}.${h.slice(7).trim()}`
+            : h.slice(7).trim()
+          : layer;
+        const nextMedias = h.startsWith("@media") ? [...medias, h] : medias;
+        const inner = walk(parseCssBlocks(node.body), false, nextLayer, nextMedias);
         if (inner.crit.length > 0) crit.push(`${h}{${inner.crit.join("")}}`);
-        if (inner.all.length > 0) all.push(`${h}{${inner.all.join("")}}`);
+        if (inner.def.length > 0) def.push(`${h}{${inner.def.join("")}}`);
       } else if (isCriticalSelector(h)) {
         const rule = rewriteCriticalGrain(node.raw, deferredExtra);
         crit.push(rule);
-        all.push(rule);
+        const bodyStart = rule.indexOf("{");
+        const ruleBody = bodyStart >= 0 && rule.endsWith("}") ? rule.slice(bodyStart + 1, -1) : node.body;
+        const decls = parseDeclarations(ruleBody);
+        const media = mediaConstraints(medias);
+        const items = partsInfo(h, media);
+        if (!decls) {
+          // Conservative fallback for nested rules: preserve verbatim in deferred.
+          def.push(rule);
+          continue;
+        }
+        const conflictFams = new Set<string>();
+        const conflictItems = new Set<SelectorPartInfo>();
+        for (const it of items) {
+          for (const d of decls) {
+            const keys = d.fam === "*" ? ["*"] : [d.fam, "*"];
+            for (const fk of keys) {
+              const list = emittedBuckets.get(`${layer}|${it.spec}|${it.pseudo}|${d.imp}|${fk}`);
+              if (list?.some((prev) => arePotentiallyCompatible(prev, it))) {
+                conflictFams.add(`${d.imp}|${d.fam}`);
+                conflictItems.add(it);
+                break;
+              }
+            }
+          }
+        }
+        if (conflictFams.size === 0) continue;
+        const keptDecls = decls.filter((d) => conflictFams.has(`${d.imp}|${d.fam}`) || d.fam === "*");
+        const keptItems = [...conflictItems];
+        recordEmitted(layer, keptItems, keptDecls);
+        if (keptItems.length === items.length && keptDecls.length === decls.length) {
+          def.push(rule);
+        } else {
+          def.push(`${keptItems.map((it) => it.sel).join(",")}{${keptDecls.map((d) => d.raw).join(";")}}`);
+        }
       } else {
-        all.push(node.raw);
+        const decls = parseDeclarations(node.body);
+        const media = mediaConstraints(medias);
+        const items = partsInfo(h, media);
+        if (decls) recordEmitted(layer, items, decls);
+        else
+          recordEmitted(layer, items, [
+            { fam: "*", imp: 0, raw: "" },
+            { fam: "*", imp: 1, raw: "" },
+          ]);
+        def.push(node.raw);
       }
     }
 
-    return { crit, all, fontsDef };
+    return { crit, def, fontsDef };
   }
 
   // A layer statement (`@layer base;`) stays where the bundle had it, in both files.
-  const { crit, all, fontsDef } = walk(parseCssBlocks(css), true);
+  const { crit, def, fontsDef } = walk(parseCssBlocks(css), true, "", []);
 
   let criticalCss = crit.join("");
 
@@ -571,7 +1010,7 @@ export function splitCriticalCss(css: string): { critical: string; deferred: str
   }
   criticalCss += usedKeyframes.join("");
 
-  const deferredCss = `${fontsDef.join("")}${all.join("")}${deferredKeyframes.join("")}${deferredExtra.join("")}`;
+  const deferredCss = `${fontsDef.join("")}${def.join("")}${deferredKeyframes.join("")}${deferredExtra.join("")}`;
   return { critical: criticalCss, deferred: deferredCss };
 }
 

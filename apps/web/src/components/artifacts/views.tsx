@@ -1,16 +1,17 @@
 import type { ArtifactContent, ArtifactDiffFile } from "@dougbot/client";
 import { parsePatch, patchCounts, sideBySide, sortRows } from "@dougbot/client/lib/artifacts";
 import { Button, Icon, Input, Segmented } from "@dougbot/ui";
-import { useMemo, useState } from "react";
+import { lazy, Suspense, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ChoicesCard } from "@/components/blocks/ChoicesCard";
 import { LiveBlock } from "@/components/blocks/LiveBlock";
 import { McpAppView } from "@/components/blocks/McpAppCard";
 import { PollCard } from "@/components/blocks/PollCard";
-import { SpecBlock } from "@/components/blocks/SpecBlock";
 import { FileSummary, FileView } from "./FileView";
 import { HtmlFrame } from "./HtmlFrame";
 import { MermaidOrCode } from "./Mermaid";
+
+const LazySpecBlock = lazy(() => import("@/components/blocks/SpecBlock").then((m) => ({ default: m.SpecBlock })));
 
 /** Read-only view of one artifact version, per kind. `source`: which artifact and version (uploaded files load from it). */
 export function ArtifactContentView({
@@ -58,14 +59,16 @@ export function ArtifactContentView({
           <McpAppView blockKey={`${source.id}@${source.version}`} html={content.html ?? ""} app={content.app} big />
         );
       return content.spec ? (
-        <SpecBlock
-          id={source.id}
-          version={source.version}
-          title={title}
-          spec={content.spec}
-          agentId={source.agentId ?? ""}
-          big
-        />
+        <Suspense fallback={null}>
+          <LazySpecBlock
+            id={source.id}
+            version={source.version}
+            title={title}
+            spec={content.spec}
+            agentId={source.agentId ?? ""}
+            big
+          />
+        </Suspense>
       ) : (
         <LiveBlock
           id={source.id}

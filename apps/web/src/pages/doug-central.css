@@ -9,7 +9,7 @@
   min-height: 100dvh;
   color: var(--vd-ink);
   background: var(--vd-ground-art), var(--vd-ground);
-  background-attachment: fixed;
+  background-attachment: scroll;
   font-family: var(--db-f-texto);
 }
 .dgc__page {
