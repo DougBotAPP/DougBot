@@ -949,10 +949,13 @@ export function hideMain(): void {
   for (const entry of allServerWindows()) entry.window.hide();
 }
 
-function placeSettings(origin: string): { x?: number; y?: number; width: number; height: number } {
+function placeSettings(
+  origin: string,
+  saved: ReturnType<typeof windowState.forServer> = windowState.forServer(windowState.load(), origin),
+): { x?: number; y?: number; width: number; height: number } {
   const { screen } = api();
   const areas = screen.getAllDisplays().map((d) => d.workArea);
-  const place = windowState.placeOn(windowState.forServer(windowState.load(), origin), areas, {
+  const place = windowState.placeOn(saved, areas, {
     width: MAIN_WIDTH,
     height: MAIN_HEIGHT,
   });
@@ -1038,7 +1041,7 @@ function make(start: URL, origin: string, welcome: BrowserWindow | null = null):
   const partition = sessions.partitionFor(origin);
   // The session's policy and downloads before its first page asks for anything.
   sessions.prepare(partition);
-  const win = new BrowserWindow(windowOptions(placeSettings(origin), dark, process.platform, partition));
+  const win = new BrowserWindow(windowOptions(placeSettings(origin, saved), dark, process.platform, partition));
   const contents = win.webContents;
   const id = contents.id;
   const label = mainLabelFor(id);
@@ -1069,7 +1072,7 @@ function make(start: URL, origin: string, welcome: BrowserWindow | null = null):
   }
   if (saved.zoom !== null) contents.setZoomFactor(menus.restoreZoom(saved.zoom, id));
   // A new window starts with the bundle's icon on Windows and Linux: the person's pick (ADR 0179).
-  appIcon.show();
+  appIcon.show(win);
   const coverReady = own.attach();
   // The app's opening is the first window's: the ones after it are no opening.
   if (!openedOnce) {
@@ -1228,22 +1231,42 @@ function wireWindow(win: BrowserWindow, state: Held): void {
   const id = state.entry.webContentsId;
   const remember = (throttle: boolean) =>
     windowState.remember(win, throttle, Date.now(), serverWindowFor({ id })?.serverOrigin ?? null);
+  let resizeFitTimer: ReturnType<typeof setTimeout> | null = null;
+  const clearResizeFit = () => {
+    if (resizeFitTimer !== null) {
+      clearTimeout(resizeFitTimer);
+      resizeFitTimer = null;
+    }
+  };
   win.on("move", () => remember(true));
   win.on("resize", () => {
     remember(true);
-    // Full screen in or out: the page's title bar keeps or drops the room for the buttons.
-    fitPage(false, win);
+    // Full screen / snap state changes without dedicated events: coalesce per-pixel drag fires to one trailing check.
+    if (resizeFitTimer === null) {
+      resizeFitTimer = setTimeout(() => {
+        resizeFitTimer = null;
+        if (!win.isDestroyed()) fitPage(false, win);
+      }, 80);
+    }
   });
   win.on("maximize", () => {
+    clearResizeFit();
     remember(false);
     fitPage(false, win);
   });
   win.on("unmaximize", () => {
+    clearResizeFit();
     remember(false);
     fitPage(false, win);
   });
-  win.on("enter-full-screen", () => fitPage(false, win));
-  win.on("leave-full-screen", () => fitPage(false, win));
+  win.on("enter-full-screen", () => {
+    clearResizeFit();
+    fitPage(false, win);
+  });
+  win.on("leave-full-screen", () => {
+    clearResizeFit();
+    fitPage(false, win);
+  });
   win.on("focus", () => focused(win));
   win.on("hide", () => syncWindowHidden(win, true));
   win.on("minimize", () => syncWindowHidden(win, true));
@@ -1287,6 +1310,7 @@ function wireWindow(win: BrowserWindow, state: Held): void {
     win.hide();
   });
   win.on("closed", () => {
+    clearResizeFit();
     cover.removeCover(id);
     unregisterPage(state.entry.label as ServerWindowLabel);
     held.delete(id);

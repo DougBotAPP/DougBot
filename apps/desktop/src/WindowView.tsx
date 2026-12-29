@@ -8,12 +8,12 @@ import type { WindowName } from "./host/types";
 import { FirstRun } from "./windows/FirstRun";
 import { IphoneSetup } from "./windows/IphoneSetup";
 import { Framed, PairOffer, PermissionAskSheet, type PermissionResumed, Prepare } from "./windows/Pair";
-import { Pointer } from "./windows/Pointer";
 import { PointerShortcutsSetup } from "./windows/PointerShortcutsSetup";
 
 export { WindowError } from "./WindowError";
 
 const LazyNotch = lazy(() => import("./windows/Notch").then((m) => ({ default: m.Notch })));
+const LazyPointer = lazy(() => import("./windows/Pointer").then((m) => ({ default: m.Pointer })));
 const LazyPopover = lazy(() => import("./windows/Popover").then((m) => ({ default: m.Popover })));
 const LazyPrefs = lazy(() => import("./windows/Prefs").then((m) => ({ default: m.Prefs })));
 
@@ -37,7 +37,13 @@ export function WindowView({ name }: { name: WindowName }) {
       </Suspense>
     );
   }
-  if (name === "pointer") return <Pointer />;
+  if (name === "pointer") {
+    return (
+      <Suspense fallback={null}>
+        <LazyPointer />
+      </Suspense>
+    );
+  }
   return (
     <Suspense fallback={null}>
       <LazyPopover />

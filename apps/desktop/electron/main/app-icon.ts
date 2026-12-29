@@ -187,8 +187,9 @@ function bundleIcon(): string | null {
 /**
  * Shows the kept icon: at launch, after a pick and when a window is made (on Windows and Linux a new window starts
  * with the bundle's). The Mac's Dock gets the Dock image (its shape and shadow), the others the window's tile.
+ * Passing `target` updates only that window (`O(1)`) instead of re-applying to every open window.
  */
-export function show(): void {
+export function show(target?: import("electron").BrowserWindow): void {
   const picked = current();
   const key = pickedKey(picked);
   const { app, BrowserWindow, nativeImage } = api();
@@ -222,6 +223,10 @@ export function show(): void {
         : nativeImage.createFromPath(join(own(), `${picked.icon}-tile.png`));
     if (image.isEmpty()) return;
     cachedWinImage = { key, image };
+  }
+  if (target) {
+    if (!target.isDestroyed()) target.setIcon(image);
+    return;
   }
   for (const window of BrowserWindow.getAllWindows()) if (!window.isDestroyed()) window.setIcon(image);
 }

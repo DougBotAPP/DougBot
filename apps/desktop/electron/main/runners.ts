@@ -146,10 +146,20 @@ export function appHomes(root: string, ownServer: string | null): Array<[string,
  * leaves behind. Homes signed in by hand, Cloud workspaces' and those of a server at another address never match.
  */
 export function hostHomesIn(root: string, server: string): Array<[string, string]> {
-  return appHomes(root, server).filter(([, dir]) => {
+  let entries: import("node:fs").Dirent[];
+  try {
+    entries = readdirSync(root, { withFileTypes: true });
+  } catch {
+    return [];
+  }
+  const out: Array<[string, string]> = [];
+  for (const entry of entries) {
+    const dir = join(root, entry.name);
+    if (!entry.isDirectory() || !validHomeId(entry.name) || !existsSync(join(dir, "config.json"))) continue;
     const config = readConfig(dir);
-    return config !== null && isHostHome(config, server);
-  });
+    if (config !== null && isHostHome(config, server)) out.push([entry.name, dir]);
+  }
+  return out.sort((a, b) => (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0));
 }
 
 export const hostHomes = (server: string): Array<[string, string]> => hostHomesIn(orgsRoot(), server);
@@ -178,9 +188,8 @@ export function noLongerOurs(
   running: ReadonlyArray<[string, string]>,
   homes: ReadonlyArray<[string, string]>,
 ): string[] {
-  return running
-    .filter(([id, dir]) => existsSync(join(dir, "config.json")) && !homes.some(([h]) => h === id))
-    .map(([id]) => id);
+  const ours = new Set(homes.map(([h]) => h));
+  return running.filter(([id, dir]) => existsSync(join(dir, "config.json")) && !ours.has(id)).map(([id]) => id);
 }
 
 /** A home's `config.json` has a machine token: it is signed in (the token itself is never read further). */
@@ -290,17 +299,20 @@ export class Runners {
   async startAll(): Promise<void> {
     const unloaded = await unloadBackgroundLaunchAgents();
     if (unloaded.length > 0) await waitForReleasedLocks(unloaded);
-    this.moveOwnHomes();
+    const hadPlanBefore = existsSync(join(appDataDir(), PLAN_FILE));
+    const initialMove = this.moveOwnHomes();
     // A LaunchAgent under the earlier prefix for a home the move only now found to be the app's (its first plan).
-    const late = (await unloadBackgroundLaunchAgents()).filter((id) => !unloaded.includes(id));
-    if (late.length > 0) {
-      await waitForReleasedLocks(late);
-      this.moveOwnHomes();
+    if (!hadPlanBefore || initialMove.moved > 0 || initialMove.waiting > 0) {
+      const late = (await unloadBackgroundLaunchAgents()).filter((id) => !unloaded.includes(id));
+      if (late.length > 0) {
+        await waitForReleasedLocks(late);
+        this.moveOwnHomes();
+      }
     }
     // Login starts only the app's own homes again, even after an app that never quit cleanly (`handoffToBackground`).
     if (backgroundServiceEnabled()) syncBackgroundPlists();
     dropUnpaired(orgsRoot());
-    await this.rescan();
+    await this.rescan({ skipMove: true });
   }
 
   /**
@@ -342,9 +354,9 @@ export class Runners {
    * server here), and those that stopped being the app's stop (the server here's, once it no longer runs here);
    * their homes stay on disk.
    */
-  async rescan(): Promise<void> {
+  async rescan(options?: { skipMove?: boolean }): Promise<void> {
     if (this.quitting) return;
-    this.moveOwnHomes();
+    if (!options?.skipMove) this.moveOwnHomes();
     const homes = appHomes(orgsRoot(), ownServer());
     const running: Array<[string, string]> = [...this.map.entries()].map(([id, r]) => [id, r.dir]);
     for (const id of noLongerOurs(running, homes)) {
@@ -717,13 +729,16 @@ function syncBackgroundPlists(): Array<[string, string]> {
     written.push([label, plistPath]);
   }
   // One for a home that is no longer the app's (it moved, or it went) would start it at login.
-  for (const name of readdirSync(agentsDir)) {
+  const entries = readdirSync(agentsDir);
+  const writtenPaths = new Set(written.map(([, p]) => p));
+  for (const name of entries) {
     if (!name.startsWith(DESKTOP_LAUNCHD_PREFIX) || !name.endsWith(".plist")) continue;
-    if (!written.some(([, path]) => path === join(agentsDir, name))) rmSync(join(agentsDir, name), { force: true });
+    const full = join(agentsDir, name);
+    if (!writtenPaths.has(full)) rmSync(full, { force: true });
   }
   // The app's own under the earlier prefix give way to the ones just written, so no home runs twice; the agentes.chat
   // app's stay as they are.
-  for (const [label, file] of ownLegacyAgents(agentsDir)) {
+  for (const [label, file] of ownLegacyAgents(agentsDir, entries)) {
     spawnSync("launchctl", ["bootout", `gui/${uid()}/${label}`], { stdio: "ignore" });
     rmSync(file, { force: true });
   }
@@ -761,7 +776,7 @@ function plannedMoves(): string[] {
  * (`orgsRoot`), or one of the shared folder's the move planned as the app's or already moved. The agentes.chat app writes the same
  * prefix for its homes, which are never these.
  */
-export function ownLegacyAgent(plist: string): boolean {
+export function ownLegacyAgent(plist: string, planned?: ReadonlySet<string>): boolean {
   const home = launchAgentHome(plist);
   if (!home) return false;
   const dir = resolve(home);
@@ -769,22 +784,32 @@ export function ownLegacyAgent(plist: string): boolean {
   if (!validHomeId(id)) return false;
   if (dirname(dir) === resolve(orgsRoot())) return true;
   // In the shared folder: one the move will take, or took already (its id is in the app's folder now).
-  return (
-    dirname(dir) === resolve(sharedOrgsRoot()) && (plannedMoves().includes(id) || existsSync(join(orgsRoot(), id)))
-  );
+  const hasPlanned = planned ? planned.has(id) : plannedMoves().includes(id);
+  return dirname(dir) === resolve(sharedOrgsRoot()) && (hasPlanned || existsSync(join(orgsRoot(), id)));
 }
 
 /** The app's own LaunchAgents under the earlier prefix in `agentsDir`: label and file. */
-export function ownLegacyAgents(agentsDir: string = launchAgentsDir()): Array<[string, string]> {
-  let entries: string[];
-  try {
-    entries = readdirSync(agentsDir);
-  } catch {
-    return [];
+export function ownLegacyAgents(
+  agentsDir: string = launchAgentsDir(),
+  prelisted?: readonly string[],
+): Array<[string, string]> {
+  let entries: readonly string[];
+  if (prelisted) {
+    entries = prelisted;
+  } else {
+    try {
+      entries = readdirSync(agentsDir);
+    } catch {
+      return [];
+    }
   }
+  const candidates = entries
+    .filter((name) => name.startsWith(LEGACY_DESKTOP_LAUNCHD_PREFIX) && name.endsWith(".plist"))
+    .sort();
+  if (candidates.length === 0) return [];
+  const planned = new Set(plannedMoves());
   const out: Array<[string, string]> = [];
-  for (const name of entries.sort()) {
-    if (!name.startsWith(LEGACY_DESKTOP_LAUNCHD_PREFIX) || !name.endsWith(".plist")) continue;
+  for (const name of candidates) {
     const file = join(agentsDir, name);
     let text: string;
     try {
@@ -792,7 +817,7 @@ export function ownLegacyAgents(agentsDir: string = launchAgentsDir()): Array<[s
     } catch {
       continue;
     }
-    if (ownLegacyAgent(text)) out.push([name.slice(0, -".plist".length), file]);
+    if (ownLegacyAgent(text, planned)) out.push([name.slice(0, -".plist".length), file]);
   }
   return out;
 }
@@ -801,9 +826,10 @@ const uid = (): number => (typeof process.getuid === "function" ? process.getuid
 
 async function unloadBackgroundLaunchAgents(): Promise<string[]> {
   if (!isMac()) return [];
+  const agentsDir = launchAgentsDir();
   let entries: string[];
   try {
-    entries = readdirSync(launchAgentsDir());
+    entries = readdirSync(agentsDir);
   } catch {
     return [];
   }
@@ -817,7 +843,7 @@ async function unloadBackgroundLaunchAgents(): Promise<string[]> {
     }
   }
   // Under the earlier prefix only the app's own: the agentes.chat app's keep running.
-  for (const [label] of ownLegacyAgents()) {
+  for (const [label] of ownLegacyAgents(agentsDir, entries)) {
     tasks.push(execFileAsync("launchctl", ["bootout", `gui/${uid()}/${label}`]).catch(() => {}));
     unloaded.push(label.slice(LEGACY_DESKTOP_LAUNCHD_PREFIX.length));
   }
@@ -845,18 +871,19 @@ async function waitForReleasedLocks(homeIds: readonly string[], graceMs = STOP_G
 function removeBackgroundLaunchAgents(): void {
   if (!isMac()) return;
   void unloadBackgroundLaunchAgents().then(() => {
+    const agentsDir = launchAgentsDir();
     let entries: string[];
     try {
-      entries = readdirSync(launchAgentsDir());
+      entries = readdirSync(agentsDir);
     } catch {
       return;
     }
     for (const name of entries) {
       if (name.startsWith(DESKTOP_LAUNCHD_PREFIX) && name.endsWith(".plist")) {
-        rmSync(join(launchAgentsDir(), name), { force: true });
+        rmSync(join(agentsDir, name), { force: true });
       }
     }
-    for (const [, file] of ownLegacyAgents()) rmSync(file, { force: true });
+    for (const [, file] of ownLegacyAgents(agentsDir, entries)) rmSync(file, { force: true });
   });
 }
 

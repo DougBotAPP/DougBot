@@ -36,6 +36,7 @@ import {
   statSync,
   writeFileSync,
 } from "node:fs";
+import { readFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { basename, dirname, join } from "node:path";
 import type {
@@ -400,11 +401,15 @@ function pidIn(file: string): number | null {
 const readyPid = (folder: Folder): number | null => pidIn(folder.ready());
 
 /**
- * A process's command line: `ps` on a Mac and Linux, CIM through PowerShell on Windows (about a second there, so
- * only where the app is about to stop or wait on a server, never in the status it polls).
+ * A process's command line: `/proc/<pid>/cmdline` on Linux (zero forks), `ps` on macOS, CIM through PowerShell on
+ * Windows (about a second there, so only where the app is about to stop or wait on a server, never in the status it polls).
  */
-function commandLine(pid: number): string | null {
+export function commandLine(pid: number): string | null {
   try {
+    if (process.platform === "linux") {
+      const raw = readFileSync(`/proc/${pid}/cmdline`, "utf8");
+      if (raw.length > 0) return raw.replaceAll("\0", " ").trim();
+    }
     if (!isWindows()) {
       return execFileSync("ps", ["-o", "command=", "-p", String(pid)], {
         encoding: "utf8",
@@ -426,6 +431,38 @@ function commandLine(pid: number): string | null {
   }
 }
 
+/** Non-blocking variant of `commandLine`: avoids blocking the Electron main thread (notably 0.5–2 s PowerShell on Windows). */
+export async function commandLineAsync(pid: number): Promise<string | null> {
+  try {
+    if (process.platform === "linux") {
+      const raw = await readFile(`/proc/${pid}/cmdline`, "utf8").catch(() => "");
+      if (raw.length > 0) return raw.replaceAll("\0", " ").trim();
+    }
+    if (!isWindows()) {
+      return await new Promise<string | null>((resolve) => {
+        execFile("ps", ["-o", "command=", "-p", String(pid)], { encoding: "utf8", timeout: 5_000 }, (err, stdout) =>
+          resolve(err ? null : String(stdout)),
+        );
+      });
+    }
+    return await new Promise<string | null>((resolve) => {
+      execFile(
+        "powershell.exe",
+        [
+          "-NoProfile",
+          "-NonInteractive",
+          "-Command",
+          `(Get-CimInstance Win32_Process -Filter 'ProcessId=${pid}').CommandLine`,
+        ],
+        { encoding: "utf8", timeout: 10_000, windowsHide: true },
+        (err, stdout) => resolve(err ? null : String(stdout)),
+      );
+    });
+  } catch {
+    return null;
+  }
+}
+
 /**
  * A server that `file` names and that still runs (its own command line names `native.js`), with that line.
  * `slowOk`: Windows reads it too (see `commandLine`); without it, Windows answers null as before.
@@ -435,6 +472,14 @@ function liveServer(file: string, slowOk = true): { pid: number; line: string } 
   const pid = pidIn(file);
   if (pid === null || pid === process.pid || !pidAlive(pid)) return null;
   const line = commandLine(pid);
+  return line?.includes("native.js") ? { pid, line } : null;
+}
+
+async function liveServerAsync(file: string, slowOk = true): Promise<{ pid: number; line: string } | null> {
+  if (isWindows() && !slowOk) return null;
+  const pid = pidIn(file);
+  if (pid === null || pid === process.pid || !pidAlive(pid)) return null;
+  const line = await commandLineAsync(pid);
   return line?.includes("native.js") ? { pid, line } : null;
 }
 
@@ -451,6 +496,11 @@ function folderServer(folder: Folder, file: string, slowOk = true): number | nul
   return live && namesFolder(live.line, folder.path, isWindows()) ? live.pid : null;
 }
 
+async function folderServerAsync(folder: Folder, file: string, slowOk = true): Promise<number | null> {
+  const live = await liveServerAsync(file, slowOk);
+  return live && namesFolder(live.line, folder.path, isWindows()) ? live.pid : null;
+}
+
 /**
  * The server that holds this folder's lock now, even one whose command line doesn't name the folder (started by hand
  * without `--data`, the default folder): never stopped by the app, and its database is never copied or moved while
@@ -461,16 +511,18 @@ function notHeld(folder: Folder): void {
   if (live) throw new Error(`another dougbot-server (pid ${live.pid}) uses ${folder.path}`);
 }
 
+async function notHeldAsync(folder: Folder): Promise<void> {
+  const live = await liveServerAsync(folder.lock());
+  if (live) throw new Error(`another dougbot-server (pid ${live.pid}) uses ${folder.path}`);
+}
+
 setNotHeldCheck(notHeld);
 
-/** A server left running from this folder by an app that ended without stopping it (killed, crashed). */
-const leftover = (folder: Folder): number | null => folderServer(folder, folder.lock());
-
 async function stopLeftover(folder: Folder): Promise<void> {
-  const pid = leftover(folder);
+  const pid = await folderServerAsync(folder, folder.lock());
   if (pid !== null) {
     note(`stopping a server left running from this folder (pid ${pid})`);
-    // `leftover()` already verified the command line belongs to this folder's server; poll liveness via signal 0
+    // `folderServerAsync()` already verified the command line belongs to this folder's server; poll liveness via signal 0
     // rather than spawning synchronous PowerShell CIM queries every 50 ms on Windows.
     await stopPid(pid, STOP_GRACE_MS, () => !pidAlive(pid));
   }
@@ -483,7 +535,7 @@ async function stopLeftover(folder: Folder): Promise<void> {
 export async function discardUnowned(folder: Folder): Promise<void> {
   if (!existsSync(folder.pending())) return;
   try {
-    notHeld(folder);
+    await notHeldAsync(folder);
   } catch {
     return;
   }
@@ -749,11 +801,35 @@ const busy = new Mutex();
 
 /** The folder this start uses, settled by `load` (`settleServerFolder`); `~/.dougbot` before. */
 let folderPath: string | null = null;
+/** `mtimeMs` + `size`-validated cache for `.env` so hot checks (`isHere`, `loopback`, `publicUrl`) avoid reparsing disk. */
+let envCache: { path: string; mtimeMs: number; size: number; env: ReturnType<typeof readEnv> } | null = null;
+
+function readEnvCached(f: Folder): ReturnType<typeof readEnv> {
+  const file = f.env();
+  try {
+    const st = statSync(file);
+    if (envCache && envCache.path === file && envCache.mtimeMs === st.mtimeMs && envCache.size === st.size) {
+      return envCache.env;
+    }
+    const env = readEnv(f);
+    envCache = { path: file, mtimeMs: st.mtimeMs, size: st.size, env };
+    return env;
+  } catch {
+    if (envCache?.path === file) envCache = null;
+    return readEnv(f);
+  }
+}
+
+function portFromEnv(env: ReturnType<typeof readEnv>): number | null {
+  const port = Number(envGet(env, "PORT"));
+  return Number.isInteger(port) && port > 0 ? port : null;
+}
 
 /** For tests: back to a server that was never set up. */
 export function resetLocalServer(): void {
   inner = fresh();
   folderPath = null;
+  envCache = null;
   cancelFlag = false;
   reachStopFlag = false;
   erasingFlag = false;
@@ -790,7 +866,7 @@ export const runs = (): boolean => inner.here.run && installed(folder()) === "ap
 /** The server here's loopback address (where its host homes point), while the app runs it. */
 export function loopback(): string | null {
   if (!runs()) return null;
-  const port = portOf(folder());
+  const port = portFromEnv(readEnvCached(folder()));
   return port === null ? null : loopbackUrl(port);
 }
 
@@ -801,20 +877,29 @@ export function loopback(): string | null {
 export const answeringLoopback = (): string | null => (isRunning() ? loopback() : null);
 
 export function publicUrl(): string | null {
-  const f = folder();
-  const configured = envGet(readEnv(f), "PUBLIC_URL");
+  const env = readEnvCached(folder());
+  const configured = envGet(env, "PUBLIC_URL");
   const origin = configured ? originOf(configured) : null;
   if (origin) return origin;
-  const port = portOf(f);
+  const port = portFromEnv(env);
   return port === null ? null : loopbackUrl(port);
 }
 
 /** Whether `origin` is the server here, at either of its addresses. */
-export const isHere = (origin: string): boolean => runs() && (loopback() === origin || publicUrl() === origin);
+export function isHere(origin: string): boolean {
+  if (!runs()) return false;
+  const env = readEnvCached(folder());
+  const port = portFromEnv(env);
+  const local = port === null ? null : loopbackUrl(port);
+  if (local === origin) return true;
+  const configured = envGet(env, "PUBLIC_URL");
+  const pub = (configured ? originOf(configured) : null) ?? local;
+  return pub === origin;
+}
 
 export function waitingForTunnel(origin: string): boolean {
   if (inner.served || !inner.here.run) return false;
-  const env = readEnv(folder());
+  const env = readEnvCached(folder());
   return tunnelEnabled(env) && origin === envGet(env, "PUBLIC_URL");
 }
 
@@ -992,7 +1077,7 @@ function readReady(f: Folder): { version?: unknown; url?: unknown } | null {
 export function status(welcome: boolean): LocalServerStatus {
   const here = inner.here;
   const f = folder();
-  const env = readEnv(f);
+  const env = readEnvCached(f);
   const kind = installed(f);
   const run = here.run && kind === "app";
   const port = Number(envGet(env, "PORT"));
