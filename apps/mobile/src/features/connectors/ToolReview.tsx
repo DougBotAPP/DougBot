@@ -9,7 +9,7 @@ import {
 } from "@dougbot/client";
 import { mailActionsChanged, mailActionsFrom, mailReviewTools } from "@dougbot/client/lib/mail";
 import { type ReviewTool, reviewDecisions, reviewToolsOf } from "@dougbot/client/lib/tool-review";
-import { useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
+import { memo, useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ActivityIndicator, StyleSheet, View } from "react-native";
 import {
@@ -87,6 +87,8 @@ export function ReviewStep({
     servers.data ?? (servers.isError ? [] : undefined),
     servers.isFetching,
   );
+  const tools = useMemo(() => (target.kind === "catalog" ? catalogReviewTools(t, target.def) : []), [t, target]);
+  const catalogLevelOf = useCallback((x: ReviewTool) => x.level, []);
   if (target.kind === "server") {
     return (
       <ServerReview
@@ -100,13 +102,12 @@ export function ReviewStep({
     );
   }
   if (target.kind === "loading") return <ActivityIndicator color={c.muted} />;
-  const tools = target.kind === "catalog" ? catalogReviewTools(t, target.def) : [];
   return (
     <>
       {tools.length === 0 ? (
         <GroupedFooter>{t("toolReview.noTools")}</GroupedFooter>
       ) : (
-        <ToolList tools={tools} levelOf={(x) => x.level} />
+        <ToolList tools={tools} levelOf={catalogLevelOf} />
       )}
       {target.kind === "catalog" ? <GroupedFooter>{t("toolReview.catalogLead", { name })}</GroupedFooter> : null}
       {onScreen ? null : <Button variant="primary" wide label={t("connectFlow.next")} onPress={onNext} />}
@@ -135,7 +136,9 @@ function ServerReview({
   const [state, setState] = useState<ReviewState>(emptyReview);
   const [failed, setFailed] = useState<string | null>(null);
   const tools = useMemo(() => reviewToolsOf(t, server), [t, server]);
-  const left = tools.filter((x) => isWaiting(state, x)).length;
+  const left = useMemo(() => tools.filter((x) => isWaiting(state, x)).length, [tools, state]);
+  const levelOf = useCallback((x: ReviewTool) => chosenLevel(state, x), [state]);
+  const reviewProp = useMemo(() => ({ state, onChange: setState }), [state]);
   const busy = save.isPending || refresh.isPending;
   const fail = (text: string) => {
     errorHaptic();
@@ -184,7 +187,7 @@ function ServerReview({
         )
       ) : (
         <Locked when={busy}>
-          <ToolList tools={tools} levelOf={(x) => chosenLevel(state, x)} review={{ state, onChange: setState }} />
+          <ToolList tools={tools} levelOf={levelOf} review={reviewProp} />
         </Locked>
       )}
       {/* Asking the server again is the last row: it rarely changes right after connecting. */}
@@ -229,6 +232,8 @@ export function MailReview({
   const [state, setState] = useState<ReviewState>(emptyReview);
   const [failed, setFailed] = useState(false);
   const tools = useMemo(() => mailReviewTools(t, account), [t, account]);
+  const levelOf = useCallback((x: ReviewTool) => chosenLevel(state, x), [state]);
+  const reviewProp = useMemo(() => ({ state, onChange: setState }), [state]);
   const next = () => {
     const chosen = mailActionsFrom(tools, state.levels);
     if (!mailActionsChanged(account, chosen)) return onNext();
@@ -259,7 +264,7 @@ export function MailReview({
         </Text>
       </InfoHint>
       <Locked when={update.isPending}>
-        <ToolList tools={tools} levelOf={(x) => chosenLevel(state, x)} review={{ state, onChange: setState }} />
+        <ToolList tools={tools} levelOf={levelOf} review={reviewProp} />
       </Locked>
       {failed ? <Problem text={t("mail.actionsError")} /> : null}
       <Button
@@ -295,55 +300,10 @@ function ToolList({
   review?: { state: ReviewState; onChange: (state: ReviewState) => void };
 }) {
   const { t } = useTranslation();
-  const c = useColors();
   const [q, setQ] = useState("");
   const query = useDeferredValue(q);
-  const searching = query.trim().length > 0;
-  const state = review?.state;
-  const waiting = state ? tools.filter((x) => isWaiting(state, x)) : [];
-  const hits = state ? waitingHits(state, tools, query) : [];
-  const rest = subjectsOf(t, state ? tools.filter((x) => !isWaiting(state, x)) : tools, query).flatMap((g) => g.hits);
-  const reviewable = tools.filter((x) => x.pending).length;
-  // A tool's level in the app's picker: each level with its mark and what it means ("Só consulta" over "vê dados,
-  // não muda nada"), the one it has checked.
-  const pick = (tool: ReviewTool) => {
-    if (!review) return;
-    const now = chosenLevel(review.state, tool);
-    void pickOne({
-      title: tool.label,
-      value: now,
-      options: choicesOf(tool).map((level) => {
-        const [label, ...rest] = t(`toolReview.help.${level}`).split(": ");
-        return {
-          key: level,
-          label: label ?? level,
-          ...(rest.length ? { sub: rest.join(": ") } : {}),
-          leading: { kind: "icon" as const, name: TOOL_LEVEL_ICON[level] ?? "circle" },
-        };
-      }),
-    }).then((key) => {
-      const level = choicesOf(tool).find((l) => l === key);
-      if (!level) return;
-      review.onChange(
-        level === now && isWaiting(review.state, tool)
-          ? confirm(review.state, tool)
-          : choose(review.state, tool, level),
-      );
-    });
-  };
-  const row = ({ tool, tech }: { tool: ReviewTool; tech: boolean }, suggested = false) => (
-    <GroupedRow
-      key={tool.name}
-      label={tool.label}
-      labelLines={2}
-      {...(tech ? { sub: tool.name } : {})}
-      value={t(`toolReview.short.${levelOf(tool)}`)}
-      {...(suggested ? { valueLeading: <Icon name="wait" size={13} color={c.amber} /> } : {})}
-      chevron={Boolean(review)}
-      {...(review ? { onPress: () => pick(tool) } : {})}
-    />
-  );
   // One block: a sheet's or a screen's gap goes around the list, never between a group's header and its rows.
+  // Keeping `ToolResults` memoized on the deferred `query` lets urgent keystrokes only re-render the SearchField.
   return (
     <View>
       <SearchField
@@ -352,10 +312,134 @@ function ToolList({
         placeholder={t("toolReview.search")}
         accessibilityLabel={t("toolReview.search")}
       />
+      <ToolResults tools={tools} levelOf={levelOf} review={review} query={query} />
+    </View>
+  );
+}
+
+const ToolRow = memo(function ToolRow({
+  tool,
+  tech,
+  level,
+  suggested,
+  editable,
+  onPick,
+}: {
+  tool: ReviewTool;
+  tech: boolean;
+  level: ToolDecision;
+  suggested: boolean;
+  editable: boolean;
+  onPick?: (tool: ReviewTool) => void;
+}) {
+  const { t } = useTranslation();
+  const c = useColors();
+  const onPress = useMemo(() => (editable && onPick ? () => onPick(tool) : undefined), [editable, onPick, tool]);
+  return (
+    <GroupedRow
+      label={tool.label}
+      labelLines={2}
+      {...(tech ? { sub: tool.name } : {})}
+      value={t(`toolReview.short.${level}`)}
+      {...(suggested ? { valueLeading: <Icon name="wait" size={13} color={c.amber} /> } : {})}
+      chevron={editable}
+      {...(onPress ? { onPress } : {})}
+    />
+  );
+});
+
+const ToolResults = memo(function ToolResults({
+  tools,
+  levelOf,
+  review,
+  query,
+}: {
+  tools: ReviewTool[];
+  levelOf: (tool: ReviewTool) => ToolDecision;
+  review?: { state: ReviewState; onChange: (state: ReviewState) => void };
+  query: string;
+}) {
+  const { t } = useTranslation();
+  const searching = query.trim().length > 0;
+  const state = review?.state;
+
+  const { waitingCount, reviewable, hits, byLevel, restCount } = useMemo(() => {
+    let waitingTotal = 0;
+    let reviewableTotal = 0;
+    const nonWaiting: ReviewTool[] = [];
+    for (const x of tools) {
+      if (x.pending) reviewableTotal++;
+      if (state && isWaiting(state, x)) waitingTotal++;
+      else nonWaiting.push(x);
+    }
+    const waitingMatches = state ? waitingHits(state, tools, query) : [];
+    const restMatches = subjectsOf(t, nonWaiting, query).flatMap((g) => g.hits);
+    const buckets: Record<ToolDecision, { tool: ReviewTool; tech: boolean }[]> = {
+      approval: [],
+      write: [],
+      read: [],
+      off: [],
+    };
+    for (const h of restMatches) buckets[levelOf(h.tool)].push(h);
+    return {
+      waitingCount: waitingTotal,
+      reviewable: reviewableTotal,
+      hits: waitingMatches,
+      byLevel: buckets,
+      restCount: restMatches.length,
+    };
+  }, [t, tools, state, query, levelOf]);
+
+  // A tool's level in the app's picker: each level with its mark and what it means ("Só consulta" over "vê dados,
+  // não muda nada"), the one it has checked.
+  const pick = useCallback(
+    (tool: ReviewTool) => {
+      if (!review) return;
+      const now = chosenLevel(review.state, tool);
+      void pickOne({
+        title: tool.label,
+        value: now,
+        options: choicesOf(tool).map((level) => {
+          const [label, ...rest] = t(`toolReview.help.${level}`).split(": ");
+          return {
+            key: level,
+            label: label ?? level,
+            ...(rest.length ? { sub: rest.join(": ") } : {}),
+            leading: { kind: "icon" as const, name: TOOL_LEVEL_ICON[level] ?? "circle" },
+          };
+        }),
+      }).then((key) => {
+        const level = choicesOf(tool).find((l) => l === key);
+        if (!level) return;
+        review.onChange(
+          level === now && isWaiting(review.state, tool)
+            ? confirm(review.state, tool)
+            : choose(review.state, tool, level),
+        );
+      });
+    },
+    [review, t],
+  );
+
+  const editable = Boolean(review);
+  return (
+    <>
       {review && hits.length > 0 ? (
         <>
-          <GroupedHeader>{t("toolReview.decideTitle", { count: waiting.length })}</GroupedHeader>
-          <GroupedList>{hits.map((h) => row(h, true))}</GroupedList>
+          <GroupedHeader>{t("toolReview.decideTitle", { count: waitingCount })}</GroupedHeader>
+          <GroupedList>
+            {hits.map((h) => (
+              <ToolRow
+                key={h.tool.name}
+                tool={h.tool}
+                tech={h.tech}
+                level={levelOf(h.tool)}
+                suggested
+                editable={editable}
+                onPick={pick}
+              />
+            ))}
+          </GroupedList>
           <GroupedFooter>{t("toolReview.decideHelp")}</GroupedFooter>
           {searching ? null : (
             <View style={styles.accept}>
@@ -376,7 +460,7 @@ function ToolList({
           )}
         </>
       ) : null}
-      {review && waiting.length === 0 && reviewable > 0 && !searching ? (
+      {review && waitingCount === 0 && reviewable > 0 && !searching ? (
         <View style={styles.again}>
           <GroupedList>
             <GroupedRow
@@ -388,21 +472,33 @@ function ToolList({
         </View>
       ) : null}
       {LEVEL_ORDER.map((level) => {
-        const these = rest.filter((h) => levelOf(h.tool) === level);
+        const these = byLevel[level];
         if (these.length === 0) return null;
         return (
           <View key={level}>
             <GroupedHeader>{`${t(`toolReview.choice.${level}`)} · ${these.length}`}</GroupedHeader>
-            <GroupedList>{these.map((h) => row(h))}</GroupedList>
+            <GroupedList>
+              {these.map((h) => (
+                <ToolRow
+                  key={h.tool.name}
+                  tool={h.tool}
+                  tech={h.tech}
+                  level={level}
+                  suggested={false}
+                  editable={editable}
+                  onPick={pick}
+                />
+              ))}
+            </GroupedList>
           </View>
         );
       })}
-      {rest.length === 0 && hits.length === 0 ? (
+      {restCount === 0 && hits.length === 0 ? (
         <GroupedFooter>{t("toolReview.noMatch", { q: query.trim() })}</GroupedFooter>
       ) : null}
-    </View>
+    </>
   );
-}
+});
 
 const styles = StyleSheet.create({
   accept: { paddingTop: 12 },

@@ -59,6 +59,8 @@ export function ShareScreen({ id }: { id: string }) {
   );
 }
 
+const EMPTY_ROLES: NonNullable<ReturnType<typeof useRoles>["data"]>["roles"] = [];
+
 function Form({ board }: { board: Dashboard }) {
   const { t } = useTranslation();
   const { colors: c } = useTheme();
@@ -71,23 +73,29 @@ function Form({ board }: { board: Dashboard }) {
   const roles = useRoles(orgId);
   const share = useShareDashboard(orgId);
   const [draft, setDraft] = useState<AudienceDraft>(() => audienceDraftOf(board));
-  const roleList = roles.data?.roles ?? [];
-  const people = useMemo(() => {
-    const list = [...(members.data ?? [])].sort(
-      (a, b) => Number(b.userId === meId) - Number(a.userId === meId) || a.name.localeCompare(b.name),
-    );
-    return list.map((m) => ({
-      member: m,
-      access: dashboardAccessOf(accessPerson(m, roleList), {
-        kind: board.kind,
-        audience: draft.audience,
-        roleIds: draft.roleIds,
-        editPolicy: draft.editPolicy,
-        editRoleIds: draft.editRoleIds,
-        ownerUserId: board.ownerUserId,
-      }),
-    }));
-  }, [members.data, meId, roleList, board.kind, board.ownerUserId, draft]);
+  const roleList = roles.data?.roles ?? EMPTY_ROLES;
+  const sortedMembers = useMemo(
+    () =>
+      [...(members.data ?? [])].sort(
+        (a, b) => Number(b.userId === meId) - Number(a.userId === meId) || a.name.localeCompare(b.name),
+      ),
+    [members.data, meId],
+  );
+  const people = useMemo(
+    () =>
+      sortedMembers.map((m) => ({
+        member: m,
+        access: dashboardAccessOf(accessPerson(m, roleList), {
+          kind: board.kind,
+          audience: draft.audience,
+          roleIds: draft.roleIds,
+          editPolicy: draft.editPolicy,
+          editRoleIds: draft.editRoleIds,
+          ownerUserId: board.ownerUserId,
+        }),
+      })),
+    [sortedMembers, roleList, board.kind, board.ownerUserId, draft],
+  );
   const ready = audienceReady(draft) && !share.isPending && board.kind === "board";
   const save = () => {
     if (!ready) return;

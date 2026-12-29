@@ -9,9 +9,9 @@ import { centralDayView, DUE_GROUPS } from "@dougbot/client/lib/central-day-view
 import type { DougCentralWorkspace } from "@dougbot/client/lib/doug-central";
 import { clockAt, dateOnly, formatShortDate, toYmd } from "@dougbot/client/lib/format";
 import type { Href } from "expo-router";
-import { useState } from "react";
+import { memo, useCallback, useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { ActivityIndicator, StyleSheet, View } from "react-native";
+import { ActivityIndicator, AppState, StyleSheet, View } from "react-native";
 import {
   Button,
   FILTER_MARK,
@@ -28,7 +28,6 @@ import {
   useToast,
 } from "@/ui";
 import { router } from "@/ui/navigation";
-import { useNow } from "../shared/hooks";
 import { RetryLine } from "../shared/TeamSkyEmpty";
 import { DougFace } from "./DougMark";
 import type { CentralLayout } from "./layout";
@@ -36,32 +35,74 @@ import { workspaceHref } from "./logic";
 import { Notice } from "./Sheets";
 import { ToolList } from "./ToolList";
 
+/** Local calendar day `Date`, updating once at midnight (or on foreground resume) instead of every 30 s. */
+function useToday(): Date {
+  const [today, setToday] = useState(() => new Date());
+  useEffect(() => {
+    const sync = () => {
+      const now = new Date();
+      setToday((prev) => (sameDay(prev, now) ? prev : now));
+      const nextMidnight = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1);
+      return setTimeout(sync, Math.max(1000, nextMidnight.getTime() - now.getTime() + 100));
+    };
+    let timer = sync();
+    const sub = AppState.addEventListener("change", (state) => {
+      if (state === "active") {
+        clearTimeout(timer);
+        timer = sync();
+      }
+    });
+    return () => {
+      clearTimeout(timer);
+      sub.remove();
+    };
+  }, []);
+  return today;
+}
+
 export function Day({ workspaces, layout }: { workspaces: DougCentralWorkspace[]; layout: CentralLayout }) {
   const { t, i18n } = useTranslation();
-  const today = new Date(useNow());
+  const today = useToday();
   const [picked, setPicked] = useState<Date | null>(null);
   const [filter, setFilter] = useState("");
-  const byOrg = new Map(workspaces.map((w) => [w.orgId, w]));
+  const byOrg = useMemo(() => new Map(workspaces.map((w) => [w.orgId, w])), [workspaces]);
   const orgId = byOrg.has(filter) ? filter : "";
   const day = picked ?? today;
-  const { from, to } = viewRange("day", day);
+  const { from, to } = useMemo(() => viewRange("day", day), [day]);
   const query = useDougCentralDay(from.toISOString(), to.toISOString());
-  const view = query.data && centralDayView(query.data, byOrg, orgId, day, today);
+  const view = useMemo(
+    () => (query.data ? centralDayView(query.data, byOrg, orgId, day, today) : undefined),
+    [query.data, byOrg, orgId, day, today],
+  );
   const toast = useToast();
   const complete = useCompleteDougCentralTask();
-  const finish = (task: DougCentralDayTask) => {
-    if (!task.canComplete || complete.isPending) return;
-    complete.mutate(
-      { orgId: task.orgId, id: task.id },
-      {
-        onSuccess: () => {
-          haptics.success();
-          toast({ title: t("centralTools.completed") });
+  const finish = useCallback(
+    (task: DougCentralDayTask) => {
+      if (!task.canComplete || complete.isPending) return;
+      complete.mutate(
+        { orgId: task.orgId, id: task.id },
+        {
+          onSuccess: () => {
+            haptics.success();
+            toast({ title: t("centralTools.completed") });
+          },
+          onError: () => toast({ title: t("centralTools.completeFailed"), icon: "x", lines: 2 }),
         },
-        onError: () => toast({ title: t("centralTools.completeFailed"), icon: "x", lines: 2 }),
-      },
-    );
-  };
+      );
+    },
+    [complete, toast, t],
+  );
+  const filterItems = useMemo(
+    () => [
+      { key: "", label: t("centralTools.all") },
+      ...workspaces.map((w) => ({
+        key: w.orgId,
+        label: w.name,
+        mark: <DougFace size={FILTER_MARK} color={w.color} />,
+      })),
+    ],
+    [workspaces, t],
+  );
   const move = (by: number) => {
     const next = addDays(day, by);
     setPicked(sameDay(next, today) ? null : next);
@@ -76,18 +117,7 @@ export function Day({ workspaces, layout }: { workspaces: DougCentralWorkspace[]
     <View style={styles.groups}>
       {workspaces.length > 1 ? (
         <View accessibilityLabel={t("centralTools.filter")} style={styles.filter}>
-          <Filters
-            value={orgId}
-            onChange={setFilter}
-            items={[
-              { key: "", label: t("centralTools.all") },
-              ...workspaces.map((w) => ({
-                key: w.orgId,
-                label: w.name,
-                mark: <DougFace size={FILTER_MARK} color={w.color} />,
-              })),
-            ]}
-          />
+          <Filters value={orgId} onChange={setFilter} items={filterItems} />
         </View>
       ) : null}
       {query.isError ? <RetryLine onRetry={() => void query.refetch()} /> : null}
@@ -194,7 +224,7 @@ export function Day({ workspaces, layout }: { workspaces: DougCentralWorkspace[]
   );
 }
 
-function EventRow({
+const EventRow = memo(function EventRow({
   event,
   day,
   workspace,
@@ -220,9 +250,9 @@ function EventRow({
       {conflict ? <Notice icon="clock" tone="amber" text={t("centralTools.conflict")} /> : null}
     </View>
   );
-}
+});
 
-function TaskRow({
+const TaskRow = memo(function TaskRow({
   task,
   workspace,
   today,
@@ -285,7 +315,7 @@ function TaskRow({
       ) : null}
     </View>
   );
-}
+});
 
 const styles = StyleSheet.create({
   groups: { gap: 24 },

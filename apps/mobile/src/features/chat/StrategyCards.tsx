@@ -14,7 +14,7 @@ import {
   swapState,
   swapWords,
 } from "@dougbot/client/lib/strategy";
-import { useState } from "react";
+import { memo, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { StyleSheet, View } from "react-native";
 import Animated from "react-native-reanimated";
@@ -28,13 +28,21 @@ import { useCardTop } from "./look";
  * A client's strategy in the conversation (docs/adr/doug-0173-strategy-in-force.md), as on the web and in every mode:
  * the swap an agent made because a person decided it, and what holds now when someone asks.
  */
-export function StrategyCards({ message }: { message: Message }) {
-  const { swaps, views } = strategyCardsOf(message);
+export const StrategyCards = memo(function StrategyCards({ message }: { message: Message }) {
+  const { swaps, views } = useMemo(() => strategyCardsOf(message), [message]);
   if (swaps.length + views.length === 0) return null;
   return <Cards message={message} swaps={swaps} views={views} />;
-}
+});
 
-function Cards({ message, swaps, views }: { message: Message; swaps: StrategySwap[]; views: StrategyView[] }) {
+const Cards = memo(function Cards({
+  message,
+  swaps,
+  views,
+}: {
+  message: Message;
+  swaps: StrategySwap[];
+  views: StrategyView[];
+}) {
   const live = useStrategies(useOrgId()).data;
   const cardTop = useCardTop();
   return (
@@ -47,12 +55,20 @@ function Cards({ message, swaps, views }: { message: Message; swaps: StrategySwa
       ))}
     </View>
   );
-}
+});
 
 /** A swap just made slides in once; one read again later just stands there. */
 const FRESH_MS = 10_000;
 
-function SwapCard({ swap, live, channelId }: { swap: StrategySwap; live?: StrategyView[]; channelId: string }) {
+const SwapCard = memo(function SwapCard({
+  swap,
+  live,
+  channelId,
+}: {
+  swap: StrategySwap;
+  live?: StrategyView[];
+  channelId: string;
+}) {
   const { t, i18n } = useTranslation();
   const c = useColors();
   const meId = useMeId();
@@ -236,13 +252,13 @@ function SwapCard({ swap, live, channelId }: { swap: StrategySwap; live?: Strate
       ) : null}
     </GlassCard>
   );
-}
+});
 
 /** "Qual está valendo?": the one in force with its details, then the ones before, each with why it left. */
-function TimelineCard({ view }: { view: StrategyView }) {
+const TimelineCard = memo(function TimelineCard({ view }: { view: StrategyView }) {
   const { t, i18n } = useTranslation();
   const c = useColors();
-  const entries = strategyTimeline(t, i18n.language, view);
+  const entries = useMemo(() => strategyTimeline(t, i18n.language, view), [t, i18n.language, view]);
   return (
     <GlassCard radius={24}>
       <View style={styles.head}>
@@ -293,7 +309,7 @@ function TimelineCard({ view }: { view: StrategyView }) {
       </View>
     </GlassCard>
   );
-}
+});
 
 const styles = StyleSheet.create({
   cards: { gap: 8, maxWidth: 520 },

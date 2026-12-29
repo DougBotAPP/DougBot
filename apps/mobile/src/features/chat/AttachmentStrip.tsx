@@ -1,5 +1,5 @@
 import { Image } from "expo-image";
-import { useRef, useState } from "react";
+import { memo, useCallback, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, StyleSheet, View } from "react-native";
 import Animated, { Easing, FadeOut, LinearTransition } from "react-native-reanimated";
@@ -32,13 +32,105 @@ const TILE_MOVE = LinearTransition.duration(200).easing(EASE_OUT);
 const isImage = (f: PendingFile) => f.type.startsWith("image/");
 const isVideo = (f: PendingFile) => f.type.startsWith("video/");
 
+const AttachmentTile = memo(function AttachmentTile({
+  file: f,
+  position,
+  total,
+  selected,
+  sortable,
+  reducedMotion,
+  onSelect,
+  onRemove,
+}: {
+  file: PendingFile;
+  position: number;
+  total: number;
+  selected: boolean;
+  sortable: boolean;
+  reducedMotion: boolean;
+  onSelect: (id: string) => void;
+  onRemove: (id: string) => void;
+}) {
+  const { t } = useTranslation();
+  const { colors: c } = useTheme();
+  const source = useMemo(() => ({ uri: f.uri }), [f.uri]);
+  const motion = reducedMotion ? {} : { exiting: TILE_OUT, layout: TILE_MOVE };
+  const handleSelect = useCallback(() => onSelect(f.id), [onSelect, f.id]);
+  const handleRemove = useCallback(() => onRemove(f.id), [onRemove, f.id]);
+  return (
+    <Animated.View {...motion} style={[styles.tile, f.state === "sending" && styles.sending]}>
+      <Pressable
+        style={[styles.thumb, { backgroundColor: c.sunken, borderColor: c.line2 }]}
+        onPress={sortable ? handleSelect : undefined}
+        accessibilityRole={sortable ? "button" : "text"}
+        accessibilityState={sortable ? { selected } : undefined}
+        accessibilityLabel={
+          sortable
+            ? t("channel.fileOrder.select", { name: f.name, position, total })
+            : t(f.state === "sending" ? "mobile.chat.attach.sending" : "mobile.chat.attach.waiting", {
+                name: f.name,
+              })
+        }
+      >
+        {isImage(f) || isVideo(f) ? (
+          <Image
+            source={source}
+            recyclingKey={f.id}
+            contentFit="cover"
+            transition={0}
+            style={StyleSheet.absoluteFill}
+          />
+        ) : (
+          <View style={styles.fileIn}>
+            <Icon name="file" size={22} color={c.muted} />
+            <Text variant="caption" tone="muted" numberOfLines={2} style={styles.fileName}>
+              {f.name}
+            </Text>
+          </View>
+        )}
+        {isVideo(f) ? (
+          <View style={styles.play}>
+            <Icon name="play" size={14} color="#fff" />
+          </View>
+        ) : null}
+        {f.state === "failed" ? (
+          <View style={[styles.failed, { backgroundColor: c.danger }]}>
+            <Icon name="x" size={10} color="#fff" />
+          </View>
+        ) : null}
+        {sortable && (
+          <>
+            {selected && <View style={[styles.selection, { borderColor: c.ink }]} />}
+            <View style={[styles.number, { backgroundColor: selected ? c.ink : c.glassSolid }]}>
+              <Text variant="caption" style={{ color: selected ? c.bg : c.ink }}>
+                {position}
+              </Text>
+            </View>
+          </>
+        )}
+      </Pressable>
+      {/* 24 drawn, 44 to the finger; outside the thumbnail's corner so it never hides the picture. */}
+      <Pressable
+        onPress={handleRemove}
+        disabled={f.state === "sending"}
+        accessibilityRole="button"
+        accessibilityLabel={t("mobile.chat.attach.remove", { name: f.name })}
+        hitSlop={10}
+        style={({ pressed }) => [styles.x, { backgroundColor: c.ink }, pressed && styles.pressed]}
+      >
+        <Icon name="x" size={11} color={c.bg} />
+      </Pressable>
+    </Animated.View>
+  );
+});
+
 /**
  * The pictures and files waiting to go with the next message, above the field in the field's column: each a
  * thumbnail (a file, its icon and name) with an × to take it out, then a dashed tile to add another. The words
  * typed are their caption; send sends everything in one message, and a thumbnail dims while its upload runs.
  * A tile that leaves fades and the others close the gap.
  */
-export function AttachmentStrip({
+export const AttachmentStrip = memo(function AttachmentStrip({
   files,
   onRemove,
   onMove,
@@ -54,7 +146,7 @@ export function AttachmentStrip({
   addMenu?: readonly FloatingMenuGroup[];
 }) {
   const { t } = useTranslation();
-  const { colors: c, shadows, reducedMotion } = useTheme();
+  const { colors: c, reducedMotion } = useTheme();
   const [picked, setPicked] = useState<string | null>(null);
   const scroll = useRef<Animated.ScrollView>(null);
   const index = Math.max(
@@ -83,63 +175,17 @@ export function AttachmentStrip({
         contentContainerStyle={styles.row}
       >
         {files.map((f, i) => (
-          <Animated.View key={f.id} {...motion} style={[styles.tile, f.state === "sending" && styles.sending]}>
-            <Pressable
-              style={[styles.thumb, { backgroundColor: c.sunken, boxShadow: shadows.e1 }]}
-              onPress={sortable ? () => setPicked(f.id) : undefined}
-              accessibilityRole={sortable ? "button" : "text"}
-              accessibilityState={sortable ? { selected: i === index } : undefined}
-              accessibilityLabel={
-                sortable
-                  ? t("channel.fileOrder.select", { name: f.name, position: i + 1, total })
-                  : t(f.state === "sending" ? "mobile.chat.attach.sending" : "mobile.chat.attach.waiting", {
-                      name: f.name,
-                    })
-              }
-            >
-              {isImage(f) || isVideo(f) ? (
-                <Image source={{ uri: f.uri }} contentFit="cover" transition={0} style={StyleSheet.absoluteFill} />
-              ) : (
-                <View style={styles.fileIn}>
-                  <Icon name="file" size={22} color={c.muted} />
-                  <Text variant="caption" tone="muted" numberOfLines={2} style={styles.fileName}>
-                    {f.name}
-                  </Text>
-                </View>
-              )}
-              {isVideo(f) ? (
-                <View style={styles.play}>
-                  <Icon name="play" size={14} color="#fff" />
-                </View>
-              ) : null}
-              {f.state === "failed" ? (
-                <View style={[styles.failed, { backgroundColor: c.danger }]}>
-                  <Icon name="x" size={10} color="#fff" />
-                </View>
-              ) : null}
-              {sortable && (
-                <>
-                  {index === i && <View style={[styles.selection, { borderColor: c.ink }]} />}
-                  <View style={[styles.number, { backgroundColor: i === index ? c.ink : c.glassSolid }]}>
-                    <Text variant="caption" style={{ color: i === index ? c.bg : c.ink }}>
-                      {i + 1}
-                    </Text>
-                  </View>
-                </>
-              )}
-            </Pressable>
-            {/* 24 drawn, 44 to the finger; outside the thumbnail's corner so it never hides the picture. */}
-            <Pressable
-              onPress={() => onRemove(f.id)}
-              disabled={f.state === "sending"}
-              accessibilityRole="button"
-              accessibilityLabel={t("mobile.chat.attach.remove", { name: f.name })}
-              hitSlop={10}
-              style={({ pressed }) => [styles.x, { backgroundColor: c.ink }, pressed && styles.pressed]}
-            >
-              <Icon name="x" size={11} color={c.bg} />
-            </Pressable>
-          </Animated.View>
+          <AttachmentTile
+            key={f.id}
+            file={f}
+            position={i + 1}
+            total={total}
+            selected={i === index}
+            sortable={sortable}
+            reducedMotion={reducedMotion}
+            onSelect={setPicked}
+            onRemove={onRemove}
+          />
         ))}
         {onAdd ? (
           <Animated.View {...motion} style={styles.tile}>
@@ -187,7 +233,7 @@ export function AttachmentStrip({
       )}
     </>
   );
-}
+});
 
 const styles = StyleSheet.create({
   // Out to the box's edges (the field's column starts after the "+"): the strip scrolls under them.
@@ -201,7 +247,13 @@ const styles = StyleSheet.create({
   off: { opacity: 0.4 },
   name: { flexShrink: 1 },
   tile: { width: TILE_W, height: TILE_H },
-  thumb: { width: TILE_W, height: TILE_H, borderRadius: RADIUS, overflow: "hidden" },
+  thumb: {
+    width: TILE_W,
+    height: TILE_H,
+    borderRadius: RADIUS,
+    borderWidth: StyleSheet.hairlineWidth,
+    overflow: "hidden",
+  },
   sending: { opacity: 0.5 },
   fileIn: { flex: 1, alignItems: "center", justifyContent: "center", gap: 6, padding: 8 },
   fileName: { textAlign: "center" },

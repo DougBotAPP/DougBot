@@ -8,7 +8,7 @@ import {
 import type { DougCentralWorkspace } from "@dougbot/client/lib/doug-central";
 import { formatFullDate } from "@dougbot/client/lib/format";
 import { shownName } from "@dougbot/client/lib/shown-name";
-import { type ReactNode, useEffect, useMemo, useState } from "react";
+import { memo, type ReactNode, useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Keyboard, StyleSheet, View } from "react-native";
 import Animated from "react-native-reanimated";
@@ -69,6 +69,7 @@ export function Council({
   useEffect(() => {
     if (enabled && watching) onStarted();
   }, [enabled, watching, onStarted]);
+  const memberSet = useMemo(() => new Set(draft.members), [draft.members]);
   if (!enabled) return null;
   if (board.isPending) return <SkeletonList rows={4} />;
   const retry = board.isError ? <RetryLine onRetry={() => void board.refetch()} /> : null;
@@ -137,7 +138,7 @@ export function Council({
                 <ToolList key={search} rows={[...members, ...options]} rowKey={seatKey} batch={MEMBER_BATCH}>
                   {(member) => (
                     <CheckRow
-                      checked={members.includes(member)}
+                      checked={memberSet.has(member)}
                       disabled={start.isPending}
                       onPress={() => {
                         change(toggleMember(draft, member));
@@ -189,7 +190,7 @@ export function Council({
   );
 }
 
-function CheckRow({
+const CheckRow = memo(function CheckRow({
   checked,
   disabled,
   onPress,
@@ -213,9 +214,17 @@ function CheckRow({
       <View style={styles.column}>{children}</View>
     </PressScale>
   );
-}
+});
 
-function Member({ member, workspace, lead }: { member: CouncilMember; workspace?: string; lead: boolean }) {
+const Member = memo(function Member({
+  member,
+  workspace,
+  lead,
+}: {
+  member: CouncilMember;
+  workspace?: string;
+  lead: boolean;
+}) {
   const { t } = useTranslation();
   return (
     <View style={styles.field}>
@@ -233,7 +242,7 @@ function Member({ member, workspace, lead }: { member: CouncilMember; workspace?
       </Text>
     </View>
   );
-}
+});
 
 function StopCouncil({ id }: { id: string }) {
   const { t } = useTranslation();
@@ -253,7 +262,7 @@ function StopCouncil({ id }: { id: string }) {
 }
 
 /** All returned text stays inert, including model answers, revisions and the moderator's summary. */
-function Report({
+const Report = memo(function Report({
   report,
   names,
   initialOpen,
@@ -268,9 +277,9 @@ function Report({
   const [expanded, setExpanded] = useState(initialOpen);
   const [opinions, setOpinions] = useState(false);
   const active = activeCouncil(report);
-  const answered = report.members.filter((m) => m.answer).length;
+  const answered = useMemo(() => report.members.filter((m) => m.answer).length, [report.members]);
   const status = t(`centralTools.status.${report.status}`);
-  const date = formatFullDate(i18n.language, report.createdAt);
+  const date = useMemo(() => formatFullDate(i18n.language, report.createdAt), [i18n.language, report.createdAt]);
   return (
     <GlassCard style={styles.report}>
       <PressScale
@@ -347,7 +356,7 @@ function Report({
       ) : null}
     </GlassCard>
   );
-}
+});
 
 const styles = StyleSheet.create({
   stack: { gap: 16 },

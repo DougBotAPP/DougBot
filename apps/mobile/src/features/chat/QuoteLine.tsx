@@ -1,5 +1,6 @@
 import type { ReplyRef } from "@dougbot/client";
 import { quoteText } from "@dougbot/client/lib/media";
+import { memo } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, StyleSheet, View } from "react-native";
 import { Icon, Text } from "@/ui";
@@ -9,7 +10,7 @@ import { BUBBLES_FACE, BUBBLES_GAP, BUBBLES_INSET, MSG_AVATAR, MSG_INSET, MSG_TE
 import type { RowLook } from "./look";
 
 /** What a reply answers, in one line (the web's `QuotedMessage`): face, name and words; a tap goes to the original. */
-export function QuoteLine({
+export const QuoteLine = memo(function QuoteLine({
   reply,
   onJump,
   ink,
@@ -47,7 +48,7 @@ export function QuoteLine({
       </Text>
     </Pressable>
   );
-}
+});
 
 /** Where each style's face and words stand in a row (`styles.msg`, `lookRows`): the curve runs from one to the other. */
 const FACE_MIDDLE = {
@@ -67,7 +68,7 @@ const WORDS_START = {
 export const aboveInset = (look: RowLook) => (look.faces ? WORDS_START[look.style] : rowBodyInset(look).left);
 
 /** The line above a row, joined to its face by a small curve; a row with no face has it at its words, no curve. */
-export function QuoteAbove({
+export const QuoteAbove = memo(function QuoteAbove({
   look,
   reply,
   onJump,
@@ -90,10 +91,10 @@ export function QuoteAbove({
       <QuoteLine reply={reply} onJump={onJump} />
     </View>
   );
-}
+});
 
 /** Inside a bubble, on top of its words. */
-export function QuotePlate({
+export const QuotePlate = memo(function QuotePlate({
   reply,
   onJump,
   ink,
@@ -108,10 +109,10 @@ export function QuotePlate({
       <QuoteLine reply={reply} onJump={onJump} {...(ink ? { ink } : {})} />
     </View>
   );
-}
+});
 
 /** "Respondendo a Ana" above the field; its × drops it. */
-export function QuoteBar({ name, onCancel }: { name: string; onCancel: () => void }) {
+export const QuoteBar = memo(function QuoteBar({ name, onCancel }: { name: string; onCancel: () => void }) {
   const { t } = useTranslation();
   const c = useColors();
   return (
@@ -131,7 +132,7 @@ export function QuoteBar({ name, onCancel }: { name: string; onCancel: () => voi
       </Pressable>
     </View>
   );
-}
+});
 
 const styles = StyleSheet.create({
   line: { flexDirection: "row", alignItems: "center", gap: 5, minHeight: 20 },

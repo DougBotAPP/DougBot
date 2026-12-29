@@ -4,7 +4,7 @@ import type { AgendaBlock, AgendaNow, TeamRow } from "@dougbot/client/lib/agenda
 import { placeLink } from "@dougbot/client/lib/agenda";
 import { slotText } from "@dougbot/client/lib/calendar";
 import { joinNames, uses12h } from "@dougbot/client/lib/format";
-import type { ReactNode } from "react";
+import { memo, type ReactNode, useMemo } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, StyleSheet, View } from "react-native";
 import { openLink } from "@/lib/open-link";
@@ -34,27 +34,24 @@ const CHECK = 24;
 const CHECK_SLOP = (TOUCH - CHECK) / 2;
 
 /** One line of the day: its hour (none in a list with no times) and what is there. */
-function Line({ time, children, quiet }: { time?: string; children: ReactNode; quiet?: boolean }) {
+const Line = memo(function Line({ time, children, quiet }: { time?: string; children: ReactNode; quiet?: boolean }) {
   const { i18n } = useTranslation();
   const c = useColors();
+  const hourWidth = uses12h(i18n.language) ? HOUR_12 : HOUR;
   return (
     <View style={[styles.line, { backgroundColor: c.bg }]}>
       {time !== undefined ? (
-        <Text
-          variant="footnote"
-          tone={quiet ? "faint" : "muted"}
-          style={[styles.hour, { width: uses12h(i18n.language) ? HOUR_12 : HOUR }]}
-        >
+        <Text variant="footnote" tone={quiet ? "faint" : "muted"} style={[styles.hour, { width: hourWidth }]}>
           {time}
         </Text>
       ) : null}
       {children}
     </View>
   );
-}
+});
 
 /** A task: its round mark, its name and its facts. Swiped right it is done, left it goes to tomorrow. */
-export function TaskRow({
+export const TaskRow = memo(function TaskRow({
   task,
   time,
   now,
@@ -74,7 +71,33 @@ export function TaskRow({
 }) {
   const { t, i18n } = useTranslation();
   const c = useColors();
-  const facts = taskFacts(t, i18n.language, task, now);
+  const facts = useMemo(() => taskFacts(t, i18n.language, task, now), [t, i18n.language, task, now]);
+  const leftAction = useMemo(
+    () =>
+      !done && onFinish
+        ? {
+            label: t("agenda.day.done"),
+            icon: "check" as const,
+            color: c.green,
+            ink: c.greenInk,
+            onAction: () => onFinish(true),
+          }
+        : undefined,
+    [done, onFinish, t, c.green, c.greenInk],
+  );
+  const rightAction = useMemo(
+    () =>
+      !done && onFinish && onTomorrow
+        ? {
+            label: t("agenda.task.tomorrow"),
+            icon: "calendar" as const,
+            color: c.raised2,
+            ink: c.ink,
+            onAction: onTomorrow,
+          }
+        : undefined,
+    [done, onFinish, onTomorrow, t, c.raised2, c.ink],
+  );
   const row = (
     <Line {...(time !== undefined ? { time } : {})} quiet={done}>
       <Pressable
@@ -110,34 +133,15 @@ export function TaskRow({
       </Pressable>
     </Line>
   );
-  if (done || !onFinish) return row;
+  if (!leftAction) return row;
   return (
-    <SwipeRow
-      left={{
-        label: t("agenda.day.done"),
-        icon: "check",
-        color: c.green,
-        ink: c.greenInk,
-        onAction: () => onFinish(true),
-      }}
-      right={
-        onTomorrow
-          ? {
-              label: t("agenda.task.tomorrow"),
-              icon: "calendar",
-              color: c.raised2,
-              ink: c.ink,
-              onAction: onTomorrow,
-            }
-          : undefined
-      }
-    >
+    <SwipeRow left={leftAction} right={rightAction}>
       {row}
     </SwipeRow>
   );
-}
+});
 
-function Facts({ late, rest }: { late: string; rest: string }) {
+const Facts = memo(function Facts({ late, rest }: { late: string; rest: string }) {
   const c = useColors();
   return (
     <Text variant="footnote" tone="muted">
@@ -149,10 +153,20 @@ function Facts({ late, rest }: { late: string; rest: string }) {
       {rest}
     </Text>
   );
-}
+});
 
 /** A meeting on the day, with "Entrar" from an hour before its call. */
-export function EventRow({ block, time, until, now }: { block: AgendaBlock; time: string; until: string; now: Date }) {
+export const EventRow = memo(function EventRow({
+  block,
+  time,
+  until,
+  now,
+}: {
+  block: AgendaBlock;
+  time: string;
+  until: string;
+  now: Date;
+}) {
   const { t } = useTranslation();
   const c = useColors();
   const { event } = block;
@@ -174,11 +188,11 @@ export function EventRow({ block, time, until, now }: { block: AgendaBlock; time
       <Join block={block} now={now} />
     </Line>
   );
-}
+});
 
 const JOIN_BEFORE_MS = 60 * 60_000;
 
-function Join({ block, now, primary = false }: { block: AgendaBlock; now: Date; primary?: boolean }) {
+const Join = memo(function Join({ block, now, primary = false }: { block: AgendaBlock; now: Date; primary?: boolean }) {
   const { t } = useTranslation();
   const orgId = useOrgId();
   const { event } = block;
@@ -199,10 +213,10 @@ function Join({ block, now, primary = false }: { block: AgendaBlock; now: Date; 
       onPress={() => openLink(url)}
     />
   );
-}
+});
 
 /** Free time, said quietly where it is. */
-export function GapRow({ time, text }: { time: string; text: string }) {
+export const GapRow = memo(function GapRow({ time, text }: { time: string; text: string }) {
   return (
     <Line time={time} quiet>
       <Text variant="footnote" tone="faint" style={styles.gap}>
@@ -210,10 +224,10 @@ export function GapRow({ time, text }: { time: string; text: string }) {
       </Text>
     </Line>
   );
-}
+});
 
 /** What to do now: the meeting going on, the task that fits before the next one, or the free time. */
-export function NowRow({
+export const NowRow = memo(function NowRow({
   what,
   now,
   clock,
@@ -233,7 +247,10 @@ export function NowRow({
   const task = what.kind === "task" ? what.task : what.kind === "running" ? what.block.task : undefined;
   const next = what.kind === "free" ? what.next : null;
   const until = what.kind === "running" ? clock(what.block.end) : undefined;
-  const facts = task ? taskFacts(t, i18n.language, task, now, until) : null;
+  const facts = useMemo(
+    () => (task ? taskFacts(t, i18n.language, task, now, until) : null),
+    [t, i18n.language, task, now, until],
+  );
   return (
     <View style={styles.now}>
       <Card>
@@ -271,16 +288,16 @@ export function NowRow({
       </Card>
     </View>
   );
-}
+});
 
 /** An agent and what of the person's it has. */
-export function MateRow({ row, divider }: { row: TeamRow; divider: boolean }) {
+export const MateRow = memo(function MateRow({ row, divider }: { row: TeamRow; divider: boolean }) {
   const { t } = useTranslation();
   const dir = useDirectory();
-  const who = { type: "agent" as const, id: row.agentId };
+  const who = useMemo(() => ({ type: "agent" as const, id: row.agentId }), [row.agentId]);
   const { item } = row;
   const state = item?.state === "running" ? null : t(`agenda.side.${item ? (item.state ?? "queued") : "free"}`);
-  const open = item ? () => router.push(`/issues/${item.id}`) : undefined;
+  const open = useMemo(() => (item ? () => router.push(`/issues/${item.id}`) : undefined), [item]);
   return (
     <ListRow
       leading={<Face who={who} size={LIST_AVATAR - 8} live={false} />}
@@ -300,16 +317,22 @@ export function MateRow({ row, divider }: { row: TeamRow; divider: boolean }) {
           : { onPress: open, accessibilityRole: "button" as const })}
     />
   );
-}
+});
 
 /** An event an agent proposed: confirming makes it and invites the people. */
-export function ProposalRow({ proposal }: { proposal: CalendarProposal }) {
+export const ProposalRow = memo(function ProposalRow({ proposal }: { proposal: CalendarProposal }) {
   const { t, i18n } = useTranslation();
   const toast = useToast();
   const dir = useDirectory();
   const action = useCalendarAction(useOrgId());
-  const when = slotText(i18n.language, proposal.start, proposal.end);
-  const people = joinNames(proposal.participants.map(dir.nameOf), t);
+  const when = useMemo(
+    () => slotText(i18n.language, proposal.start, proposal.end),
+    [i18n.language, proposal.start, proposal.end],
+  );
+  const people = useMemo(
+    () => joinNames(proposal.participants.map(dir.nameOf), t),
+    [proposal.participants, dir.nameOf, t],
+  );
   return (
     <View style={styles.now}>
       <Card>
@@ -346,7 +369,7 @@ export function ProposalRow({ proposal }: { proposal: CalendarProposal }) {
       </Card>
     </View>
   );
-}
+});
 
 const styles = StyleSheet.create({
   line: { flexDirection: "row", alignItems: "flex-start", gap: 12, paddingHorizontal: PAGE_X, paddingVertical: 12 },

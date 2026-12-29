@@ -1,5 +1,7 @@
 import type { AgentColorName } from "@dougbot/ui/agent/engine";
-import { type StyleProp, View, type ViewStyle } from "react-native";
+import { memo, useMemo } from "react";
+import { type StyleProp, StyleSheet, View, type ViewStyle } from "react-native";
+import { useAppInFront } from "@/ui/motion/light";
 import { useTheme } from "@/ui/theme";
 import { Animated, usePulse } from "./Dither";
 import { MAX_PLAN_ITEMS, type PlanState } from "./math";
@@ -20,36 +22,39 @@ const GAP = 2;
 
 /**
  * A mission's plan as a segmented line: done segments in the identity's lime (the web's `PlanStrip`), the running one
- * pulsing lightly, the rest in the rail's tone. Decorative: the screen says the plan in words.
+ * pulsing lightly while the app is in front, the rest in the rail's tone. Decorative: the screen says the plan in words.
  */
-export function PlanTrack({ items, height = 10, style }: PlanTrackProps) {
+export const PlanTrack = memo(function PlanTrack({ items, height = 10, style }: PlanTrackProps) {
   const { colors } = useTheme();
-  const list = items.slice(0, MAX_PLAN_ITEMS);
-  const pulse = usePulse(list.includes("run"));
+  const appActive = useAppInFront();
+  const list = useMemo(() => items.slice(0, MAX_PLAN_ITEMS), [items]);
+  const hasRun = useMemo(() => list.includes("run"), [list]);
+  const pulse = usePulse(appActive && hasRun);
   const thickness = Math.min(LINE, height);
+  const segBase = useMemo(() => ({ height: thickness, borderRadius: thickness / 2 }), [thickness]);
+  const todoStyle = useMemo(() => [styles.seg, segBase, { backgroundColor: colors.line }], [segBase, colors.line]);
+  const doneStyle = useMemo(() => [styles.seg, segBase, { backgroundColor: colors.green }], [segBase, colors.green]);
   return (
     <View
-      style={[{ height, alignSelf: "stretch", flexDirection: "row", alignItems: "center", gap: GAP }, style]}
+      style={[styles.track, { height }, style]}
       pointerEvents="none"
       accessibilityElementsHidden
       importantForAccessibility="no-hide-descendants"
     >
-      {list.map((state, i) => {
-        const seg = {
-          flex: 1,
-          minWidth: 1,
-          height: thickness,
-          borderRadius: thickness / 2,
-          backgroundColor: state === "todo" ? colors.line : colors.green,
-        };
-        return state === "run" ? (
+      {list.map((state, i) =>
+        state === "run" ? (
           // biome-ignore lint/suspicious/noArrayIndexKey: the plan's order is its identity
-          <Animated.View key={i} style={[seg, pulse]} />
+          <Animated.View key={i} style={[doneStyle, pulse]} />
         ) : (
           // biome-ignore lint/suspicious/noArrayIndexKey: the plan's order is its identity
-          <View key={i} style={seg} />
-        );
-      })}
+          <View key={i} style={state === "todo" ? todoStyle : doneStyle} />
+        ),
+      )}
     </View>
   );
-}
+});
+
+const styles = StyleSheet.create({
+  track: { alignSelf: "stretch", flexDirection: "row", alignItems: "center", gap: GAP },
+  seg: { flex: 1, minWidth: 1 },
+});

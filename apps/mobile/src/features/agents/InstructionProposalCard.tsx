@@ -16,7 +16,7 @@ import {
   rowStatus,
   staleCount,
 } from "@dougbot/client/lib/proposals";
-import { useEffect, useState } from "react";
+import { memo, useCallback, useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, StyleSheet, View } from "react-native";
 import { useOrg } from "@/providers/org";
@@ -32,16 +32,20 @@ import { useDirectory, useMeId, useWhen } from "../shared/hooks";
 import { SheetTitle } from "../shared/PromptForm";
 import { useSheet } from "../shared/SheetHost";
 
+const EMPTY_OFF: ReadonlySet<string> = new Set();
+
 /** The proposal cards an agent's message carries (`meta.memoryUpdates`, or an older `meta.proposalId`). */
-export function InstructionProposals({ message: m }: { message: Message }) {
+export const InstructionProposals = memo(function InstructionProposals({ message: m }: { message: Message }) {
+  const cards = useMemo(() => messageProposalCards(m.meta), [m.meta]);
+  if (cards.length === 0) return null;
   return (
     <>
-      {messageProposalCards(m.meta).map((ids) => (
+      {cards.map((ids) => (
         <InstructionProposalCard key={ids.join(",")} ids={ids} />
       ))}
     </>
   );
-}
+});
 
 /** The bar can open a proposal even while its message is outside the list's render window. */
 export function InstructionProposalSheet({ id, store }: { id: string; store: AskStore }) {
@@ -86,7 +90,13 @@ export function InstructionProposalSheet({ id, store }: { id: string; store: Ask
  * context): each change once, a row per agent and kind of change with its switch when there are several, and
  * Aceitar and Recusar for the rows you may decide. Each row applies on its own. No Editar on the phone.
  */
-export function InstructionProposalCard({ ids, review = false }: { ids: string[]; review?: boolean }) {
+export const InstructionProposalCard = memo(function InstructionProposalCard({
+  ids,
+  review = false,
+}: {
+  ids: string[];
+  review?: boolean;
+}) {
   const { t } = useTranslation();
   const { orgId, org } = useOrg();
   const dir = useDirectory();
@@ -97,14 +107,21 @@ export function InstructionProposalCard({ ids, review = false }: { ids: string[]
   const failed = useFailed();
   const rows = useCardProposals(orgId, ids);
   const decide = useDecideProposals(orgId);
-  const [off, setOff] = useState<ReadonlySet<string>>(new Set());
-  const decides = rows.some((p) => isOpen(p) && p.canDecide);
+  const [off, setOff] = useState<ReadonlySet<string>>(EMPTY_OFF);
+  const decides = useMemo(() => rows.some((p) => isOpen(p) && p.canDecide), [rows]);
   const [first] = rows;
-  if (!first) return null;
-  const agentName = (id: string) => dir.anyAgent(id)?.name || t("channel.unknownAgent");
+  const agentName = useCallback((id: string) => dir.anyAgent(id)?.name || t("channel.unknownAgent"), [dir, t]);
   const orgName = org?.name ?? "";
-  const head = cardHead(t, rows, agentName(proposerOf(first)), agentName, org ?? orgName);
-  const runs = boldRuns(t(head.key, head.values) as string);
+  const groups = useMemo(() => (rows.length > 0 ? proposalSections(rows) : []), [rows]);
+  const texts = useMemo(() => groups.flatMap((g) => (g.kind === "text" && g.lines.length > 0 ? [g] : [])), [groups]);
+  const headText = useMemo(() => {
+    if (!first) return "";
+    const head = cardHead(t, rows, agentName(proposerOf(first)), agentName, org ?? orgName);
+    return boldRuns(t(head.key, head.values) as string)
+      .map((r) => r.text)
+      .join("");
+  }, [first, t, rows, agentName, org, orgName]);
+  if (!first) return null;
   const { chosen, all } = chosenRows(rows, off);
   const many = rows.length > 1;
   const toggle = (id: string) =>
@@ -181,8 +198,6 @@ export function InstructionProposalCard({ ids, review = false }: { ids: string[]
       })}
     </>
   );
-  const groups = proposalSections(rows);
-  const texts = groups.flatMap((g) => (g.kind === "text" && g.lines.length > 0 ? [g] : []));
   const firstLine = firstChange(texts[0]?.lines);
   const change =
     texts.length > 0 ? { label: t("ask.seeChange"), content: <Diffs lines={texts.map((g) => g.lines)} /> } : null;
@@ -201,7 +216,7 @@ export function InstructionProposalCard({ ids, review = false }: { ids: string[]
         words: cardDecidedBy(t, rows, meId ?? ""),
         time: decidedAt ? when.short(decidedAt) : undefined,
       };
-  const lead = only ? proposalTitle(t, only, org ?? orgName, agentName) : runs.map((r) => r.text).join("");
+  const lead = only ? proposalTitle(t, only, org ?? orgName, agentName) : headText;
   const body = only ? (
     only.target.type === "agent_access" ? (
       <SettingChange p={only} />
@@ -295,10 +310,10 @@ export function InstructionProposalCard({ ids, review = false }: { ids: string[]
       foot={buttons && <AskFoot>{buttons}</AskFoot>}
     />
   );
-}
+});
 
 /** What "Ver a mudança" opens: each change once. */
-function Diffs({ lines }: { lines: ChangedLine[][] }) {
+const Diffs = memo(function Diffs({ lines }: { lines: ChangedLine[][] }) {
   return (
     <>
       {lines.map((l) => (
@@ -306,10 +321,10 @@ function Diffs({ lines }: { lines: ChangedLine[][] }) {
       ))}
     </>
   );
-}
+});
 
 /** A change to instructions or the context as the web draws it: Markdown blocks, added on green, removed on red. */
-function ProseDiff({ lines }: { lines: ChangedLine[] }) {
+const ProseDiff = memo(function ProseDiff({ lines }: { lines: ChangedLine[] }) {
   const { t } = useTranslation();
   return (
     <DiffView
@@ -319,13 +334,13 @@ function ProseDiff({ lines }: { lines: ChangedLine[] }) {
       folded={(count) => t("proposals.sameLines", { count })}
     />
   );
-}
+});
 
 const isTextRow = (p: Proposal) =>
   p.target.type === "memory" || p.target.type === "agent_instructions" || p.target.type === "org_context";
 
 /** What a role or access row changes: "Função: Dev → Revisora", or a chip per app turned on or off. */
-function SettingChange({ p }: { p: Proposal }) {
+const SettingChange = memo(function SettingChange({ p }: { p: Proposal }) {
   const { t } = useTranslation();
   if (p.target.type === "agent_role")
     return (
@@ -345,7 +360,7 @@ function SettingChange({ p }: { p: Proposal }) {
       ))}
     </View>
   );
-}
+});
 
 const styles = StyleSheet.create({
   correction: { gap: 12 },

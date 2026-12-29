@@ -13,7 +13,7 @@ import {
   usageWaitOf,
 } from "@dougbot/client/lib/usage-pause";
 import { useQueryClient } from "@tanstack/react-query";
-import { useState } from "react";
+import { memo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { StyleSheet, View } from "react-native";
 import { useOrg } from "@/providers/org";
@@ -55,7 +55,15 @@ function useDontRun(runId: string | null) {
  * "Don't run it" as words only (a text button): put it in `textActs`. Greyed for anyone but the person behind it,
  * the agent's owner and admins.
  */
-export function DontRunButton({ runId, may, count = 1 }: { runId: string | null; may: boolean; count?: number }) {
+export const DontRunButton = memo(function DontRunButton({
+  runId,
+  may,
+  count = 1,
+}: {
+  runId: string | null;
+  may: boolean;
+  count?: number;
+}) {
   const { t } = useTranslation();
   const { pending, go } = useDontRun(runId);
   if (!runId) return null;
@@ -69,13 +77,13 @@ export function DontRunButton({ runId, may, count = 1 }: { runId: string | null;
       onPress={() => void go()}
     />
   );
-}
+});
 
 /**
  * "Responder mesmo assim" on a catch-up skipped as already handled (ADR 0136, the web's): the agent answers now. Anyone
  * who asked in it, the agent's owner and admins, for a week; anyone else sees it greyed. Words only, like Não rodar.
  */
-export function AnswerAnywayButton({
+export const AnswerAnywayButton = memo(function AnswerAnywayButton({
   runId,
   agentId,
   closed,
@@ -114,26 +122,57 @@ export function AnswerAnywayButton({
       }}
     />
   );
-}
+});
+
+/** Mounted only for live plan-limit waits so settled/canceled waits never subscribe to `useNow(60_000)` or `useUsageQueue`. */
+const UsageCheckedNote = memo(function UsageCheckedNote({
+  orgId,
+  agentId,
+  meta,
+}: {
+  orgId: string;
+  agentId: string;
+  meta: Message["meta"];
+}) {
+  const { t } = useTranslation();
+  const now = useNow(60_000);
+  const queue = useUsageQueue(orgId, agentId, true);
+  const checked = usageCheckedText(t, meta, queue.data?.checkedAt, now);
+  if (!checked) return null;
+  return (
+    <Text variant="footnote" tone="faint">
+      {checked}
+    </Text>
+  );
+});
 
 /**
  * Under an agent's "I'll answer when the plan resets" (the web's): "Don't run it" while the run still waits; once the
  * catch-up was skipped as already handled, "Responder mesmo assim" until someone presses it.
  */
-export function UsageWaitCancel({ message: m }: { message: Message }) {
+export const UsageWaitCancel = memo(function UsageWaitCancel({ message: m }: { message: Message }) {
+  const wait = m.author.type === "agent" ? usageWaitOf(m.meta) : null;
+  const skipped = wait?.closed && !wait.continuedByUserId ? wait.closed : null;
+  if (!wait || (!skipped && (wait.canceled || wait.ended))) return null;
+  return <UsageWaitCancelBody message={m} wait={wait} skipped={skipped} />;
+});
+
+const UsageWaitCancelBody = memo(function UsageWaitCancelBody({
+  message: m,
+  wait,
+  skipped,
+}: {
+  message: Message;
+  wait: NonNullable<ReturnType<typeof usageWaitOf>>;
+  skipped: CatchUpClosed | null;
+}) {
   const { t } = useTranslation();
   const sheet = useSheetIfAny();
   const { orgId } = useOrg();
   const dir = useDirectory();
   const meId = useMeId();
-  const wait = m.author.type === "agent" ? usageWaitOf(m.meta) : null;
-  const skipped = wait?.closed && !wait.continuedByUserId ? wait.closed : null;
-  const live = Boolean(wait && !skipped && !wait.canceled && !wait.ended);
-  const now = useNow(60_000);
-  const queue = useUsageQueue(orgId, m.author.id ?? "", live && planLimitNote(m.meta));
-  const checked = live ? usageCheckedText(t, m.meta, queue.data?.checkedAt, now) : null;
   const raiseBudget = useRaiseBudget();
-  if (!wait || (!skipped && (wait.canceled || wait.ended))) return null;
+  const live = !skipped && !wait.canceled && !wait.ended;
   const author = dir.agentById.get(m.author.id ?? "");
   const owner = author?.ownerUserId;
   // Who manages the agent (the server's `canManage`), as on its page.
@@ -150,10 +189,8 @@ export function UsageWaitCancel({ message: m }: { message: Message }) {
   const fix = !skipped && m.author.id ? usageWaitFix(m.meta, { admin, owner: owner === meId }) : null;
   return (
     <View style={styles.acts}>
-      {checked ? (
-        <Text variant="footnote" tone="faint">
-          {checked}
-        </Text>
+      {live && planLimitNote(m.meta) ? (
+        <UsageCheckedNote orgId={orgId} agentId={m.author.id ?? ""} meta={m.meta} />
       ) : null}
       <View style={styles.textActs}>
         {fix ? (
@@ -187,7 +224,7 @@ export function UsageWaitCancel({ message: m }: { message: Message }) {
       ) : null}
     </View>
   );
-}
+});
 
 /**
  * The web's pause of long work near its plan's or budget's limit (ADR 0118), in place of its text, as a waiting pill:
@@ -195,7 +232,19 @@ export function UsageWaitCancel({ message: m }: { message: Message }) {
  * the agent's owner and admins (anyone else reads who may press them). Then a decided request's pill: who let it go
  * on, or that it picked up, ended or was canceled.
  */
-export function UsagePauseCard({ message: m }: { message: Message }) {
+export const UsagePauseCard = memo(function UsagePauseCard({ message: m }: { message: Message }) {
+  const card = usagePauseCardOf(m.meta);
+  if (!card || m.author.type !== "agent") return null;
+  return <UsagePauseCardBody message={m} card={card} />;
+});
+
+const UsagePauseCardBody = memo(function UsagePauseCardBody({
+  message: m,
+  card,
+}: {
+  message: Message;
+  card: NonNullable<ReturnType<typeof usagePauseCardOf>>;
+}) {
   const { t, i18n } = useTranslation();
   const api = useApi();
   const { orgId } = useOrg();
@@ -203,9 +252,7 @@ export function UsagePauseCard({ message: m }: { message: Message }) {
   const meId = useMeId();
   const failed = useFailed();
   const [pending, setPending] = useState(false);
-  const card = usagePauseCardOf(m.meta);
-  const dontRun = useDontRun(card?.runId ?? null);
-  if (!card || m.author.type !== "agent") return null;
+  const dontRun = useDontRun(card.runId ?? null);
   const agent = dir.agentById.get(card.agentId);
   const name = agent?.name ?? t("channel.unknownAgent");
   const { title, line } = usagePauseText(t, i18n.language, card, name);
@@ -278,7 +325,7 @@ export function UsagePauseCard({ message: m }: { message: Message }) {
       }
     />
   );
-}
+});
 
 const styles = StyleSheet.create({
   acts: { gap: 2, alignItems: "flex-start" },

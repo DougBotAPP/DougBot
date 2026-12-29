@@ -66,7 +66,7 @@ const MARK_COLOR: Record<FileMark | "folder", string> = {
 };
 
 /** A file's tile (24 by default): a page in its type's color with its sign in white, or the gray folder. */
-export function FileTile({ mark, size = 24 }: { mark: FileMark | "folder"; size?: number }) {
+export const FileTile = memo(function FileTile({ mark, size = 24 }: { mark: FileMark | "folder"; size?: number }) {
   const fill = MARK_COLOR[mark];
   if (mark === "folder")
     return (
@@ -83,7 +83,7 @@ export function FileTile({ mark, size = 24 }: { mark: FileMark | "folder"; size?
       {SIGN[mark]}
     </Svg>
   );
-}
+});
 
 const W = "#FFFFFF";
 const SIGN: Record<FileMark, ReactNode> = {
@@ -108,7 +108,7 @@ const SIGN: Record<FileMark, ReactNode> = {
 };
 
 /** Three dots one over the other: a row's menu. */
-export function DotsGlyph({ color, size = 20 }: { color: string; size?: number }) {
+export const DotsGlyph = memo(function DotsGlyph({ color, size = 20 }: { color: string; size?: number }) {
   return (
     <Svg width={size} height={size} viewBox="0 0 24 24" accessible={false}>
       <Circle cx={12} cy={5.5} r={1.7} fill={color} />
@@ -116,10 +116,10 @@ export function DotsGlyph({ color, size = 20 }: { color: string; size?: number }
       <Circle cx={12} cy={18.5} r={1.7} fill={color} />
     </Svg>
   );
-}
+});
 
 /** Rows one under the other (list) or two by two (grid). */
-export function ViewGlyph({ grid, color }: { grid: boolean; color: string }) {
+export const ViewGlyph = memo(function ViewGlyph({ grid, color }: { grid: boolean; color: string }) {
   return (
     <Svg width={19} height={19} viewBox="0 0 24 24" fill="none" accessible={false}>
       {grid ? (
@@ -139,10 +139,10 @@ export function ViewGlyph({ grid, color }: { grid: boolean; color: string }) {
       )}
     </Svg>
   );
-}
+});
 
 /** The plus of "Novo" in four colors. */
-export function NewGlyph() {
+export const NewGlyph = memo(function NewGlyph() {
   const { scheme } = useTheme();
   // The brand's lime, one stroke (AA green in light).
   const lime = scheme === "dark" ? "#9CFA05" : "#336B00";
@@ -151,7 +151,7 @@ export function NewGlyph() {
       <Path d="M12 4v16M4 12h16" stroke={lime} strokeWidth={3} strokeLinecap="round" />
     </Svg>
   );
-}
+});
 
 /** A row of the list: the tile, the name, who changed it and when, and its menu. */
 export const DriveRow = memo(function DriveRow({
@@ -218,7 +218,7 @@ export const DriveRow = memo(function DriveRow({
 });
 
 /** A suggested file: its picture, then its tile and name, and who touched it last. */
-export function SuggestedCard({
+export const SuggestedCard = memo(function SuggestedCard({
   artifact,
   mark,
   sub,
@@ -256,10 +256,18 @@ export function SuggestedCard({
       </RNText>
     </PressScale>
   );
-}
+});
 
 /** A filter that opens its choices: outlined while it is "any", filled once something is picked. */
-export function FilterChip({ label, on, onPress }: { label: string; on: boolean; onPress: () => void }) {
+export const FilterChip = memo(function FilterChip({
+  label,
+  on,
+  onPress,
+}: {
+  label: string;
+  on: boolean;
+  onPress: () => void;
+}) {
   const look = useDriveLook();
   return (
     <PressScale
@@ -280,7 +288,7 @@ export function FilterChip({ label, on, onPress }: { label: string; on: boolean;
       </Svg>
     </PressScale>
   );
-}
+});
 
 export const driveText = {
   regular: DB_FONTES.texto400,

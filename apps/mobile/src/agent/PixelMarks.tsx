@@ -1,4 +1,4 @@
-import { useEffect } from "react";
+import { memo, useEffect } from "react";
 import { View } from "react-native";
 import Animated, { useAnimatedStyle, useSharedValue, withSequence, withTiming } from "react-native-reanimated";
 import Svg, { Circle, Path } from "react-native-svg";
@@ -17,13 +17,13 @@ import { Spinner } from "./PixelOrbit";
 const hidden = { accessibilityElementsHidden: true, importantForAccessibility: "no-hide-descendants" as const };
 
 /** The thin turning ring in ink (no agent color): something on its way that isn't an agent's work. */
-export function InkOrbit({ size = 12, color }: { size?: number; color?: string }) {
+export const InkOrbit = memo(function InkOrbit({ size = 12, color }: { size?: number; color?: string }) {
   const { colors } = useTheme();
   return <Spinner size={size} color={color ?? colors.muted} />;
-}
+});
 
 /** A finished step: a check in a 2-point stroke, popping in (~160 ms). */
-export function PixelDone({ size = 14 }: { size?: number }) {
+export const PixelDone = memo(function PixelDone({ size = 14 }: { size?: number }) {
   const { colors } = useTheme();
   const reduced = useReducedMotion();
   const k = useSharedValue(reduced ? 1 : 0);
@@ -51,10 +51,10 @@ export function PixelDone({ size = 14 }: { size?: number }) {
       </Animated.View>
     </View>
   );
-}
+});
 
 /** A failed step: an exclamation (a 2-point stroke and its dot) in the danger color. */
-export function PixelFail({ size = 14 }: { size?: number }) {
+export const PixelFail = memo(function PixelFail({ size = 14 }: { size?: number }) {
   const { colors } = useTheme();
   const x = size / 2;
   return (
@@ -71,10 +71,10 @@ export function PixelFail({ size = 14 }: { size?: number }) {
       </Svg>
     </View>
   );
-}
+});
 
 /** A step cut short by a stop: a small square with rounded corners, dim. */
-export function PixelStopped({ size = 14 }: { size?: number }) {
+export const PixelStopped = memo(function PixelStopped({ size = 14 }: { size?: number }) {
   const { colors } = useTheme();
   const side = Math.round(size * 0.64);
   return (
@@ -82,10 +82,18 @@ export function PixelStopped({ size = 14 }: { size?: number }) {
       <View style={{ width: side, height: side, borderRadius: 2, backgroundColor: colors.muted, opacity: 0.55 }} />
     </View>
   );
-}
+});
 
 /** "Parar": one rounded square (reads as stop, ~3/4 of the box); it breathes lightly while the agent works (`moving`). */
-export function PixelStop({ size = 13, color, moving = true }: { size?: number; color: string; moving?: boolean }) {
+export const PixelStop = memo(function PixelStop({
+  size = 13,
+  color,
+  moving = true,
+}: {
+  size?: number;
+  color: string;
+  moving?: boolean;
+}) {
   const reduced = !useLightMotion();
   const still = reduced || !moving;
   const phase = useLoop(BREATH_MS, !still);
@@ -106,4 +114,4 @@ export function PixelStop({ size = 13, color, moving = true }: { size?: number; 
       />
     </View>
   );
-}
+});

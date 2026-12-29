@@ -1,5 +1,5 @@
 import { CHAT_RHYTHM } from "@dougbot/client/lib/chat-look";
-import { useEffect, useState } from "react";
+import { memo, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { StyleSheet, View } from "react-native";
 import Animated, { FadeIn, FadeOut } from "react-native-reanimated";
@@ -14,19 +14,40 @@ export const SKELETON_AFTER_MS = 150;
  * A conversation while its messages load: the shape of its last messages, sitting at the end as they will, in this
  * conversation's own look (bubbles on both sides, or a face with a name and lines), pulsing softly together. It
  * stays until the list is placed at its end and leaves as the messages fade in, so the screen never goes blank
- * between the two. Only past `SKELETON_AFTER_MS`: a conversation the app already holds opens straight on its messages.
+ * between the two. Only past `SKELETON_AFTER_MS`: a conversation the app already holds opens straight on its messages
+ * without starting a pulse loop.
  */
-export function ChatSkeleton({ look, top, bottom }: { look: RowLook; top: number; bottom: number }) {
-  const { t } = useTranslation();
-  const { colors } = useTheme();
-  const reduced = useReducedMotion();
-  const pulse = usePulse();
+export const ChatSkeleton = memo(function ChatSkeleton({
+  look,
+  top,
+  bottom,
+}: {
+  look: RowLook;
+  top: number;
+  bottom: number;
+}) {
   const [late, setLate] = useState(false);
   useEffect(() => {
     const timer = setTimeout(() => setLate(true), SKELETON_AFTER_MS);
     return () => clearTimeout(timer);
   }, []);
   if (!late) return null;
+  return <ChatSkeletonBody look={look} top={top} bottom={bottom} />;
+});
+
+const ChatSkeletonBody = memo(function ChatSkeletonBody({
+  look,
+  top,
+  bottom,
+}: {
+  look: RowLook;
+  top: number;
+  bottom: number;
+}) {
+  const { t } = useTranslation();
+  const { colors } = useTheme();
+  const reduced = useReducedMotion();
+  const pulse = usePulse();
   const bone = { backgroundColor: colors.sunken };
   const rhythm = CHAT_RHYTHM[look.style];
   const inset = rowBodyInset(look);
@@ -72,7 +93,7 @@ export function ChatSkeleton({ look, top, bottom }: { look: RowLook; top: number
       </Animated.View>
     </Animated.View>
   );
-}
+});
 
 /** A line of the default text size. */
 const LINE = 24;

@@ -1,7 +1,7 @@
 import type { ConnectorDef } from "@dougbot/client";
 import { type AgentPresetColor, gradientOf, mixHex } from "@dougbot/ui/agent/engine";
 import { Image } from "expo-image";
-import { useMemo, useState } from "react";
+import { memo, useMemo, useState } from "react";
 import { StyleSheet, View } from "react-native";
 import { appHeaders, lastCookie } from "@/lib/auth";
 import { serverUrl } from "@/lib/server";
@@ -15,7 +15,7 @@ import { brandOf, iconUri, monogram, ownMarkUri, serverIconUri } from "./logic";
  * address gave as `image`, loaded with the session), else a monogram. `check`: a small check on the corner once it
  * is connected (no tags).
  */
-export function ConnectorIcon({
+export const ConnectorIcon = memo(function ConnectorIcon({
   def,
   label,
   size = 44,
@@ -34,7 +34,9 @@ export function ConnectorIcon({
   const c = useColors();
   const uri = def ? iconUri(serverUrl(), def.iconUrl) : null;
   const mark = def ? ownMarkUri(serverUrl(), def.iconUrl) : null;
-  // Stable per URL, so the image isn't fetched again on every render. The web's own files are public: no session.
+  // Stable per URL, so expo-image isn't handed a fresh source object on every render.
+  const brandSource = useMemo(() => (uri ? { uri } : null), [uri]);
+  // The web's own files are public: no session.
   const own = useMemo(() => {
     if (mark) return { uri: mark };
     const at = uri ? null : serverIconUri(serverUrl(), image);
@@ -46,13 +48,22 @@ export function ConnectorIcon({
   const radius = Math.round(size * 0.3);
   const { scheme } = useTheme();
   // No logo: the first letter on a color of its own, picked by the name (the same server, the same color everywhere).
-  const lettered = !uri && !(own && own.uri !== failed);
-  const [light, deep] = gradientOf(monogramColor(label));
-  const tile = lettered ? mixHex(c.raised, light, scheme === "dark" ? 0.28 : 0.4) : c.raised;
-  const letter = scheme === "dark" ? light : deep;
+  const lettered = !brandSource && !(own && own.uri !== failed);
+  const { tile, letter } = useMemo(() => {
+    if (!lettered) return { tile: c.raised, letter: c.ink };
+    const [light, deep] = gradientOf(monogramColor(label));
+    return {
+      tile: mixHex(c.raised, light, scheme === "dark" ? 0.28 : 0.4),
+      letter: scheme === "dark" ? light : deep,
+    };
+  }, [lettered, label, c.raised, c.ink, scheme]);
   const loose = bare && !lettered;
   // Bare, the logo fills its box (no tile's margin around it).
   const markScale = loose ? 1 : null;
+  const brandSide = Math.round(size * (markScale ?? 0.5));
+  const ownSide = Math.round(size * (markScale ?? 0.58));
+  const brandStyle = useMemo(() => ({ width: brandSide, height: brandSide }), [brandSide]);
+  const ownStyle = useMemo(() => ({ width: ownSide, height: ownSide }), [ownSide]);
   return (
     <View
       style={[
@@ -67,20 +78,10 @@ export function ConnectorIcon({
       ]}
       accessible={false}
     >
-      {uri ? (
-        <Image
-          source={{ uri }}
-          tintColor={tint}
-          contentFit="contain"
-          style={{ width: Math.round(size * (markScale ?? 0.5)), height: Math.round(size * (markScale ?? 0.5)) }}
-        />
+      {brandSource ? (
+        <Image source={brandSource} tintColor={tint} contentFit="contain" style={brandStyle} />
       ) : own && own.uri !== failed ? (
-        <Image
-          source={own}
-          onError={() => setFailed(own.uri)}
-          contentFit="contain"
-          style={{ width: Math.round(size * (markScale ?? 0.58)), height: Math.round(size * (markScale ?? 0.58)) }}
-        />
+        <Image source={own} onError={() => setFailed(own.uri)} contentFit="contain" style={ownStyle} />
       ) : (
         // Its line as tall as its letters: the body's taller line, in a small tile, set them low.
         <Text variant="body" style={[styles.mono, monogramSize(size), { color: letter }]}>
@@ -95,10 +96,18 @@ export function ConnectorIcon({
       ) : null}
     </View>
   );
-}
+});
 
 /** One of our own icons on the same tile (a built-in tool, a mailbox), where a service would show its mark. */
-export function IconTile({ name, size = 20, bare = false }: { name: IconName; size?: number; bare?: boolean }) {
+export const IconTile = memo(function IconTile({
+  name,
+  size = 20,
+  bare = false,
+}: {
+  name: IconName;
+  size?: number;
+  bare?: boolean;
+}) {
   const c = useColors();
   // Bare: the icon alone, as a request card's name line draws a mark (no tile inside a card).
   if (bare)
@@ -124,7 +133,7 @@ export function IconTile({ name, size = 20, bare = false }: { name: IconName; si
       <Icon name={name} size={Math.round(size * 0.62)} color={c.muted} />
     </View>
   );
-}
+});
 
 /** A monogram's letters for a tile `size` wide, on a line just as tall, so they sit in the tile's middle. */
 const MONOGRAM_COLORS: AgentPresetColor[] = ["sky", "indigo", "violet", "rose", "amber", "green", "teal"];

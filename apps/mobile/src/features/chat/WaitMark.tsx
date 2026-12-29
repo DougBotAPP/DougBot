@@ -1,4 +1,4 @@
-import { useEffect } from "react";
+import { memo, useEffect } from "react";
 import Animated, {
   cancelAnimation,
   useAnimatedStyle,
@@ -7,17 +7,19 @@ import Animated, {
   withSequence,
   withTiming,
 } from "react-native-reanimated";
+import { useAppInFront } from "@/ui/motion/light";
 import { useStillMotion } from "@/ui/motion/still";
 import { useColors } from "../shared/hooks";
 
 /**
  * The small amber square that breathes while a request waits on the person; `still` in lists and chips (ADR 0084
- * addendum: it moves only inside the conversation).
+ * addendum: it moves only inside the conversation). Stops in the background too (ADR 0147).
  */
-export function WaitMark({ size = 8, still = false }: { size?: number; still?: boolean }) {
+export const WaitMark = memo(function WaitMark({ size = 8, still = false }: { size?: number; still?: boolean }) {
   const c = useColors();
-  // Still with Reduce Motion, in lists and off screen.
-  const quiet = useStillMotion(still);
+  const appActive = useAppInFront();
+  // Still with Reduce Motion, in lists, off screen, and while the app is not in front.
+  const quiet = useStillMotion(still || !appActive);
   const fade = useSharedValue(1);
   useEffect(() => {
     if (quiet) {
@@ -36,4 +38,4 @@ export function WaitMark({ size = 8, still = false }: { size?: number; still?: b
       style={[{ width: size, height: size, borderRadius: 2, backgroundColor: c.amber }, style]}
     />
   );
-}
+});

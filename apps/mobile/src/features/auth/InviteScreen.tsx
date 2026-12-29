@@ -23,11 +23,12 @@ import {
 import { emailTypoFix, isEmail } from "@dougbot/client/lib/text";
 import { isPersonal, modeKey } from "@dougbot/client/lib/workspace-mode";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useIsFocused } from "expo-router";
 import { type ComponentRef, type ReactNode, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { AccessibilityInfo, ActivityIndicator, Pressable, StyleSheet, View } from "react-native";
 import { signOut } from "@/features/account";
-import { useNow } from "@/features/shared/hooks";
+import { useAppActive } from "@/lib/useAppActive";
 import { useOrgGate } from "@/providers/org";
 import { useSession } from "@/providers/session";
 import { Button, haptics, Icon, InfoHint, Locked, Text, useTheme } from "@/ui";
@@ -234,6 +235,8 @@ function AskToJoin({ token, preview }: { token: string; preview: InvitationPrevi
   const gate = useOrgGate();
   const me = useMe();
   const config = useAuthConfig();
+  const focused = useIsFocused();
+  const appActive = useAppActive();
   const user = session.signedIn ? (me.data?.user ?? null) : null;
   const [sent, setSent] = useState<AskToJoinResult | null>(null);
   const view = askView(preview, sent !== null);
@@ -241,7 +244,10 @@ function AskToJoin({ token, preview }: { token: string; preview: InvitationPrevi
     queryKey: keys.invitation(token),
     queryFn: () => api.orgs.previewInvitation(token),
     retry: false,
-    refetchInterval: user && (view.state === "sent" || view.state === "approvedEmail") ? ANSWER_POLL_MS : false,
+    refetchInterval:
+      focused && appActive && user && (view.state === "sent" || view.state === "approvedEmail")
+        ? ANSWER_POLL_MS
+        : false,
   });
   // Let in by an approval: the account's workspaces are fetched again at once, since the root shows the first run to
   // an account with none, and leaving by Back (not "Open {org}") would otherwise lead there.
@@ -531,10 +537,18 @@ function EmailProof({
   const [checking, setChecking] = useState(false);
   const [slotWidth, setSlotWidth] = useState(0);
   const codeField = useRef<ComponentRef<typeof AuthField>>(null);
+  const appActive = useAppActive();
+  const [now, setNow] = useState(() => Date.now());
   const out = sent?.email === key;
-  const left = out && sent ? Math.max(0, sent.resendAt - Date.now()) : 0;
-  // A repaint every second while the countdown runs; the time itself is read just above.
-  useNow(left > 0 && !proven ? 1000 : 60_000);
+  const resendAt = out && sent ? sent.resendAt : 0;
+  const counting = resendAt > now && !proven;
+  useEffect(() => {
+    if (!counting || !appActive) return;
+    setNow(Date.now());
+    const id = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(id);
+  }, [counting, appActive]);
+  const left = resendAt > 0 ? Math.max(0, resendAt - now) : 0;
   const said = error?.email === key ? error.text : null;
   const showCode = out && !proven;
   const slot: Slot = proven ? "verified" : !out ? "verify" : left > 0 ? "wait" : "resend";

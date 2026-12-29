@@ -2,7 +2,7 @@ import { type Agent, useMe } from "@dougbot/client";
 import { firstName } from "@dougbot/client/lib/format";
 import { playSound } from "@dougbot/client/lib/sounds";
 import { modeKey } from "@dougbot/client/lib/workspace-mode";
-import { useEffect, useMemo, useState } from "react";
+import { memo, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ScrollView, StyleSheet, View } from "react-native";
 import { useReanimatedKeyboardAnimation } from "react-native-keyboard-controller";
@@ -18,7 +18,7 @@ import { useOrg } from "@/providers/org";
 import { Text, useReducedMotion } from "@/ui";
 import { AgentFace } from "../shared/Face";
 import { useColors } from "../shared/hooks";
-import { agentIntro, firstAskKind, firstAsks, isNewAgent } from "./intent";
+import { agentIntro, isNewAgent } from "./intent";
 import { CHAT_TEXT_MAX_SCALE, chatNameOf, chatTimeOf, MSG_AVATAR, MSG_GAP, MSG_INSET } from "./logic";
 import { lookRows, useConversationLook } from "./look";
 
@@ -31,13 +31,6 @@ const WAKE_MS = 420;
 /** The words: a short rise on the strong ease-out. */
 const WORDS_MS = 280;
 const WORDS_RISE = 8;
-/**
- * The starts follow the words (overlap, never a queue): the first a beat after them, each next one sooner and from
- * less far, so the three read as one wave rather than a metronome.
- */
-const START_AFTER = [120, 180, 220] as const;
-const START_RISE = [6, 5, 4] as const;
-const START_MS = 240;
 
 /** A part that rises into place as its value goes from 0 to 1 (only opacity under reduced motion). */
 function useRise(value: SharedValue<number>, rise: number, moves: boolean) {
@@ -57,7 +50,7 @@ function useRise(value: SharedValue<number>, rise: number, moves: boolean) {
  * beat and wakes, the words rise in with the reply's sound, and the starts land after them. Later visits, an older
  * agent and reduced motion draw it in place (reduced motion keeps a short fade, no movement, no wait).
  */
-export function FirstDay({
+export const FirstDay = memo(function FirstDay({
   agent,
   bottomInset,
   keyboardLift,
@@ -81,8 +74,6 @@ export function FirstDay({
   const timeSize = look.text ? chatTimeOf(look.text) : undefined;
   const bubbled = look.style === "bubbles";
 
-  const _kind = firstAskKind(agent);
-  const _asks = useMemo(() => firstAsks(agent), [agent]);
   const intro = agentIntro(agent);
   const person = firstName(me.data?.user.name ?? "");
   const hello = person
@@ -102,26 +93,17 @@ export function FirstDay({
   const plays = arrives && !reduced;
   const [awake, setAwake] = useState(!plays);
   const shown = useSharedValue(arrives ? 0 : 1);
-  const start0 = useSharedValue(arrives ? 0 : 1);
-  const start1 = useSharedValue(arrives ? 0 : 1);
-  const start2 = useSharedValue(arrives ? 0 : 1);
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: the arrival plays once, on mount
   useEffect(() => {
     if (!arrives) return;
     ARRIVED.add(agent.id);
-    const starts = [start0, start1, start2];
     if (reduced) {
       // Everything together: a short fade, no movement and no wait.
-      const fade = { duration: 200, easing: EASE_OUT };
-      shown.set(withTiming(1, fade));
-      for (const s of starts) s.set(withTiming(1, fade));
+      shown.set(withTiming(1, { duration: 200, easing: EASE_OUT }));
       return;
     }
     shown.set(withDelay(WAKE_MS, withTiming(1, { duration: WORDS_MS, easing: EASE_OUT })));
-    starts.forEach((s, i) => {
-      s.set(withDelay(WAKE_MS + START_AFTER[i as 0 | 1 | 2], withTiming(1, { duration: START_MS, easing: EASE_OUT })));
-    });
     // The face wakes on the frame its words start, with the reply's sound: one cue for one arrival.
     const wake = setTimeout(() => {
       setAwake(true);
@@ -131,15 +113,12 @@ export function FirstDay({
   }, []);
 
   const wordsIn = useRise(shown, WORDS_RISE, plays);
-  const _startIn = [
-    useRise(start0, START_RISE[0], plays),
-    useRise(start1, START_RISE[1], plays),
-    useRise(start2, START_RISE[2], plays),
-  ];
 
-  // The composer rides the keyboard; the message gives way with it instead of staying under the keys.
+  // The composer rides the keyboard; lift the message with GPU-only translateY instead of per-frame Yoga layout.
   const keyboard = useReanimatedKeyboardAnimation();
-  const above = useAnimatedStyle(() => ({ paddingBottom: Math.max(0, -keyboard.height.get() - keyboardLift) }));
+  const above = useAnimatedStyle(() => ({
+    transform: [{ translateY: -Math.max(0, -keyboard.height.get() - keyboardLift) }],
+  }));
 
   const body = (
     <Text variant="body" tone="ink" style={text} maxFontSizeMultiplier={text ? CHAT_TEXT_MAX_SCALE : undefined}>
@@ -205,7 +184,7 @@ export function FirstDay({
       </ScrollView>
     </Animated.View>
   );
-}
+});
 
 const styles = StyleSheet.create({
   grow: { flex: 1 },
@@ -220,6 +199,4 @@ const styles = StyleSheet.create({
   name: { fontWeight: "600", fontSize: 14, lineHeight: 19, flexShrink: 0, maxWidth: "60%" },
   shrink: { flexShrink: 1 },
   time: { flexShrink: 0, fontVariant: ["tabular-nums"] },
-  // Three starts under the words: tactile buttons on the 8 rhythm, wrapping as the words need.
-  starts: { flexDirection: "row", flexWrap: "wrap", gap: 8, marginTop: 12 },
 });

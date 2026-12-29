@@ -5,12 +5,13 @@ import {
   HANDOFF_OVER,
   handoffIsMine,
   handoffScreen,
+  isOpenHandoff,
   useBrowserHandoff,
   useBrowserHandoffActions,
   useDesktopStatus,
 } from "@dougbot/client";
 import { agentGrammar } from "@dougbot/client/lib/grammar";
-import { useEffect, useRef, useState } from "react";
+import { memo, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ActivityIndicator, Pressable, StyleSheet, View } from "react-native";
 import { useOrg } from "@/providers/org";
@@ -38,7 +39,7 @@ import { FrameView, useLiveConnection } from "./parts";
  * it ends, the request card again, saying how it ended where its buttons were. The state comes from the message (`meta.browserHandoff`) and is refreshed
  * from the server. A push or the inbox opens this card.
  */
-export function HandoffCard({ handoff: fromMessage }: { handoff: BrowserHandoff }) {
+export const HandoffCard = memo(function HandoffCard({ handoff: fromMessage }: { handoff: BrowserHandoff }) {
   const { t } = useTranslation();
   const orgId = useOrgId();
   const meId = useMeId();
@@ -47,7 +48,8 @@ export function HandoffCard({ handoff: fromMessage }: { handoff: BrowserHandoff 
   const openId = useOpenHandoffId();
   const dir = useDirectory();
   const when = useWhen();
-  const fresh = useBrowserHandoff(orgId, fromMessage.id);
+  // Settled historical handoffs in chat scrollback stay on the message snapshot with zero network GETs.
+  const fresh = useBrowserHandoff(orgId, isOpenHandoff(fromMessage) ? fromMessage.id : null);
   const h: BrowserHandoff = fresh.data ?? fromMessage;
   const state = cardStateOf(h, meId);
   const desktop = handoffScreen(h) === "desktop";
@@ -120,10 +122,10 @@ export function HandoffCard({ handoff: fromMessage }: { handoff: BrowserHandoff 
     );
   }
   return <BrowserCard agentId={h.agentId} handoff={h} claim={openId === h.id} open={open} onToggle={setOpen} />;
-}
+});
 
 /** The request while it waits: the request card. */
-function HandoffAsk({
+const HandoffAsk = memo(function HandoffAsk({
   handoff: h,
   desktop,
   opensScreen,
@@ -221,10 +223,18 @@ function HandoffAsk({
       }
     />
   );
-}
+});
 
 /** The agent's page as it is now, with its pointer, to look at before taking it (watching only: taps do nothing). */
-function ScreenPeek({ agentId, name, color }: { agentId: string; name: string; color: string | undefined }) {
+const ScreenPeek = memo(function ScreenPeek({
+  agentId,
+  name,
+  color,
+}: {
+  agentId: string;
+  name: string;
+  color: string | undefined;
+}) {
   const c = useColors();
   // A small look before taking it: a frame a second is enough (ADR 0040 §7.1).
   const live = useLiveConnection(agentId, true, BROWSER_FPS.preview);
@@ -250,7 +260,7 @@ function ScreenPeek({ agentId, name, color }: { agentId: string; name: string; c
       )}
     </View>
   );
-}
+});
 
 const styles = StyleSheet.create({
   grow: { flex: 1, minWidth: 0 },

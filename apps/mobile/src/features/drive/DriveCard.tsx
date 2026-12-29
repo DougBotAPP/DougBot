@@ -1,8 +1,8 @@
 import { type Artifact, type ArtifactLiveContent, isLiveFileKind, useArtifact } from "@dougbot/client";
 import { Image } from "expo-image";
-import { memo, useState } from "react";
+import { memo, useCallback, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Text as RNText, StyleSheet, View } from "react-native";
+import { type LayoutChangeEvent, Text as RNText, StyleSheet, View } from "react-native";
 import { CHROME_MAX_SCALE, Icon, type IconName, PressScale, systemText, Text, useTheme, weights } from "@/ui";
 import { router } from "@/ui/navigation";
 import { encodeFileList } from "../files/logic";
@@ -96,34 +96,35 @@ export const DriveCard = memo(function DriveCard({
 });
 
 /** The item's real picture at its version (a document's lines, a table's rows, the image), filling its box. */
-export function Preview({ artifact: a }: { artifact: Artifact }) {
+export const Preview = memo(function Preview({ artifact: a }: { artifact: Artifact }) {
   const orgId = useOrgId();
   const image = cardShape(a) === "image";
   // At its exact version: never stale, and shared with the viewer.
   const detail = useArtifact(orgId, image ? null : a.id, a.version);
-  if (image) return <ImagePreview artifact={a} />;
   const content = detail.data?.content;
-  if (!content) return <Placeholder />;
-  const p = cardPreview(a.title, content);
+  const p = useMemo(() => (content ? cardPreview(a.title, content) : null), [a.title, content]);
+  if (image) return <ImagePreview artifact={a} />;
+  if (!p) return <Placeholder />;
   if (p.kind === "image") return <ImagePreview artifact={a} />;
   if (p.kind === "live") return <LivePreview content={p.content} />;
   return <ContentPreview preview={p} />;
-}
+});
 
 /** A live file's preview at the card's size (its slide and its canvas map fit the box). */
-function LivePreview({ content }: { content: ArtifactLiveContent }) {
+const LivePreview = memo(function LivePreview({ content }: { content: ArtifactLiveContent }) {
   const [box, setBox] = useState({ width: 0, height: 0 });
+  const onLayout = useCallback((e: LayoutChangeEvent) => {
+    const { width, height } = e.nativeEvent.layout;
+    setBox((prev) => (prev.width === width && prev.height === height ? prev : { width, height }));
+  }, []);
   return (
-    <View
-      style={StyleSheet.absoluteFill}
-      onLayout={(e) => setBox({ width: e.nativeEvent.layout.width, height: e.nativeEvent.layout.height })}
-    >
+    <View style={StyleSheet.absoluteFill} onLayout={onLayout}>
       {box.width > 0 ? <LiveCover content={content} width={box.width} height={box.height} /> : null}
     </View>
   );
-}
+});
 
-function ImagePreview({ artifact: a }: { artifact: Artifact }) {
+const ImagePreview = memo(function ImagePreview({ artifact: a }: { artifact: Artifact }) {
   const { colors: c } = useTheme();
   const picture = useLightPicture(useOrgId(), a.id, a.version, "tile");
   if (!picture.source) return <View style={[StyleSheet.absoluteFill, { backgroundColor: c.sunken }]} />;
@@ -138,10 +139,10 @@ function ImagePreview({ artifact: a }: { artifact: Artifact }) {
       accessible={false}
     />
   );
-}
+});
 
 /** Before the content arrives: neutral lines. */
-function Placeholder() {
+const Placeholder = memo(function Placeholder() {
   const { colors: c } = useTheme();
   return (
     <View style={styles.pad}>
@@ -150,9 +151,13 @@ function Placeholder() {
       ))}
     </View>
   );
-}
+});
 
-function ContentPreview({ preview: p }: { preview: Exclude<CardPreview, { kind: "image" } | { kind: "live" }> }) {
+const ContentPreview = memo(function ContentPreview({
+  preview: p,
+}: {
+  preview: Exclude<CardPreview, { kind: "image" } | { kind: "live" }>;
+}) {
   const { colors: c, fonts } = useTheme();
   switch (p.kind) {
     case "document":
@@ -236,7 +241,7 @@ function ContentPreview({ preview: p }: { preview: Exclude<CardPreview, { kind: 
         </View>
       );
   }
-}
+});
 
 const styles = StyleSheet.create({
   card: { flex: 1, minWidth: 0 },

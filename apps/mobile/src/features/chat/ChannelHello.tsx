@@ -1,5 +1,5 @@
 import type { Agent, RosterMember } from "@dougbot/client";
-import { useEffect, useMemo, useState } from "react";
+import { memo, useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ScrollView, StyleSheet, View } from "react-native";
 import { useReanimatedKeyboardAnimation } from "react-native-keyboard-controller";
@@ -42,8 +42,6 @@ const FACE_RISE = [14, 12, 11, 10, 9, 8] as const;
 const FACE_MS = 360;
 const WORDS_AT = 160;
 const WORDS_MS = 280;
-const START_AT = [230, 270, 300] as const;
-const START_MS = 240;
 
 /** A part that rises into place as its value goes 0 → 1 (opacity only when it doesn't move). */
 function useRise(value: SharedValue<number>, rise: number, moves: boolean) {
@@ -66,7 +64,7 @@ function play(value: SharedValue<number>, at: number, duration: number) {
  * The first time a channel shows it while the app runs, the crew rises onto the horizon; later visits and reduced
  * motion draw it in place.
  */
-export function ChannelHello({
+export const ChannelHello = memo(function ChannelHello({
   channelId,
   channel,
   topic,
@@ -112,18 +110,14 @@ export function ChannelHello({
   const f3 = useSharedValue(start);
   const f4 = useSharedValue(start);
   const f5 = useSharedValue(start);
-  const s0 = useSharedValue(start);
-  const s1 = useSharedValue(start);
-  const s2 = useSharedValue(start);
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: the greeting plays once, on mount
   useEffect(() => {
     if (!greets) return;
     GREETED.add(channelId);
     const faces = [f0, f1, f2, f3, f4, f5];
-    const buttons = [s0, s1, s2];
     if (reduced) {
-      for (const v of [sky, words, ...faces, ...buttons]) play(v, 0, 200);
+      for (const v of [sky, words, ...faces]) play(v, 0, 200);
       return;
     }
     play(sky, 0, SKY_MS);
@@ -131,9 +125,6 @@ export function ChannelHello({
       play(v, FACE_AT[i] ?? 0, FACE_MS);
     });
     play(words, WORDS_AT, WORDS_MS);
-    buttons.forEach((v, i) => {
-      play(v, START_AT[i] ?? 0, START_MS);
-    });
   }, []);
 
   const skyIn = useAnimatedStyle(() => ({ opacity: sky.get() }));
@@ -147,9 +138,11 @@ export function ChannelHello({
   ];
   const wordsIn = useRise(words, 6, moves);
 
-  // The composer rides the keyboard; the greeting gives way with it instead of staying under the keys.
+  // The composer rides the keyboard; lift the greeting with GPU-only translateY instead of per-frame Yoga layout.
   const keyboard = useReanimatedKeyboardAnimation();
-  const above = useAnimatedStyle(() => ({ paddingBottom: Math.max(0, -keyboard.height.get() - keyboardLift) }));
+  const above = useAnimatedStyle(() => ({
+    transform: [{ translateY: -Math.max(0, -keyboard.height.get() - keyboardLift) }],
+  }));
 
   const line = topic?.trim() ? topic.trim() : t("chat.sayHiText");
 
@@ -192,7 +185,7 @@ export function ChannelHello({
       </ScrollView>
     </Animated.View>
   );
-}
+});
 
 const styles = StyleSheet.create({
   grow: { flex: 1 },
@@ -204,13 +197,4 @@ const styles = StyleSheet.create({
   crew: { flexDirection: "row", justifyContent: "center", gap: 8, paddingHorizontal: 16, paddingBottom: 16 },
   words: { gap: 8, paddingHorizontal: 32 },
   center: { textAlign: "center" },
-  // Three tactile starts, wrapping and centered under the words, 8 apart, 24 under the line.
-  starts: {
-    flexDirection: "row",
-    flexWrap: "wrap",
-    justifyContent: "center",
-    gap: 8,
-    marginTop: 24,
-    paddingHorizontal: 16,
-  },
 });

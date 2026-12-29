@@ -50,6 +50,12 @@ function modeOfView(view: Pick<AgentBrain, "fallbackMode" | "accountPinned"> | u
   return view?.accountPinned ? "pinned" : "inherit";
 }
 
+const EMPTY_SLOTS: readonly AgentFallbackSlot[] = [];
+const EMPTY_MODELS: NonNullable<ReturnType<typeof useModels>["data"]>["models"] = [];
+const EMPTY_CREDENTIALS: NonNullable<ReturnType<typeof useCredentials>["data"]> = [];
+const EMPTY_MACHINES: NonNullable<ReturnType<typeof useMachines>["data"]> = [];
+const EMPTY_ACCOUNTS: NonNullable<ReturnType<typeof useAiAccounts>["data"]>["accounts"] = [];
+
 export function AgentFallbackScreen({ agentId }: { agentId: string }) {
   const { t } = useTranslation();
   const { orgId, org } = useOrg();
@@ -72,13 +78,13 @@ export function AgentFallbackScreen({ agentId }: { agentId: string }) {
 
   const [busy, setBusy] = useState(false);
   const mode = modeOfView(view);
-  const slots = view?.fallbacks ?? [];
+  const slots = view?.fallbacks ?? EMPTY_SLOTS;
   const may = !busy && view?.canEdit === true;
 
-  const models = modelsQ.data?.models ?? [];
-  const credentials = credentialsQ.data ?? [];
-  const machinesMeta = machinesQ.data ?? [];
-  const aiAccounts = aiAccountsQ.data?.accounts ?? [];
+  const models = modelsQ.data?.models ?? EMPTY_MODELS;
+  const credentials = credentialsQ.data ?? EMPTY_CREDENTIALS;
+  const machinesMeta = machinesQ.data ?? EMPTY_MACHINES;
+  const aiAccounts = aiAccountsQ.data?.accounts ?? EMPTY_ACCOUNTS;
 
   const candidates = useMemo(() => {
     if (!view) return { apis: [], plans: [], accounts: undefined };
