@@ -1,6 +1,6 @@
 import { usePortalOverview } from "@dougbot/client";
 import { LinearGradient } from "expo-linear-gradient";
-import { memo, useCallback, useEffect, useMemo, useState } from "react";
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, Text as RNText, StyleSheet, View } from "react-native";
 import { Gesture, GestureDetector } from "react-native-gesture-handler";
@@ -44,6 +44,7 @@ const PAGE_GAP = 12;
 const PAIR_GAP = 10;
 /** Room above and beside the widgets while editing, so each one's "−" is never cut (rule 11). */
 const EDIT_ROOM = 12;
+const EMPTY_CLIENTS: readonly never[] = [];
 
 /**
  * The home's widgets (rule 11): a row that swipes sideways a page at a time, two widgets to a page, page dots under it
@@ -64,7 +65,7 @@ export function HomeWidgets() {
   // What an edit starts from: the row as it shows while the person never chose (the defaults with what took a missing
   // one's place, Time agora for Alterações without the portal), else their own list, whatever of it can't show here.
   const base = defaults ? shown : widgets;
-  const pages = widgetPages(shown);
+  const pages = useMemo(() => widgetPages(shown), [shown]);
   const [editing, setEditing] = useState(false);
   const [adding, setAdding] = useState(false);
   const pageW = width - SIDE * 2;
@@ -80,7 +81,7 @@ export function HomeWidgets() {
       uiThreadCaught("scroll:HomeWidgets", error);
     }
   });
-  const portalClients = usePortalOverview(useOrgId(), usePortalOn()).data?.clients ?? [];
+  const portalClients = usePortalOverview(useOrgId(), usePortalOn()).data?.clients ?? EMPTY_CLIENTS;
 
   const startEditing = useCallback(() => {
     haptics.medium();
@@ -206,13 +207,15 @@ export function HomeWidgets() {
       )}
       {pages.length > 1 && !stacked ? <PageDots count={pages.length} x={x} step={pageW + PAGE_GAP} /> : null}
       {!editing && shown.includes("decisions") ? <QuickDecisions meetingOnly /> : null}
-      <AddWidgetSheet
-        open={adding}
-        onClose={() => setAdding(false)}
-        chosen={base}
-        available={available}
-        onChange={setWidgets}
-      />
+      {adding ? (
+        <AddWidgetSheet
+          open
+          onClose={() => setAdding(false)}
+          chosen={base}
+          available={available}
+          onChange={setWidgets}
+        />
+      ) : null}
     </View>
   );
 }
@@ -279,38 +282,46 @@ const Cell = memo(function Cell({
   const dx = useSharedValue(0);
   const dy = useSharedValue(0);
   const lifted = useSharedValue(0);
+  const tiltMounted = useRef(false);
   useEffect(() => {
     if (editing && !still) {
+      tiltMounted.current = true;
       // A soft sine swing, each widget at its own pace (130 to 150 ms a side), so the row never ticks in unison.
       const side = { duration: 130 + (index % 3) * 10, easing: Easing.inOut(Easing.sin) };
       tilt.value = withDelay(
         (index % 3) * 70,
         withRepeat(withSequence(withTiming(-1.2, side), withTiming(1.2, side)), -1, true),
       );
-    } else {
+    } else if (tiltMounted.current) {
       cancelAnimation(tilt);
       tilt.value = withTiming(0, { duration: 120 });
+    } else {
+      tiltMounted.current = true;
     }
   }, [editing, still, index, tilt]);
-  const drag = Gesture.Pan()
-    .enabled(editing)
-    .activateAfterLongPress(180)
-    .onStart(() => {
-      lifted.value = withSpring(1, { damping: 18, stiffness: 300 });
-    })
-    .onUpdate((e) => {
-      dx.value = e.translationX;
-      dy.value = e.translationY;
-    })
-    .onEnd((e) => {
-      // `scheduleOnRN`, from `react-native-worklets`: Reanimated's own `runOnJS` is deprecated and logs on every call.
-      scheduleOnRN(onMove, id, e.translationX);
-    })
-    .onFinalize(() => {
-      dx.value = withSpring(0, { damping: 20, stiffness: 260 });
-      dy.value = withSpring(0, { damping: 20, stiffness: 260 });
-      lifted.value = withSpring(0);
-    });
+  const drag = useMemo(
+    () =>
+      Gesture.Pan()
+        .enabled(editing)
+        .activateAfterLongPress(180)
+        .onStart(() => {
+          lifted.value = withSpring(1, { damping: 18, stiffness: 300 });
+        })
+        .onUpdate((e) => {
+          dx.value = e.translationX;
+          dy.value = e.translationY;
+        })
+        .onEnd((e) => {
+          // `scheduleOnRN`, from `react-native-worklets`: Reanimated's own `runOnJS` is deprecated and logs on every call.
+          scheduleOnRN(onMove, id, e.translationX);
+        })
+        .onFinalize(() => {
+          dx.value = withSpring(0, { damping: 20, stiffness: 260 });
+          dy.value = withSpring(0, { damping: 20, stiffness: 260 });
+          lifted.value = withSpring(0);
+        }),
+    [dx, dy, editing, id, lifted, onMove],
+  );
   const moving = useAnimatedStyle(() => ({
     zIndex: lifted.value > 0.01 ? 10 : 0,
     transform: [

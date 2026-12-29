@@ -1,13 +1,18 @@
 import type { WikiPageSummary } from "@dougbot/client";
-import { resolveWikiLink } from "@dougbot/client/lib/wiki";
 import { memo, useMemo } from "react";
 import { Pressable, Text as RNText, ScrollView, StyleSheet, View } from "react-native";
 import { Icon, Text } from "@/ui";
-import { parseInline } from "../chat/logic";
 import { Spans, Table } from "../chat/MessageSpans";
 import { useColors } from "../shared/hooks";
 import { MONO, tapHaptic } from "../shared/parts";
-import { type DocBlock, type DocRun, docBlocks } from "./logic";
+import {
+  buildWikiLinkIndex,
+  type ParsedDocBlock,
+  type ParsedDocRun,
+  parseDocBlocks,
+  resolveWikiLinkIndexed,
+  type WikiLinkIndex,
+} from "./doc-index";
 
 /**
  * A page as it reads: headings, paragraphs, lists, quotes, code, tables and rules, with the chat's marks; a
@@ -26,37 +31,38 @@ export const WikiDoc = memo(function WikiDoc({
   onOpenLink: (title: string, page: WikiPageSummary | undefined) => void;
   onToggleTask?: ((line: number) => void) | undefined;
 }) {
-  const blocks = useMemo(() => docBlocks(body), [body]);
+  const blocks = useMemo(() => parseDocBlocks(body), [body]);
+  const pageIndex = useMemo(() => buildWikiLinkIndex(pages), [pages]);
   return (
     <View style={styles.doc}>
       {blocks.map((b, i) => (
         // Blocks have no ids; their order is the text's.
         // biome-ignore lint/suspicious/noArrayIndexKey: see above
-        <Block key={i} block={b} pages={pages} onOpenLink={onOpenLink} onToggleTask={onToggleTask} />
+        <Block key={i} block={b} pageIndex={pageIndex} onOpenLink={onOpenLink} onToggleTask={onToggleTask} />
       ))}
     </View>
   );
 });
 
-const plainRuns = (runs: DocRun[]) =>
+const plainRuns = (runs: ParsedDocRun[]) =>
   runs
     .map((r) => (r.kind === "text" ? r.text : r.label))
     .join("")
     .trim();
 
-function Block({
+const Block = memo(function Block({
   block: b,
-  pages,
+  pageIndex,
   onOpenLink,
   onToggleTask,
 }: {
-  block: DocBlock;
-  pages: WikiPageSummary[];
+  block: ParsedDocBlock;
+  pageIndex: WikiLinkIndex<WikiPageSummary>;
   onOpenLink: (title: string, page: WikiPageSummary | undefined) => void;
   onToggleTask?: ((line: number) => void) | undefined;
 }) {
   const c = useColors();
-  const runs = (r: DocRun[]) => <Runs runs={r} pages={pages} onOpenLink={onOpenLink} />;
+  const runs = (r: ParsedDocRun[]) => <Runs runs={r} pageIndex={pageIndex} onOpenLink={onOpenLink} />;
   switch (b.kind) {
     case "heading":
       return (
@@ -133,26 +139,20 @@ function Block({
         </ScrollView>
       );
     case "table":
-      return (
-        <Table
-          header={b.header.map((cell) => parseInline(cell))}
-          rows={b.rows.map((row) => row.map((cell) => parseInline(cell)))}
-          align={b.align}
-        />
-      );
+      return <Table header={b.header} rows={b.rows} align={b.align} />;
     case "rule":
       return <View style={[styles.rule, { backgroundColor: c.line2 }]} />;
   }
-}
+});
 
 /** A line's runs: words with the chat's marks, links pressable inline. */
-function Runs({
+const Runs = memo(function Runs({
   runs,
-  pages,
+  pageIndex,
   onOpenLink,
 }: {
-  runs: DocRun[];
-  pages: WikiPageSummary[];
+  runs: ParsedDocRun[];
+  pageIndex: WikiLinkIndex<WikiPageSummary>;
   onOpenLink: (title: string, page: WikiPageSummary | undefined) => void;
 }) {
   const c = useColors();
@@ -160,8 +160,8 @@ function Runs({
     <>
       {runs.map((r, i) => {
         // biome-ignore lint/suspicious/noArrayIndexKey: runs are positional
-        if (r.kind === "text") return <Spans key={i} inline={parseInline(r.text)} />;
-        const page = resolveWikiLink(pages, r.title);
+        if (r.kind === "text") return <Spans key={i} inline={r.inline} />;
+        const page = resolveWikiLinkIndexed(pageIndex, r.title);
         return (
           <RNText
             // biome-ignore lint/suspicious/noArrayIndexKey: runs are positional
@@ -180,7 +180,7 @@ function Runs({
       })}
     </>
   );
-}
+});
 
 const styles = StyleSheet.create({
   // 12 between blocks, 24 over a heading (its 12 on the gap), so a section starts as one group with its text.

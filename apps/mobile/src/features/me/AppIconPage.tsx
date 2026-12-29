@@ -10,17 +10,17 @@ import {
   type MadeIcon,
 } from "@dougbot/client/lib/app-icons";
 import { LinearGradient } from "expo-linear-gradient";
-import { type ReactNode, useMemo, useState } from "react";
+import { memo, type ReactNode, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Image, Platform, Pressable, StyleSheet, View } from "react-native";
 import { SvgXml } from "react-native-svg";
 import { svgDoBot } from "@/brand/bots";
-import { ICON_HEX, ICON_LOOKS, iconSvg } from "@/brand/doug-icons.js";
-import DougBot from "@/brand/dougbot-avatar.js";
+import { ICON_LOOKS } from "@/brand/doug-icons.js";
 import { Button, GroupedFooter, GroupedHeader, GroupedList, Icon, Text, useTheme, useToast } from "@/ui";
 import { useColors } from "../shared/hooks";
 import { tapHaptic } from "../shared/parts";
 import { APP_ICON_PICTURES, useAppIcon } from "./app-icon";
+import { cachedIconSvg, cachedSwatchOf } from "./app-icon-cache";
 import { type PhoneIcon, samePhoneIcon } from "./app-icon-names";
 import { Page } from "./parts";
 
@@ -31,14 +31,23 @@ const CORNER = 0.225;
  * A made icon as the home screen will show it: the Doug's icon drawn by the identity's code (brand/doug-icons.js),
  * the same drawing the build writes the icon's file from (scripts/made-icons.mjs).
  */
-function MadeIconPicture({ icon, size }: { icon: MadeIcon; size: number }) {
-  const xml = useMemo(() => iconSvg(icon), [icon]);
-  return (
-    <View style={{ width: size, height: size, borderRadius: Math.round(size * CORNER), overflow: "hidden" }}>
-      <SvgXml xml={xml} width={size} height={size} />
-    </View>
-  );
-}
+const MadeIconPicture = memo(
+  function MadeIconPicture({ icon, size }: { icon: MadeIcon; size: number }) {
+    const { ground, color, face, pose } = icon;
+    const xml = useMemo(() => cachedIconSvg({ ground, color, face, pose }), [ground, color, face, pose]);
+    return (
+      <View style={{ width: size, height: size, borderRadius: Math.round(size * CORNER), overflow: "hidden" }}>
+        <SvgXml xml={xml} width={size} height={size} />
+      </View>
+    );
+  },
+  (a, b) =>
+    a.size === b.size &&
+    a.icon.ground === b.icon.ground &&
+    a.icon.color === b.icon.color &&
+    a.icon.face === b.icon.face &&
+    a.icon.pose === b.icon.pose,
+);
 
 /** An icon's picture as the home screen shows it (a ready one in this appearance), rounded like one. */
 export function AppIconPicture({ icon, size = 32 }: { icon: PhoneIcon; size?: number }) {
@@ -60,7 +69,7 @@ export function useAppIconName(icon: PhoneIcon) {
 }
 
 /** The Doug's head with a face, as the picker's choice shows it: black with white eyes, like the shipped icon's. */
-function Face({ face, size }: { face: MadeIcon["face"]; size: number }) {
+const Face = memo(function Face({ face, size }: { face: MadeIcon["face"]; size: number }) {
   const xml = useMemo(
     () =>
       svgDoBot({
@@ -75,13 +84,7 @@ function Face({ face, size }: { face: MadeIcon["face"]; size: number }) {
     [face, size],
   );
   return <SvgXml xml={xml} width={size} height={size} />;
-}
-
-/** A color's swatch: its glass, light from above. */
-const swatchOf = (color: MadeIcon["color"]) => {
-  const hex = ICON_HEX[color];
-  return [DougBot.mix(hex, "#ffffff", 0.35), hex, DougBot.mix(hex, "#000000", 0.18)] as const;
-};
+});
 
 /**
  * App icon (ADR 0179; DougBot's own, docs/adr/doug-0010-doug-app-icons.md), pushed from You: the icon as the home
@@ -205,7 +208,7 @@ function AppIconMaker({ current, set }: { current: PhoneIcon; set: (icon: PhoneI
             const on = !ready && made.color === color;
             return (
               <Choice key={color} on={on} label={t(`appIcon.colors.${color}`)} onPress={() => make({ color })} slop={7}>
-                <LinearGradient colors={swatchOf(color)} style={[styles.color, { borderColor: c.line }]}>
+                <LinearGradient colors={cachedSwatchOf(color)} style={[styles.color, { borderColor: c.line }]}>
                   {on ? <Icon name="check" size={16} color="#0A0A0A" /> : null}
                 </LinearGradient>
               </Choice>
@@ -266,7 +269,7 @@ function AppIconMaker({ current, set }: { current: PhoneIcon; set: (icon: PhoneI
 }
 
 /** One choice among its group's: pressed, it gives a little. */
-function Choice({
+const Choice = memo(function Choice({
   on,
   label,
   onPress,
@@ -293,7 +296,7 @@ function Choice({
       {children}
     </Pressable>
   );
-}
+});
 
 const styles = StyleSheet.create({
   hero: { alignItems: "center", paddingTop: 14, paddingBottom: 16, gap: 2 },

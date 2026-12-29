@@ -36,20 +36,7 @@ export interface PiecePage {
 /** A note keeps room in the block's reply for the words that say which piece it is about (2000 in all). */
 const NOTE_CHARS = 1600;
 
-/**
- * A carousel's slides, a static post or a reel's beats on the whole screen: in the conversation they are a thumbnail
- * wide, too small to read and judge on a phone. Swiped sideways page by page, each with a field whose words go to the
- * agent as the person's answer to the block, naming the piece they are about.
- */
-export function PieceViewer({
-  visible,
-  title,
-  pages,
-  start,
-  agentName,
-  onClose,
-  onNote,
-}: {
+interface PieceViewerProps {
   visible: boolean;
   title: string;
   pages: PiecePage[];
@@ -58,7 +45,19 @@ export function PieceViewer({
   onClose: () => void;
   /** Sends the note to the agent; true once it went. Absent: the pieces are only read. */
   onNote?: (text: string) => Promise<boolean>;
-}) {
+}
+
+/**
+ * A carousel's slides, a static post or a reel's beats on the whole screen: in the conversation they are a thumbnail
+ * wide, too small to read and judge on a phone. Swiped sideways page by page, each with a field whose words go to the
+ * agent as the person's answer to the block, naming the piece they are about.
+ */
+export function PieceViewer(props: PieceViewerProps) {
+  if (!props.visible) return null;
+  return <PieceViewerModal {...props} />;
+}
+
+function PieceViewerModal({ title, pages, start, agentName, onClose, onNote }: PieceViewerProps) {
   const { t } = useTranslation();
   const c = useColors();
   const insets = useSafeAreaInsets();
@@ -72,12 +71,11 @@ export function PieceViewer({
   const [sentOn, setSentOn] = useState<number | null>(null);
 
   useEffect(() => {
-    if (!visible) return;
     setAt(start);
     setNote("");
     setEditing(false);
     setSentOn(null);
-  }, [visible, start]);
+  }, [start]);
 
   const face = width - SCREEN_X * 2;
   const page = pages[at] ?? pages[0];
@@ -95,7 +93,7 @@ export function PieceViewer({
 
   return (
     <Modal
-      visible={visible}
+      visible
       animationType="slide"
       presentationStyle="fullScreen"
       supportedOrientations={["portrait", "landscape"]}

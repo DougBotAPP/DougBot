@@ -42,17 +42,30 @@ export function MediaPreview({
   onClose: () => void;
   onSend: (files: OutgoingFile[], caption: string, asDocument: boolean) => void;
 }) {
+  if (!files) return null;
+  return <MediaPreviewModal files={files} onClose={onClose} onSend={onSend} />;
+}
+
+function MediaPreviewModal({
+  files,
+  onClose,
+  onSend,
+}: {
+  files: OutgoingFile[];
+  onClose: () => void;
+  onSend: (files: OutgoingFile[], caption: string, asDocument: boolean) => void;
+}) {
   const w = useWhatsAppWords();
   const { t, i18n } = useTranslation();
   const insets = useSafeAreaInsets();
   const { width, height } = usePane();
-  const [list, setList] = useState<OutgoingFile[]>([]);
+  const [list, setList] = useState<OutgoingFile[]>(files);
   const strip = useRef<ScrollViewInstance>(null);
   const [at, setAt] = useState(0);
   const [caption, setCaption] = useState("");
   const [asDocument, setAsDocument] = useState(false);
   useEffect(() => {
-    setList(files ?? []);
+    setList(files);
     setAt(0);
     setCaption("");
     setAsDocument(false);
@@ -87,7 +100,7 @@ export function MediaPreview({
   const stage = { width, height: Math.max(200, height - insets.top - insets.bottom - 240) };
   return (
     <Modal
-      visible={files !== null}
+      visible
       animationType="slide"
       presentationStyle="fullScreen"
       supportedOrientations={["portrait", "landscape"]}

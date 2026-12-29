@@ -1,11 +1,13 @@
 import { useApi, type VideoReview, type VideoReviewNote } from "@dougbot/client";
 import { Image } from "expo-image";
-import { type ComponentRef, useEffect, useMemo, useRef, useState } from "react";
+import { type ComponentRef, memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import {
   ActivityIndicator,
+  FlatList,
   type NativeScrollEvent,
   type NativeSyntheticEvent,
+  Platform,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -46,10 +48,9 @@ import {
   designZipFileName,
   designZipUrl,
   editable,
-  openOn,
   pinNumbers,
-  pinsOn,
 } from "./design-logic";
+import { buildDesignSlideIndex, isDesignSlideMounted } from "./design-window";
 import { useReviewDownload } from "./download";
 import { fraction, reviewOpen } from "./logic";
 import { ownSource, useReviewWords } from "./media";
@@ -68,6 +69,72 @@ import { SendNext } from "./SendWorkScreen";
 const GAP = 16;
 /** How much of the window's height a slide takes at most beside its notes. */
 const STAGE_TALL = 0.68;
+const THUMB_HEIGHT = 64;
+const THUMB_GAP = 8;
+const EMPTY_PAGES: readonly string[] = [];
+const EMPTY_MISSING: readonly number[] = [];
+const EMPTY_NOTES: readonly VideoReviewNote[] = [];
+
+/** One thumbnail cell in the horizontal strip, memoized so slide changes only re-render affected tiles. */
+const DesignThumb = memo(function DesignThumb({
+  n,
+  slideKey,
+  thumbUri,
+  label,
+  selected,
+  thumbGone,
+  waiting,
+  aspect,
+  onSelect,
+  onError,
+}: {
+  n: number;
+  slideKey: string;
+  thumbUri: string;
+  label: string;
+  selected: boolean;
+  thumbGone: boolean;
+  waiting: number;
+  aspect: number;
+  onSelect: (n: number) => void;
+  onError: (key: string) => void;
+}) {
+  const { colors: c } = useTheme();
+  return (
+    <Pressable
+      onPress={() => onSelect(n)}
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      accessibilityState={{ selected }}
+      style={[
+        styles.thumb,
+        { borderColor: selected ? c.green : c.line, aspectRatio: aspect, backgroundColor: c.sunken },
+      ]}
+    >
+      {thumbGone ? (
+        <View style={[StyleSheet.absoluteFill, styles.center]}>
+          <Icon name="image" size={16} color={c.faint} />
+        </View>
+      ) : (
+        <Image
+          source={ownSource(thumbUri, thumbUri)}
+          cachePolicy="memory-disk"
+          recyclingKey={thumbUri}
+          style={StyleSheet.absoluteFill}
+          contentFit="cover"
+          onError={() => onError(slideKey)}
+        />
+      )}
+      {waiting > 0 ? (
+        <View style={[styles.thumbCount, { backgroundColor: c.green }]}>
+          <Text variant="caption" style={[styles.pinText, { color: c.greenInk }]}>
+            {String(waiting)}
+          </Text>
+        </View>
+      ) : null}
+    </Pressable>
+  );
+});
 
 /** One note's pin: a teardrop whose point (bottom-left) sits on the spot. */
 function Pin({ n, sent, draft }: { n: number | null; sent?: boolean; draft?: boolean }) {
@@ -127,16 +194,24 @@ export function DesignReview({ review }: { review: VideoReview }) {
   }, [review.version]);
 
   const shown = designVersion(review, version);
-  const pages = shown?.pages ?? [];
-  const missingPages = shown?.missingPages ?? [];
+  const pages = shown?.pages ?? EMPTY_PAGES;
+  const missingPages = shown?.missingPages ?? EMPTY_MISSING;
   const live = pages.length === 0 && Boolean(shown?.source);
   const source = usePieceSource(review.id, version, live);
   const count = Math.max(1, pages.length || liveSlides);
   const open = reviewOpen(review, version);
   const notes = useMemo(() => designNotesOf(review.notes, version), [review.notes, version]);
   const numbers = useMemo(() => pinNumbers(notes), [notes]);
-  const pageUrl = (n: number, wPx?: number, v = version) =>
-    api.videoReviews?.pageUrl?.(orgId, review.id, v, n, wPx ? { w: wPx } : undefined) ?? "";
+  const { missingSet, pinsByPage, openByPage } = useMemo(
+    () => buildDesignSlideIndex(missingPages, notes),
+    [missingPages, notes],
+  );
+  const thumbPages = useMemo(() => pages.map((_, i) => i + 1), [pages]);
+  const pageUrl = useCallback(
+    (n: number, wPx?: number, v = version) =>
+      api.videoReviews?.pageUrl?.(orgId, review.id, v, n, wPx ? { w: wPx } : undefined) ?? "",
+    [api, orgId, review.id, version],
+  );
   const header = [review.client, w.version(version), w.status[review.status]].filter(Boolean).join(" · ");
   const height = width / aspect;
 
@@ -310,6 +385,22 @@ export function DesignReview({ review }: { review: VideoReview }) {
     if (live) piece.current?.send({ ed: "slide", slide: next });
     else pager.current?.scrollTo({ x: (next - 1) * width, animated });
   };
+  const goRef = useRef(go);
+  goRef.current = go;
+  const selectThumb = useCallback((n: number) => goRef.current(n), []);
+  const markThumbFailed = useCallback(
+    (key: string) => setFailedThumbs((prev) => (prev[key] ? prev : { ...prev, [key]: true })),
+    [],
+  );
+  const thumbWidth = THUMB_HEIGHT * aspect;
+  const getThumbLayout = useCallback(
+    (_: ArrayLike<number> | null | undefined, index: number) => ({
+      length: thumbWidth,
+      offset: (thumbWidth + THUMB_GAP) * index,
+      index,
+    }),
+    [thumbWidth],
+  );
   const onPaged = (e: NativeSyntheticEvent<NativeScrollEvent>) => {
     const n = Math.round(e.nativeEvent.contentOffset.x / width) + 1;
     if (n !== slide) {
@@ -324,7 +415,7 @@ export function DesignReview({ review }: { review: VideoReview }) {
   };
   const pinsHere = (page: number, h: number) => (
     <>
-      {pinsOn(notes, page).map((n: VideoReviewNote) => (
+      {(pinsByPage.get(page) ?? EMPTY_NOTES).map((n: VideoReviewNote) => (
         <View key={n.id} style={[styles.pinAt, { left: (n.x ?? 0) * width, top: (n.y ?? 0) * h }]} pointerEvents="none">
           <Pin n={numbers.get(n.id) ?? null} sent={n.sent} />
         </View>
@@ -412,9 +503,13 @@ export function DesignReview({ review }: { review: VideoReview }) {
           {pages.map((_, i) => {
             const n = i + 1;
             const key = `${version}:${n}`;
+            // Mount only the active slide and its immediate neighbors so large decks don't decode every slide into RAM.
+            if (!isDesignSlideMounted(n, slide)) {
+              return <View key={key} style={{ width, height, backgroundColor: c.sunken }} />;
+            }
             const uri = pageUrl(n, DESIGN_SCREEN_WIDTH);
             const state = designSlideState({
-              removed: missingPages.includes(n),
+              removed: missingSet.has(n),
               failed: Boolean(failedSlides[key]),
               loaded: Boolean(loadedSlides[key]),
             });
@@ -473,50 +568,35 @@ export function DesignReview({ review }: { review: VideoReview }) {
       )}
 
       {pages.length > 1 ? (
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.strip}>
-          {pages.map((_, i) => {
-            const n = i + 1;
+        <FlatList
+          data={thumbPages}
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          contentContainerStyle={styles.strip}
+          keyExtractor={(n) => `${version}:${n}`}
+          initialNumToRender={8}
+          maxToRenderPerBatch={6}
+          windowSize={5}
+          removeClippedSubviews={Platform.OS === "android"}
+          getItemLayout={getThumbLayout}
+          renderItem={({ item: n }) => {
             const key = `${version}:${n}`;
-            const thumbUri = pageUrl(n, DESIGN_THUMB_WIDTH);
-            const thumbGone = missingPages.includes(n) || Boolean(failedThumbs[key]);
-            const waiting = openOn(notes, n);
             return (
-              <Pressable
-                key={key}
-                onPress={() => go(n)}
-                accessibilityRole="button"
-                accessibilityLabel={d.slideShort(n)}
-                accessibilityState={{ selected: n === slide }}
-                style={[
-                  styles.thumb,
-                  { borderColor: n === slide ? c.green : c.line, aspectRatio: aspect, backgroundColor: c.sunken },
-                ]}
-              >
-                {thumbGone ? (
-                  <View style={[StyleSheet.absoluteFill, styles.center]}>
-                    <Icon name="image" size={16} color={c.faint} />
-                  </View>
-                ) : (
-                  <Image
-                    source={ownSource(thumbUri, thumbUri)}
-                    cachePolicy="memory-disk"
-                    recyclingKey={thumbUri}
-                    style={StyleSheet.absoluteFill}
-                    contentFit="cover"
-                    onError={() => setFailedThumbs((prev) => (prev[key] ? prev : { ...prev, [key]: true }))}
-                  />
-                )}
-                {waiting > 0 ? (
-                  <View style={[styles.thumbCount, { backgroundColor: c.green }]}>
-                    <Text variant="caption" style={[styles.pinText, { color: c.greenInk }]}>
-                      {String(waiting)}
-                    </Text>
-                  </View>
-                ) : null}
-              </Pressable>
+              <DesignThumb
+                n={n}
+                slideKey={key}
+                thumbUri={pageUrl(n, DESIGN_THUMB_WIDTH)}
+                label={d.slideShort(n)}
+                selected={n === slide}
+                thumbGone={missingSet.has(n) || Boolean(failedThumbs[key])}
+                waiting={openByPage.get(n) ?? 0}
+                aspect={aspect}
+                onSelect={selectThumb}
+                onError={markThumbFailed}
+              />
             );
-          })}
-        </ScrollView>
+          }}
+        />
       ) : null}
     </>
   );
