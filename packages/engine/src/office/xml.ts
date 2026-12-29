@@ -19,8 +19,11 @@ const CDATA_NODE = 4;
 /** The relationships namespace: `r:id`, `r:embed` and `r:link` are read in it (`relAttr`). */
 export const RELATIONSHIPS_NS = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
 
-const USED_PREFIX = /<\/?([A-Za-z_][\w.-]*):[A-Za-z_]|\s([A-Za-z_][\w.-]*):[A-Za-z_][\w.-]*\s*=/g;
-const DECLARED_PREFIX = /\sxmlns:([A-Za-z_][\w.-]*)\s*=/g;
+const UNBOUND_PREFIX_ERROR = /NamespaceError|unbound.*prefix|prefix is non-null/i;
+
+const isNameStart = (c: number) => (c >= 65 && c <= 90) || (c >= 97 && c <= 122) || c === 95;
+const isNameChar = (c: number) => isNameStart(c) || (c >= 48 && c <= 57) || c === 45 || c === 46;
+const isXmlSpace = (c: number) => c === 32 || c === 9 || c === 10 || c === 13;
 
 /**
  * The part with a declaration for every prefix it uses but never declares: such a part isn't namespace-well-formed
@@ -28,19 +31,43 @@ const DECLARED_PREFIX = /\sxmlns:([A-Za-z_][\w.-]*)\s*=/g;
  */
 function declarePrefixes(text: string): string {
   const declared = new Set<string>(["xml", "xmlns"]);
-  for (const m of text.matchAll(DECLARED_PREFIX)) declared.add(m[1] as string);
-  const missing = new Set<string>();
-  for (const m of text.matchAll(USED_PREFIX)) {
-    const prefix = (m[1] ?? m[2]) as string;
-    if (!declared.has(prefix)) missing.add(prefix);
+  const used = new Set<string>();
+  const len = text.length;
+  for (let colon = text.indexOf(":"); colon >= 0; colon = text.indexOf(":", colon + 1)) {
+    let start = colon;
+    while (start > 0 && isNameChar(text.charCodeAt(start - 1))) start--;
+    if (start === colon || !isNameStart(text.charCodeAt(start))) continue;
+    const prev = start > 0 ? text.charCodeAt(start - 1) : -1;
+    const after = colon + 1 < len ? text.charCodeAt(colon + 1) : -1;
+    if (!isNameStart(after)) continue;
+    if (isXmlSpace(prev) && colon - start === 5 && text.startsWith("xmlns", start)) {
+      let end = colon + 2;
+      while (end < len && isNameChar(text.charCodeAt(end))) end++;
+      let eqAt = end;
+      while (eqAt < len && isXmlSpace(text.charCodeAt(eqAt))) eqAt++;
+      if (text.charCodeAt(eqAt) === 61 /* = */) declared.add(text.slice(colon + 1, end));
+    } else if (prev === 60 /* < */ || (prev === 47 /* / */ && start >= 2 && text.charCodeAt(start - 2) === 60)) {
+      used.add(text.slice(start, colon));
+    } else if (isXmlSpace(prev)) {
+      let end = colon + 2;
+      while (end < len && isNameChar(text.charCodeAt(end))) end++;
+      let eqAt = end;
+      while (eqAt < len && isXmlSpace(text.charCodeAt(eqAt))) eqAt++;
+      if (text.charCodeAt(eqAt) === 61 /* = */) used.add(text.slice(start, colon));
+    }
   }
-  if (missing.size === 0) return text;
+  const missing: string[] = [];
+  for (const prefix of used) {
+    if (!declared.has(prefix)) missing.push(prefix);
+  }
+  if (missing.length === 0) return text;
   const root = /<[A-Za-z_][\w.:-]*/.exec(text);
   if (!root) return text;
   const at = root.index + root[0].length;
-  const declarations = [...missing]
-    .map((p) => ` xmlns:${p}="${p === "r" ? RELATIONSHIPS_NS : `urn:agentes:unbound:${p}`}"`)
-    .join("");
+  let declarations = "";
+  for (const p of missing) {
+    declarations += ` xmlns:${p}="${p === "r" ? RELATIONSHIPS_NS : `urn:agentes:unbound:${p}`}"`;
+  }
   return text.slice(0, at) + declarations + text.slice(at);
 }
 
@@ -65,18 +92,27 @@ export function parseXml(text: string, part: string): Element {
     throw officeUnreadable(`${part} declares a document type`);
   }
   if (tagCount(text) > MAX_XML_TAGS) throw officeUnreadable(`${part} is too large to read`);
-  let root: Element | null = null;
-  try {
-    const parser = new DOMParser({
+  const parse = (source: string) =>
+    new DOMParser({
       locator: false,
       onError: (level, message) => {
         if (level === "fatalError") throw new Error(message);
       },
-    });
-    const clean = text.charCodeAt(0) === 0xfeff ? text.slice(1) : text;
-    root = parser.parseFromString(declarePrefixes(clean), "text/xml").documentElement as Element | null;
-  } catch {
-    throw officeUnreadable(`${part} is not well-formed`);
+    }).parseFromString(source, "text/xml").documentElement as Element | null;
+  const clean = text.charCodeAt(0) === 0xfeff ? text.slice(1) : text;
+  let root: Element | null = null;
+  try {
+    root = parse(clean);
+  } catch (error) {
+    const msg = error instanceof Error ? error.message : String(error);
+    if (!UNBOUND_PREFIX_ERROR.test(msg)) throw officeUnreadable(`${part} is not well-formed`);
+    const fixed = declarePrefixes(clean);
+    if (fixed === clean) throw officeUnreadable(`${part} is not well-formed`);
+    try {
+      root = parse(fixed);
+    } catch {
+      throw officeUnreadable(`${part} is not well-formed`);
+    }
   }
   if (!root) throw officeUnreadable(`${part} is empty`);
   return root;

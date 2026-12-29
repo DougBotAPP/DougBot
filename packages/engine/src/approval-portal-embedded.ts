@@ -121,11 +121,23 @@ export interface EmbeddedPortalDeps {
   secret: string;
 }
 
+const PORTAL_UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/**
+ * Embedded portal interface extending `ApprovalPortal` with indexed single-row and per-client lookups so callers
+ * avoid full-org scans while external bridge adapters still fall back cleanly to `cards()` / `items()`.
+ */
+export interface EmbeddedApprovalPortal extends ApprovalPortal {
+  items(client?: string): Promise<PortalItem[]>;
+  cardById(id: string): Promise<PortalCard | null>;
+  itemById(client: string, id: string): Promise<PortalItem | null>;
+}
+
 /**
  * A portal in this server's own database. Idempotent by key like the bridge: the same send key answers the same job.
  * `notify` is enqueued as the `portal.notify` job, so every way a post reaches a client tells them once.
  */
-export function createEmbeddedApprovalPortal(deps: EmbeddedPortalDeps): ApprovalPortal {
+export function createEmbeddedApprovalPortal(deps: EmbeddedPortalDeps): EmbeddedApprovalPortal {
   const { db, blobs, publicUrl, orgId } = deps;
 
   const postsOf = async (orgId: string, client?: string) =>
@@ -532,40 +544,79 @@ export function createEmbeddedApprovalPortal(deps: EmbeddedPortalDeps): Approval
     return made;
   };
 
+  const cardsImpl: ApprovalPortal["cards"] = async (client) => {
+    const rows = client
+      ? await db
+          .select()
+          .from(portalCards)
+          .where(and(eq(portalCards.orgId, orgId), eq(portalCards.client, client)))
+          .orderBy(asc(portalCards.order))
+      : await db.select().from(portalCards).where(eq(portalCards.orgId, orgId)).orderBy(asc(portalCards.order));
+    const shelves = await shelvesOf(orgId);
+    return rows.map((card) => cardOf(card, shelves));
+  };
+
   return {
     state: async (): Promise<PortalState> => ({ stale: false, readAt: new Date().toISOString(), queued: 0 }),
 
-    items: async () => {
-      const posts = await postsOf(orgId);
-      const [files, notes] = await Promise.all([
-        filesOf(
-          orgId,
-          posts.map((p) => p.id),
-        ),
-        notesOf(
-          orgId,
-          posts.map((p) => p.id),
-        ),
-      ]);
-      return posts.map((post) =>
-        itemOf(
-          post,
-          files.filter((f) => f.postId === post.id),
-          notes.filter((n) => n.postId === post.id),
-        ),
-      );
+    items: async (client?: string) => {
+      const posts = await postsOf(orgId, client);
+      if (posts.length === 0) return [];
+      const postIds = posts.map((p) => p.id);
+      const [files, notes] = await Promise.all([filesOf(orgId, postIds), notesOf(orgId, postIds)]);
+      const filesByPost = new Map<string, (typeof portalPostFiles.$inferSelect)[]>();
+      for (const f of files) {
+        const list = filesByPost.get(f.postId);
+        if (list) list.push(f);
+        else filesByPost.set(f.postId, [f]);
+      }
+      const notesByPost = new Map<string, (typeof portalPostNotes.$inferSelect)[]>();
+      for (const n of notes) {
+        const list = notesByPost.get(n.postId);
+        if (list) list.push(n);
+        else notesByPost.set(n.postId, [n]);
+      }
+      return posts.map((post) => itemOf(post, filesByPost.get(post.id) ?? [], notesByPost.get(post.id) ?? []));
     },
 
-    cards: async (client) => {
-      const rows = client
-        ? await db
-            .select()
-            .from(portalCards)
-            .where(and(eq(portalCards.orgId, orgId), eq(portalCards.client, client)))
-            .orderBy(asc(portalCards.order))
-        : await db.select().from(portalCards).where(eq(portalCards.orgId, orgId)).orderBy(asc(portalCards.order));
-      const shelves = await shelvesOf(orgId);
-      return rows.map((card) => cardOf(card, shelves));
+    itemById: async (client: string, id: string) => {
+      if (!PORTAL_UUID.test(id)) return null;
+      const [post] = await db
+        .select()
+        .from(portalPosts)
+        .where(
+          and(
+            eq(portalPosts.orgId, orgId),
+            ...(client ? [eq(portalPosts.client, client)] : []),
+            eq(portalPosts.id, id),
+            notArchivedSql,
+          ),
+        )
+        .limit(1);
+      if (!post) return null;
+      const [files, notes] = await Promise.all([filesOf(orgId, [post.id]), notesOf(orgId, [post.id])]);
+      return itemOf(post, files, notes);
+    },
+
+    cards: cardsImpl,
+
+    async cardById(id: string) {
+      if (!PORTAL_UUID.test(id)) return null;
+      const [row] = await db
+        .select({ card: portalCards, listKind: portalLists.kind })
+        .from(portalCards)
+        .leftJoin(portalLists, eq(portalLists.id, portalCards.list))
+        .where(and(eq(portalCards.orgId, orgId), eq(portalCards.id, id)))
+        .limit(1);
+      if (!row) return null;
+      const shelves: Shelves = {
+        materials: row.listKind === "materials" && row.card.list ? new Set([row.card.list]) : new Set(),
+        finance: row.listKind === "finance" && row.card.list ? new Set([row.card.list]) : new Set(),
+      };
+      const view = cardOf(row.card, shelves);
+      // Honor `withoutFinance` wrappers (`{ ...portal, cards: filtered }`): `this.cards` differs from `cardsImpl`.
+      if (this.cards !== cardsImpl && view.finance) return null;
+      return view;
     },
 
     createCard: async (client, input) => {

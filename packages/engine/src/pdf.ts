@@ -79,9 +79,11 @@ interface Brand {
 }
 
 let brand: Brand | null | undefined;
+let brandFiles: Uint8Array[] | undefined;
 
 /** The brand fonts' files as they are, for drawing SVG pictures (ADR 0196 §8); the ones missing are left out. */
 export function brandFontFiles(): Uint8Array[] {
+  if (brandFiles !== undefined) return [...brandFiles];
   const out: Uint8Array[] = [];
   for (const file of ["Onest-Regular.ttf", "Onest-Bold.ttf", "MartianMono-Regular.ttf"]) {
     try {
@@ -90,7 +92,8 @@ export function brandFontFiles(): Uint8Array[] {
       // Not shipped here: resvg draws text with what it has.
     }
   }
-  return out;
+  brandFiles = out;
+  return [...brandFiles];
 }
 
 /** Onest Regular/Bold and Martian Mono, read once; null when the files aren't there (fallback: standard fonts). */
@@ -571,20 +574,24 @@ function renderPdf(
   return writePdf(c.pages, options.title ?? "Documento", [...used.values()]);
 }
 
+type PdfChunk = string | Uint8Array;
+type PdfObjectBody = PdfChunk | readonly PdfChunk[];
+
 /** Assembles the PDF file: catalog, pages, standard fonts, content streams, xref. */
 function writePdf(pages: string[][], title: string, images: { ref: string; image: PdfImage }[] = []): Uint8Array {
-  const objects: string[] = [];
-  const add = (body: string) => {
+  const objects: PdfObjectBody[] = [];
+  const add = (body: PdfObjectBody) => {
     objects.push(body);
     return objects.length;
   };
+  const addStr = (body: string) => add(body);
   const catalog = add("");
   const pagesId = add("");
   const fonts: Record<string, number> = active
     ? {
-        F1: embedFont(add, active.F1, usedGlyphs.F1),
-        F2: embedFont(add, active.F2, usedGlyphs.F2),
-        F3: embedFont(add, active.F3, usedGlyphs.F3),
+        F1: embedFont(addStr, active.F1, usedGlyphs.F1),
+        F2: embedFont(addStr, active.F2, usedGlyphs.F2),
+        F3: embedFont(addStr, active.F3, usedGlyphs.F3),
       }
     : {
         F1: add("<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>"),
@@ -596,7 +603,7 @@ function writePdf(pages: string[][], title: string, images: { ref: string; image
     .map(([k, id]) => `/${k} ${id} 0 R`)
     .join(" ");
   const imageStream = (dict: string, data: Uint8Array) =>
-    add(`<< ${dict} /Length ${data.byteLength} >>\nstream\n${bytesToLatin1(data)}\nendstream`);
+    add([`<< ${dict} /Length ${data.byteLength} >>\nstream\n`, data, "\nendstream"]);
   const xobjects = images.map(({ ref, image }) => {
     const mask = image.mask
       ? imageStream(
@@ -626,29 +633,51 @@ function writePdf(pages: string[][], title: string, images: { ref: string; image
   objects[pagesId - 1] =
     `<< /Type /Pages /Kids [${pageIds.map((id) => `${id} 0 R`).join(" ")}] /Count ${pageIds.length} >>`;
 
-  let out = "%PDF-1.4\n%âãÏÓ\n";
+  const chunks: Uint8Array[] = [];
+  let offset = 0;
+  const pushStr = (s: string) => {
+    const buf = Buffer.from(s, "latin1");
+    chunks.push(buf);
+    offset += buf.byteLength;
+  };
+  const pushChunk = (chunk: PdfChunk) => {
+    if (typeof chunk === "string") pushStr(chunk);
+    else {
+      chunks.push(chunk);
+      offset += chunk.byteLength;
+    }
+  };
+  pushStr("%PDF-1.4\n%âãÏÓ\n");
   const offsets: number[] = [];
-  objects.forEach((body, n) => {
-    offsets.push(latin1Length(out));
-    out += `${n + 1} 0 obj\n${body}\nendobj\n`;
-  });
-  const xref = latin1Length(out);
-  out += `xref\n0 ${objects.length + 1}\n0000000000 65535 f \n`;
-  for (const o of offsets) out += `${String(o).padStart(10, "0")} 00000 n \n`;
-  out += `trailer\n<< /Size ${objects.length + 1} /Root ${catalog} 0 R /Info ${info} 0 R >>\nstartxref\n${xref}\n%%EOF\n`;
-  const bytes = new Uint8Array(out.length);
-  for (let i = 0; i < out.length; i++) bytes[i] = out.charCodeAt(i) & 0xff;
+  for (let n = 0; n < objects.length; n++) {
+    offsets.push(offset);
+    pushStr(`${n + 1} 0 obj\n`);
+    const body = objects[n] as PdfObjectBody;
+    if (Array.isArray(body)) {
+      for (const part of body) pushChunk(part);
+    } else {
+      pushChunk(body as PdfChunk);
+    }
+    pushStr("\nendobj\n");
+  }
+  const xref = offset;
+  const tail: string[] = [`xref\n0 ${objects.length + 1}\n0000000000 65535 f \n`];
+  for (const o of offsets) tail.push(`${String(o).padStart(10, "0")} 00000 n \n`);
+  tail.push(
+    `trailer\n<< /Size ${objects.length + 1} /Root ${catalog} 0 R /Info ${info} 0 R >>\nstartxref\n${xref}\n%%EOF\n`,
+  );
+  pushStr(tail.join(""));
+  const bytes = new Uint8Array(offset);
+  let at = 0;
+  for (const chunk of chunks) {
+    bytes.set(chunk, at);
+    at += chunk.byteLength;
+  }
   return bytes;
 }
 
 /** Every char of the assembled file is one byte (WinAnsi), so length in bytes = length in chars. */
 const latin1Length = (s: string) => s.length;
-
-const bytesToLatin1 = (bytes: Uint8Array) => {
-  let out = "";
-  for (let i = 0; i < bytes.length; i += 8192) out += String.fromCharCode(...bytes.subarray(i, i + 8192));
-  return out;
-};
 
 /**
  * A TrueType font as a Type0 / CIDFontType2 with Identity-H (two-byte glyph
@@ -658,7 +687,9 @@ const bytesToLatin1 = (bytes: Uint8Array) => {
 export function embedFont(add: (body: string) => number, f: TrueTypeFont, used: Map<number, number>) {
   const scale = 1000 / f.unitsPerEm;
   const file = deflateSync(f.subset(used.keys()));
-  const fontFile = add(`<< /Length ${file.length} /Filter /FlateDecode >>\nstream\n${bytesToLatin1(file)}\nendstream`);
+  const fontFile = add(
+    `<< /Length ${file.length} /Filter /FlateDecode >>\nstream\n${Buffer.from(file.buffer, file.byteOffset, file.byteLength).toString("latin1")}\nendstream`,
+  );
   const descriptor = add(
     `<< /Type /FontDescriptor /FontName /${f.name} /Flags 32 /FontBBox [${f.bbox.map((v) => Math.round(v * scale)).join(" ")}] /ItalicAngle 0 /Ascent ${Math.round(f.ascent * scale)} /Descent ${Math.round(f.descent * scale)} /CapHeight ${Math.round(f.capHeight * scale)} /StemV 80 /FontFile2 ${fontFile} 0 R >>`,
   );

@@ -12,7 +12,7 @@ import {
 import { ConflictError } from "../errors";
 import { personLocale } from "../requester";
 import { LIVE_SNAPSHOT_TYPE, liveExcerpt } from "./preview";
-import { docOf, type LiveDocRow, loadStored } from "./store";
+import { docOf, type LiveDocMeta, type LiveDocRow, liveDocMeta, loadStored } from "./store";
 
 /**
  * Versions of a live file are checkpoints (ADR 0196 §7): the whole Yjs state as one blob
@@ -50,10 +50,16 @@ export interface CheckpointOptions {
    */
   force?: boolean;
   now?: Date;
+  /** Live in-memory document already held by this process; reused when its `seq` still matches `live_docs.head_seq`. */
+  hosted?: { doc: Y.Doc; seq: number; state?: Uint8Array };
 }
 
 /** The author of a version written without one: the last change's, else the file's last editor. */
-function authorFor(options: CheckpointOptions, row: LiveDocRow, a: typeof artifacts.$inferSelect) {
+function authorFor(
+  options: CheckpointOptions,
+  row: Pick<LiveDocMeta, "editedByType" | "editedById" | "editedRunId">,
+  a: Pick<typeof artifacts.$inferSelect, "updatedByType" | "updatedById">,
+) {
   if (options.author) {
     const runId = options.author.type === "agent" ? (options.runId ?? null) : null;
     return { author: options.author, runId };
@@ -83,30 +89,80 @@ export async function writeCheckpoint(
   options: CheckpointOptions = {},
 ): Promise<number | null> {
   const at = options.now ?? new Date();
-  for (let attempt = 0; ; attempt++) {
-    const stored = await loadStored(deps.db, orgId, fileId);
-    if (!stored) return null;
-    const { row } = stored;
-    if (!options.force && row.headSeq <= row.checkpointSeq) return null;
+  const readArtifact = async () => {
     const [a] = await deps.db
-      .select()
+      .select({
+        id: artifacts.id,
+        kind: artifacts.kind,
+        title: artifacts.title,
+        channelId: artifacts.channelId,
+        currentVersion: artifacts.currentVersion,
+        updatedByType: artifacts.updatedByType,
+        updatedById: artifacts.updatedById,
+      })
       .from(artifacts)
       .where(and(eq(artifacts.id, fileId), eq(artifacts.orgId, orgId), isNull(artifacts.deletedAt)));
-    if (!a || !isLiveArtifactKind(a.kind)) return null;
-    const doc = docOf(stored.state, stored.changes);
-    let body: Uint8Array;
-    let excerpt: string;
-    try {
-      body = Y.encodeStateAsUpdate(doc);
-      excerpt = liveExcerpt(doc);
-    } finally {
-      doc.destroy();
+    return a && isLiveArtifactKind(a.kind) ? a : null;
+  };
+  for (let attempt = 0; ; attempt++) {
+    let snap: {
+      row: LiveDocMeta;
+      seq: number;
+      body: Uint8Array;
+      excerpt: string;
+      a: NonNullable<Awaited<ReturnType<typeof readArtifact>>>;
+    } | null = null;
+    let cachedArtifact: Awaited<ReturnType<typeof readArtifact>> = null;
+    if (options.hosted) {
+      let dirty = false;
+      const onUpdate = () => {
+        dirty = true;
+      };
+      options.hosted.doc.on("update", onUpdate);
+      try {
+        const meta = await liveDocMeta(deps.db, orgId, fileId);
+        if (!meta) return null;
+        if (!options.force && meta.headSeq <= meta.checkpointSeq) return null;
+        cachedArtifact = await readArtifact();
+        if (!cachedArtifact) return null;
+        if (!dirty && meta.headSeq === options.hosted.seq) {
+          snap = {
+            row: meta,
+            seq: meta.headSeq,
+            body: options.hosted.state ?? Y.encodeStateAsUpdate(options.hosted.doc),
+            excerpt: liveExcerpt(options.hosted.doc),
+            a: cachedArtifact,
+          };
+        }
+      } finally {
+        options.hosted.doc.off("update", onUpdate);
+      }
     }
+    if (!snap) {
+      const stored = await loadStored(deps.db, orgId, fileId);
+      if (!stored) return null;
+      if (!options.force && stored.row.headSeq <= stored.row.checkpointSeq) return null;
+      const a = cachedArtifact ?? (await readArtifact());
+      if (!a) return null;
+      const doc = docOf(stored.state, stored.changes);
+      try {
+        snap = {
+          row: stored.row,
+          seq: stored.seq,
+          body: Y.encodeStateAsUpdate(doc),
+          excerpt: liveExcerpt(doc),
+          a,
+        };
+      } finally {
+        doc.destroy();
+      }
+    }
+    const { row, seq, body, excerpt, a } = snap;
     // What this version covers: changes up to the head it was read at (a later checkpoint never moves it back).
     const mark = (tx: Executor) =>
       tx
         .update(liveDocs)
-        .set({ checkpointAt: at, checkpointSeq: sql`greatest(${liveDocs.checkpointSeq}, ${stored.seq})` })
+        .set({ checkpointAt: at, checkpointSeq: sql`greatest(${liveDocs.checkpointSeq}, ${seq})` })
         .where(eq(liveDocs.artifactId, fileId))
         .then(() => undefined);
     const [latest] = await deps.db
@@ -119,12 +175,19 @@ export async function writeCheckpoint(
     }
     const { author, runId } = authorFor(options, row, a);
     try {
-      const { version } = await insertVersion(deps, actorOf(author, runId, a.channelId), orgId, a, {
-        stored: { body, contentType: LIVE_SNAPSHOT_TYPE },
-        excerpt,
-        note: options.note ?? null,
-        inTx: mark,
-      });
+      // `insertVersion` only reads `id`, `currentVersion` and `title` on `current` and writes the fresh `excerpt`.
+      const { version } = await insertVersion(
+        deps,
+        actorOf(author, runId, a.channelId),
+        orgId,
+        a as typeof artifacts.$inferSelect,
+        {
+          stored: { body, contentType: LIVE_SNAPSHOT_TYPE },
+          excerpt,
+          note: options.note ?? null,
+          inTx: mark,
+        },
+      );
       return version;
     } catch (error) {
       // Someone wrote a version meanwhile (`insertVersion`'s optimistic check): look again. Storage refusals go up.

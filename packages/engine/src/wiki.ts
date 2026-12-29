@@ -19,12 +19,13 @@ import type * as AppApi from "@dougbot/ui/app-api";
 import { plainLine } from "@dougbot/ui/markdown";
 import { getAgent } from "./agents";
 import { ARTIFACT_TRASH_DAYS } from "./artifacts";
-import { recordAudit } from "./audit";
+import { type AuditEntry, recordAudit, recordAuditBatch } from "./audit";
 import { actingFor } from "./audit-chain";
 import { caches } from "./cache";
 import { requireChannelAccess } from "./channels";
 import { memoryFocus } from "./context/memory-focus";
 import { redactForReview } from "./context/memory-review-prompt";
+import { memoryQueryOf } from "./context/second-brain";
 import { ConflictError, ForbiddenError, NotFoundError, ValidationError } from "./errors";
 import { publishOrgEvent } from "./events";
 import { cutText } from "./format";
@@ -1898,9 +1899,28 @@ export async function setWikiPagesAgents(
   agentIds: string[] | null,
 ) {
   const { db } = deps;
-  await requireAudienceChooser(db, userId, orgId);
+  const membership = await requireAudienceChooser(db, userId, orgId);
+  const isAdmin = can(membership, "administrator");
+  const canConfigure = can(membership, "configure");
+  // Project only metadata columns (skip `body` TOAST) so bulk updates over dozens of pages stay lightweight.
   const rows = await db
-    .select()
+    .select({
+      id: wikiPages.id,
+      slug: wikiPages.slug,
+      title: wikiPages.title,
+      folder: wikiPages.folder,
+      locked: wikiPages.locked,
+      restricted: wikiPages.restricted,
+      audienceRoleIds: wikiPages.audienceRoleIds,
+      audienceUserIds: wikiPages.audienceUserIds,
+      agentsLimited: wikiPages.agentsLimited,
+      audienceAgentIds: wikiPages.audienceAgentIds,
+      editorsLimited: wikiPages.editorsLimited,
+      editorRoleIds: wikiPages.editorRoleIds,
+      editorUserIds: wikiPages.editorUserIds,
+      agentEditorsLimited: wikiPages.agentEditorsLimited,
+      agentEditorIds: wikiPages.agentEditorIds,
+    })
     .from(wikiPages)
     .where(
       and(
@@ -1910,16 +1930,210 @@ export async function setWikiPagesAgents(
         visibleTo({ type: "person", userId }),
       ),
     );
-  let changed = 0;
-  const failed: { id: string; title: string; code: string }[] = [];
+  if (rows.length === 0) return { changed: 0, failed: [] as { id: string; title: string; code: string }[] };
+
+  // Collect all unique role, member, agent and folder keys once across the batch.
+  const allRoleIds = new Set<string>();
+  const allUserIds = new Set<string>();
+  const allAgentIds = new Set<string>();
+  const allFolderPaths = new Set<string>();
+  if (agentIds !== null) {
+    for (const id of agentIds) if (UUID.test(id)) allAgentIds.add(id);
+  }
   for (const row of rows) {
-    const people = row.restricted ? { roleIds: row.audienceRoleIds, userIds: row.audienceUserIds } : null;
-    try {
-      await setWikiPageAudience({ db }, userId, orgId, row.id, people, agentIds);
-      changed++;
-    } catch (e) {
-      failed.push({ id: row.id, title: row.title, code: (e as { code?: string }).code ?? "error" });
+    if (row.restricted) {
+      for (const r of row.audienceRoleIds) if (UUID.test(r)) allRoleIds.add(r);
+      for (const u of row.audienceUserIds) allUserIds.add(u);
     }
+    if (row.editorsLimited) {
+      for (const r of row.editorRoleIds) if (UUID.test(r)) allRoleIds.add(r);
+      for (const u of row.editorUserIds) allUserIds.add(u);
+    }
+    if (row.agentEditorsLimited) {
+      for (const a of row.agentEditorIds) if (UUID.test(a)) allAgentIds.add(a);
+    }
+    for (const path of folderChain(row.folder)) allFolderPaths.add(path);
+  }
+  const [userRoleRows, validRoleRows, validUserRows, validAgentRows, folderRules] = await Promise.all([
+    isAdmin
+      ? Promise.resolve([] as { roleId: string }[])
+      : db
+          .select({ roleId: organizationMemberRoles.roleId })
+          .from(organizationMemberRoles)
+          .where(and(eq(organizationMemberRoles.orgId, orgId), eq(organizationMemberRoles.userId, userId))),
+    allRoleIds.size > 0
+      ? db
+          .select({ id: orgRoles.id })
+          .from(orgRoles)
+          .where(and(eq(orgRoles.orgId, orgId), eq(orgRoles.kind, "custom"), inArray(orgRoles.id, [...allRoleIds])))
+      : Promise.resolve([] as { id: string }[]),
+    allUserIds.size > 0
+      ? db
+          .select({ id: organizationMembers.userId })
+          .from(organizationMembers)
+          .where(and(eq(organizationMembers.orgId, orgId), inArray(organizationMembers.userId, [...allUserIds])))
+      : Promise.resolve([] as { id: string }[]),
+    allAgentIds.size > 0
+      ? db
+          .select({ id: agents.id })
+          .from(agents)
+          .where(and(eq(agents.orgId, orgId), isNull(agents.archivedAt), inArray(agents.id, [...allAgentIds])))
+      : Promise.resolve([] as { id: string }[]),
+    allFolderPaths.size > 0
+      ? db
+          .select()
+          .from(wikiFolderAudiences)
+          .where(and(eq(wikiFolderAudiences.orgId, orgId), inArray(wikiFolderAudiences.folder, [...allFolderPaths])))
+      : Promise.resolve([] as FolderRule[]),
+  ]);
+  const userRoles = new Set(userRoleRows.map((r) => r.roleId));
+  const validRoles = new Set(validRoleRows.map((r) => r.id));
+  const validUsers = new Set(validUserRows.map((r) => r.id));
+  const validAgents = new Set(validAgentRows.map((r) => r.id));
+  const ruleRoleIds = new Set<string>();
+  for (const rule of folderRules) {
+    for (const r of rule.audienceRoleIds) ruleRoleIds.add(r);
+    for (const r of rule.editorRoleIds) ruleRoleIds.add(r);
+  }
+  const holdersByRole = new Map<string, Set<string>>();
+  if (ruleRoleIds.size > 0) {
+    const holderRows = await db
+      .select({ roleId: organizationMemberRoles.roleId, userId: organizationMemberRoles.userId })
+      .from(organizationMemberRoles)
+      .where(and(eq(organizationMemberRoles.orgId, orgId), inArray(organizationMemberRoles.roleId, [...ruleRoleIds])));
+    for (const r of holderRows) {
+      let set = holdersByRole.get(r.roleId);
+      if (!set) {
+        set = new Set();
+        holdersByRole.set(r.roleId, set);
+      }
+      set.add(r.userId);
+    }
+  }
+  const holdersOfRoles = (roleIds: string[]) => {
+    const out = new Set<string>();
+    for (const id of roleIds) {
+      const members = holdersByRole.get(id);
+      if (members) for (const u of members) out.add(u);
+    }
+    return out;
+  };
+  const includesChooser = (list: { roleIds: string[]; userIds: string[] }) =>
+    list.userIds.includes(userId) || list.roleIds.some((r) => userRoles.has(r));
+  const cleanRoleList = (list: string[]) => [...new Set(list)].filter((id) => validRoles.has(id));
+  const cleanUserList = (list: string[]) => [...new Set(list)].filter((id) => validUsers.has(id));
+  const cleanAgentList = (list: string[]) => [...new Set(list)].filter((id) => validAgents.has(id));
+  const nextAgentsLimited = agentIds !== null;
+  const nextAudienceAgentIds = nextAgentsLimited ? cleanAgentList(agentIds) : [];
+
+  const failed: { id: string; title: string; code: string }[] = [];
+  const writable: {
+    id: string;
+    slug: string;
+    cols: AudienceCols;
+    audienceFolder: string | null;
+  }[] = [];
+
+  for (const row of rows) {
+    if (row.locked && !canConfigure) {
+      failed.push({ id: row.id, title: row.title, code: "wiki.locked" });
+      continue;
+    }
+    if (
+      row.editorsLimited &&
+      !isAdmin &&
+      !includesChooser({ roleIds: row.editorRoleIds, userIds: row.editorUserIds })
+    ) {
+      failed.push({ id: row.id, title: row.title, code: "wiki.edit_limited" });
+      continue;
+    }
+    const people = row.restricted
+      ? { roleIds: cleanRoleList(row.audienceRoleIds), userIds: cleanUserList(row.audienceUserIds) }
+      : { roleIds: [], userIds: [] };
+    if (row.restricted && !isAdmin && !includesChooser(people)) {
+      failed.push({ id: row.id, title: row.title, code: "wiki.audience_excludes_you" });
+      continue;
+    }
+    const editors = row.editorsLimited
+      ? { roleIds: cleanRoleList(row.editorRoleIds), userIds: cleanUserList(row.editorUserIds) }
+      : { roleIds: [], userIds: [] };
+    if (row.editorsLimited && !isAdmin && !includesChooser(editors)) {
+      failed.push({ id: row.id, title: row.title, code: "wiki.editors_exclude_you" });
+      continue;
+    }
+    const cols: AudienceCols = {
+      restricted: row.restricted,
+      audienceRoleIds: people.roleIds,
+      audienceUserIds: people.userIds,
+      agentsLimited: nextAgentsLimited,
+      audienceAgentIds: nextAudienceAgentIds,
+      editorsLimited: row.editorsLimited,
+      editorRoleIds: editors.roleIds,
+      editorUserIds: editors.userIds,
+      agentEditorsLimited: row.agentEditorsLimited,
+      agentEditorIds: row.agentEditorsLimited ? cleanAgentList(row.agentEditorIds) : [],
+    };
+    const rule = closestRule(folderRules, row.folder);
+    if (rule) {
+      const held = {
+        audience: holdersOfRoles(rule.audienceRoleIds),
+        editors: holdersOfRoles(rule.editorRoleIds),
+      };
+      if (!sameAudience(clampTo(cols, rule, held), cols)) {
+        failed.push({ id: row.id, title: row.title, code: "wiki.audience_wider_than_folder" });
+        continue;
+      }
+    }
+    const audienceFolder = rule && sameAudience(cols, rule) ? rule.folder : null;
+    writable.push({ id: row.id, slug: row.slug, cols, audienceFolder });
+  }
+
+  let changed = 0;
+  if (writable.length > 0) {
+    // Group identical column payloads so bulk updates across pages in the same folder run as one UPDATE.
+    const groups = new Map<string, { cols: AudienceCols; audienceFolder: string | null; ids: string[] }>();
+    for (const item of writable) {
+      const key = JSON.stringify([item.cols, item.audienceFolder]);
+      let group = groups.get(key);
+      if (!group) {
+        group = { cols: item.cols, audienceFolder: item.audienceFolder, ids: [] };
+        groups.set(key, group);
+      }
+      group.ids.push(item.id);
+    }
+    const actor = actingFor(userId);
+    await db.transaction(async (tx) => {
+      const updatedIds = new Set<string>();
+      for (const group of groups.values()) {
+        const updated = await tx
+          .update(wikiPages)
+          .set({ ...group.cols, audienceFolder: group.audienceFolder })
+          .where(and(eq(wikiPages.orgId, orgId), isNull(wikiPages.deletedAt), inArray(wikiPages.id, group.ids)))
+          .returning({ id: wikiPages.id });
+        for (const u of updated) updatedIds.add(u.id);
+      }
+      const auditEntries: Omit<AuditEntry, "orgId">[] = [];
+      for (const item of writable) {
+        if (!updatedIds.has(item.id)) continue;
+        auditEntries.push({
+          ...actor,
+          action: isLimited(item.cols) ? "wiki.page_restricted" : "wiki.page_opened",
+          target: { type: "wiki_page", id: item.id },
+          details: {
+            slug: item.slug,
+            roleIds: item.cols.audienceRoleIds,
+            userIds: item.cols.audienceUserIds,
+            agentIds: item.cols.agentsLimited ? item.cols.audienceAgentIds : null,
+            editors: item.cols.editorsLimited
+              ? { roleIds: item.cols.editorRoleIds, userIds: item.cols.editorUserIds }
+              : null,
+            agentEditorIds: item.cols.agentEditorsLimited ? item.cols.agentEditorIds : null,
+          },
+        });
+      }
+      await recordAuditBatch(tx, orgId, auditEntries);
+      changed = updatedIds.size;
+    });
   }
   if (changed > 0) await announceMany(deps, orgId, "audience");
   return { changed, failed };
@@ -2665,9 +2879,11 @@ async function searchPages(
   const q = text.trim();
   if (!q) return [];
   if (deps.search) {
+    // Share the exact normalized query string with `retrieveForRun` (`memoryQueryOf`) so both hit `caches.queryVectors`.
+    const searchQuery = memoryQueryOf(q) || q.slice(0, 500);
     const hits = await searchVisible(deps.search, {
       orgId,
-      text: q.slice(0, 500),
+      text: searchQuery,
       visibleChannelIds: [],
       kinds: ["wiki"],
       limit,

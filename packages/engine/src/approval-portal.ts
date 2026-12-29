@@ -106,6 +106,38 @@ const COLUMN_OF: Record<PortalStatus, PortalColumn> = {
 
 export const portalColumnOf = (item: Pick<PortalItem, "status">): PortalColumn => COLUMN_OF[item.status];
 
+/** Optional targeted lookups supported by the embedded portal; external adapters fall back to `cards()` / `items()`. */
+type TargetedPortal = {
+  items(client?: string): Promise<PortalItem[]>;
+  cardById?(id: string): Promise<PortalCard | null>;
+  itemById?(client: string, id: string): Promise<PortalItem | null>;
+};
+
+async function portalCardById(
+  portal: Pick<ApprovalPortal, "cards">,
+  id: string,
+  client?: string,
+): Promise<PortalCard | null> {
+  const targeted = portal as Partial<TargetedPortal> & Pick<ApprovalPortal, "cards">;
+  if (typeof targeted.cardById === "function") return targeted.cardById(id);
+  return (await portal.cards(client)).find((c) => c.id === id) ?? null;
+}
+
+async function portalItemsForClient(portal: Pick<ApprovalPortal, "items">, client: string): Promise<PortalItem[]> {
+  const list = await (portal.items as (client?: string) => Promise<PortalItem[]>)(client);
+  return list.every((item) => item.client === client) ? list : list.filter((item) => item.client === client);
+}
+
+async function portalItemById(
+  portal: Pick<ApprovalPortal, "items">,
+  client: string,
+  id: string,
+): Promise<PortalItem | null> {
+  const targeted = portal as Partial<TargetedPortal> & Pick<ApprovalPortal, "items">;
+  if (typeof targeted.itemById === "function") return targeted.itemById(client, id);
+  return (await portalItemsForClient(portal, client)).find((item) => item.id === id) ?? null;
+}
+
 /**
  * Posts the client approved that nobody released yet, across every client, the longest waiting first: what waits for
  * a person of the team to schedule it by hand (ADR 9001, addendum 2026-11-17). Home shows them under "Waiting on you".
@@ -282,9 +314,8 @@ export async function portalBoard(
   reviewsOf: ReviewsOf = async () => new Map(),
   workflowsOf: WorkflowsOf = noWorkflows,
 ): Promise<PortalBoard> {
-  const [items, cards] = await Promise.all([portal.items(), portal.cards(client)]);
+  const [clientItems, cards] = await Promise.all([portalItemsForClient(portal, client), portal.cards(client)]);
   const [reviews, workflows] = await Promise.all([reviewsOf(cards), workflowsOf(cards)]);
-  const clientItems = items.filter((item) => item.client === client);
   const itemById = new Map(clientItems.map((item) => [item.id, item]));
   const overriddenItems = new Set<string>();
   const board: PortalBoard = {
@@ -396,7 +427,7 @@ export async function portalAuthorOf(db: Database, orgId: string, artifactIds: r
       schema.agents,
       and(
         eq(schema.agents.orgId, orgId),
-        sql`${schema.agents.id}::text = ${schema.artifacts.createdById}`,
+        sql`${schema.agents.id} = case when ${schema.artifacts.createdById} ~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$' then ${schema.artifacts.createdById}::uuid end`,
         isNull(schema.agents.archivedAt),
       ),
     )
@@ -433,15 +464,22 @@ export async function sendForApproval(
     throw new ValidationError("A reel is one video. Its cover goes as the cover, not as a second file");
   }
   // Every file is checked before the first goes up: a file the caller can't open or one over the size cap stops the
-  // send with nothing uploaded.
-  const files: PortalReadFile[] = [];
-  for (const id of input.artifactIds) files.push(await read(id));
+  // send with nothing uploaded. Reads run in parallel while preserving exact validation error precedence.
+  const coverPromise = input.coverArtifactId
+    ? read(input.coverArtifactId).then(
+        (file) => ({ ok: true as const, file }),
+        (error: unknown) => ({ ok: false as const, error }),
+      )
+    : null;
+  const files = await Promise.all(input.artifactIds.map((id) => read(id)));
   if (input.type === "reel" && !isPortalVideoName(files[0]?.name ?? "")) {
     throw new ValidationError(
       "A reel needs a video file (.mp4, .mov, .m4v, .webm or .mkv). Send its cover in cover_artifact_id, not as the reel file",
     );
   }
-  const cover = input.coverArtifactId ? await read(input.coverArtifactId) : null;
+  const coverOutcome = coverPromise ? await coverPromise : null;
+  if (coverOutcome && !coverOutcome.ok) throw coverOutcome.error;
+  const cover = coverOutcome ? coverOutcome.file : null;
   for (const file of cover ? [...files, cover] : files) {
     if (portalFileSize(file) === 0) throw new ValidationError(`"${file.name}" is empty`);
     if (portalFileSize(file) > PORTAL_FILE_BYTES) throw new ValidationError(`"${file.name}" is too large to send`);
@@ -451,8 +489,7 @@ export async function sendForApproval(
   let caption = input.caption?.trim() || undefined;
   let cardBeforeItem: string | null = null;
   if (input.card) {
-    const cards = await portal.cards(input.client).catch(() => []);
-    const before = cards.find((c) => c.id === input.card);
+    const before = await portalCardById(portal, input.card, input.client).catch(() => null);
     cardBeforeItem = before?.item ?? null;
     if (!caption) caption = before?.caption.trim() || undefined;
   }
@@ -478,8 +515,7 @@ export async function sendForApproval(
     let createdItem = error instanceof ApprovalPortalError ? error.item : null;
     const createdLink = error instanceof ApprovalPortalError ? error.link : null;
     if (!createdItem && input.card && !cardBeforeItem) {
-      const afterCards = await portal.cards(input.client).catch(() => []);
-      createdItem = afterCards.find((c) => c.id === input.card)?.item ?? null;
+      createdItem = (await portalCardById(portal, input.card, input.client).catch(() => null))?.item ?? null;
     }
     if (createdItem) {
       await unlinkCardIfConsumed(portal, input.client, input.card, createdItem, input.by);
@@ -569,7 +605,7 @@ async function keepSentFiles(
   sent: { id: string; name: string }[],
   by?: string,
 ) {
-  const card = (await portal.cards(client)).find((c) => c.id === cardId);
+  const card = await portalCardById(portal, cardId, client);
   if (!card) return;
   const files = [...sent, ...card.files.filter((f) => !sent.some((s) => s.id === f.id))];
   if (files.some((f, i) => card.files[i]?.id !== f.id)) await portal.updateCard(card.id, { files }, by);
@@ -603,7 +639,7 @@ export async function sendNewVersion(
   if (input.artifactIds.length > PORTAL_SEND_FILES) {
     throw new ValidationError(`A version takes at most ${PORTAL_SEND_FILES} files`);
   }
-  const post = (await portal.items()).find((item) => item.client === input.client && item.id === input.item);
+  const post = await portalItemById(portal, input.client, input.item);
   if (!post) throw new ValidationError(`No post ${input.item} of ${input.client} at the portal`);
   if (post.status === "adjusted" && !input.replace) {
     throw new ValidationError("This post's new version is already with the client: nothing to send again");
@@ -618,8 +654,7 @@ export async function sendNewVersion(
   if (post.type === "reel" && input.artifactIds.length !== 1) {
     throw new ValidationError("A reel's new version is one video");
   }
-  const files: PortalReadFile[] = [];
-  for (const id of input.artifactIds) files.push(await read(id));
+  const files = await Promise.all(input.artifactIds.map((id) => read(id)));
   for (const file of files) {
     if (portalFileSize(file) > PORTAL_FILE_BYTES) throw new ValidationError(`"${file.name}" is too large to send`);
   }
@@ -674,7 +709,7 @@ const APPROVAL_CHANNEL_LABEL: Record<PortalApprovalChannel, string> = {
  * set for "after approve" runs). The card it came from says who approved it and why.
  */
 export async function approveForClient(portal: ApprovalPortal, input: ApproveForClient): Promise<PortalItem> {
-  const post = (await portal.items()).find((item) => item.client === input.client && item.id === input.item);
+  const post = await portalItemById(portal, input.client, input.item);
   if (!post) throw new ValidationError(`No post ${input.item} of ${input.client} at the portal`);
   if (portalColumnOf(post) !== "approval") {
     throw new ValidationError(
@@ -961,17 +996,32 @@ const cardLine = (card: BoardCard) => {
 async function readPortalCard(portal: ApprovalPortal, ctx: ToolContext, ref: string): Promise<ToolOutput> {
   const clean = ref.trim();
   if (!clean) throw new ValidationError("give a portal card id or portal item id in `card`");
-  const [cards, items] = await Promise.all([
-    portal.cards().catch(() => [] as PortalCard[]),
-    portal.items().catch(() => [] as PortalItem[]),
-  ]);
-  const live = cards.find((c) => !c.finance && (c.id === clean || c.item === clean)) ?? null;
-  const archived = !live && ctx.db ? await findArchivedPortalCard(ctx.db as Database, ctx.orgId, clean) : null;
-  const card = live ?? archived?.card ?? null;
-  const itemId = card?.item ?? (items.some((i) => i.id === clean) ? clean : null);
-  const item = itemId
-    ? (items.find((i) => i.id === itemId && (!card?.client || i.client === card.client)) ?? null)
-    : null;
+  const targeted = portal as Partial<TargetedPortal> & ApprovalPortal;
+  let live: PortalCard | null = null;
+  let archived: Awaited<ReturnType<typeof findArchivedPortalCard>> = null;
+  let card: PortalCard | null = null;
+  let itemId: string | null = null;
+  let item: PortalItem | null = null;
+  if (typeof targeted.cardById === "function") {
+    const found = await targeted.cardById(clean).catch(() => null);
+    if (found && !found.finance) {
+      live = found;
+      card = found;
+      itemId = found.item;
+      if (itemId) item = await portalItemById(portal, found.client, itemId).catch(() => null);
+    }
+  }
+  if (!live) {
+    const [cards, items] = await Promise.all([
+      portal.cards().catch(() => [] as PortalCard[]),
+      portal.items().catch(() => [] as PortalItem[]),
+    ]);
+    live = cards.find((c) => !c.finance && (c.id === clean || c.item === clean)) ?? null;
+    archived = !live && ctx.db ? await findArchivedPortalCard(ctx.db as Database, ctx.orgId, clean) : null;
+    card = live ?? archived?.card ?? null;
+    itemId = card?.item ?? (items.some((i) => i.id === clean) ? clean : null);
+    item = itemId ? (items.find((i) => i.id === itemId && (!card?.client || i.client === card.client)) ?? null) : null;
+  }
   const extra = ctx.db
     ? await collectPortalCardAttachments(ctx.db as Database, ctx.orgId, {
         card,
@@ -1357,21 +1407,30 @@ async function withAddedFiles(
 ): Promise<PortalCard["files"]> {
   const have = new Set(current.map((f) => f.id));
   const fresh = [...new Set(ids)].filter((id) => !have.has(id));
-  const added: PortalCard["files"] = [];
   const EXT = /\.[a-z0-9]{2,5}$/i;
-  for (const id of fresh) {
-    const file = await storedFileOfArtifact(deps.artifacts, actorOf(ctx), ctx.orgId, id).catch(() => null);
+  const validUuidIds = fresh.filter((id) => UUID.test(id));
+  const [resolved, titleRows] = await Promise.all([
+    Promise.all(
+      fresh.map(async (id) => ({
+        id,
+        file: await storedFileOfArtifact(deps.artifacts, actorOf(ctx), ctx.orgId, id).catch(() => null),
+      })),
+    ),
+    ctx.db && validUuidIds.length > 0
+      ? (ctx.db as Database)
+          .select({ id: schema.artifacts.id, title: schema.artifacts.title })
+          .from(schema.artifacts)
+          .where(and(eq(schema.artifacts.orgId, ctx.orgId), inArray(schema.artifacts.id, validUuidIds)))
+      : Promise.resolve([]),
+  ]);
+  const titles = new Map(titleRows.map((row) => [row.id, row.title]));
+  const added: PortalCard["files"] = [];
+  for (const { id, file } of resolved) {
     if (!file)
       throw new ValidationError(
         `no file ${id} you can see from here: add_files takes files of this conversation or the Drive`,
       );
-    const [row] = ctx.db
-      ? await (ctx.db as Database)
-          .select({ title: schema.artifacts.title })
-          .from(schema.artifacts)
-          .where(and(eq(schema.artifacts.orgId, ctx.orgId), eq(schema.artifacts.id, id)))
-      : [];
-    const title = row?.title.trim() ?? "";
+    const title = titles.get(id)?.trim() ?? "";
     const ext = file.name.match(EXT)?.[0] ?? "";
     added.push({ id, name: title ? (EXT.test(title) || !ext ? title : `${title}${ext}`) : file.name });
   }
@@ -1526,6 +1585,7 @@ function cardTool(deps: PortalToolDeps, portal: ApprovalPortal): ToolDefinition 
           .toLowerCase();
         const writes = input.action === "create" || input.description !== undefined || Boolean(from);
         let carried = 0;
+        let fetchedCard: PortalCard | null | undefined;
         if (writes && input.action !== "delete") {
           const given = str(input.description).trim();
           const db = ctx.db as Database;
@@ -1549,7 +1609,8 @@ function cardTool(deps: PortalToolDeps, portal: ApprovalPortal): ToolDefinition 
           if (made.block) {
             const { block } = made;
             carried = block.text.length;
-            const before = cardId ? (await portal.cards()).find((c) => c.id === cardId) : undefined;
+            const before = cardId ? await portalCardById(portal, cardId) : null;
+            fetchedCard = before;
             // Similar wording is no reason to erase a briefing. Only replace an exact, unmarked copy.
             const previous = before?.description.trim() ?? "";
             fields.description = describedByBlock(
@@ -1597,7 +1658,7 @@ function cardTool(deps: PortalToolDeps, portal: ApprovalPortal): ToolDefinition 
           ? (input.upsert_checklist as { text: string; done: boolean }[])
           : [];
         const reads = moving || addFiles.length > 0 || upserts.length > 0;
-        const current = reads ? (await portal.cards()).find((c) => c.id === cardId) : undefined;
+        const current = reads ? (fetchedCard !== undefined ? fetchedCard : await portalCardById(portal, cardId)) : null;
         if (reads && !current) throw new ValidationError("no such card");
         if (current && addFiles.length > 0) fields.files = await withAddedFiles(deps, ctx, current.files, addFiles);
         if (current && upserts.length > 0) {
@@ -1641,7 +1702,7 @@ async function orderIn(
   cardId: string,
   position: number | undefined,
 ): Promise<number> {
-  const others = (await portal.cards())
+  const others = (await portal.cards(client))
     .filter((c) => c.client === client && c.list === list && c.id !== cardId)
     .sort((a, b) => a.order - b.order);
   const at = position === undefined ? others.length : Math.max(0, Math.min(position - 1, others.length));
@@ -1656,8 +1717,10 @@ export async function alreadyWithClient(
   portal: Pick<ApprovalPortal, "items" | "cards">,
   send: { client: string; card: string; type: string; title: string },
 ): Promise<{ item: PortalItem; why: string } | null> {
-  const items = (await portal.items()).filter((i) => i.client === send.client);
-  const card = send.card ? (await portal.cards(send.client)).find((c) => c.id === send.card) : undefined;
+  const [items, card] = await Promise.all([
+    portalItemsForClient(portal, send.client),
+    send.card ? portalCardById(portal, send.card, send.client) : Promise.resolve(null),
+  ]);
   const tied = card?.item ? items.find((i) => i.id === card.item) : undefined;
   if (tied) return { item: tied, why: "the post of this card" };
   const named = (send.title || card?.title || "").trim().toLowerCase();
@@ -1685,16 +1748,29 @@ const pieceOf = (
 export const MANUAL_UPLOAD_REFUSAL =
   "Not sent: uploading to the client approval portal is always manual. Approving in Review or starting a task saves deliverables on the Gestão card and never uploads to the client automatically. Wait for a person to click the card button or explicitly ask in chat.";
 
-function sendTool(deps: PortalToolDeps, portal: ApprovalPortal, opts: { sensitive?: boolean } = {}): ToolDefinition {
+function sendTool(deps: PortalToolDeps, portal: ApprovalPortal): ToolDefinition {
   return {
     name: SEND_FOR_APPROVAL_TOOL,
     description:
       'Send a post to the client\'s approval at the approval portal. Uploading to the client is always manual: use it only when a person of the team asks you in the chat to upload it for the client\'s approval ("sobe para aprovação do cliente", "send it for client approval"), never on your own judgment, never because a piece was approved in Review or a task started (an approved piece is saved on its Gestão card, and a person uploads it). Only what the team already approved in Review goes up: every file an agent made must be the approved version of a review (`send_for_review` first, then wait for "Aprovado"), and anything else is refused. A file a person of the team uploaded (an edit made by a human editor) is the work of the team itself: when a person asks for it in the chat it goes up as it is, with its own id, never a copy, a re-encode or a review first. `artifact_ids` are uploaded files of this conversation or the Drive (a file on your computer goes to the Drive first, with `upload_file`). A reel is one video, and its cover goes in `cover_artifact_id`; a carousel takes its images in order. If the piece is already at the portal waiting on the client (same card, or the same approved review), this send puts the files there as a new version of that post instead of a second post; a post the client already approved, or one scheduled or published, is never changed, and the send says so. Nothing is required beyond the client, the type and the files: a missing title, caption or cover is listed back as missing and can be completed later. With `card`, the card\'s caption goes up when you give none, and the card\'s task moves to `in_review` automatically (do not change its status by hand). The send goes on by itself after this answers; the answer carries the post\'s link.',
     scope: "",
     external: true,
-    // A person's own ask in the chat lets it run; anything else opens a card, whatever the agent's approvals
+    // Always sensitive so its wire schema stays stable across turns; a person's explicit upload request in chat lifts
+    // the card at invoke time via `standingRule`, while any non-explicit call opens a card even at "never"
     // (`ASKING_TOOLS` in the gateway, docs/adr/doug-0162-manual-client-approval-upload.md).
-    ...(opts.sensitive !== undefined ? { sensitive: opts.sensitive } : {}),
+    sensitive: true,
+    standingRule: async (_input, ctx) => {
+      if (!ctx.db || !ctx.triggerMessageId) return null;
+      const [[agent], auth] = await Promise.all([
+        (ctx.db as Database)
+          .select({ approvalsLevel: schema.agents.approvalsLevel })
+          .from(schema.agents)
+          .where(and(eq(schema.agents.id, ctx.agentId), eq(schema.agents.orgId, ctx.orgId))),
+        sendAuthorizationForRun(ctx.db as Database, ctx.orgId, ctx).catch(() => null),
+      ]);
+      if (agent?.approvalsLevel === "always") return null;
+      return auth?.explicitRequest ? "the person's own request in chat" : null;
+    },
     inputSchema: {
       type: "object",
       properties: {
@@ -1872,9 +1948,7 @@ function versionTool(deps: PortalToolDeps, portal: ApprovalPortal): ToolDefiniti
     async execute(input, ctx) {
       try {
         // The team's own replacement passes what a first send passes (doug-0019); a change the client asked doesn't.
-        const post = input.replace
-          ? (await portal.items()).find((i) => i.client === str(input.client) && i.id === str(input.item))
-          : undefined;
+        const post = input.replace ? await portalItemById(portal, str(input.client), str(input.item)) : null;
         const replace = Boolean(post) && portalColumnOf(post as PortalItem) === "approval";
         if (replace) {
           const gate = await reviewGate(ctx.db as Database, ctx.orgId, {
@@ -1967,7 +2041,7 @@ function editPostTool(deps: PortalToolDeps, portal: ApprovalPortal): ToolDefinit
         if (!coverId && Object.keys(words).length === 0) {
           throw new ValidationError("Nothing to change: give a caption, a title or a cover");
         }
-        const post = (await portal.items()).find((i) => i.client === client && i.id === item);
+        const post = await portalItemById(portal, client, item);
         if (!post) throw new ValidationError(`No post ${item} of ${client} at the portal`);
         if (!["approval", "adjusting"].includes(portalColumnOf(post)) || post.released) {
           throw new ValidationError(`The client already decided on this post (${post.status}): a person changes it`);
@@ -2074,7 +2148,7 @@ function deletePostTool(portal: ApprovalPortal): ToolDefinition {
       try {
         const client = str(input.client);
         const item = str(input.item);
-        const post = (await portal.items()).find((i) => i.client === client && i.id === item);
+        const post = await portalItemById(portal, client, item);
         if (!post) throw new ValidationError(`No post ${item} of ${client} at the portal`);
         if (post.released || post.status === "scheduled" || post.status === "published") {
           throw new ValidationError(
@@ -2536,16 +2610,11 @@ export function createPortalToolSource(deps: PortalToolDeps): ToolSource {
       // sends to a client stay with runs a person is behind.
       const reads = [boardTool(portal), workTool(portal)];
       if (ctx.background) return [...reads, cardTool(deps, portal), planTool(portal)].map(whileOn);
-      // An upload to the client's approval runs on a person's own ask in the chat, else it opens a card
-      // (docs/adr/doug-0162-manual-client-approval-upload.md).
-      const auth = ctx.triggerMessageId
-        ? await sendAuthorizationForRun(ctx.db as Database, ctx.orgId, ctx).catch(() => null)
-        : null;
       return [
         ...reads,
         cardTool(deps, portal),
         planTool(portal),
-        sendTool(deps, portal, { sensitive: !auth?.explicitRequest }),
+        sendTool(deps, portal),
         versionTool(deps, portal),
         editPostTool(deps, portal),
         deletePostTool(portal),

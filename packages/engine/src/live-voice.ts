@@ -393,28 +393,99 @@ export async function liveVoiceView(deps: LiveVoiceDeps, userId: string, orgId: 
   const membership = await getMembership(deps.db, userId, orgId);
   if (!membership) throw new ForbiddenError();
   const editable = can(membership, "configure");
-  const [row] = await deps.db
-    .select({ hint: liveVoiceKeys.keyHint })
-    .from(liveVoiceKeys)
-    .where(eq(liveVoiceKeys.orgId, orgId));
-  const [settings] = await deps.db
-    .select({ notes: schema.organizationSettings.liveCallNotes })
-    .from(schema.organizationSettings)
-    .where(eq(schema.organizationSettings.orgId, orgId));
-  const engine = await liveVoiceEngineOf(deps, orgId);
-  const shared = row ? null : await sharedKeyOf(deps);
-  const house = await houseHere(deps);
-  const gptLive = await gptLiveView(deps, orgId, Boolean(row || shared));
-  const gemini = deps.gemini ? { paidBy: await geminiKeySource(deps, orgId) } : null;
+  // Round 1: all workspace DB reads + shared OpenAI key in one parallel batch.
+  const [keyRows, settingsRows, geminiRows, spentThisMonth, sharedRaw] = await Promise.all([
+    deps.db.select({ hint: liveVoiceKeys.keyHint }).from(liveVoiceKeys).where(eq(liveVoiceKeys.orgId, orgId)),
+    deps.db
+      .select({
+        notes: schema.organizationSettings.liveCallNotes,
+        engine: schema.organizationSettings.liveVoiceEngine,
+        monthly: schema.organizationSettings.liveVoiceMonthlyCredits,
+        defaultCredentialId: schema.organizationSettings.defaultCredentialId,
+        defaultCredentialIds: schema.organizationSettings.defaultCredentialIds,
+      })
+      .from(schema.organizationSettings)
+      .where(eq(schema.organizationSettings.orgId, orgId)),
+    deps.gemini
+      ? deps.db
+          .select({
+            id: schema.providerCredentials.id,
+            provider: schema.providerCredentials.provider,
+            revokedAt: schema.providerCredentials.revokedAt,
+          })
+          .from(schema.providerCredentials)
+          .where(and(eq(schema.providerCredentials.orgId, orgId), eq(schema.providerCredentials.provider, "gemini")))
+          .orderBy(asc(schema.providerCredentials.createdAt))
+      : Promise.resolve([]),
+    deps.house ? houseSpentThisMonth(deps, orgId) : Promise.resolve(0),
+    sharedKeyOf(deps),
+  ]);
+  const row = keyRows[0];
+  const settings = settingsRows[0];
+  const shared = row ? null : sharedRaw;
+  const ownGptKey = Boolean(row || shared);
+  const chosenEngine: LiveVoiceEngine | null =
+    settings?.engine === "house" || settings?.engine === "gpt-live" || settings?.engine === "gemini"
+      ? settings.engine
+      : null;
+  const geminiDefaults = {
+    legacy: settings?.defaultCredentialId ?? null,
+    perProvider: (settings?.defaultCredentialIds ?? {}) as Partial<Record<string, string>>,
+  };
+  const geminiKnown: GeminiView["paidBy"] | null = !deps.gemini
+    ? null
+    : providerKeyOf(geminiRows, geminiDefaults, "gemini")
+      ? "own"
+      : deps.gemini.apiKey
+        ? "platform"
+        : deps.gemini.relay
+          ? null
+          : "none";
+  // Round 2: all external wallet / relay HTTP checks in one parallel batch (zero duplicate calls).
+  const [houseInfo, gptLive, geminiPaidBy] = await Promise.all([
+    houseHere(deps).then(async (house): Promise<HouseVoiceView | null> => {
+      if (!house) return null;
+      const [perMinute, wallet] = await Promise.all([
+        housePerMinute(deps),
+        house.media.balance(orgId).catch(() => null),
+      ]);
+      return {
+        perMinute,
+        balance: wallet?.balance ?? null,
+        monthlyCredits: settings?.monthly ?? null,
+        spentThisMonth,
+      };
+    }),
+    gptLiveView(deps, orgId, ownGptKey),
+    !deps.gemini
+      ? Promise.resolve(null)
+      : geminiKnown !== null
+        ? Promise.resolve(geminiKnown)
+        : (deps.gemini.relay as NonNullable<GeminiVoiceDeps["relay"]>)
+            .ready(orgId)
+            .catch(() => "unavailable" as const)
+            .then((ready): GeminiView["paidBy"] => (ready === "unserved" || ready === "off" ? "none" : "wallet")),
+  ]);
+  const engine: LiveVoiceEngine =
+    chosenEngine === "gemini" && deps.gemini
+      ? "gemini"
+      : chosenEngine === "gpt-live" || !houseInfo
+        ? "gpt-live"
+        : chosenEngine === "house"
+          ? "house"
+          : ownGptKey
+            ? "gpt-live"
+            : "house";
+  const gemini = geminiPaidBy !== null ? { paidBy: geminiPaidBy } : null;
   return {
     state: (engine === "house" ? true : engine === "gemini" ? gemini?.paidBy !== "none" : gptLive.paidBy !== "none")
       ? "ok"
       : "off",
     engine,
-    chosenEngine: (await chosenEngineOf(deps, orgId)) ?? null,
-    gptLiveKey: Boolean(row || shared),
+    chosenEngine,
+    gptLiveKey: ownGptKey,
     sharedKey: Boolean(shared),
-    house: house ? await houseView(deps, orgId) : null,
+    house: houseInfo,
     gptLive,
     gemini,
     hint: editable ? (row?.hint ?? shared?.hint ?? null) : null,
@@ -575,10 +646,10 @@ async function chosenEngineOf(deps: LiveVoiceDeps, orgId: string): Promise<LiveV
  * that brought its own key onto credits.
  */
 export async function liveVoiceEngineOf(deps: LiveVoiceDeps, orgId: string): Promise<LiveVoiceEngine> {
-  const chosen = await chosenEngineOf(deps, orgId);
+  const [chosen, house] = await Promise.all([chosenEngineOf(deps, orgId), houseHere(deps)]);
   // Gemini Live is only ever picked, never the default; on a server that no longer offers it, the default applies.
   if (chosen === "gemini" && deps.gemini) return "gemini";
-  if (chosen === "gpt-live" || !(await houseHere(deps))) return "gpt-live";
+  if (chosen === "gpt-live" || !house) return "gpt-live";
   if (chosen === "house") return "house";
   return (await gptLiveOwnKey(deps, orgId)) ? "gpt-live" : "house";
 }
@@ -586,8 +657,8 @@ export async function liveVoiceEngineOf(deps: LiveVoiceDeps, orgId: string): Pro
 /** Pointer requires the house relay. Leave explicit workspace choices and ordinary calls alone. */
 export async function pointerVoiceAvailable(deps: LiveVoiceDeps, orgId: string): Promise<boolean> {
   if (!deps.house) return false;
-  const choice = await chosenEngineOf(deps, orgId);
-  return (!choice || choice === "house") && !!(await houseHere(deps));
+  const [choice, house] = await Promise.all([chosenEngineOf(deps, orgId), houseHere(deps)]);
+  return (!choice || choice === "house") && !!house;
 }
 
 /** Credits the voices took from the wallet this month: the house voice and wallet-paid GPT-Live (their one limit). */
@@ -603,24 +674,6 @@ async function houseSpentThisMonth(deps: LiveVoiceDeps, orgId: string) {
       ),
     );
   return Number(row?.credits ?? 0);
-}
-
-async function houseView(deps: LiveVoiceDeps, orgId: string): Promise<HouseVoiceView> {
-  const [perMinute, wallet, spentThisMonth, settings] = await Promise.all([
-    housePerMinute(deps),
-    deps.house?.media.balance(orgId).catch(() => null),
-    houseSpentThisMonth(deps, orgId),
-    deps.db
-      .select({ monthly: schema.organizationSettings.liveVoiceMonthlyCredits })
-      .from(schema.organizationSettings)
-      .where(eq(schema.organizationSettings.orgId, orgId)),
-  ]);
-  return {
-    perMinute,
-    balance: wallet?.balance ?? null,
-    monthlyCredits: settings[0]?.monthly ?? null,
-    spentThisMonth,
-  };
 }
 
 /** Picks the voice of calls here (`configure`): the house voice, GPT-Live, Gemini Live, or null for the default. */
@@ -1427,31 +1480,60 @@ export interface StartLiveSession {
 }
 
 export async function startLiveSession(deps: LiveVoiceDeps, userId: string, orgId: string, input: StartLiveSession) {
-  const membership = await getMembership(deps.db, userId, orgId);
+  const isAgent = input.kind === "agent";
+  const pointer = isAgent && input.surface === "pointer";
+  const relay = Boolean(input.transports?.includes("relay"));
+  // Parallelize independent membership, channel-access, agent-membership, engine-setting and key reads while
+  // preserving exact error precedence (membership -> agent/channel validation -> pointer -> engine/relay).
+  const [membership, channelAccessErr, hasAgent, chosen, house, keyRows] = await Promise.all([
+    getMembership(deps.db, userId, orgId),
+    isAgent && input.channelId && input.agentId && UUID_RE.test(input.agentId)
+      ? requireChannelAccess(deps.db, userId, orgId, input.channelId).then(
+          () => null,
+          (error: unknown) => error,
+        )
+      : Promise.resolve(null),
+    isAgent && input.channelId && input.agentId && UUID_RE.test(input.agentId)
+      ? channelIncludesAgent(deps.db, orgId, input.channelId, input.agentId)
+      : Promise.resolve(true),
+    chosenEngineOf(deps, orgId),
+    houseHere(deps),
+    deps.db.select({ orgId: liveVoiceKeys.orgId }).from(liveVoiceKeys).where(eq(liveVoiceKeys.orgId, orgId)),
+  ]);
   if (!membership) throw new ForbiddenError();
   // An agent voice call only runs for an active agent that belongs to that conversation, never for a person or an
   // agentless DM/channel (even before WebRTC offer negotiation).
-  if (input.kind === "agent") {
+  if (isAgent) {
     if (!input.channelId || !input.agentId) throw new ValidationError("A call needs its agent and conversation");
     if (!UUID_RE.test(input.agentId)) throw new NotFoundError("Agent not found");
-    await requireChannelAccess(deps.db, userId, orgId, input.channelId);
-    if (!(await channelIncludesAgent(deps.db, orgId, input.channelId, input.agentId)))
-      throw new ValidationError("That agent is not in this conversation", "live_voice.no_agent");
+    if (channelAccessErr) throw channelAccessErr;
+    if (!hasAgent) throw new ValidationError("That agent is not in this conversation", "live_voice.no_agent");
   }
   void sweepLiveVoiceSessions(deps, orgId).catch(() => {});
-  const pointer = input.kind === "agent" && input.surface === "pointer";
-  if (pointer && (!input.transports?.includes("relay") || !(await pointerVoiceAvailable(deps, orgId))))
+  if (pointer && (!relay || !((!chosen || chosen === "house") && house)))
     throw new ValidationError("Mac control needs the house voice relay", "live_voice.pointer_unavailable");
-  const engine = pointer ? "house" : await liveVoiceEngineOf(deps, orgId);
-  const relay = Boolean(input.transports?.includes("relay"));
+  const hasOrgKey = Boolean(keyRows[0]);
+  let sharedResolved: Awaited<ReturnType<typeof sharedKeyOf>> | undefined;
+  const hasOwnGptKey = async () => {
+    if (hasOrgKey) return true;
+    if (sharedResolved === undefined) sharedResolved = await sharedKeyOf(deps);
+    return Boolean(sharedResolved);
+  };
+  let engine: LiveVoiceEngine;
+  if (pointer) engine = "house";
+  else if (chosen === "gemini" && deps.gemini) engine = "gemini";
+  else if (chosen === "gpt-live" || !house) engine = "gpt-live";
+  else if (chosen === "house") engine = "house";
+  else engine = (await hasOwnGptKey()) ? "gpt-live" : "house";
   const relayed = engine !== "gpt-live" && relay ? engine : null;
   if (engine !== "gpt-live" && !relay) {
     // An app that only carries WebRTC (a phone build from before the house voice, or the phone on Gemini Live): GPT-Live
     // if the workspace has a key or the wallet pays for it.
-    const ready = deps.gptLiveWallet
-      ? await deps.gptLiveWallet.wallet.ready(orgId, "gpt-live").catch(() => null)
-      : null;
-    if (!(await gptLiveOwnKey(deps, orgId)) && ready !== "ready" && ready !== "empty")
+    const [ownKey, ready] = await Promise.all([
+      hasOwnGptKey(),
+      deps.gptLiveWallet ? deps.gptLiveWallet.wallet.ready(orgId, "gpt-live").catch(() => null) : Promise.resolve(null),
+    ]);
+    if (!ownKey && ready !== "ready" && ready !== "empty")
       throw engine === "gemini"
         ? new ValidationError("This app can't call with Gemini Live", "live_voice.gemini_app")
         : new ValidationError("Update the app to call with the house voice", "live_voice.update_app");
@@ -1478,17 +1560,40 @@ async function openLiveSession(
   warm: WarmModel | null,
 ) {
   if (!relayed && !input.sdp) return { transport: "offer" as const };
-  // What every kind of session needs, read at once: the person waits for all of it before the call can open.
-  const [payer, [{ open } = { open: 0 }], org, person, zone] = await Promise.all([
-    relayed ? null : openKey(deps, orgId),
-    deps.db
-      .select({ open: sql<number>`count(*)::int` })
-      .from(liveVoiceSessions)
-      .where(and(eq(liveVoiceSessions.userId, userId), isNull(liveVoiceSessions.endedAt))),
-    orgOf(deps, orgId),
-    personName(deps, userId),
-    zoneOf(deps.db, orgId, userId),
-  ]);
+  // What every kind of session needs — plus kind-specific first lookups — read at once: the person waits for all of
+  // it before the call can open. Kind-specific lookup errors are deferred until after the open-sessions cap check.
+  const [payer, [{ open } = { open: 0 }], org, person, zone, agentPrefetch, roomPrefetch, msgPrefetch, sampleAgent] =
+    await Promise.all([
+      relayed ? null : openKey(deps, orgId),
+      deps.db
+        .select({ open: sql<number>`count(*)::int` })
+        .from(liveVoiceSessions)
+        .where(and(eq(liveVoiceSessions.userId, userId), isNull(liveVoiceSessions.endedAt))),
+      orgOf(deps, orgId),
+      personName(deps, userId),
+      zoneOf(deps.db, orgId, userId),
+      input.kind === "agent"
+        ? Promise.all([
+            talkableAgents(deps, userId, orgId, input.channelId as string, [input.agentId as string]),
+            recentLines(deps, orgId, input.channelId as string, { limit: 15 }),
+          ])
+        : Promise.resolve(null),
+      input.kind === "call"
+        ? liveRoom(deps, orgId, input.roomId ?? "").then(
+            (room) => ({ ok: true as const, room }),
+            (error: unknown) => ({ ok: false as const, error }),
+          )
+        : Promise.resolve(null),
+      input.kind === "listen"
+        ? deps.db
+            .select()
+            .from(messages)
+            .where(
+              and(eq(messages.id, input.messageId ?? sql`null`), eq(messages.orgId, orgId), isNull(messages.deletedAt)),
+            )
+        : Promise.resolve(null),
+      input.kind === "sample" && input.agentId ? getAgent(deps.db, orgId, input.agentId) : Promise.resolve(null),
+    ]);
   if (Number(open) >= MAX_OPEN_SESSIONS) throw new TooManyError("Too many voice sessions open", "live_voice.too_many");
   const clock = clockText(now(deps), zone);
   let agent: Agent | null = null;
@@ -1500,22 +1605,23 @@ async function openLiveSession(
 
   if (input.kind === "agent") {
     const cid = input.channelId as string;
-    const aid = input.agentId as string;
-    [agent = null] = await talkableAgents(deps, userId, orgId, cid, [aid]);
+    const [[found = null], recent] = agentPrefetch as [Agent[], ChatLine[]];
+    agent = found;
     if (!agent) throw new NotFoundError("Agent not found");
-    const [recent, shared, hasComputer] = await Promise.all([
-      recentLines(deps, orgId, cid, { limit: 15 }),
+    const [shared, hasComputer, voiceAgentView] = await Promise.all([
       voiceSharedContext(deps.db, orgId, agent),
       deps.desktopAvailable
         ? deps.desktopAvailable(orgId, agent.id).catch(() => undefined)
         : Promise.resolve(undefined),
+      voiceAgentFor(deps.db, agent, userId),
       // Only an agent with no voice yet is given one, and read again.
       isLiveVoice(agent.voice) ? null : keepLiveVoices(deps, orgId, [agent.id]),
+      assertLiveVoiceAllowed(deps.db, orgId, agent, userId),
     ]);
     if (!isLiveVoice(agent.voice)) agent = (await getAgent(deps.db, orgId, agent.id)) ?? agent;
     channelId = cid;
     instructions = agentCallInstructions({
-      agent: await voiceAgentFor(deps.db, agent, userId),
+      agent: voiceAgentView,
       person,
       orgName: org.name,
       orgContext: org.context,
@@ -1528,14 +1634,14 @@ async function openLiveSession(
     voice = liveVoiceFor(agent.id, agent.voice);
     brain = { orgId, userId, channelId: cid, agentId: agent.id, zone };
   } else if (input.kind === "call") {
-    const room = await liveRoom(deps, orgId, input.roomId ?? "");
+    if (!roomPrefetch?.ok) throw roomPrefetch?.error ?? new NotFoundError("Voice room not found");
+    const room = roomPrefetch.room;
     if (room.hostUserId !== userId)
       throw new ForbiddenError("Only the room's host runs its agents", "live_voice.not_host");
     if (!input.agentId || !room.agentIds.includes(input.agentId)) throw new NotFoundError("Agent not in this room");
     channelId = room.channelId;
-    [agent = null] = await talkableAgents(deps, userId, orgId, room.channelId, [input.agentId]);
-    if (!agent) throw new NotFoundError("Agent not found");
-    const [all, people, channel, [settings], recent, callSoFar, shared, hasComputer] = await Promise.all([
+    const [[found = null], all, people, channel, [settings], recent, callSoFar] = await Promise.all([
+      talkableAgents(deps, userId, orgId, room.channelId, [input.agentId]),
       deps.db.select().from(agents).where(inArray(agents.id, room.agentIds)),
       namesOf(
         deps,
@@ -1548,14 +1654,20 @@ async function openLiveSession(
         .where(eq(schema.organizationSettings.orgId, orgId)),
       recentLines(deps, orgId, room.channelId, { limit: 15 }),
       linesAsChat(deps, room.lines.slice(-40)),
+    ]);
+    agent = found;
+    if (!agent) throw new NotFoundError("Agent not found");
+    const [shared, hasComputer, voiceAgentView] = await Promise.all([
       voiceSharedContext(deps.db, orgId, agent),
       deps.desktopAvailable
         ? deps.desktopAvailable(orgId, agent.id).catch(() => undefined)
         : Promise.resolve(undefined),
+      voiceAgentFor(deps.db, agent, userId),
+      assertLiveVoiceAllowed(deps.db, orgId, agent, userId),
     ]);
     const leader = all.find((a) => a.id === room.agentIds[0]);
     instructions = callInstructions({
-      agent: await voiceAgentFor(deps.db, agent, userId),
+      agent: voiceAgentView,
       others: all.filter((a) => a.id !== agent?.id).map((a) => ({ name: a.name, role: a.role })),
       lead: room.agentIds.length > 1 && leader ? leader.name : null,
       isLead: room.agentIds.length > 1 && room.agentIds[0] === agent.id,
@@ -1576,10 +1688,7 @@ async function openLiveSession(
     });
     voice = liveVoiceFor(agent.id, agent.voice);
   } else if (input.kind === "listen") {
-    const [message] = await deps.db
-      .select()
-      .from(messages)
-      .where(and(eq(messages.id, input.messageId ?? sql`null`), eq(messages.orgId, orgId), isNull(messages.deletedAt)));
+    const [message] = msgPrefetch ?? [];
     if (!message) throw new NotFoundError("Message not found");
     await requireChannelAccess(deps.db, userId, orgId, message.channelId);
     channelId = message.channelId;
@@ -1587,39 +1696,53 @@ async function openLiveSession(
     const body = readableWords(message.body, message.meta);
     if (!body.trim()) throw new ValidationError("This message has no words to tell", "live_voice.no_words");
     // An agent's own message is told by that agent; a person's, by the workspace's narrator voice.
-    agent = message.authorAgentId ? await getAgent(deps.db, orgId, message.authorAgentId) : null;
-    const author = agent?.name ?? (message.authorUserId ? await personName(deps, message.authorUserId) : "someone");
+    const [foundAgent, authorPersonName, channel, reactions, before] = await Promise.all([
+      message.authorAgentId ? getAgent(deps.db, orgId, message.authorAgentId) : Promise.resolve(null),
+      message.authorUserId ? personName(deps, message.authorUserId) : Promise.resolve(null),
+      channelName(deps, message.channelId),
+      reactionLines(deps, orgId, message.id),
+      recentLines(deps, orgId, message.channelId, {
+        before: message.createdAt,
+        threadId: message.threadId,
+        limit: 6,
+      }),
+    ]);
+    agent = foundAgent;
+    const author = agent?.name ?? authorPersonName ?? "someone";
+    const [voiceAgentView, shared] = await Promise.all([
+      agent ? voiceAgentFor(deps.db, agent, userId) : Promise.resolve(null),
+      agent ? voiceSharedContext(deps.db, orgId, agent) : Promise.resolve(null),
+      assertLiveVoiceAllowed(deps.db, orgId, agent, userId),
+    ]);
     instructions = listenInstructions({
-      agent: agent ? await voiceAgentFor(deps.db, agent, userId) : null,
+      agent: voiceAgentView,
       ownMessage: Boolean(agent),
       author,
       person,
       orgName: org.name,
       orgContext: org.context,
-      channel: await channelName(deps, message.channelId),
+      channel,
       body,
-      reactions: await reactionLines(deps, orgId, message.id),
-      before: await recentLines(deps, orgId, message.channelId, {
-        before: message.createdAt,
-        threadId: message.threadId,
-        limit: 6,
-      }),
+      reactions,
+      before,
       language: input.language ?? null,
-      ...(agent ? await voiceSharedContext(deps.db, orgId, agent) : {}),
+      ...(shared ?? {}),
     });
     voice = agent ? liveVoiceFor(agent.id, agent.voice) : DEFAULT_LIVE_VOICE;
   } else {
-    agent = input.agentId ? await getAgent(deps.db, orgId, input.agentId) : null;
+    agent = sampleAgent;
     if (input.agentId && (!agent || agent.archivedAt)) throw new NotFoundError("Agent not found");
+    const [voiceAgentView] = await Promise.all([
+      agent ? voiceAgentFor(deps.db, agent, userId) : Promise.resolve(null),
+      assertLiveVoiceAllowed(deps.db, orgId, agent, userId),
+    ]);
     instructions = sampleInstructions({
-      agent: agent ? await voiceAgentFor(deps.db, agent, userId) : null,
+      agent: voiceAgentView,
       language: input.language ?? null,
       orgName: org.name,
     });
     voice = isLiveVoice(input.voice) ? input.voice : agent ? liveVoiceFor(agent.id, agent.voice) : DEFAULT_LIVE_VOICE;
   }
-
-  await assertLiveVoiceAllowed(deps.db, orgId, agent, userId);
   if (relayed === "gemini") {
     const geminiVoice =
       input.kind === "sample" && isGeminiVoice(input.voice)

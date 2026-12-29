@@ -953,15 +953,36 @@ export function createLiveDocs(deps: LiveDeps): LiveDocs {
         if (since.state) {
           // Behind a compaction: the whole state again, and the sockets get only what they lack.
           const before = Y.encodeStateVector(h.doc);
-          Y.applyUpdate(h.doc, since.state, STORE);
-          for (const change of since.changes) if (!h.own.has(change.seq)) Y.applyUpdate(h.doc, change.update, STORE);
+          h.doc.transact(() => {
+            Y.applyUpdate(h.doc, since.state as Uint8Array, STORE);
+            for (const change of since.changes) if (!h.own.has(change.seq)) Y.applyUpdate(h.doc, change.update, STORE);
+          }, STORE);
           const missing = Y.encodeStateAsUpdate(h.doc, before);
           broadcastUpdate(h, missing, null);
           grew(h, missing.byteLength);
         } else {
-          for (const change of since.changes) {
-            if (change.seq <= h.seq || h.own.has(change.seq)) continue;
-            applyStored(h, change.update);
+          const incoming = since.changes.filter((change) => change.seq > h.seq && !h.own.has(change.seq));
+          if (incoming.length === 1) {
+            applyStored(h, (incoming[0] as (typeof incoming)[number]).update);
+          } else if (incoming.length > 1) {
+            const before = Y.encodeStateVector(h.doc);
+            let appliedBytes = 0;
+            h.doc.transact(() => {
+              for (const change of incoming) {
+                try {
+                  Y.applyUpdate(h.doc, change.update, STORE);
+                  appliedBytes += change.update.byteLength;
+                } catch (error) {
+                  log.error("live stored change unreadable", { fileId: h.fileId, error: String(error) });
+                }
+              }
+            }, STORE);
+            if (appliedBytes > 0) {
+              const missing = Y.encodeStateAsUpdate(h.doc, before);
+              broadcastUpdate(h, missing, null);
+              h.sinceCompaction += appliedBytes;
+              grew(h, appliedBytes);
+            }
           }
         }
         if (since.row.compactedSeq > h.compactedSeq) {
@@ -1369,6 +1390,10 @@ export function createLiveDocs(deps: LiveDeps): LiveDocs {
     return { result: result as T, seq };
   }
 
+  /** In-memory document when clean and synced with `h.seq`, for zero-TOAST checkpoint/compaction. */
+  const hostedSnapshot = (h: Hosted) =>
+    !h.dead && h.pending.length === 0 && h.inFlight === 0 && h.own.size === 0 ? { doc: h.doc, seq: h.seq } : undefined;
+
   /** The version an edit writes: the one it asked for, or an agent's per the policy (a failure only logged). */
   async function afterEdit(
     h: Hosted,
@@ -1392,6 +1417,7 @@ export function createLiveDocs(deps: LiveDeps): LiveDocs {
         note: opts.checkpoint?.note ?? null,
         force: opts.checkpoint !== undefined,
         now: now(),
+        hosted: hostedSnapshot(h),
       });
       if (version !== null) versionWritten(h.fileId);
     } catch (error) {
@@ -1524,12 +1550,14 @@ export function createLiveDocs(deps: LiveDeps): LiveDocs {
     async checkpoint(orgId, fileId, opts) {
       const h = hostedOf(fileId);
       if (h && h.orgId === orgId) await flushAll(h);
+      const hosted = h && h.orgId === orgId ? hostedSnapshot(h) : undefined;
       const version = await writeCheckpoint(deps, orgId, fileId, {
         author: opts.author,
         runId: opts.runId ?? null,
         note: opts.note ?? null,
         force: opts.force,
         now: now(),
+        hosted,
       });
       if (version !== null) versionWritten(fileId);
       return version;
@@ -1568,7 +1596,8 @@ export function createLiveDocs(deps: LiveDeps): LiveDocs {
     async compact(orgId, fileId) {
       const h = hostedOf(fileId);
       if (h && h.orgId === orgId) await flushAll(h);
-      const done = await compactLiveDoc({ ...deps, log }, orgId, fileId, now());
+      const hosted = h && h.orgId === orgId ? hostedSnapshot(h) : undefined;
+      const done = await compactLiveDoc({ ...deps, log }, orgId, fileId, now(), { hosted });
       if (h && done?.compacted && done.seq > h.compactedSeq) {
         h.compactedSeq = done.seq;
         h.sinceCompaction = 0;
