@@ -20,7 +20,7 @@ import {
 import { Link } from "@tanstack/react-router";
 import { type Ref, useEffect, useId, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { OpenPage, Step, StepTitle } from "@/components/ai/AddAccountFlow";
+import { OpenPage, Step, StepTitle } from "@/components/ai/add-account-steps";
 import { useOrg } from "@/components/org-context";
 
 /*

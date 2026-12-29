@@ -49,7 +49,7 @@ import {
 import { useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import type { TFunction } from "i18next";
-import { type ReactNode, useState } from "react";
+import { lazy, type ReactNode, Suspense, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { AgentAvatar } from "@/components/AgentAvatar";
 import { LookRows, modelOptions } from "@/components/AgentFields";
@@ -62,12 +62,16 @@ import { useOpenComputer } from "@/components/computer/open";
 import { LoadingLine } from "@/components/Loading";
 import { PrefRow } from "@/components/NoticePrefs";
 import { useOrg } from "@/components/org-context";
-import { RightHandBrainDialog, type RightHandLink, type RightHandModel } from "@/components/RightHandBrainDialog";
+import type { RightHandLink, RightHandModel } from "@/components/RightHandBrainDialog";
 import { TeamWeekSchedule } from "@/components/TeamWeekSchedule";
 import { useDirectory } from "@/hooks/useDirectory";
 import { fullLook, lookOf } from "@/lib/look";
 import { useToast } from "@/lib/toast";
 import { RondaModelSelect, useRondaControl } from "@/pages/agent/RondaCard";
+
+const LazyRightHandBrainDialog = lazy(() =>
+  import("@/components/RightHandBrainDialog").then((m) => ({ default: m.RightHandBrainDialog })),
+);
 
 /**
  * The right hand's page (ADR 0137) as flat lists, one container of rows a hairline apart per group, never a card
@@ -190,6 +194,8 @@ export function RightHandMineRow({
   const view = useAgentBrain(org.id, agent.id).data;
   const platform = usePlatformKey(org.id).data === true;
   const [open, setOpen] = useState(false);
+  const [everOpened, setEverOpened] = useState(false);
+  if (open && !everOpened) setEverOpened(true);
   const [busy, setBusy] = useState(false);
   const status = mineStatus(view, me.user.id, platform, agent.brain?.maker);
   const first = (id: string) => dir.memberById.get(id)?.name.split(" ")[0] ?? "";
@@ -316,19 +322,23 @@ export function RightHandMineRow({
           onOpen={() => setOpen(true)}
         />
       )}
-      <RightHandBrainDialog
-        agent={agent}
-        open={open}
-        onClose={() => setOpen(false)}
-        title={t("rightHand.settings.mineTitle", g)}
-        note={t("rightHand.settings.mineOnly", g)}
-        mark={mineMark}
-        current={current}
-        empty={t(held ? "agentSetup.firstRun.afterPlan" : "rightHand.settings.mineNobody")}
-        model={own && view ? planModelOf(t, view, (input) => setMine(input)) : null}
-        links={links}
-        busy={busy}
-      />
+      {everOpened && (
+        <Suspense fallback={null}>
+          <LazyRightHandBrainDialog
+            agent={agent}
+            open={open}
+            onClose={() => setOpen(false)}
+            title={t("rightHand.settings.mineTitle", g)}
+            note={t("rightHand.settings.mineOnly", g)}
+            mark={mineMark}
+            current={current}
+            empty={t(held ? "agentSetup.firstRun.afterPlan" : "rightHand.settings.mineNobody")}
+            model={own && view ? planModelOf(t, view, (input) => setMine(input)) : null}
+            links={links}
+            busy={busy}
+          />
+        </Suspense>
+      )}
     </>
   );
 }
@@ -429,6 +439,8 @@ function RightHandForm({ agent }: { agent: Agent }) {
   const [budget, setBudget] = useState(agent.monthlyBudgetUsd == null ? "" : String(agent.monthlyBudgetUsd));
   const [looking, setLooking] = useState(false);
   const [choosing, setChoosing] = useState(false);
+  const [everChoosing, setEverChoosing] = useState(false);
+  if (choosing && !everChoosing) setEverChoosing(true);
   const [busy, setBusy] = useState(false);
   const [look, setLook] = useState(() => fullLook(lookOf(agent)));
   const g = agentGrammar(agent.name);
@@ -644,34 +656,38 @@ function RightHandForm({ agent }: { agent: Agent }) {
           </Link>
         </CardFooter>
       </Card>
-      <RightHandBrainDialog
-        agent={agent}
-        open={choosing}
-        onClose={() => setChoosing(false)}
-        title={t("rightHand.settings.workspaceTitle", g)}
-        note={t("rightHand.settings.workspaceOnly")}
-        mark={
-          kind ? (
-            <ProviderLogo id={signIn?.provider ?? kind} size="tile" />
-          ) : key ? (
-            <ProviderLogo id={key.provider} size="tile" />
-          ) : (
-            <Icon name="key" />
-          )
-        }
-        current={current}
-        model={model}
-        accounts={{
-          items: others,
-          onPick: pick,
-          empty: t("rightHand.settings.noPlans", g),
-          ...(connectOther ? { more: connectOther } : {}),
-        }}
-        links={connectOther ? [connectOther] : []}
-        // On a billing hold nothing changes before the plan (ADR 0162).
-        busy={busy || update.isPending}
-        locked={!!hold}
-      />
+      {everChoosing && (
+        <Suspense fallback={null}>
+          <LazyRightHandBrainDialog
+            agent={agent}
+            open={choosing}
+            onClose={() => setChoosing(false)}
+            title={t("rightHand.settings.workspaceTitle", g)}
+            note={t("rightHand.settings.workspaceOnly")}
+            mark={
+              kind ? (
+                <ProviderLogo id={signIn?.provider ?? kind} size="tile" />
+              ) : key ? (
+                <ProviderLogo id={key.provider} size="tile" />
+              ) : (
+                <Icon name="key" />
+              )
+            }
+            current={current}
+            model={model}
+            accounts={{
+              items: others,
+              onPick: pick,
+              empty: t("rightHand.settings.noPlans", g),
+              ...(connectOther ? { more: connectOther } : {}),
+            }}
+            links={connectOther ? [connectOther] : []}
+            // On a billing hold nothing changes before the plan (ADR 0162).
+            busy={busy || update.isPending}
+            locked={!!hold}
+          />
+        </Suspense>
+      )}
       <Dialog
         open={looking}
         onOpenChange={setLooking}

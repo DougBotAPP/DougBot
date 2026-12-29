@@ -16,15 +16,16 @@ import { isPlanId, planOf, signInProviderOf } from "@dougbot/client/lib/plans";
 import { isPersonal } from "@dougbot/client/lib/workspace-mode";
 import { Button, Dialog, DialogBody, DialogFooter, Field, Input, Locked, SettingNote } from "@dougbot/ui";
 import { useQueryClient } from "@tanstack/react-query";
-import { useRef, useState } from "react";
+import { lazy, Suspense, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useConnectAi } from "@/components/ConnectAi";
 import { useOrg } from "@/components/org-context";
 import { openWaitingPopup } from "@/lib/popup";
 import { useToast } from "@/lib/toast";
-import { AddAccount } from "./AddAccountFlow";
 import { PlanHold, usePlanHold } from "./plan-hold";
 import { UseKeyForAll } from "./UseKeyForAll";
+
+const LazyAddAccount = lazy(() => import("./AddAccountFlow").then((m) => ({ default: m.AddAccount })));
 
 /*
  * What the owner of a plan account does with it (ADR 0059), where Configurações › IA e uso opens the account: what its
@@ -340,6 +341,9 @@ function AgainDialog({
   const hold = usePlanHold();
   const added = useRef(new Set<string>());
   const a = account.signedOut[0] ?? account.unknown[0] ?? account.logins[0];
+  const wantsAdd = Boolean(a) && !hold;
+  const [everOpened, setEverOpened] = useState(wantsAdd);
+  if (wantsAdd && !everOpened) setEverOpened(true);
   if (!a) return null;
   const key = isPlanId(a.provider);
   const fanOut = key ? account.logins.map((l) => ({ id: l.id, again: l.id })) : undefined;
@@ -348,24 +352,26 @@ function AgainDialog({
       <DialogBody>
         {hold ? (
           <PlanHold hold={hold} />
-        ) : (
-          <AddAccount
-            machineId={a.machineId}
-            kind={a.kind}
-            computer={a.computer}
-            again={a.id}
-            email={a.email}
-            local={local}
-            {...(signInProviderOf(a.provider) ? { provider: signInProviderOf(a.provider) } : {})}
-            {...(fanOut ? { fanOut } : {})}
-            {...(startNow ? { startNow } : {})}
-            onBack={onClose}
-            onAdded={(_, login) => {
-              added.current.add(login ?? a.id);
-              if (added.current.size >= (fanOut?.length ?? 1)) onDone();
-            }}
-          />
-        )}
+        ) : everOpened ? (
+          <Suspense fallback={null}>
+            <LazyAddAccount
+              machineId={a.machineId}
+              kind={a.kind}
+              computer={a.computer}
+              again={a.id}
+              email={a.email}
+              local={local}
+              {...(signInProviderOf(a.provider) ? { provider: signInProviderOf(a.provider) } : {})}
+              {...(fanOut ? { fanOut } : {})}
+              {...(startNow ? { startNow } : {})}
+              onBack={onClose}
+              onAdded={(_, login) => {
+                added.current.add(login ?? a.id);
+                if (added.current.size >= (fanOut?.length ?? 1)) onDone();
+              }}
+            />
+          </Suspense>
+        ) : null}
       </DialogBody>
     </Dialog>
   );

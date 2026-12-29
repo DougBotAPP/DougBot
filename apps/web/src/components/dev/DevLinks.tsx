@@ -3,11 +3,13 @@ import { connectedItems, personalAllowed } from "@dougbot/client/lib/connected";
 import { can } from "@dougbot/client/lib/permissions";
 import { connectorName } from "@dougbot/client/lib/scopes";
 import { Button, GroupHeading, Icon } from "@dougbot/ui";
-import { useState } from "react";
+import { lazy, Suspense, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { ConnectFlow, type FlowState } from "@/components/ConnectFlow";
+import type { FlowState } from "@/components/ConnectFlow";
 import { ConnectorIcon } from "@/components/connector-icon";
 import { useOrg } from "@/components/org-context";
+
+const LazyConnectFlow = lazy(() => import("@/components/ConnectFlow").then((m) => ({ default: m.ConnectFlow })));
 
 /** Where the code lives, and where it goes up: what a request here uses most. */
 const DEV_CONNECTORS = ["github", "vercel", "cloudflare-bindings"] as const;
@@ -22,6 +24,8 @@ export function DevLinks() {
   const connections = useConnections(org.id);
   const servers = useCustomServers(org.id);
   const [flow, setFlow] = useState<FlowState | null>(null);
+  const [everOpened, setEverOpened] = useState(false);
+  if (flow !== null && !everOpened) setEverOpened(true);
   const defs = catalog.data?.connectors ?? [];
   const items = connectedItems(connections.data ?? [], servers.data ?? [], defs);
   const admin = can(org, "manage_connectors");
@@ -63,7 +67,16 @@ export function DevLinks() {
           );
         })}
       </ul>
-      <ConnectFlow flow={flow} onChange={setFlow} onClose={() => setFlow(null)} returnTo={`/org/${org.id}/dev`} />
+      {everOpened && (
+        <Suspense fallback={null}>
+          <LazyConnectFlow
+            flow={flow}
+            onChange={setFlow}
+            onClose={() => setFlow(null)}
+            returnTo={`/org/${org.id}/dev`}
+          />
+        </Suspense>
+      )}
     </section>
   );
 }

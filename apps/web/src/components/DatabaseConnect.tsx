@@ -17,7 +17,6 @@ import {
   databaseReviewTools,
   defaultDatabasePolicy,
   isDatabaseUrl,
-  POSTGRES_MARK,
   readOnlyRoleSql,
   widensDatabaseScope,
 } from "@dougbot/client/lib/databases";
@@ -47,6 +46,7 @@ import { useApi } from "@/api/context";
 import { AgentAvatar } from "@/components/AgentAvatar";
 import { ConnectedRow } from "@/components/ConnectedRow";
 import { DatabaseRulesPanel } from "@/components/DatabaseRules";
+import { DatabaseIcon } from "@/components/database-icon";
 import { FlowTitle } from "@/components/FlowTitle";
 import { LoadingList, useStepText } from "@/components/Loading";
 import { CommandBlock } from "@/components/machine-bits";
@@ -65,16 +65,7 @@ import { useToast } from "@/lib/toast";
 /** Read-only for now: "Sem acesso" or "Ler". */
 const DB_LEVELS: Level[] = ["none", "read"];
 
-export function DatabaseIcon({ size = "md" }: { size?: "md" | "lg" }) {
-  return (
-    <span
-      className={`connector-icon${size === "lg" ? " connector-icon--lg" : ""} connector-icon--brand`}
-      aria-hidden="true"
-    >
-      <img className="connector-icon__img" src={POSTGRES_MARK} alt="" />
-    </span>
-  );
-}
+export { DatabaseIcon };
 
 export type DatabaseFlowState =
   | { step: 0 }
