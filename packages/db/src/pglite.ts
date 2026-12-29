@@ -204,17 +204,36 @@ class DurableNodeFS extends NodeFS {
   }
 }
 
+/**
+ * Cooperative yielding thresholds for `FolderPGlite`: back-to-back sub-millisecond queries and statements inside a
+ * transaction stay in the current turn until either the time budget or consecutive-op cap is reached, then yield so
+ * timers and sockets never starve. Keeping the time budget below 2 ms lets due 1 ms timers run between heavy work.
+ */
+const YIELD_BUDGET_MS = 1.5;
+const MAX_OPS_BEFORE_YIELD = 16;
+
 const nextTurn = () => new Promise<void>((resolve) => setImmediate(resolve));
+/**
+ * From outside the check phase (such as an I/O or timer callback), a single `setImmediate` runs in the same tick's
+ * check phase before revisiting timers; chaining two calls crosses a full event-loop turn so due timers run first.
+ */
+const fullTurn = () => new Promise<void>((resolve) => setImmediate(() => setImmediate(resolve)));
 
 /**
  * The database of one folder. PGlite answers within the same turn of the event loop, and hands its next
  * waiter the turn at once, so queries queued together (a page's requests, a migration, a busy worker) would
- * hold timers and sockets back until they all end: each query and transaction starts a turn after the one
- * before it, and so does each query inside a transaction. Closing it lets another process open the folder.
+ * hold timers and sockets back until they all end: queries and transactions are serialized FIFO and yield
+ * cooperatively once a burst crosses `YIELD_BUDGET_MS` or `MAX_OPS_BEFORE_YIELD` ops (including statements
+ * inside a transaction), while short sub-millisecond bursts avoid unnecessary turn handoffs. Closing it lets
+ * another process open the folder.
  */
 class FolderPGlite extends StatementCachePGlite {
   #last: Promise<unknown> = Promise.resolve();
   #started = false;
+  #sliceStart = 0;
+  #opsInSlice = 0;
+  #inCheckPhase = false;
+  #resetHandle: ReturnType<typeof setImmediate> | undefined;
 
   constructor(
     folder: string,
@@ -229,12 +248,57 @@ class FolderPGlite extends StatementCachePGlite {
     );
   }
 
+  #armSliceReset() {
+    if (this.#resetHandle !== undefined || this.closed) return;
+    const handle = setImmediate(() => {
+      this.#resetHandle = undefined;
+      this.#sliceStart = 0;
+      this.#opsInSlice = 0;
+      this.#inCheckPhase = false;
+    });
+    handle.unref?.();
+    this.#resetHandle = handle;
+  }
+
+  #clearSliceReset() {
+    if (this.#resetHandle === undefined) return;
+    clearImmediate(this.#resetHandle);
+    this.#resetHandle = undefined;
+  }
+
+  #maybeYield(): Promise<void> | undefined {
+    const now = performance.now();
+    if (this.#opsInSlice === 0) {
+      this.#sliceStart = now;
+      this.#opsInSlice = 1;
+      this.#armSliceReset();
+      return undefined;
+    }
+    if (this.#opsInSlice < MAX_OPS_BEFORE_YIELD && now - this.#sliceStart < YIELD_BUDGET_MS) {
+      this.#opsInSlice++;
+      return undefined;
+    }
+    this.#clearSliceReset();
+    const turn = this.#inCheckPhase ? nextTurn : fullTurn;
+    return turn().then(() => {
+      this.#sliceStart = performance.now();
+      this.#opsInSlice = 1;
+      this.#inCheckPhase = true;
+      this.#armSliceReset();
+    });
+  }
+
+  #yieldAndRun<T>(work: () => Promise<T>): Promise<T> {
+    const wait = this.#maybeYield();
+    return wait ? wait.then(work) : work();
+  }
+
   #inTurn<T>(work: () => Promise<T>): Promise<T> {
     // While PGlite starts, its own queries (its types) and any made meanwhile run as they come: queued,
     // an early one would wait for a start that waits for the queries behind it. PGlite holds them all
     // until it has started.
     if (!this.#started) return work();
-    const run = this.#last.then(nextTurn).then(work);
+    const run = this.#last.then(() => this.#yieldAndRun(work));
     this.#last = run.catch(() => undefined);
     return run;
   }
@@ -254,9 +318,9 @@ class FolderPGlite extends StatementCachePGlite {
         callback(
           Object.create(tx, {
             query: {
-              value: <R>(q: string, p?: unknown[], o?: QueryOptions) => nextTurn().then(() => tx.query<R>(q, p, o)),
+              value: <R>(q: string, p?: unknown[], o?: QueryOptions) => this.#yieldAndRun(() => tx.query<R>(q, p, o)),
             },
-            exec: { value: (q: string, o?: QueryOptions) => nextTurn().then(() => tx.exec(q, o)) },
+            exec: { value: (q: string, o?: QueryOptions) => this.#yieldAndRun(() => tx.exec(q, o)) },
           }) as Transaction,
         ),
       ),
@@ -264,6 +328,7 @@ class FolderPGlite extends StatementCachePGlite {
   }
 
   override async close() {
+    this.#clearSliceReset();
     try {
       await super.close();
     } finally {
