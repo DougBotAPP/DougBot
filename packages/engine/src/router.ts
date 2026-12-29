@@ -32,6 +32,7 @@ import { summarizeGrants } from "./capabilities";
 import { resolveChannelLead } from "./channel-lead";
 import { quotedLine } from "./context";
 import { addAgentReaction, isValidReaction, normalizeReaction } from "./context/feedback";
+import { promptNames } from "./context/person-notes";
 import { createAgentRuns, requesterOf } from "./dispatch";
 import { agentInstructions } from "./doug-team/protected";
 import { type DecidedBy, MENTION_NEEDED } from "./events";
@@ -1148,7 +1149,9 @@ export async function routeMessage(
 
   // What each one can reach, by name ("Sentry"): a question about an app goes to who has it. A person's own
   // connection is never named: the router's reason is read by the whole conversation.
-  const [granted, connections, machineOf] = await Promise.all([
+  const authorUserId = message.authorUserId;
+  const personAuthor = authorUserId ? people.find((p) => p.id === authorUserId) : undefined;
+  const [granted, connections, machineOf, authorName] = await Promise.all([
     db
       .select({ agentId: agentScopes.agentId, scope: agentScopes.scope, connectionLabel: connectorConnections.label })
       .from(agentScopes)
@@ -1185,6 +1188,19 @@ export async function routeMessage(
       message.orgId,
       candidates.map((c) => c.agentId),
     ).catch(() => new Map<string, TeamMachine>()),
+    app
+      ? Promise.resolve<string | null>(app.name)
+      : personAuthor
+        ? Promise.resolve<string | null>(personAuthor.name)
+        : authorUserId
+          ? promptNames(db, new Set([authorUserId])).then((names) => names.get(authorUserId) ?? null)
+          : message.authorAgentId
+            ? db
+                .select({ name: sql<string>`'@' || ${agents.handle}` })
+                .from(agents)
+                .where(eq(agents.id, message.authorAgentId))
+                .then(([row]) => row?.name ?? null)
+            : Promise.resolve<string | null>(null),
   ]);
   const orgApps = connections.map((c) => c.label);
   for (const c of candidates) {
@@ -1199,20 +1215,6 @@ export async function routeMessage(
       if (m) c.machine = machineWords(m);
     }
   }
-
-  const personAuthor = message.authorUserId ? people.find((p) => p.id === message.authorUserId) : undefined;
-  const [author] = app
-    ? [{ name: app.name }]
-    : personAuthor
-      ? [{ name: personAuthor.name }]
-      : message.authorUserId
-        ? await db.select({ name: users.name }).from(users).where(eq(users.id, message.authorUserId))
-        : message.authorAgentId
-          ? await db
-              .select({ name: sql<string>`'@' || ${agents.handle}` })
-              .from(agents)
-              .where(eq(agents.id, message.authorAgentId))
-          : [];
 
   const before = history.filter((m) => !run.includes(m));
   const candidateIds = new Set(candidates.map((c) => c.agentId));
@@ -1518,7 +1520,7 @@ export async function routeMessage(
       channel,
       message: {
         id: message.id,
-        author: author?.name ?? "someone",
+        author: authorName ?? "someone",
         body: said.map((l) => l.body).join("\n"),
         ...(saidNames.length > 0 ? { names: saidNames } : {}),
       },
