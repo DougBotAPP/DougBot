@@ -43,8 +43,9 @@ function cardOf(registry: AskRegistry, id: string): HTMLElement | null {
  * handoff) with its options numbered: ↑ from an empty composer comes here, 1–9 pick, Enter answers, Esc goes back to the
  * composer (the keys said in its tooltip, never a line of their own). Who asks and what open the card ("Ver cartão",
  * its tooltip); a mouse resting on them shows the card whole above the dock and answers it there (`AskPeek`). Its ×
- * closes the request without doing it, through
- * the card's own way (`AskDismiss`): the agent goes on without the person. Rules in `@dougbot/client/lib/composer-dock`.
+ * puts the
+ * request away: a question or a handoff through the card's own way (`AskDismiss`), so the agent goes on without the
+ * person; an approval only from here, still waiting in its card, never refused by a close. Rules in `@dougbot/client/lib/composer-dock`.
  * `onShown`: the request it shows, or null, so the bar above doesn't say the same request again.
  */
 export function AskDock({

@@ -11420,6 +11420,8 @@
       "limited": "上限に到達",
       "signed_out": "ログアウト中"
     },
+    "queueNextFor": "{{origins}}のみ、次の順番",
+    "queueOnlyFor": "{{origins}}のみ",
     "roleIsolated": "専用のみ (自動対象外)",
     "rolePaused": "ここで一時停止",
     "ceilingLabel": "アプリ内の使用上限",

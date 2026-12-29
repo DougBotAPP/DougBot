@@ -102,6 +102,15 @@ describe("ai-cockpit helpers", () => {
     ]);
   });
 
+  test("a chat-only reserve is next for chat alone; the next account that takes handoffs is named for them", () => {
+    const { queue } = partitionAccountSlots([
+      acct("chat", { useOrder: 1, policy: { allowedOrigins: ["chat"] } }),
+      acct("all", { useOrder: 2 }),
+      acct("last", { useOrder: 3 }),
+    ]);
+    expect(escalationLadderSteps(queue).map((s) => s.nextFor)).toEqual([["chat"], ["routine", "handoff"], []]);
+  });
+
   test("a filtered reserve keeps its position and uses only its selected Antigravity quota", () => {
     const now = Date.parse("2026-12-11T12:00:00Z");
     const a = acct("a", {

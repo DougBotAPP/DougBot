@@ -254,6 +254,19 @@ html:not([data-pointer]) .drive-row:has(.drive-hit:focus-visible) {
   gap: 12px;
   min-width: 0;
 }
+/* A folder's row: its icon on the plate a file's preview has, its name whole on as many lines as it takes. */
+.drive-row__folder {
+  display: grid;
+  place-items: center;
+  color: var(--muted);
+}
+.drive-row--folder .drive-row__title {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.drive-list > .drive-row--folder:first-child {
+  border-top: 0;
+}
 .drive-row__text {
   min-width: 0;
   display: flex;

@@ -498,7 +498,8 @@ type AccountIdentity = { email?: string | null; keyHint?: string | null; provide
 /**
  * The logins of one account on this computer, its owner's: the same CLI, plan and email, or for a key account
  * the same key's last 4 (the key never leaves the computer). Never the label, which any rename can repeat.
- * One email may be in several of Claude's organizations: where both logins know theirs, it must be the same one.
+ * One email may be in several of Claude's organizations, or hold a personal ChatGPT plan and a Business seat: where both
+ * logins know theirs (`providerOrgId`), it must be the same one.
  * Undefined while neither is known.
  */
 function sameAccountWhere(row: AccountKey, same: AccountIdentity) {

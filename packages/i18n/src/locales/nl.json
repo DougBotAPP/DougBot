@@ -11913,6 +11913,8 @@
       "limited": "Limiet bereikt",
       "signed_out": "Afgemeld"
     },
+    "queueNextFor": "Volgende in de rij, alleen voor: {{origins}}",
+    "queueOnlyFor": "Alleen voor: {{origins}}",
     "roleIsolated": "Alleen geïsoleerd",
     "rolePaused": "Hier gepauzeerd",
     "ceilingLabel": "Verbruiksplafond in app",

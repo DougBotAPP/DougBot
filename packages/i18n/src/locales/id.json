@@ -11496,6 +11496,8 @@
       "limited": "Mencapai batas",
       "signed_out": "Sudah keluar"
     },
+    "queueNextFor": "Berikutnya hanya untuk {{origins}}",
+    "queueOnlyFor": "Hanya untuk {{origins}}",
     "roleIsolated": "Hanya terisolasi",
     "rolePaused": "Dijeda di sini",
     "ceilingLabel": "Batas pemakaian di aplikasi",

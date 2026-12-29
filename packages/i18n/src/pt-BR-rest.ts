@@ -7495,6 +7495,8 @@ export const ptBRRest = {
       limited: "No limite",
       signed_out: "Desconectada",
     },
+    queueNextFor: "Próxima só para {{origins}}",
+    queueOnlyFor: "Só para {{origins}}",
     roleIsolated: "Isolada (só manual)",
     rolePaused: "Pausada aqui",
     ceilingLabel: "Teto de uso no aplicativo",
