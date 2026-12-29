@@ -14,9 +14,9 @@ import type {
 } from "../api/types";
 import { CUSTOM_PROVIDER } from "./endpoints";
 import { agentGrammar } from "./grammar";
+import { byTime } from "./message-order";
 import { keyName, keyThinks, modelOnKey, providerLabel, savedKeyReach } from "./providers";
 import { isRightHand, rightHandOf } from "./right-hand-id";
-import { answerAfter } from "./team-plan";
 
 export { isRightHand, rightHandOf };
 
@@ -249,6 +249,22 @@ export const introLeadKey = (held: boolean, hasTeam: boolean) =>
  * `chat.body.welcome_member`; the engine's `WELCOME_BODY`): it asks them one thing, so the top of its DM asks no other.
  */
 export const welcomesMember = (meta: Record<string, unknown> | null | undefined) => meta?.bodyCode === "welcome_member";
+
+/** First non-failed person message after `afterId` in chronological order (mirrors `answerAfter` in `./team-plan`). */
+function answerAfter(
+  messages: readonly Pick<Message, "id" | "createdAt" | "author" | "body" | "local">[] | undefined,
+  afterId: string,
+): string | null {
+  if (!messages) return null;
+  const sorted = [...messages].sort(byTime);
+  const idx = sorted.findIndex((m) => m.id === afterId);
+  if (idx < 0) return null;
+  for (let i = idx + 1; i < sorted.length; i++) {
+    const m = sorted[i] as (typeof sorted)[number];
+    if (m.author.type === "person" && m.local !== "failed") return m.body;
+  }
+  return null;
+}
 
 /**
  * Whether that greeting is still the open question of this conversation: it is among `messages` and the person has

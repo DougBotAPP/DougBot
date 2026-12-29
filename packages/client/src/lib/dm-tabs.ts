@@ -14,14 +14,44 @@ const saidAt = (c: Pick<DmTabSummary, "lastMessage">) => (c.lastMessage ? Date.p
  * no tab has anything newer.
  */
 export function frontOf(dm: DirectMessage): DmTabSummary {
-  const all: DmTabSummary[] = [dm, ...(dm.tabs ?? [])];
-  const unread = all.filter((c) => c.unread > 0);
-  return (unread.length ? unread : all).reduce((front, c) => (saidAt(c) > saidAt(front) ? c : front));
+  const tabs = dm.tabs;
+  if (!tabs?.length) return dm;
+  let hasUnread = dm.unread > 0;
+  let best: DmTabSummary = dm;
+  let bestAt = saidAt(dm);
+  for (let i = 0; i < tabs.length; i++) {
+    const tab = tabs[i] as DmTabSummary;
+    const tabUnread = tab.unread > 0;
+    if (hasUnread) {
+      if (!tabUnread) continue;
+      const at = saidAt(tab);
+      if (at > bestAt) {
+        best = tab;
+        bestAt = at;
+      }
+    } else if (tabUnread) {
+      hasUnread = true;
+      best = tab;
+      bestAt = saidAt(tab);
+    } else {
+      const at = saidAt(tab);
+      if (at > bestAt) {
+        best = tab;
+        bestAt = at;
+      }
+    }
+  }
+  return best;
 }
 
 /** What a DM has unread, its tabs included. */
-export const unreadOf = (dm: Pick<DirectMessage, "unread" | "tabs">) =>
-  (dm.tabs ?? []).reduce((n, tab) => n + tab.unread, dm.unread);
+export function unreadOf(dm: Pick<DirectMessage, "unread" | "tabs">): number {
+  const tabs = dm.tabs;
+  if (!tabs?.length) return dm.unread;
+  let total = dm.unread;
+  for (let i = 0; i < tabs.length; i++) total += (tabs[i] as DmTabSummary).unread;
+  return total;
+}
 
 /**
  * A DM as a list's one row says it: what was said last and where it opens are those of the conversation in front, the
@@ -34,8 +64,18 @@ export function frontRow(dm: DirectMessage): Omit<DirectMessage, "tabs"> & { bas
 }
 
 /** The channels of a DM with something unread, its tabs included: what marking it read clears. */
-export const unreadChannelsOf = (dm: Pick<DirectMessage, "channelId" | "unread" | "tabs"> | undefined) =>
-  dm ? [dm, ...(dm.tabs ?? [])].filter((c) => c.unread > 0).map((c) => c.channelId) : [];
+export function unreadChannelsOf(dm: Pick<DirectMessage, "channelId" | "unread" | "tabs"> | undefined): string[] {
+  if (!dm) return [];
+  const tabs = dm.tabs;
+  if (!tabs?.length) return dm.unread > 0 ? [dm.channelId] : [];
+  const out: string[] = [];
+  if (dm.unread > 0) out.push(dm.channelId);
+  for (let i = 0; i < tabs.length; i++) {
+    const tab = tabs[i] as DmTabSummary;
+    if (tab.unread > 0) out.push(tab.channelId);
+  }
+  return out;
+}
 
 /** The DM a channel belongs to, whether it is the DM itself or one of its tabs. */
 export const dmOfChannel = <D extends Pick<DirectMessage, "channelId" | "tabs">>(
@@ -60,8 +100,16 @@ export function withTabRead(dms: DirectMessage[], channelId: string): DirectMess
 
 /** The tab a window with no choice of its own opens on: the one said to last, wherever that was. */
 export function latestTab(tabs: readonly DmTab[]): DmTab | undefined {
-  return tabs.reduce<DmTab | undefined>(
-    (latest, tab) => (tab.lastAt && Date.parse(tab.lastAt) > Date.parse(latest?.lastAt ?? "1970-01-01") ? tab : latest),
-    undefined,
-  );
+  let latest: DmTab | undefined;
+  let bestAt = 0;
+  for (let i = 0; i < tabs.length; i++) {
+    const tab = tabs[i] as DmTab;
+    if (!tab.lastAt) continue;
+    const at = Date.parse(tab.lastAt);
+    if (at > bestAt) {
+      latest = tab;
+      bestAt = at;
+    }
+  }
+  return latest;
 }

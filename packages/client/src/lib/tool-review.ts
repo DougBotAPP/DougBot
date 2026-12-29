@@ -151,6 +151,8 @@ export function levelSummary(t: TFunction, c: LevelCounts) {
     .join(" · ");
 }
 
+let subjectCompare: ((a: string, b: string) => number) | undefined;
+
 /** Tools by subject, subjects by name. */
 export function bySubject<T extends { subject: string }>(t: TFunction, tools: T[]) {
   const map = new Map<string, T[]>();
@@ -159,20 +161,40 @@ export function bySubject<T extends { subject: string }>(t: TFunction, tools: T[
     if (group) group.push(x);
     else map.set(x.subject, [x]);
   }
+  if (!subjectCompare) subjectCompare = new Intl.Collator().compare;
+  const compare = subjectCompare;
   return [...map.entries()]
     .map(([subject, list]) => ({ subject, label: subjectLabel(t, subject), tools: list }))
-    .sort((a, b) => (a.subject === "other" ? 1 : b.subject === "other" ? -1 : a.label.localeCompare(b.label)));
+    .sort((a, b) => (a.subject === "other" ? 1 : b.subject === "other" ? -1 : compare(a.label, b.label)));
 }
 
-export const norm = (s: string) => s.toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "");
+const NON_ASCII = /[\u0080-\uffff]/;
+const DIACRITICS = /[\u0300-\u036f]/g;
+
+export const norm = (s: string) => {
+  const lower = s.toLowerCase();
+  return NON_ASCII.test(lower) ? lower.normalize("NFD").replace(DIACRITICS, "") : lower;
+};
+
+const MATCH_OK = Object.freeze({ ok: true, tech: false });
+const MATCH_TECH = Object.freeze({ ok: true, tech: true });
+const MATCH_NONE = Object.freeze({ ok: false, tech: false });
+
+let lastQueryRaw: string | undefined;
+let lastQueryNorm = "";
+let lastQueryTech = "";
 
 /** Search: the readable name, else the technical name (then shown under it). */
 export function matchTool(tool: { label: string; name: string }, query: string): { ok: boolean; tech: boolean } {
-  const q = norm(query.trim());
-  if (!q) return { ok: true, tech: false };
-  if (norm(tool.label).includes(q)) return { ok: true, tech: false };
-  if (tool.name.toLowerCase().includes(q.replace(/\s+/g, "_"))) return { ok: true, tech: true };
-  return { ok: false, tech: false };
+  if (query !== lastQueryRaw) {
+    lastQueryRaw = query;
+    lastQueryNorm = norm(query.trim());
+    lastQueryTech = lastQueryNorm ? lastQueryNorm.replace(/\s+/g, "_") : "";
+  }
+  if (!lastQueryNorm) return MATCH_OK;
+  if (norm(tool.label).includes(lastQueryNorm)) return MATCH_OK;
+  if (tool.name.toLowerCase().includes(lastQueryTech)) return MATCH_TECH;
+  return MATCH_NONE;
 }
 
 /** The `PUT …/tools` body: each tool's level; pending ones the person didn't decide stay pending. */

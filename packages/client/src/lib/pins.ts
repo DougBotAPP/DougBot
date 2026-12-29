@@ -1,6 +1,6 @@
 import type { TFunction } from "i18next";
 import type { MessagePin } from "../api/types";
-import { previewOf } from "./consultations";
+import { previewOf } from "./markdown";
 import { textOrMedia } from "./media";
 
 /** A pin's one-line preview: its text, or what it carries (a photo, a file). */

@@ -1,11 +1,9 @@
 import { geminiLevelOf, slugLabel } from "@dougbot/providers/plans";
 import type { TFunction } from "i18next";
 import type { Agent, AgentBrain, AiStatus, Model, OrgSummary } from "../api/types";
-import { accountCardTitle } from "./ai-panel";
 import { type EffortLevel, effortOf } from "./brain-advanced";
-import { planLabel, planOfAccount } from "./no-ai";
+import { planLabel, planName, planOfAccount } from "./plans";
 import { apiProviderOf, autoMakerOf, isAuto, providerLabel } from "./providers";
-import { showsActivity } from "./work";
 import { labShape, showsAdvanced } from "./workspace-shape";
 
 /**
@@ -23,7 +21,7 @@ export const simpleScreens = (org: Pick<OrgSummary, "agentStyle">) => org.agentS
  * or one human line for background work; a connector is a card with its app and one button; a question is a card with
  * lettered choices. With the switch on, everything shows as before.
  */
-export const calmChat = (org: Pick<OrgSummary, "showActivity"> | null | undefined) => !showsActivity(org);
+export const calmChat = (org: Pick<OrgSummary, "showActivity"> | null | undefined) => org?.showActivity !== true;
 
 /*
  * Simple mode (docs/adr/doug-0045-simple-mode.md): what an agent's page and the settings show by default, and
@@ -197,6 +195,12 @@ export function shortEmail(email: string): string {
   return `${name.length > 14 ? `${name.slice(0, 13)}…` : name}@${domain.length > 4 ? `${domain.slice(0, 3)}…` : domain}`;
 }
 
+/** The account's name with its plan as people say it ("Claude Max"), once (mirrors `accountCardTitle` in `./ai-panel`). */
+const accountTitle = (a: { label: string; plan?: string | null }) =>
+  a.plan && !a.label.toLowerCase().split(/\s+/).includes(a.plan.toLowerCase())
+    ? `${a.label} ${planName(a.plan)}`
+    : a.label;
+
 /**
  * The account an agent's AI runs on, as a row says it: its mark, its name with its plan ("Gemini Pro") and its email
  * shortened; on a computer's own sign-in, that; null on an API key (the AI's row names its maker) or before it loads.
@@ -208,7 +212,7 @@ export function brainAccount(
   if (!view || view.brain === "model") return null;
   const a = view.accounts.find((x) => x.id === view.account);
   if (!a) return { mark: view.brain, name: t("brain.picker.ownSignIn"), email: null };
-  return { mark: a.provider ?? a.kind, name: accountCardTitle(a), email: a.email ? shortEmail(a.email) : null };
+  return { mark: a.provider ?? a.kind, name: accountTitle(a), email: a.email ? shortEmail(a.email) : null };
 }
 
 /** "IA Claude · Modelo Opus 5.5 · Esforço alto": the parts known, in that order. */

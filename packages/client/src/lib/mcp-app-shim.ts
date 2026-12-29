@@ -16,13 +16,14 @@ window.addEventListener("pointerup",press(true),true);
 function mem(){var d={};return{getItem:function(k){k=String(k);return Object.prototype.hasOwnProperty.call(d,k)?d[k]:null},setItem:function(k,v){d[String(k)]=String(v)},removeItem:function(k){delete d[String(k)]},clear:function(){d={}},key:function(i){var k=Object.keys(d)[i];return k===undefined?null:k},get length(){return Object.keys(d).length}}}
 ["localStorage","sessionStorage"].forEach(function(n){try{void window[n].length}catch(e){try{Object.defineProperty(window,n,{value:mem(),configurable:true})}catch(_){}}});
 try{void document.cookie}catch(e){try{Object.defineProperty(document,"cookie",{get:function(){return""},set:function(){},configurable:true})}catch(_){}}
-var last=-1,queued=false,wasHigh=0,wasView=null,changed=false;
-function moving(){try{return document.getAnimations().some(function(a){return a.playState==="running"&&a.effect.getTiming().iterations!==Infinity})}catch(_){return false}}
-function measure(){queued=false;var d=document.documentElement;if(!d||!document.body)return;var was=d.style.height;d.style.height="max-content";var h=Math.ceil(d.getBoundingClientRect().height);d.style.height=was;
+var last=-1,queued=false,mutTimer=0,wasHigh=0,wasView=null,changed=false;
+function moving(){try{if(typeof document.getAnimations!=="function")return false;return document.getAnimations().some(function(a){return a.playState==="running"&&a.effect&&a.effect.getTiming&&a.effect.getTiming().iterations!==Infinity})}catch(_){return false}}
+function measure(){queued=false;if(mutTimer){clearTimeout(mutTimer);mutTimer=0}var d=document.documentElement;if(!d||!document.body)return;var was=d.style.height;var changeH=was!=="max-content";if(changeH)d.style.height="max-content";var h=Math.ceil(d.getBoundingClientRect().height);if(changeH)d.style.height=was;
 var view=window.innerHeight,more=wasView===null?0:view-wasView,grew=h-wasHigh,follows=more>0&&grew>=more&&(!changed||grew-more<=1)&&!moving();wasHigh=h;wasView=view;changed=false;
 if(h!==last){last=h;post({jsonrpc:"2.0",method:"ui/notifications/size-changed",params:follows?{height:h,shim:true,follows:true}:{height:h,shim:true}})}}
 function later(){if(queued)return;queued=true;(window.requestAnimationFrame||setTimeout)(measure)}
-function watch(){if(window.ResizeObserver){var r=new ResizeObserver(later);r.observe(document.documentElement);if(document.body)r.observe(document.body)}if(window.MutationObserver&&document.body)new MutationObserver(function(){changed=true;later()}).observe(document.body,{subtree:true,childList:true,attributes:true,characterData:true});later()}
+function onMutate(){changed=true;if(mutTimer)clearTimeout(mutTimer);mutTimer=setTimeout(function(){mutTimer=0;later()},50)}
+function watch(){if(window.ResizeObserver){var r=new ResizeObserver(later);r.observe(document.documentElement);if(document.body)r.observe(document.body)}if(window.MutationObserver&&document.body)new MutationObserver(onMutate).observe(document.body,{subtree:true,childList:true,attributes:true,attributeFilter:["style","class","hidden","open"],characterData:true});later()}
 if(document.readyState==="loading")document.addEventListener("DOMContentLoaded",watch);else watch();
 window.addEventListener("load",later);window.addEventListener("resize",later);
 window.addEventListener("message",function(e){if(e.source!==parent)return;var m=e.data;if(m&&m.method==="ui/notifications/host-context-changed"&&m.params&&(m.params.theme==="light"||m.params.theme==="dark")){var d=document.documentElement;d.style.colorScheme=m.params.theme;d.setAttribute("data-theme",m.params.theme)}});

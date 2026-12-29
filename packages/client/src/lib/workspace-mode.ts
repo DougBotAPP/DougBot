@@ -1,10 +1,10 @@
-import { type OrgSummary, WORKSPACE_MODES, type WorkspaceMode } from "../api/types";
+import type { OrgSummary, WorkspaceMode } from "../api/types";
 
 /**
  * Who a workspace is for (ADR 0159). Personal mode changes defaults, words and what is in sight, never what exists or
  * who may do what: read it only to pick a default, a word or a place, never to refuse something.
  */
-export const isWorkspaceMode = (v: unknown): v is WorkspaceMode => WORKSPACE_MODES.includes(v as WorkspaceMode);
+export const isWorkspaceMode = (v: unknown): v is WorkspaceMode => v === "team" || v === "personal";
 
 /** The workspace's mode; an older server sends none, which is a team's. */
 export const workspaceModeOf = (org: Pick<OrgSummary, "mode"> | null | undefined): WorkspaceMode =>

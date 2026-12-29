@@ -1,5 +1,5 @@
 import { useMutation, useQuery } from "@tanstack/react-query";
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useApi } from "../api/context";
 import { draftLinks, isOwnFileLink, type LinkCheck } from "../lib/link-check";
 import { deviceTimezone, type FoundPromise, findPromise } from "../lib/promise-check";
@@ -15,12 +15,13 @@ export const sendCheckKeys = {
     ["org", orgId, "send-checks", "links", channelId, ...urls] as const,
 };
 
-function useRested<T>(value: T, ms = SEND_CHECK_REST_MS): T {
+function useRested<T>(value: T, enabled: boolean, ms = SEND_CHECK_REST_MS): T {
   const [rested, setRested] = useState(value);
   useEffect(() => {
+    if (!enabled || Object.is(value, rested)) return;
     const timer = setTimeout(() => setRested(value), ms);
     return () => clearTimeout(timer);
-  }, [value, ms]);
+  }, [value, rested, enabled, ms]);
   return rested;
 }
 
@@ -30,7 +31,7 @@ function useRested<T>(value: T, ms = SEND_CHECK_REST_MS): T {
  */
 export function usePromiseCheck(orgId: string, draft: string, on = true) {
   const api = useApi();
-  const rested = useRested(draft);
+  const rested = useRested(draft, on);
   const found: FoundPromise | null = useMemo(() => (on ? findPromise(rested) : null), [rested, on]);
   const timezone = useMemo(deviceTimezone, []);
   const [dismissed, setDismissed] = useState<string | null>(null);
@@ -47,10 +48,11 @@ export function usePromiseCheck(orgId: string, draft: string, on = true) {
   const live = found && draft.slice(found.start, found.end) === rested.slice(found.start, found.end) ? found : null;
   const data: PromiseVerdict | undefined = query.data;
   const verdict: PromiseVerdict | null = live && key !== dismissed ? (data ?? null) : null;
+  const dismiss = useCallback(() => setDismissed(key), [key]);
   return {
     found: live,
     verdict: verdict?.conflict ? verdict : null,
-    dismiss: () => setDismissed(key),
+    dismiss,
   };
 }
 
@@ -60,10 +62,23 @@ export function usePromiseCheck(orgId: string, draft: string, on = true) {
  */
 export function useLinkCheck(orgId: string, channelId: string, draft: string, origin: string | null, on = true) {
   const api = useApi();
-  const rested = useRested(draft);
+  const rested = useRested(draft, on);
   const links = useMemo(() => (on ? draftLinks(rested) : []), [rested, on]);
-  const own = useMemo(() => links.filter((u) => isOwnFileLink(u, origin)), [links, origin]);
-  const outside = useMemo(() => links.filter((u) => !isOwnFileLink(u, origin)), [links, origin]);
+  const { own, outside, ownSet, outsideSet, outsideKey } = useMemo(() => {
+    const ownList: string[] = [];
+    const outList: string[] = [];
+    for (const u of links) {
+      if (isOwnFileLink(u, origin)) ownList.push(u);
+      else outList.push(u);
+    }
+    return {
+      own: ownList,
+      outside: outList,
+      ownSet: new Set(ownList),
+      outsideSet: new Set(outList),
+      outsideKey: outList.join(" "),
+    };
+  }, [links, origin]);
   const ownQuery = useQuery<LinkCheck[]>({
     queryKey: sendCheckKeys.ownLinks(orgId, channelId, own),
     queryFn: () => api.sendChecks.links(orgId, channelId, own),
@@ -76,13 +91,29 @@ export function useLinkCheck(orgId: string, channelId: string, draft: string, or
     mutationFn: (urls: string[]) => api.sendChecks.links(orgId, channelId, urls),
     meta: { silent: true },
   });
-  const checkedOutside = (all.data ?? []).filter((c) => outside.includes(c.url));
-  const results = [...(ownQuery.data ?? []).filter((c) => own.includes(c.url)), ...checkedOutside];
-  const pending = outside.filter((u) => !checkedOutside.some((c) => c.url === u));
-  const { reset } = all;
+  const checkedOutside = useMemo(
+    () => (all.data ? all.data.filter((c) => outsideSet.has(c.url)) : []),
+    [all.data, outsideSet],
+  );
+  const results = useMemo(
+    () => [...(ownQuery.data ? ownQuery.data.filter((c) => ownSet.has(c.url)) : []), ...checkedOutside],
+    [ownQuery.data, ownSet, checkedOutside],
+  );
+  const pending = useMemo(() => {
+    if (!outside.length) return [];
+    if (!checkedOutside.length) return outside;
+    const checkedUrls = new Set(checkedOutside.map((c) => c.url));
+    return outside.filter((u) => !checkedUrls.has(u));
+  }, [outside, checkedOutside]);
+  const { reset, mutate, isIdle } = all;
+  const isIdleRef = useRef(isIdle);
+  isIdleRef.current = isIdle;
   // A new set of links forgets the last answers about the old ones.
   // biome-ignore lint/correctness/useExhaustiveDependencies: keyed on the outside links alone
-  useEffect(() => reset(), [outside.join(" ")]);
+  useEffect(() => {
+    if (!isIdleRef.current) reset();
+  }, [outsideKey, reset]);
+  const checkAll = useCallback(() => mutate(outside), [mutate, outside]);
   return {
     links,
     results,
@@ -90,6 +121,6 @@ export function useLinkCheck(orgId: string, channelId: string, draft: string, or
     pending,
     checking: all.isPending,
     failed: all.isError,
-    checkAll: () => all.mutate(outside),
+    checkAll,
   };
 }

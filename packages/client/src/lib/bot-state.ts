@@ -38,6 +38,8 @@ export interface FinishTracker {
   onTransition(agentId: string, prev: RunBotState | null, next: RunBotState | null, now?: number): boolean;
   /** Subscribes to celebration state changes (compatible with `useSyncExternalStore`). */
   subscribe(listener: () => void): () => void;
+  /** Subscribes to celebration state changes for one agent only (compatible with `useSyncExternalStore`). */
+  subscribeAgent(agentId: string, listener: () => void): () => void;
   /** Clears all pending timers and entries (tests / sign-out). */
   reset(): void;
 }
@@ -50,9 +52,21 @@ export function createFinishTracker(holdMs = FINISHED_HOLD_MS): FinishTracker {
   const finishedUntil = new Map<string, number>();
   const timers = new Map<string, ReturnType<typeof setTimeout>>();
   const listeners = new Set<() => void>();
+  const agentListeners = new Map<string, Set<() => void>>();
 
-  const notify = () => {
+  const notifyAll = () => {
     for (const l of listeners) l();
+    for (const set of agentListeners.values()) {
+      for (const l of set) l();
+    }
+  };
+
+  const notifyAgent = (agentId: string) => {
+    for (const l of listeners) l();
+    const set = agentListeners.get(agentId);
+    if (set) {
+      for (const l of set) l();
+    }
   };
 
   const markFinished = (agentId: string, now = Date.now()) => {
@@ -60,12 +74,12 @@ export function createFinishTracker(holdMs = FINISHED_HOLD_MS): FinishTracker {
     finishedUntil.set(agentId, until);
     const prevTimer = timers.get(agentId);
     if (prevTimer !== undefined) clearTimeout(prevTimer);
-    notify();
+    notifyAgent(agentId);
     const timer = setTimeout(() => {
       timers.delete(agentId);
       if ((finishedUntil.get(agentId) ?? 0) <= Date.now()) {
         finishedUntil.delete(agentId);
-        notify();
+        notifyAgent(agentId);
       }
     }, holdMs + 20);
     timers.set(agentId, timer);
@@ -95,11 +109,25 @@ export function createFinishTracker(holdMs = FINISHED_HOLD_MS): FinishTracker {
         listeners.delete(listener);
       };
     },
+    subscribeAgent(agentId, listener) {
+      let set = agentListeners.get(agentId);
+      if (!set) {
+        set = new Set();
+        agentListeners.set(agentId, set);
+      }
+      set.add(listener);
+      return () => {
+        const current = agentListeners.get(agentId);
+        if (!current) return;
+        current.delete(listener);
+        if (current.size === 0) agentListeners.delete(agentId);
+      };
+    },
     reset() {
       for (const timer of timers.values()) clearTimeout(timer);
       timers.clear();
       finishedUntil.clear();
-      notify();
+      notifyAll();
     },
   };
 }

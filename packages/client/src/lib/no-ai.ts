@@ -21,8 +21,19 @@ import { type SetupView, setupPending } from "./computer";
 import { firstName } from "./format";
 import { isPaused } from "./machines";
 import { can } from "./permissions";
-import { CODING_PLANS, isPlanId, loginPerAgent, PLAN_IDS, type PlanId } from "./plans";
-import { isRightHand } from "./right-hand";
+import {
+  CODING_PLANS,
+  isPlanId,
+  kindOf,
+  loginPerAgent,
+  PLAN_BRAIN,
+  PLAN_IDS,
+  type PlanChoice,
+  planLabel,
+  planOfAccount,
+  planOfKind,
+} from "./plans";
+import { isRightHand } from "./right-hand-id";
 
 /**
  * No AI connected (ADR 0061): an agent's card when it can't answer, and the Connect step a person who
@@ -362,41 +373,7 @@ export function noAiStatusKey(status: AiStatus | undefined, agentId: string) {
 export const opensByItself = (x: { intent?: string; autoOpen?: boolean }) =>
   x.autoOpen === true && (x.intent === "claude" || x.intent === "chatgpt" || x.intent === "api_key");
 
-/**
- * The brain a plan thinks with, on the agent's computer: a Claude plan through Claude Code, ChatGPT's through Codex,
- * OpenCode's (`zen`: its free tier or an OpenCode key, ADR 0132) through OpenCode's CLI, a SuperGrok or X Premium+ plan
- * through Grok Build (ADR 0142), a Google AI Pro or Ultra plan or Gemini Enterprise through the Antigravity CLI (ADR
- * 0143).
- */
-export const PLAN_BRAIN: Record<
-  "claude" | "chatgpt" | "cursor" | "zen" | "grok" | "gemini" | "devin",
-  MachineAccountKind
-> = {
-  claude: "claude_code",
-  chatgpt: "codex",
-  cursor: "cursor",
-  zen: "opencode",
-  grok: "grok",
-  gemini: "antigravity",
-  devin: "devin",
-};
-/** The plan a CLI signs in to by itself (`PLAN_BRAIN` the other way): ChatGPT's for Codex, Claude's for Claude Code. */
-export const planOfKind = (
-  kind: MachineAccountKind,
-): "claude" | "chatgpt" | "cursor" | "zen" | "grok" | "gemini" | "devin" =>
-  kind === "codex"
-    ? "chatgpt"
-    : kind === "cursor"
-      ? "cursor"
-      : kind === "opencode"
-        ? "zen"
-        : kind === "grok"
-          ? "grok"
-          : kind === "antigravity"
-            ? "gemini"
-            : kind === "devin"
-              ? "devin"
-              : "claude";
+export { kindOf, PLAN_BRAIN, type PlanChoice, planLabel, planOfAccount, planOfKind };
 
 type AiState = AiStatus["agents"][number]["state"];
 
@@ -404,11 +381,6 @@ type AiState = AiStatus["agents"][number]["state"];
 export const aiStateOf = (status: AiStatus | undefined, agentId: string): AiState | undefined =>
   status?.agents.find((a) => a.agentId === agentId)?.state;
 
-/**
- * A plan a person signs in with, on the agent's computer: Claude's, ChatGPT's, Cursor's (a sign-in or its API key,
- * ADR 0114), OpenCode's (`zen`, its free tier or an OpenCode key, ADR 0132), or a coding plan's key.
- */
-export type PlanChoice = "claude" | "chatgpt" | "cursor" | "zen" | "grok" | "gemini" | "devin" | PlanId;
 /** What the picker offers: a plan, or the workspace's API key. */
 export type AiChoice = PlanChoice | "key";
 /** Every picker's order, the most used first: Claude (chosen first), ChatGPT, Gemini, Grok, Cursor, Devin, OpenCode, then the coding plans. */
@@ -424,19 +396,6 @@ export const PLAN_CHOICES: readonly PlanChoice[] = [
 ];
 /** The plans whose marks stand on the scene over "Conectar uma IA": the three most used. */
 export const SCENE_PLANS = ["claude", "chatgpt", "gemini"] as const satisfies readonly PlanChoice[];
-/** The account a plan signs in as: ChatGPT's through Codex, Cursor's and OpenCode's through their CLIs; the rest through Claude Code. */
-export const kindOf = (choice: PlanChoice): MachineAccountKind =>
-  choice === "chatgpt" ||
-  choice === "cursor" ||
-  choice === "zen" ||
-  choice === "grok" ||
-  choice === "gemini" ||
-  choice === "devin"
-    ? PLAN_BRAIN[choice]
-    : PLAN_BRAIN.claude;
-/** The plan an account signs in with: a coding plan's key, ChatGPT's through Codex, Cursor's, else Claude's. */
-export const planOfAccount = (a: Pick<MachineAccount, "kind" | "provider">): PlanChoice =>
-  isPlanId(a.provider) ? a.provider : planOfKind(a.kind);
 /**
  * What an agent's brain view thinks with, as the picker's choice: the API key on the model brain, else the plan of the
  * account it thinks with (the computer's own sign-in: Claude's or ChatGPT's).
@@ -459,9 +418,6 @@ export interface ExistingSignIn {
 /** A plan's maker mark (a `ProviderLogo` id): ChatGPT's is OpenAI's, OpenCode's CLI OpenCode's. */
 export const planMark = (choice: PlanChoice) =>
   choice === "chatgpt" ? "openai" : choice === "zen" ? "opencode" : choice;
-/** A plan's short name, as its tile and its accounts say it: "Claude", "ChatGPT", "GLM Coding"… */
-export const planLabel = (t: TFunction, choice: PlanChoice) =>
-  isPlanId(choice) ? CODING_PLANS[choice].label : t(`aiAccounts.connect.${kindOf(choice)}`);
 /**
  * The viewer's plan on a computer as people say it ("Claude Max"): its own sign-in there first, else an account of
  * theirs signed in there; null with none.
@@ -821,8 +777,17 @@ export const CATCH_UP_MS = 8000;
  * The workspace's computer said ready while the agent's view from before has none (`behindComputer`): the reads asked
  * again, done when they settle or after `CATCH_UP_MS`, whichever comes first, so the sign-in never loads with no end.
  */
-export const catchUp = (reads: readonly Promise<unknown>[], ms = CATCH_UP_MS): Promise<void> =>
-  Promise.race([Promise.allSettled(reads).then(() => undefined), new Promise<void>((done) => setTimeout(done, ms))]);
+export function catchUp(reads: readonly Promise<unknown>[], ms = CATCH_UP_MS): Promise<void> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  return Promise.race([
+    Promise.allSettled(reads).then(() => undefined),
+    new Promise<void>((done) => {
+      timer = setTimeout(done, ms);
+    }),
+  ]).finally(() => {
+    if (timer !== undefined) clearTimeout(timer);
+  });
+}
 
 /**
  * The Cloud's computer is ready and the agent's view says it has none: a view from before it was given that computer.

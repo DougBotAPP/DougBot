@@ -1,4 +1,4 @@
-import type { Query, QueryClient } from "@tanstack/react-query";
+import { notifyManager, type Query, type QueryClient } from "@tanstack/react-query";
 import { keys } from "./keys";
 import type { Issue } from "./types";
 
@@ -39,36 +39,40 @@ export function isIssue(value: unknown): value is Issue {
  * task that left a project's board (it went to another project) leaves that list, as the next read of it would.
  */
 export function writeIssueIntoLists(qc: QueryClient, orgId: string, issue: Issue) {
-  for (const [key, list] of qc.getQueriesData<Issue[]>(issueListsOf(orgId))) {
-    if (!list) continue;
-    const at = list.findIndex((i) => i.id === issue.id);
-    if (at < 0) {
-      if (listTakes(key, issue)) qc.setQueryData(key, [issue, ...list]);
-      continue;
+  notifyManager.batch(() => {
+    for (const [key, list] of qc.getQueriesData<Issue[]>(issueListsOf(orgId))) {
+      if (!list) continue;
+      const at = list.findIndex((i) => i.id === issue.id);
+      if (at < 0) {
+        if (listTakes(key, issue)) qc.setQueryData(key, [issue, ...list]);
+        continue;
+      }
+      if (boardTakes(key, issue) === false) {
+        const next = list.slice();
+        next.splice(at, 1);
+        qc.setQueryData(key, next);
+        continue;
+      }
+      if (list[at] === issue) continue;
+      const next = list.slice();
+      next[at] = issue;
+      qc.setQueryData(key, next);
     }
-    if (boardTakes(key, issue) === false) {
-      qc.setQueryData(
-        key,
-        list.filter((i) => i.id !== issue.id),
-      );
-      continue;
-    }
-    if (list[at] === issue) continue;
-    const next = [...list];
-    next[at] = issue;
-    qc.setQueryData(key, next);
-  }
+  });
 }
 
 /** A deleted task leaves every list it was in. */
 export function dropIssueFromLists(qc: QueryClient, orgId: string, id: string) {
-  for (const [key, list] of qc.getQueriesData<Issue[]>(issueListsOf(orgId))) {
-    if (list?.some((i) => i.id === id))
-      qc.setQueryData(
-        key,
-        list.filter((i) => i.id !== id),
-      );
-  }
+  notifyManager.batch(() => {
+    for (const [key, list] of qc.getQueriesData<Issue[]>(issueListsOf(orgId))) {
+      if (!list) continue;
+      const at = list.findIndex((i) => i.id === id);
+      if (at < 0) continue;
+      const next = list.slice();
+      next.splice(at, 1);
+      qc.setQueryData(key, next);
+    }
+  });
 }
 
 /**
@@ -76,7 +80,7 @@ export function dropIssueFromLists(qc: QueryClient, orgId: string, id: string) {
  * (its sub-issues) stay, as a patch of its fields leaves them.
  */
 export function writeIssueToOne(qc: QueryClient, orgId: string, issue: Issue) {
-  qc.setQueriesData<Issue>({ queryKey: keys.issues(orgId), predicate: (q) => q.queryKey[3] === "one" }, (old) =>
-    old && old.id === issue.id ? { ...old, ...issue } : old,
-  );
+  const key = keys.issue(orgId, issue.number);
+  const old = qc.getQueryData<Issue>(key);
+  if (old && old.id === issue.id) qc.setQueryData<Issue>(key, { ...old, ...issue });
 }

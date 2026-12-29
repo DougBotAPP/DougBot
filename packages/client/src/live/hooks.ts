@@ -1,5 +1,5 @@
 import type { Peer, PeerUser } from "@dougbot/live/awareness";
-import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import type * as Y from "yjs";
 import { useApi } from "../api/context";
 import { withoutTrailingSlashes } from "../lib/server";
@@ -85,9 +85,7 @@ export function useLiveRoom(orgId: string, fileId: string, options: UseLiveRoomO
   const key = enabled && orgId && fileId && me ? liveRoomKey(orgId, fileId, server) : null;
   // The latest options, read when a room is made (a new factory or base after it opened doesn't reopen it).
   const latest = useRef({ api, options });
-  useEffect(() => {
-    latest.current = { api, options };
-  });
+  latest.current = { api, options };
   const [room, setRoom] = useState<LiveRoom | null>(null);
 
   useEffect(() => {
@@ -128,14 +126,17 @@ export function useLiveRoom(orgId: string, fileId: string, options: UseLiveRoomO
     current ? current.getState : idleState,
     current ? current.getState : idleState,
   );
-  return {
-    room: current,
-    status: state.status,
-    mode: state.mode,
-    error: state.error,
-    unsent: state.unsent,
-    loaded: state.loaded,
-  };
+  return useMemo<LiveRoomView>(
+    () => ({
+      room: current,
+      status: state.status,
+      mode: state.mode,
+      error: state.error,
+      unsent: state.unsent,
+      loaded: state.loaded,
+    }),
+    [current, state.status, state.mode, state.error, state.unsent, state.loaded],
+  );
 }
 
 /** Who is in the file (this person first), redrawn at most every `throttleMs`. */
@@ -164,17 +165,21 @@ export function useLiveSelector<T>(
   isEqual: (a: T, b: T) => boolean = Object.is,
   schedule?: LiveSchedule,
 ): T | undefined {
+  const latest = useRef({ select, isEqual });
+  latest.current.select = select;
+  latest.current.isEqual = isEqual;
   const memo = useRef<{ room: LiveRoom; version: number; select: (doc: Y.Doc) => T; value: T } | null>(null);
   const subscribe = useMemo(() => (room ? scheduleSignal(room.onDocChange, schedule) : noSignal), [room, schedule]);
-  const read = (): T | undefined => {
+  const read = useCallback((): T | undefined => {
     if (!room || room.destroyed) return undefined;
     const m = memo.current;
     const version = room.version;
-    if (m && m.room === room && m.version === version && m.select === select) return m.value;
-    const next = select(room.doc);
-    const value = m && m.room === room && isEqual(m.value, next) ? m.value : next;
-    memo.current = { room, version, select, value };
+    const { select: sel, isEqual: eq } = latest.current;
+    if (m && m.room === room && m.version === version && m.select === sel) return m.value;
+    const next = sel(room.doc);
+    const value = m && m.room === room && eq(m.value, next) ? m.value : next;
+    memo.current = { room, version, select: sel, value };
     return value;
-  };
+  }, [room]);
   return useSyncExternalStore(subscribe, read, read);
 }

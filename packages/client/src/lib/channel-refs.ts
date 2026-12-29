@@ -16,6 +16,7 @@ export type ChannelRefPart = { text: string; name?: undefined } | { text: string
 
 /** A text split around its `#name` references ("veja #Eng." → "veja ", "#Eng" (eng), "."). */
 export function splitChannelRefs(text: string): ChannelRefPart[] {
+  if (!text.includes("#")) return text ? [{ text }] : [];
   const out: ChannelRefPart[] = [];
   let last = 0;
   for (const m of text.matchAll(CHANNEL_REF)) {
@@ -38,7 +39,11 @@ const NO_REFS: Record<string, string> = Object.freeze({}) as Record<string, stri
 export function channelRefsOf(meta: Record<string, unknown> | null | undefined): Record<string, string> {
   const refs = meta?.channelRefs;
   if (!refs || typeof refs !== "object" || Array.isArray(refs)) return NO_REFS;
-  return Object.values(refs).every((id) => typeof id === "string") ? (refs as Record<string, string>) : NO_REFS;
+  const record = refs as Record<string, unknown>;
+  for (const key in record) {
+    if (Object.hasOwn(record, key) && typeof record[key] !== "string") return NO_REFS;
+  }
+  return record as Record<string, string>;
 }
 
 /**
@@ -62,6 +67,9 @@ export function resolveChannelRef<C extends { id: string; name: string }>(
 /** How many channels the "#" picker shows. */
 export const CHANNEL_PICK_LIMIT = 8;
 
+const HAS_LETTER = /[a-z]/;
+let channelCompare: ((a: string, b: string) => number) | undefined;
+
 /**
  * Which channels "#<query>" can mean: names containing it, those starting with it first, then the ones I'm in,
  * then by name.
@@ -71,15 +79,29 @@ export function channelOptions<C extends { name: string; isMember: boolean }>(
   channels: readonly C[],
   limit = CHANNEL_PICK_LIMIT,
 ): C[] {
+  if (limit <= 0 || channels.length === 0) return [];
   const q = query.toLowerCase();
-  const rank = (c: C) => (c.name.startsWith(q) ? 0 : 1);
-  return (
-    channels
-      // A name of digits only would never link (`CHANNEL_REF`).
-      .filter((c) => c.name.includes(q) && /[a-z]/.test(c.name))
-      .sort((a, b) => rank(a) - rank(b) || Number(b.isMember) - Number(a.isMember) || a.name.localeCompare(b.name))
-      .slice(0, limit)
-  );
+  const prefixMember: C[] = [];
+  const prefixOther: C[] = [];
+  const containMember: C[] = [];
+  const containOther: C[] = [];
+  for (let i = 0; i < channels.length; i++) {
+    const c = channels[i] as C;
+    // A name of digits only would never link (`CHANNEL_REF`).
+    if (!c.name.includes(q) || !HAS_LETTER.test(c.name)) continue;
+    if (c.name.startsWith(q)) (c.isMember ? prefixMember : prefixOther).push(c);
+    else (c.isMember ? containMember : containOther).push(c);
+  }
+  if (!channelCompare) channelCompare = new Intl.Collator().compare;
+  const compare = channelCompare;
+  const out: C[] = [];
+  for (const bucket of [prefixMember, prefixOther, containMember, containOther]) {
+    if (bucket.length === 0) continue;
+    if (bucket.length > 1) bucket.sort((a, b) => compare(a.name, b.name));
+    for (let i = 0; i < bucket.length && out.length < limit; i++) out.push(bucket[i] as C);
+    if (out.length >= limit) break;
+  }
+  return out;
 }
 
 /** A channel card's line of facts (web hover card and phone sheet): "2 pessoas · 1 agente · você participa". */
