@@ -149,7 +149,7 @@ import {
   resolveApiSlotTarget,
   slotKey,
 } from "./brains/fallback-chain";
-import { ModelBrain } from "./brains/model";
+import { ModelBrain, type ModelCutView } from "./brains/model";
 import type { ComputerTurn } from "./brains/prompt";
 import {
   accountFailureKey,
@@ -655,6 +655,7 @@ import { isT3CoderAgent } from "./t3-code/eligible";
 import { isT3Tool } from "./t3-code/tools";
 import { archivedAgentsPrompt, FIND_AGENT_TOOL, renamedAgentsPrompt, teammateMeans } from "./team";
 import { linkRunChecks, runChecksForReply } from "./team-actions";
+import { resolveTeamIncidentsForThread } from "./team-incidents";
 import { type PreviousThreadRun, previousThreadRun } from "./thread-previous-run";
 import {
   carriesCredential,
@@ -1881,7 +1882,16 @@ export async function executeRun(deps: EngineDeps, runId: string, options: RunJo
       .catch(() => undefined);
   const heartbeat = setInterval(() => void beat(), RUN_HEARTBEAT_MS);
   const steerGate = { close: () => {} };
-  const whatsappTyping: { current: WhatsAppTypingHandle | null } = { current: null };
+  const whatsappTyping: { current: WhatsAppTypingHandle | null; boot: Promise<void> | null } = {
+    current: null,
+    boot: null,
+  };
+  const stopWhatsAppTyping = async () => {
+    await whatsappTyping.boot?.catch(() => {});
+    const handle = whatsappTyping.current;
+    whatsappTyping.current = null;
+    await handle?.stop();
+  };
   try {
     // Its rows name the agent or routine that acted, not the system (docs/adr/doug-0152-auditable-ai-governance.md §3).
     return await asRunWork(deps.db, runId, () =>
@@ -1890,7 +1900,7 @@ export async function executeRun(deps: EngineDeps, runId: string, options: RunJo
   } finally {
     steerGate.close();
     clearInterval(heartbeat);
-    await whatsappTyping.current?.stop();
+    await stopWhatsAppTyping();
     unregisterRunAbort(runId, abort);
     if (prof.stages.length > 0) {
       deps.onRunProfile?.({ runId, stages: prof.stages, parts: prof.parts, total: prof.total() });
@@ -1933,7 +1943,7 @@ async function executeRunInner(
   prof: ReturnType<typeof createProfiler>,
   signal: AbortSignal,
   steerGate: { close: () => void },
-  whatsappTyping: { current: WhatsAppTypingHandle | null },
+  whatsappTyping: { current: WhatsAppTypingHandle | null; boot: Promise<void> | null },
 ) {
   const { db } = deps;
   // A job for one wait for the computer (back, grace, plan reset, room): only while the run still waits on it.
@@ -2204,18 +2214,28 @@ async function executeRunInner(
   // Background work (a routine's run, or long work) says so: the apps keep it out of the conversation's "working" row.
   let bg: { background?: true } = run.background || run.workId ? { background: true as const } : {};
   let whatsappTypingStarted = false;
-  const beginWhatsAppTyping = async () => {
-    if (whatsappTypingStarted || !deps.whatsapp || run.background || !topLevel || !topTrigger || signal.aborted) return;
-    whatsappTypingStarted = true;
-    const handle = await startRunWhatsAppTyping(deps.whatsapp, run, channelRow, topTrigger, signal);
-    if (!handle) return;
-    if (signal.aborted) {
-      await handle.stop();
-      return;
+  const beginWhatsAppTyping = () => {
+    if (whatsappTypingStarted || !deps.whatsapp || run.background || !topLevel || !topTrigger || signal.aborted) {
+      return Promise.resolve();
     }
-    whatsappTyping.current = handle;
+    whatsappTypingStarted = true;
+    const wa = deps.whatsapp;
+    const typingChannel = channelRow;
+    const boot = (async () => {
+      const handle = await startRunWhatsAppTyping(wa, run, typingChannel, topTrigger, signal);
+      if (!handle) return;
+      if (signal.aborted) {
+        await handle.stop();
+        return;
+      }
+      whatsappTyping.current = handle;
+    })().catch(() => {});
+    whatsappTyping.boot = boot;
+    return boot;
   };
   if (!askingForRoom) {
+    // Start WhatsApp typing concurrently without blocking TTFT; `stopWhatsAppTyping` awaits `boot` before teardown.
+    void beginWhatsAppTyping();
     await Promise.all([
       publishChannelEvent(deps.pubsub, { type: "agent.thinking", ...where, ...bg }),
       publishChannelEvent(deps.pubsub, {
@@ -2225,20 +2245,21 @@ async function executeRunInner(
         agentId: run.agentId,
         runId: run.id,
       }),
-      beginWhatsAppTyping(),
     ]);
   }
   // Every way a held run comes back (an approval decided, a question answered, a secret given, its computer
   // back, its plan reset) passes here: the agent's status stops saying it waits now, not at the apps' next refetch,
   // and the conversations that asked a consulted one (ADR 0034) stop showing it held.
-  if (backFromWait) await announceAgentStatus(deps.pubsub, run.orgId, run.agentId).catch(() => {});
-  if (waitedOn && USAGE_WAIT_CODES.has(waitedOn)) await usageWaitNoteEnded(deps, run, true).catch(() => {});
-  if (
-    backFromWait &&
-    channelRow &&
-    (answersHandOffs(channelRow) || (await owesTaskHandOff(db, run).catch(() => false)))
-  ) {
-    await announceConsultationChange({ db, pubsub: deps.pubsub }, run).catch(() => {});
+  if (backFromWait || (waitedOn && USAGE_WAIT_CODES.has(waitedOn))) {
+    await Promise.all([
+      backFromWait ? announceAgentStatus(deps.pubsub, run.orgId, run.agentId).catch(() => {}) : undefined,
+      waitedOn && USAGE_WAIT_CODES.has(waitedOn) ? usageWaitNoteEnded(deps, run, true).catch(() => {}) : undefined,
+      backFromWait && channelRow
+        ? (answersHandOffs(channelRow) ? Promise.resolve(true) : owesTaskHandOff(db, run).catch(() => false)).then(
+            (owed) => (owed ? announceConsultationChange({ db, pubsub: deps.pubsub }, run).catch(() => {}) : undefined),
+          )
+        : undefined,
+    ]);
   }
   // Declared before `finished`: the early endings (standing, archived, no AI) read it before any turn.
   let transcript = run.transcript as unknown as Transcript | null;
@@ -2441,39 +2462,58 @@ async function executeRunInner(
     // a hand-off among them is being worked on again, not waiting on a person (`reportHandOffs`).
     if ((status === "waiting_approval" || status === "waiting_input") && !run.background)
       await releaseHeldInbox(db, deps.pubsub, run.id).catch(() => null);
+    const finishHooks: Promise<unknown>[] = [];
     // It answered another agent's question (ADR 0034), or a task the right hand handed it: the asker hears it.
     // A task the right hand handed it may be held as a thread in an ordinary channel (`conversationFor`, ADR
     // doug-0018): a run that owes a hand-off settles it wherever it worked, so the asker never hears "never got to it".
-    if (channelRow && (answersHandOffs(channelRow) || (await owesTaskHandOff(db, run).catch(() => false))))
-      await onConsultedRunFinished({ db, pubsub: deps.pubsub, judge: deps.context?.judge }, run, status, error).catch(
-        () => {},
-      );
-    // A mission's run ended: unless it waits on a person, the mission goes on by itself a while later.
-    if (status === "done" && brainPlan?.missionId && !run.background)
-      await scheduleKeepGoing(db, { id: brainPlan.missionId, orgId: run.orgId }).catch(() => {});
-    // A routine's run is heard through its ledger (`closeRoutineRun`, on every ending), never from here.
-    if (!run.background && status === "done") {
-      if (!turnEnd || turnEnd.outcome === "continue")
-        await addRunStep(db, run, "context", { continuation: { outcome: "done", rule: "ended" } }).catch(() => {});
-      await resolveRunFailed({ db, pubsub: deps.pubsub }, run).catch(() => {});
-      const { resolveTeamIncidentsForThread } = await import("./team-incidents");
-      await resolveTeamIncidentsForThread(db, run.orgId, run.agentId, run.channelId, run.threadRootId, run.id).catch(
-        () => {},
+    if (channelRow) {
+      finishHooks.push(
+        (answersHandOffs(channelRow) ? Promise.resolve(true) : owesTaskHandOff(db, run).catch(() => false)).then(
+          (owed) =>
+            owed
+              ? onConsultedRunFinished(
+                  { db, pubsub: deps.pubsub, judge: deps.context?.judge },
+                  run,
+                  status,
+                  error,
+                ).catch(() => {})
+              : undefined,
+        ),
       );
     }
     if (status === "done") {
-      await markConsultationsHandledForRun(
-        db,
-        run,
-        finishedTriggerMeta,
-        transcript?.consumedConsultationIds ?? [],
-      ).catch(() => {});
+      // A mission's run ended: unless it waits on a person, the mission goes on by itself a while later.
+      if (brainPlan?.missionId && !run.background) {
+        finishHooks.push(scheduleKeepGoing(db, { id: brainPlan.missionId, orgId: run.orgId }).catch(() => {}));
+      }
+      // A routine's run is heard through its ledger (`closeRoutineRun`, on every ending), never from here.
+      if (!run.background) {
+        if (!turnEnd || turnEnd.outcome === "continue") {
+          finishHooks.push(
+            addRunStep(db, run, "context", { continuation: { outcome: "done", rule: "ended" } }).catch(() => {}),
+          );
+        }
+        finishHooks.push(
+          resolveRunFailed({ db, pubsub: deps.pubsub }, run).catch(() => {}),
+          resolveTeamIncidentsForThread(db, run.orgId, run.agentId, run.channelId, run.threadRootId, run.id).catch(
+            () => {},
+          ),
+        );
+      }
+      finishHooks.push(
+        markConsultationsHandledForRun(db, run, finishedTriggerMeta, transcript?.consumedConsultationIds ?? []).catch(
+          () => {},
+        ),
+      );
+      // Comments on a live file it was woken by or read (docs/adr/doug-0152-comments-the-agent-carries-out.md): done when
+      // the run changed the file.
+      if (String(channelRow?.kind) === "file") {
+        finishHooks.push(
+          settleRunComments({ db, pubsub: deps.pubsub }, run, [run.triggerMessageId, ...readIds]).catch(() => []),
+        );
+      }
     }
-    // Comments on a live file it was woken by or read (docs/adr/doug-0152-comments-the-agent-carries-out.md): done when
-    // the run changed the file.
-    if (status === "done" && String(channelRow?.kind) === "file") {
-      await settleRunComments({ db, pubsub: deps.pubsub }, run, [run.triggerMessageId, ...readIds]).catch(() => []);
-    }
+    if (finishHooks.length > 0) await Promise.all(finishHooks);
     if (status === "failed" && error && !standingErrorDetail(error))
       await reportRunFailure({ db, pubsub: deps.pubsub }, run, error, failCause);
   };
@@ -2530,7 +2570,7 @@ async function executeRunInner(
       agentId: run.agentId,
       runId: run.id,
     });
-    await beginWhatsAppTyping();
+    void beginWhatsAppTyping();
     await publishChannelEvent(deps.pubsub, event("running"));
     await announceAgentStatus(deps.pubsub, run.orgId, run.agentId).catch(() => {});
     await publishQueueChanged(deps.pubsub, run.orgId, machineId);
@@ -2704,19 +2744,54 @@ async function executeRunInner(
   // before it starts anything.
   // A billing hold keeps a person's message for after the plan: the agent's card says so, and it can be answered then.
   // Background work and an agent's call have nobody's message to keep: they end saying why.
-  const refusal = await prof.time("standing", () => standingRefusal(db, run.orgId, run.agentId));
+  // Memoized run authority shared across pre-flight cap checks, context prep, and turn loop.
+  const initialSteeredBy = (run.transcript as unknown as Transcript | null)?.steeredBy;
+  let behind: ReturnType<typeof runAuthority> | undefined;
+  const authority = () => (behind ??= runAuthority(db, run));
+  const authorityFor = (t: Transcript | null | undefined) =>
+    t?.steeredBy && t.steeredBy !== initialSteeredBy
+      ? runAuthority(db, { ...run, transcript: t as unknown as Record<string, unknown> })
+      : authority();
+
+  // Check caps on each start and resume, and again between turns (the turn loop below), so a
+  // run that started under its cap stops at the next turn once it reaches it. A turn already under way finishes.
+  let waitingPerson: Promise<boolean> | undefined;
+  const personWaitingNow = () =>
+    (waitingPerson ??= (async () => {
+      const auth = await authority();
+      return auth.kind === "person" || (run.background && (await routineRunByHand(db, run.id).catch(() => false)));
+    })());
+
+  const checkCaps = backFromWait || (run.turns === 0 && !run.transcript);
+
+  // Batch independent pure pre-flight reads concurrently while preserving exact refusal precedence and side effects.
+  const [refusal, preloadedTrigger, preloadedAgent, preloadedPersonWaiting, preloadedWorkHome] = await Promise.all([
+    prof.time("standing", () => standingRefusal(db, run.orgId, run.agentId)),
+    topTrigger ? Promise.resolve(topTrigger) : getMessage(db, run.orgId, run.triggerMessageId),
+    getAgentCached(db, run.orgId, run.agentId),
+    checkCaps ? personWaitingNow() : Promise.resolve(false),
+    run.workId
+      ? db
+          .select({
+            id: schema.agentWorks.id,
+            homeThreadId: schema.agentWorks.homeThreadId,
+            startedAt: schema.agentWorks.startedAt,
+            title: schema.agentWorks.title,
+            lastUpdateText: schema.agentWorks.lastUpdateText,
+          })
+          .from(schema.agentWorks)
+          .where(eq(schema.agentWorks.id, run.workId))
+          .then(([w]) => w ?? null)
+      : Promise.resolve(null),
+  ]);
   if (refusal) {
     const kept =
-      !run.background &&
-      (await billingHold(db, run.orgId)) !== null &&
-      (await getMessage(db, run.orgId, run.triggerMessageId))?.authorType === "person";
+      !run.background && (await billingHold(db, run.orgId)) !== null && preloadedTrigger?.authorType === "person";
     return kept ? failNoAi("plan_hold") : fail(refusal.message);
   }
 
   // Legacy background checks and the second turn woken by their report can both be parked on quota.
-  const source =
-    topTrigger ??
-    (run.background || run.trigger === "mention" ? await getMessage(db, run.orgId, run.triggerMessageId) : null);
+  const source = topTrigger ?? (run.background || run.trigger === "mention" ? preloadedTrigger : null);
   const slot = run.background ? routineRunIdOf(source?.meta) : routineReportTagOf(source)?.runId;
   if (slot && (await scheduledCheckRevoked(db, run.orgId, slot))) {
     const canceled = await transitionRun(db, run.id, "running", "canceled");
@@ -2729,21 +2804,17 @@ async function executeRunInner(
     return;
   }
 
-  // Check caps on each start and resume, and again between turns (the turn loop below), so a
-  // run that started under its cap stops at the next turn once it reaches it. A turn already under way finishes.
-  let waitingPerson: Promise<boolean> | undefined;
-  const personWaitingNow = () =>
-    (waitingPerson ??= (async () => {
-      const authority = await runAuthority(db, run);
-      return authority.kind === "person" || (run.background && (await routineRunByHand(db, run.id).catch(() => false)));
-    })());
-  if (backFromWait || (run.turns === 0 && !run.transcript)) {
-    const personWaiting = await personWaitingNow();
-    const cap = await checkUsageCap(db, run.orgId, { agentId: run.agentId, personWaiting });
+  if (checkCaps) {
+    const personWaiting = preloadedPersonWaiting;
+    // Usage caps and guardrail kill switch are checked together; guardrail pause is a pure read, and refusal
+    // precedence remains identical (usage cap first, then guardrail pause).
+    const [cap, paused] = await Promise.all([
+      checkUsageCap(db, run.orgId, { agentId: run.agentId, personWaiting }),
+      checkGuardrailPause(db, run.orgId, { agentId: run.agentId, personWaiting }),
+    ]);
     if (cap.blocked) return fail(usageCapRunError(cap.blocked));
     // The workspace's kill switch (docs/adr/doug-0136-guardrails-and-governance.md): every agent, this one, or work
     // nobody waits on. Checked where the caps are, so a run already under way finishes its turn.
-    const paused = await checkGuardrailPause(db, run.orgId, { agentId: run.agentId, personWaiting });
     if (paused) return fail(guardrailPausedRunError(paused));
   }
 
@@ -2779,7 +2850,7 @@ async function executeRunInner(
     startedAt: Date;
     title: string;
     lastUpdateText: string | null;
-  } | null = null;
+  } | null = preloadedWorkHome;
   const loadWorkHome = async () => {
     if (!run.workId) return;
     const [w] = await db
@@ -2794,9 +2865,6 @@ async function executeRunInner(
       .where(eq(schema.agentWorks.id, run.workId));
     workHome = w ?? null;
   };
-  await loadWorkHome();
-  // Back to its long work after a wait (a person, its plan, its computer): the promise starts over (ADR 0121 §3).
-  if (backFromWait && run.workId) await resumeWorkTimer({ db, pubsub: deps.pubsub }, run).catch(() => {});
   /**
    * The run moved to the background (its own tool, the bridge's on another replica, or the safety net), or a person
    * sent it elsewhere (`moveRun`): from now on it answers there, background work outside the conversation's working
@@ -2876,26 +2944,20 @@ async function executeRunInner(
   // (docs/adr/doug-0109-cheap-models-lab-path.md); no query for any other agent.
   /** Whose AI the right hand's run thinks with (ADR 0137 §11); null for any other agent. */
   let thinksFor: Awaited<ReturnType<typeof rightHandPerson>> | null = null;
-  // Read the message once for personal control, prompt setup and reply policy. A thread's
-  // new turn still uses a fresh row, alongside the read of its agent.
-  const [asRoutine, triggerMessage] = await Promise.all([
+  // Resolve agent overrides alongside any work timer resume; trigger message was preloaded via `getMessage`.
+  const [asRoutine] = await Promise.all([
     prof.time("agent", async () => {
-      const stored = await withLabPath(db, await getAgentCached(db, run.orgId, run.agentId), deps.pubsub);
+      const stored = await withLabPath(db, preloadedAgent, deps.pubsub);
       thinksFor = stored ? await rightHandPerson(db, stored, run) : null;
       // The right hand thinks with the AI of the person whose DM this is, when they chose their own (ADR 0137 §11).
       const asStored = stored && isRightHand(stored) ? (await withPersonalBrain(db, stored, thinksFor)).agent : stored;
       // A routine's own AI (or a ronda's model) thinks for its run, in place of the agent's brain (docs/adr/doug-0085-routine-brain.md).
       return asStored ? await withRoutineBrain(db, asStored, run) : asStored;
     }),
-    topTrigger ??
-      (needsContext
-        ? db
-            .select()
-            .from(schema.messages)
-            .where(and(eq(schema.messages.orgId, run.orgId), eq(schema.messages.id, run.triggerMessageId)))
-            .then(([row]) => row ?? null)
-        : getMessage(db, run.orgId, run.triggerMessageId)),
+    // Back to its long work after a wait (a person, its plan, its computer): the promise starts over (ADR 0121 §3).
+    backFromWait && run.workId ? resumeWorkTimer({ db, pubsub: deps.pubsub }, run).catch(() => {}) : Promise.resolve(),
   ]);
+  const triggerMessage = preloadedTrigger;
   const trigger = needsContext ? (triggerMessage ?? undefined) : undefined;
   // Its key was refused before it did anything: a plan on its computer thinks for the whole run (docs/adr/doug-0113-api-agent-plan-stand-in.md).
   const planStandIn = transcript ? transcript.planStandIn : pendingApiPlanStandIn(run.id);
@@ -2947,8 +3009,6 @@ async function executeRunInner(
     ctx.loadedGroups = [EVERY_TOOL];
   }
   const every = listsEveryTool(ctx);
-  let behind: ReturnType<typeof runAuthority> | undefined;
-  const authority = () => (behind ??= runAuthority(db, run));
   /** Whether this run may read the agent's private workings (docs/adr/doug-0201-agents-answer-the-whole-team.md §3). */
   const workingsOpen = () => (agent ? workingsOpenInRun(db, run, agent) : Promise.resolve(true));
   // Independent reads together: the trigger, and the tools it may use. Memory's query is embedded meanwhile
@@ -3378,13 +3438,19 @@ async function executeRunInner(
     const body = trigger.body;
     void queryTrace
       .run({ count: 0 }, async () => {
-        const [recent, others, person] = await Promise.all([
+        const [recent, others, personLocale] = await Promise.all([
           recentMessages(),
           db
             .select({ n: count() })
             .from(agentRuns)
             .where(and(eq(agentRuns.triggerMessageId, run.triggerMessageId), ne(agentRuns.id, run.id))),
-          db.select({ locale: schema.users.locale }).from(schema.users).where(eq(schema.users.id, asker)),
+          caches.userLocales.getOrLoad(asker, async () => {
+            const [row] = await db
+              .select({ locale: schema.users.locale })
+              .from(schema.users)
+              .where(eq(schema.users.id, asker));
+            return row?.locale ?? null;
+          }),
         ]);
         if ((others[0]?.n ?? 0) > 0) return;
         const work = await asksForWork(ackJudge, {
@@ -3396,7 +3462,7 @@ async function executeRunInner(
           recent,
         });
         if (!work || ackClosed) return;
-        const line = pickAckLine(agent.id, ackLanguage(person[0]?.locale, body), body);
+        const line = pickAckLine(agent.id, ackLanguage(personLocale, body), body);
         ackLine = line;
         const m = await postAgentMessage(db, run, replyThreadId, line, ackMeta(run.id));
         await publishMessageCreated(deps.pubsub, messageView(m), { orgId: run.orgId });
@@ -3875,8 +3941,32 @@ async function executeRunInner(
     const before = transcript.system;
     transcript.system = await prof.time("teammates", () => teammatesNowAgain(ai, run.orgId, before));
   }
+  // Captured when context preparation resolves `sessionWindowOfRun`, reused on `computerTurns === 0` for `emptyFreshChat`.
+  let initialSessionWindow: Awaited<ReturnType<typeof sessionWindowOfRun>> | undefined;
   if (!transcript) {
     const contextDeps = deps.context;
+    // Start capability-only and session-window reads immediately so they overlap with `judging`, `authority`, and `buildRunContext`.
+    const sessionWindow = run.background ? Promise.resolve(null) : sessionWindowOfRun(db, run);
+    const pendingPromise = deps.tools
+      ? prof.time("pending_connectors", () =>
+          pendingConnectors(db, run.orgId, new Set(granted.map((t) => t.name)), run.agentId).catch(() => []),
+        )
+      : Promise.resolve([]);
+    // Granted, even when behind discovery. The prompt key must not vary with tool selection.
+    const repositoriesPromise = granted.some((t) => t.scope.startsWith("github:"))
+      ? agentRepositoryList(db, run.orgId, agent.id)
+          .catch(() => [])
+          .then(repositoriesPrompt)
+      : Promise.resolve("");
+    const browsersPromise = granted.some((t) => t.name === "browser_profile")
+      ? agentBrowserProfiles(db, run.orgId, agent.id).then((profiles) =>
+          browsersPrompt(profiles, agent.browserProfileId),
+        )
+      : Promise.resolve("");
+    // Read lazily inside `capabilities`; attach noop handlers so an early throw never becomes an unhandled rejection.
+    pendingPromise.catch(() => {});
+    repositoriesPromise.catch(() => {});
+    browsersPromise.catch(() => {});
     // The tools the context names are core ones: listed whatever groups the judge loads, so it needn't wait for it.
     // A connector's tool of the same name could come with a group: then it waits.
     if (judging && !granted.every((t) => isCore(t) || !CONTEXT_TOOLS.includes(t.name)))
@@ -3902,9 +3992,6 @@ async function executeRunInner(
       !appRun &&
       (wikiRequested ? granted : tools).some((t) => t.name === "read_wiki_page" && !t.connectionId);
     const personBehind = () => authority().then((a) => a.personId);
-    // One session window for history and recall in this preparation. A later turn or a
-    // replacement session resolves its own window. A failed lookup must not open other tabs.
-    const sessionWindow = run.background ? Promise.resolve(null) : sessionWindowOfRun(db, run);
     // Recall and standing rules do not depend on the skills or connector catalog.
     const evidenceReads = Promise.all([
       contextDeps && !appRun
@@ -3963,34 +4050,8 @@ async function executeRunInner(
       // What each client's work follows now (docs/adr/doug-0173-strategy-in-force.md), in every run, a routine's too.
       prof.time("strategies", () => strategiesForPrompt(db, run)).catch(() => ({ text: "", itemIds: [] as string[] })),
     ]);
-    const [
-      pending,
-      skillList,
-      repositories,
-      browsers,
-      workApplies,
-      choicesApply,
-      sayNowHere,
-      pendingSuggestionNote,
-      session,
-    ] = await Promise.all([
-      deps.tools
-        ? prof.time("pending_connectors", () =>
-            pendingConnectors(db, run.orgId, new Set(granted.map((t) => t.name)), run.agentId).catch(() => []),
-          )
-        : [],
+    const [skillList, workApplies, choicesApply, sayNowHere, pendingSuggestionNote, session] = await Promise.all([
       hasLoadSkill ? prof.time("skills", () => enabledSkills(db, run.orgId, agent.id, run.id)) : [],
-      // Granted, even when behind discovery. The prompt key must not vary with tool selection.
-      granted.some((t) => t.scope.startsWith("github:"))
-        ? agentRepositoryList(db, run.orgId, agent.id)
-            .catch(() => [])
-            .then(repositoriesPrompt)
-        : "",
-      granted.some((t) => t.name === "browser_profile")
-        ? agentBrowserProfiles(db, run.orgId, agent.id).then((profiles) =>
-            browsersPrompt(profiles, agent.browserProfileId),
-          )
-        : "",
       // Only a listed tool needs a check of whether to explain it in this conversation.
       every && tools.some((t) => t.name === WORK_IN_BACKGROUND_TOOL) ? workMayStart(ctx) : true,
       every && tools.some((t) => t.name === ASK_CHOICES_TOOL) ? someoneAnswers(ctx) : true,
@@ -4039,73 +4100,90 @@ async function executeRunInner(
         : Promise.resolve(null),
       sessionWindow,
     ]);
-    const [context, [memory, wikiPages, rules, strategies]] = await Promise.all([
-      prof.time("context", () =>
-        buildRunContext(db, run, agent, {
-          maxMessages: deps.contextMessages,
-          sessionWindow: session,
-          toolsAvailable: tools.length > 0,
-          grantedTools: granted,
-          react: tools.some((t) => t.name === REACT_TOOL),
-          followUp: tools.some((t) => t.name === FOLLOW_UP_TOOL),
-          work: workApplies && tools.some((t) => t.name === WORK_IN_BACKGROUND_TOOL),
-          sayNow: sayNowHere,
-          ...(reviewActive
-            ? {
-                memoryReview: {
-                  active: true,
-                  skillLearning: reviewSettings.skillLearning,
-                  pendingSuggestionNote,
-                },
-              }
-            : {}),
-          goal: tools.some((t) => t.name === SET_GOAL_TOOL),
-          blocks: tools.some((t) => t.name === SHOW_BLOCK_TOOL),
-          // Granted is enough: on demand their group is one `use_tool` away (ADR 0196 §6). `image_search` is every
-          // agent's (no scope), so it says nothing about the Drive's.
-          ...(granted.some((t) => LIVE_FILE_TOOLS.has(t.name) && t.name !== "image_search" && !t.connectionId)
-            ? { liveFiles: { images: granted.some((t) => t.name === "generate_image" && !t.connectionId) } }
-            : {}),
-          ...(deps.blockSpec ? { blockSpec: deps.blockSpec } : {}),
-          choices: choicesApply && tools.some((t) => t.name === ASK_CHOICES_TOOL),
-          t3Code: granted.some((t) => isT3Tool(t.name) && !t.connectionId),
-          // "What you can do" names the loaded groups: it waits for the judge.
-          capabilities: async (noComputer) => {
-            await judging;
-            return [
-              // The right hand has a computer only as a seat on the workspace's own (ADR 0175).
-              describeCapabilities(tools, pending, noComputer, {
-                // A CLI session reads the same rules in fewer words (doug-0068 addendum 2026-12-05).
-                compact: agent.cliSession === true,
-                answering: answerPrompt,
-                failureReport: !!ctx.failureReport,
-                personalApps: listing?.personalApps,
-              }),
-              browsers,
-              repositories,
-            ]
-              .filter(Boolean)
-              .join("\n\n");
-          },
-          skills: skillList,
-          defaultKnowledge: hasLoadSkill,
-          // Granted: `find_agent` is on demand (token-trim B3), and "# Your team" stays.
-          team: granted.some((t) => t.name === FIND_AGENT_TOOL),
-          expand: tools.some((t) => t.name === EXPAND_TOOL),
-          // Granted is enough: on demand (ADR 0043) it is one `use_tool` away.
-          issueTools: granted.some((t) => t.name === UPDATE_ISSUE_TOOL),
-          trigger,
-          routine: Boolean(viaRoutine),
-          mayPass: policy.mayPass,
-          answerCompact,
-          translation: supplied === "translate",
-          machines: deps.machines,
-          ai: { gateway: deps.gateway, machines: deps.machines },
-          workspaceComputer: deps.workspaceComputer,
-        }),
-      ),
-      evidenceReads,
-    ]);
+    initialSessionWindow = session;
+    let context: Awaited<ReturnType<typeof buildRunContext>>;
+    let memory: { text: string; itemIds: string[]; matchedIds: string[] };
+    let wikiPages: { text: string; pageIds: string[]; held: boolean };
+    let rules: { text: string; itemIds: string[] };
+    let strategies: { text: string; itemIds: string[] };
+    try {
+      [context, [memory, wikiPages, rules, strategies]] = await Promise.all([
+        prof.time("context", () =>
+          buildRunContext(db, run, agent, {
+            maxMessages: deps.contextMessages,
+            sessionWindow: session,
+            toolsAvailable: tools.length > 0,
+            grantedTools: granted,
+            react: tools.some((t) => t.name === REACT_TOOL),
+            followUp: tools.some((t) => t.name === FOLLOW_UP_TOOL),
+            work: workApplies && tools.some((t) => t.name === WORK_IN_BACKGROUND_TOOL),
+            sayNow: sayNowHere,
+            ...(reviewActive
+              ? {
+                  memoryReview: {
+                    active: true,
+                    skillLearning: reviewSettings.skillLearning,
+                    pendingSuggestionNote,
+                  },
+                }
+              : {}),
+            goal: tools.some((t) => t.name === SET_GOAL_TOOL),
+            blocks: tools.some((t) => t.name === SHOW_BLOCK_TOOL),
+            // Granted is enough: on demand their group is one `use_tool` away (ADR 0196 §6). `image_search` is every
+            // agent's (no scope), so it says nothing about the Drive's.
+            ...(granted.some((t) => LIVE_FILE_TOOLS.has(t.name) && t.name !== "image_search" && !t.connectionId)
+              ? { liveFiles: { images: granted.some((t) => t.name === "generate_image" && !t.connectionId) } }
+              : {}),
+            ...(deps.blockSpec ? { blockSpec: deps.blockSpec } : {}),
+            choices: choicesApply && tools.some((t) => t.name === ASK_CHOICES_TOOL),
+            t3Code: granted.some((t) => isT3Tool(t.name) && !t.connectionId),
+            // "What you can do" names the loaded groups and capability lists: resolved lazily so they never block `buildRunContext` startup.
+            capabilities: async (noComputer) => {
+              const [, pending, browsers, repositories] = await Promise.all([
+                judging,
+                pendingPromise,
+                browsersPromise,
+                repositoriesPromise,
+              ]);
+              return [
+                // The right hand has a computer only as a seat on the workspace's own (ADR 0175).
+                describeCapabilities(tools, pending, noComputer, {
+                  // A CLI session reads the same rules in fewer words (doug-0068 addendum 2026-12-05).
+                  compact: agent.cliSession === true,
+                  answering: answerPrompt,
+                  failureReport: !!ctx.failureReport,
+                  personalApps: listing?.personalApps,
+                }),
+                browsers,
+                repositories,
+              ]
+                .filter(Boolean)
+                .join("\n\n");
+            },
+            skills: skillList,
+            defaultKnowledge: hasLoadSkill,
+            // Granted: `find_agent` is on demand (token-trim B3), and "# Your team" stays.
+            team: granted.some((t) => t.name === FIND_AGENT_TOOL),
+            expand: tools.some((t) => t.name === EXPAND_TOOL),
+            // Granted is enough: on demand (ADR 0043) it is one `use_tool` away.
+            issueTools: granted.some((t) => t.name === UPDATE_ISSUE_TOOL),
+            trigger,
+            routine: Boolean(viaRoutine),
+            mayPass: policy.mayPass,
+            answerCompact,
+            translation: supplied === "translate",
+            machines: deps.machines,
+            ai: { gateway: deps.gateway, machines: deps.machines },
+            workspaceComputer: deps.workspaceComputer,
+          }),
+        ),
+        evidenceReads,
+      ]);
+    } catch (err) {
+      await Promise.allSettled([pendingPromise, browsersPromise, repositoriesPromise]);
+      throw err;
+    }
+    const [repositories, browsers] = await Promise.all([repositoriesPromise, browsersPromise]);
     await prof.time("judging", async () => judging);
     for (const entry of context.readMessages?.slice(-60).reverse() ?? [])
       evidence.push({ origin: { kind: "chat", id: entry.id }, text: entry.text });
@@ -4880,8 +4958,8 @@ async function executeRunInner(
       t.researchBudget = resumeResearchBudget(t.researchBudget);
     }
     if (!run.background && !t.steeredBy) {
-      const authority = await runAuthority(db, { ...run, transcript: t as unknown as Record<string, unknown> });
-      if (authority.kind === "unattended") {
+      const auth = await authorityFor(t);
+      if (auth.kind === "unattended") {
         t.steeredBy = person.userId;
         if (!person.typed) t.steeredRelayed = true;
       }
@@ -5346,7 +5424,7 @@ async function executeRunInner(
       const names = new Set([...granted, ...tools].map((x) => x.name));
       const auth =
         reachesTeammates(names) || (plan.kind !== "model" && !isRightHand(agent))
-          ? await runAuthority(db, { ...run, transcript: t as unknown as Record<string, unknown> }).catch(() => null)
+          ? await authorityFor(t).catch(() => null)
           : null;
       const own =
         // The right hand's turn is locked (`RIGHT_HAND_TURN`), and so is a run an app's message started (ADR 0252):
@@ -5384,7 +5462,25 @@ async function executeRunInner(
     if (run.workId || !found) return [];
     return (await liveWorksHere(db, run).catch(() => [])).map((w) => w.title || "untitled background work");
   };
-  let brain = createBrain(deps, thinker, run, plan.kind, turnToken, () => transcript as Transcript);
+  type ModelCutCache = ModelCutView & {
+    system: SystemBlock[];
+    systemLen: number;
+    tools: ToolDefinition[];
+    toolsLen: number;
+    tokens: number;
+  };
+  const modelCutCache: { current: ModelCutCache | null } = { current: null };
+  const makeBrain = (kind: BrainKind) =>
+    createBrain(
+      deps,
+      thinker,
+      run,
+      kind,
+      turnToken,
+      () => transcript as Transcript,
+      () => modelCutCache.current ?? undefined,
+    );
+  let brain = makeBrain(plan.kind);
   /**
    * What the key stands in for since this claim's stand-in for the right hand, until it answers a turn: the plan and
    * the tools it listed, taken back if the key is refused first (`backToOwnBrain`).
@@ -5904,7 +6000,7 @@ async function executeRunInner(
             ? "limit"
             : "provider";
     if (plan.kind !== fromKind) {
-      brain = createBrain(deps, thinker, run, plan.kind, turnToken, () => transcript as Transcript);
+      brain = makeBrain(plan.kind);
       if (plan.kind !== "claude_code") onDemandForOtherBrain(t);
       await recordRunBrain(db, run.id, plan.kind);
       run = { ...run, brain: plan.kind };
@@ -6098,7 +6194,7 @@ async function executeRunInner(
         ...(plan.missionId ? { missionId: plan.missionId } : {}),
         ...(nextEffort ? { effort: nextEffort } : {}),
       };
-      brain = createBrain(deps, thinker, run, "model", turnToken, () => transcript as Transcript);
+      brain = makeBrain("model");
       onDemandForOtherBrain(t);
       if (run.brain !== "model") {
         await recordRunBrain(db, run.id, "model");
@@ -6139,7 +6235,7 @@ async function executeRunInner(
         cwd: "",
       },
     };
-    brain = createBrain(deps, thinker, run, nextSlot.kind, turnToken, () => transcript as Transcript);
+    brain = makeBrain(nextSlot.kind);
     if (nextSlot.kind !== "claude_code") onDemandForOtherBrain(t);
     if (run.brain !== nextSlot.kind) {
       await recordRunBrain(db, run.id, nextSlot.kind);
@@ -6257,7 +6353,7 @@ async function executeRunInner(
       thinker = candidateThinker;
       if (cand.house) t.house = true;
       t.failedOver = true;
-      brain = createBrain(deps, thinker, run, "model", turnToken, () => transcript as Transcript);
+      brain = makeBrain("model");
       await saveTranscript(db, t);
       later(() =>
         addRunStep(db, run, "context", {
@@ -6507,7 +6603,7 @@ async function executeRunInner(
       await leaveLine();
       t.labFallback = true;
       plan = { kind: "model", ...(plan.missionId ? { missionId: plan.missionId } : {}) };
-      brain = createBrain(deps, thinker, run, "model", turnToken, () => transcript as Transcript);
+      brain = makeBrain("model");
       onDemandForOtherBrain(t);
       await saveTranscript(db, t);
       await recordRunBrain(db, run.id, "model");
@@ -6558,7 +6654,7 @@ async function executeRunInner(
         ...(plan.missionId ? { missionId: plan.missionId } : {}),
         ...(autoEffort ? { effort: autoEffort } : {}),
       };
-      brain = createBrain(deps, thinker, run, "model", turnToken, () => transcript as Transcript);
+      brain = makeBrain("model");
       onDemandForOtherBrain(t);
       await saveTranscript(db, t);
       await recordRunBrain(db, run.id, "model");
@@ -7406,7 +7502,7 @@ async function executeRunInner(
     }).catch(() => null);
     if (!next || next.kind === "model" || next.kind === from || next.unavailable || next.missionId) return false;
     plan = next;
-    brain = createBrain(deps, thinker, run, next.kind, turnToken, () => transcript as Transcript);
+    brain = makeBrain(next.kind);
     if (next.kind !== "claude_code") onDemandForOtherBrain(t);
     t.lockedStandIn = { from, to: next.kind };
     await saveTranscript(db, t);
@@ -8342,9 +8438,7 @@ async function executeRunInner(
           !personWaiting && (run.background || (await personAskedLately(db, run.orgId, runStretchOf(run))));
         if (options.lineSince) transcript.roomOrderSince ??= options.lineSince;
         const spillOver = async () => {
-          const personId = accountablePerson(
-            await runAuthority(db, { ...run, transcript: transcript as unknown as Record<string, unknown> }),
-          );
+          const personId = accountablePerson(await authorityFor(transcript));
           // An agent with repositories works in its checkouts, on its own computer.
           if (!personId || (await linkedRepos()).length > 0) return null;
           const oldSessionId = plan.session?.id;
@@ -8559,8 +8653,10 @@ async function executeRunInner(
       let planEmittedInTurn = false;
       // Where this computer turn's steps start (the bridge records a step per tool it runs). On a brand-new run's
       // first turn no tool steps exist yet, so seq starts at 0 without querying `agent_run_steps`.
-      const turnStepSeq =
-        plan.kind !== "model" ? (needsContext && computerTurns === 0 ? 0 : await lastStepSeq(db, run.id)) : 0;
+      let turnStepSeq = 0;
+      const turnStepSeqPromise =
+        plan.kind !== "model" && !(needsContext && computerTurns === 0) ? lastStepSeq(db, run.id) : Promise.resolve(0);
+      turnStepSeqPromise.catch(() => {});
       /** Calls the computer brain said it ran in this turn (through the bridge or on its own). */
       const executedNow: { id: string; name: string; input: unknown; result?: ToolResult }[] = [];
       /** How many of them were its own (not ours through the bridge, which counts those itself). */
@@ -8588,9 +8684,19 @@ async function executeRunInner(
         const pictured = dropOldImages(transcript.messages);
         if (pictured !== transcript.messages) {
           transcript.messages = pictured;
+          modelCutCache.current = null;
           await saveTranscript(db, transcript);
         }
-        const view = cutOldToolSteps(transcript.messages, turnTools);
+        const hasExpand = turnTools.some((t) => t.name === EXPAND_TOOL);
+        const lastContent = transcript.messages.at(-1)?.content;
+        const cached = modelCutCache.current;
+        const viewHit =
+          cached !== null &&
+          cached.messages === transcript.messages &&
+          cached.messagesLen === transcript.messages.length &&
+          cached.lastContent === lastContent &&
+          cached.hasExpand === hasExpand;
+        const view = viewHit ? cached.view : cutOldToolSteps(transcript.messages, turnTools);
         const windowTokens = contextWindowWithin(
           deps.contextWindowTokens ?? contextWindowOf(thinker.model),
           agent.contextTokens,
@@ -8600,33 +8706,49 @@ async function executeRunInner(
           deps.maxOutputTokens,
           agent.contextTokens ? Number.POSITIVE_INFINITY : MAX_CONTEXT_TOKENS,
         );
-        const fitted = await fitContextWindow(judge, {
-          orgId: run.orgId,
-          agentId: agent.id,
-          runId: run.id,
-          model: thinker.model,
-          windowTokens: deps.contextWindowTokens,
-          limitTokens: agent.contextTokens,
-          maxOutputTokens: deps.maxOutputTokens,
-          system: transcript.system,
-          // Measured as the model reads it: results the view already cuts stay reachable by `expand`.
-          messages: view,
-          tools: turnTools,
-          task: triggerText,
-        }).catch(() => null);
+        const tokensHit =
+          viewHit &&
+          cached !== null &&
+          cached.system === transcript.system &&
+          cached.systemLen === transcript.system.length &&
+          cached.tools === turnTools &&
+          cached.toolsLen === turnTools.length;
+        const fitted =
+          tokensHit && cached !== null && cached.tokens <= turnContextBudgetTokens
+            ? null
+            : await fitContextWindow(judge, {
+                orgId: run.orgId,
+                agentId: agent.id,
+                runId: run.id,
+                model: thinker.model,
+                windowTokens: deps.contextWindowTokens,
+                limitTokens: agent.contextTokens,
+                maxOutputTokens: deps.maxOutputTokens,
+                system: transcript.system,
+                // Measured as the model reads it: results the view already cuts stay reachable by `expand`.
+                messages: view,
+                tools: turnTools,
+                task: triggerText,
+              }).catch(() => null);
         if (fitted) {
           transcript.messages = compactToolResults(transcript.messages, fitted.removed, fitted.keepText);
+          modelCutCache.current = null;
           await saveTranscript(db, transcript);
           const report = fitted.report;
           later(() => addRunStep(db, run, "context", { contextBudget: report }));
-        }
-      }
-      // Start may have come since the last turn: the mission works in its own copy from then on.
-      if (turnPlan.missionId && turnPlan.kind !== "model" && turnPlan.session) {
-        const cwd = await missionFolderNow(db, turnPlan.missionId);
-        if (cwd !== undefined && cwd !== turnPlan.session.cwd) {
-          turnPlan = { ...turnPlan, session: { ...turnPlan.session, cwd } };
-          plan = turnPlan;
+        } else {
+          modelCutCache.current = {
+            messages: transcript.messages,
+            messagesLen: transcript.messages.length,
+            lastContent,
+            hasExpand,
+            view,
+            system: transcript.system,
+            systemLen: transcript.system.length,
+            tools: turnTools,
+            toolsLen: turnTools.length,
+            tokens: tokensHit && cached !== null ? cached.tokens : Number.POSITIVE_INFINITY,
+          };
         }
       }
       let result: BrainStep;
@@ -8642,15 +8764,8 @@ async function executeRunInner(
       let attemptMs: number | undefined;
       // Whose month this turn counts for (ADR 0141): the person behind the run, else a routine's creator. The
       // team's right hand helping someone set up counts for nobody.
-      const personId =
-        agent.builtin === "right_hand"
-          ? null
-          : accountablePerson(
-              await runAuthority(db, { ...run, transcript: transcript as unknown as Record<string, unknown> }),
-            );
+      const personId = agent.builtin === "right_hand" ? null : accountablePerson(await authorityFor(transcript));
       try {
-        // A plan brain's turn costs nothing through the gateway: its person's limit is checked here.
-        if (personId && turnPlan.kind !== "model") await assertPersonUnderLimit(db, run.orgId, personId);
         // Pre-turn compaction and `brain_sessions` tracking (docs/adr/doug-0093-stable-cli-session.md).
         let compactionMode: CompactionMode = "unsupported";
         let sessionCompaction: CompactionState = { ...EMPTY_COMPACTION_STATE };
@@ -8659,80 +8774,66 @@ async function executeRunInner(
         let compactionTimeoutMs: number | undefined;
         let awaitingPostCompactionUsage = false;
         let retryNoticed = false;
-        if (turnPlan.kind !== "model" && turnPlan.session) {
-          const machineStatus = deps.machines
-            ? await deps.machines.status(turnPlan.session.machineId).catch(() => null)
-            : null;
-          compactionMode = compactionModeOf(turnPlan.kind, machineStatus?.protocol);
+        let idleTier: BrainIdleTier | undefined;
+        if (turnPlan.kind !== "model") {
           const standing = transcript.standingKey ?? transcript.promptKey ?? null;
-          if (
-            turnPlan.session.replacedFrom &&
-            turnPlan.session.replacedFrom.reason !== "stage-complete" &&
-            computerTurns === 0 &&
-            deps.onSessionReplaced
-          ) {
-            await Promise.resolve(
-              deps.onSessionReplaced({
-                orgId: run.orgId,
-                agentId: agent.id,
-                runId: run.id,
-                channelId: run.channelId,
-                threadRootId: run.threadRootId,
-                previousSessionId: turnPlan.session.replacedFrom.sessionId,
-                newSessionId: turnPlan.session.id,
-                reason: turnPlan.session.replacedFrom.reason,
-              }),
-            ).catch(() => {});
-          }
-          const sessionRow = await ensureBrainSession(db, {
-            id: turnPlan.session.id,
-            orgId: run.orgId,
-            agentId: agent.id,
-            channelId: run.channelId,
-            threadRootId: run.threadRootId,
-            provider: turnPlan.kind,
-            machineId: turnPlan.session.machineId,
-            accountId: turnPlan.account?.id ?? null,
-            pinnedModel: turnPlan.model ?? null,
-            standingKey: standing,
-          });
-          sessionCompaction = compactionStateOf(sessionRow);
-          const compactionPlan = planPreTurnCompaction(sessionCompaction, compactionMode, prompt, agent.contextTokens, {
-            autoCompact: agent.autoCompact !== false,
-          });
-          if (compactionPlan.action === "rotate_handoff") {
-            const oldSessionId = turnPlan.session.id;
-            const conversation = replyThreadId ?? run.channelId;
-            const freshId = brainSessionId(
-              agent.id,
-              `${conversation}:${run.id}:handoff:${computerTurns}`,
-              turnPlan.kind,
-            );
-            await db.update(agentRuns).set({ brainSessionId: freshId }).where(eq(agentRuns.id, run.id));
-            if (agent.cliSession === true) {
-              const piece = await pieceOf(db, run, conversation, triggerMessage?.meta ?? null);
-              await bindSession(
-                db,
-                {
+          const [stepSeq, missionCwd, limitError, machineStatus, sessionRow, resolvedIdleTier] = await Promise.all([
+            turnStepSeqPromise,
+            // Start may have come since the last turn: the mission works in its own copy from then on.
+            turnPlan.missionId && turnPlan.session
+              ? missionFolderNow(db, turnPlan.missionId)
+              : Promise.resolve(undefined),
+            // A plan brain's turn costs nothing through the gateway: its person's limit is checked here.
+            // Capture the error so sibling DB reads settle cleanly before throwing.
+            personId
+              ? assertPersonUnderLimit(db, run.orgId, personId).then(
+                  () => null as unknown,
+                  (err: unknown) => err,
+                )
+              : Promise.resolve(null as unknown),
+            turnPlan.session && deps.machines
+              ? deps.machines.status(turnPlan.session.machineId).catch(() => null)
+              : Promise.resolve(null),
+            turnPlan.session
+              ? ensureBrainSession(db, {
+                  id: turnPlan.session.id,
                   orgId: run.orgId,
                   agentId: agent.id,
-                  conversation: (await workingsOpen()) ? piece.id : withheldConversation(piece.id),
-                  brain: turnPlan.kind,
-                },
-                { sessionId: freshId, machineId: turnPlan.session.machineId, accountId: turnPlan.account?.id ?? null },
-              );
-            }
-            const rotatedSession = {
-              ...turnPlan.session,
-              id: freshId,
-              resume: false,
-              startReason: "retired-session" as const,
-              replacedFrom: { sessionId: oldSessionId, reason: "retired-session" as const },
-            };
-            turnPlan = { ...turnPlan, session: rotatedSession };
+                  channelId: run.channelId,
+                  threadRootId: run.threadRootId,
+                  provider: turnPlan.kind,
+                  machineId: turnPlan.session.machineId,
+                  accountId: turnPlan.account?.id ?? null,
+                  pinnedModel: turnPlan.model ?? null,
+                  standingKey: standing,
+                })
+              : Promise.resolve(null),
+            isCodingAgent(agent)
+              ? Promise.resolve("coding" as BrainIdleTier)
+              : linkedRepos().then((repos) =>
+                  repos.length > 0 ? ("coding" as BrainIdleTier) : ("default" as BrainIdleTier),
+                ),
+          ]);
+          turnStepSeq = stepSeq;
+          idleTier = resolvedIdleTier;
+          if (limitError) throw limitError;
+          if (
+            turnPlan.missionId &&
+            turnPlan.session &&
+            missionCwd !== undefined &&
+            missionCwd !== turnPlan.session.cwd
+          ) {
+            turnPlan = { ...turnPlan, session: { ...turnPlan.session, cwd: missionCwd } };
             plan = turnPlan;
-            recordSessionStart(turnPlan.kind, "retired-session", { agentId: agent.id, sessionId: freshId });
-            if (deps.onSessionReplaced) {
+          }
+          if (turnPlan.session && sessionRow) {
+            compactionMode = compactionModeOf(turnPlan.kind, machineStatus?.protocol);
+            if (
+              turnPlan.session.replacedFrom &&
+              turnPlan.session.replacedFrom.reason !== "stage-complete" &&
+              computerTurns === 0 &&
+              deps.onSessionReplaced
+            ) {
               await Promise.resolve(
                 deps.onSessionReplaced({
                   orgId: run.orgId,
@@ -8740,29 +8841,90 @@ async function executeRunInner(
                   runId: run.id,
                   channelId: run.channelId,
                   threadRootId: run.threadRootId,
-                  previousSessionId: oldSessionId,
-                  newSessionId: freshId,
-                  reason: "retired-session",
+                  previousSessionId: turnPlan.session.replacedFrom.sessionId,
+                  newSessionId: turnPlan.session.id,
+                  reason: turnPlan.session.replacedFrom.reason,
                 }),
               ).catch(() => {});
             }
-            const freshRow = await ensureBrainSession(db, {
-              id: freshId,
-              orgId: run.orgId,
-              agentId: agent.id,
-              channelId: run.channelId,
-              threadRootId: run.threadRootId,
-              provider: turnPlan.kind,
-              machineId: rotatedSession.machineId,
-              accountId: turnPlan.account?.id ?? null,
-              pinnedModel: turnPlan.model ?? null,
-              standingKey: standing,
-            });
-            sessionCompaction = compactionStateOf(freshRow);
-          } else if (compactionPlan.action === "compact_first") {
-            compactFirst = true;
-            compactInstructions = sessionCompaction.compactionInstructions?.trim() || undefined;
-            compactionTimeoutMs = DEFAULT_COMPACTION_TIMEOUT_MS;
+            sessionCompaction = compactionStateOf(sessionRow);
+            const compactionPlan = planPreTurnCompaction(
+              sessionCompaction,
+              compactionMode,
+              prompt,
+              agent.contextTokens,
+              {
+                autoCompact: agent.autoCompact !== false,
+              },
+            );
+            if (compactionPlan.action === "rotate_handoff") {
+              const oldSessionId = turnPlan.session.id;
+              const conversation = replyThreadId ?? run.channelId;
+              const freshId = brainSessionId(
+                agent.id,
+                `${conversation}:${run.id}:handoff:${computerTurns}`,
+                turnPlan.kind,
+              );
+              await db.update(agentRuns).set({ brainSessionId: freshId }).where(eq(agentRuns.id, run.id));
+              if (agent.cliSession === true) {
+                const piece = await pieceOf(db, run, conversation, triggerMessage?.meta ?? null);
+                await bindSession(
+                  db,
+                  {
+                    orgId: run.orgId,
+                    agentId: agent.id,
+                    conversation: (await workingsOpen()) ? piece.id : withheldConversation(piece.id),
+                    brain: turnPlan.kind,
+                  },
+                  {
+                    sessionId: freshId,
+                    machineId: turnPlan.session.machineId,
+                    accountId: turnPlan.account?.id ?? null,
+                  },
+                );
+              }
+              const rotatedSession = {
+                ...turnPlan.session,
+                id: freshId,
+                resume: false,
+                startReason: "retired-session" as const,
+                replacedFrom: { sessionId: oldSessionId, reason: "retired-session" as const },
+              };
+              turnPlan = { ...turnPlan, session: rotatedSession };
+              plan = turnPlan;
+              recordSessionStart(turnPlan.kind, "retired-session", { agentId: agent.id, sessionId: freshId });
+              if (deps.onSessionReplaced) {
+                await Promise.resolve(
+                  deps.onSessionReplaced({
+                    orgId: run.orgId,
+                    agentId: agent.id,
+                    runId: run.id,
+                    channelId: run.channelId,
+                    threadRootId: run.threadRootId,
+                    previousSessionId: oldSessionId,
+                    newSessionId: freshId,
+                    reason: "retired-session",
+                  }),
+                ).catch(() => {});
+              }
+              const freshRow = await ensureBrainSession(db, {
+                id: freshId,
+                orgId: run.orgId,
+                agentId: agent.id,
+                channelId: run.channelId,
+                threadRootId: run.threadRootId,
+                provider: turnPlan.kind,
+                machineId: rotatedSession.machineId,
+                accountId: turnPlan.account?.id ?? null,
+                pinnedModel: turnPlan.model ?? null,
+                standingKey: standing,
+              });
+              sessionCompaction = compactionStateOf(freshRow);
+            } else if (compactionPlan.action === "compact_first") {
+              compactFirst = true;
+              compactInstructions = sessionCompaction.compactionInstructions?.trim() || undefined;
+              compactionTimeoutMs = DEFAULT_COMPACTION_TIMEOUT_MS;
+            }
           }
         }
         const activeSessionId = turnPlan.kind !== "model" ? (turnPlan.session?.id ?? null) : null;
@@ -8823,6 +8985,7 @@ async function executeRunInner(
           !stageComplete && turnPlan.kind !== "model" && turnPlan.session?.startReason === "session-cap";
         // On a genuinely empty brand-new conversation (only the trigger message, no "Nova sessão" boundary, not a
         // routine room), `buildReplacementHandoff` is guaranteed to return null — skip its 5 queries.
+        // On `computerTurns === 0`, reuse the session window already resolved during context preparation.
         const emptyFreshChat =
           needsHandoff &&
           finishedStages.length === 0 &&
@@ -8834,55 +8997,48 @@ async function executeRunInner(
           turnPlan.session?.startReason === "new-session" &&
           transcript.messages.length <= 1 &&
           !isRoutineRoomKey(channelRow?.dmKey) &&
-          (await sessionWindowAt(db, run.orgId, run.channelId, run.createdAt, run.id).catch(() => null)) === null;
-        const [builtHandoff, idleTier] = await Promise.all([
-          finishedStages.length > 0
-            ? recentConversation(db, run, {
-                excludeMessageId: run.triggerMessageId,
-                limit: STAGE_CONVERSATION_MAX_CHARS,
-                perMessage: STAGE_CONVERSATION_MESSAGE_CHARS,
-              })
-                .catch(() => [])
-                .then((conversation) =>
-                  buildStageHandoffPacket({
-                    originalRequest: transcript.request ?? triggerMessage?.body ?? triggerText,
-                    triggerMessageId: run.triggerMessageId,
-                    goal: transcript.goal ?? null,
-                    stages: finishedStages,
-                    next: finishedStages.at(-1)?.next ?? "",
-                    conversation,
-                  }),
-                )
-            : needsHandoff && !emptyFreshChat
-              ? buildReplacementHandoff(db, run, {
-                  excludeMessageId: computerTurns === 0 ? run.triggerMessageId : null,
-                  requesterId: triggerMessage?.authorUserId,
-                  readReports:
-                    computerTurns === 0 &&
-                    !steered &&
-                    !Object.keys(triggerMessage?.meta ?? {}).length &&
-                    turnTools.some((t) => !t.connectionId && t.name === HISTORY_READ_TOOL),
-                  searchable:
-                    agent.cliSession === true &&
-                    !!turnPlan.session?.id &&
-                    !transcript.answerCatalog &&
-                    turnTools.some((t) => !t.connectionId && t.name === HISTORY_SEARCH_TOOL) &&
-                    turnTools.some((t) => !t.connectionId && t.name === HISTORY_READ_TOOL),
-                  // These lines already follow the trigger in this turn's prompt.
-                  burstIds: computerTurns === 0 && steered ? [...readIds] : undefined,
-                  question: triggerMessage && ownTyped(triggerMessage) ? triggerMessage.body : undefined,
-                  routine: Boolean(viaRoutine) || run.background,
-                  ...(sessionCap ? { capped: true } : {}),
-                }).catch(() => null)
-              : Promise.resolve(null),
-          turnPlan.kind === "model"
-            ? Promise.resolve(undefined as BrainIdleTier | undefined)
-            : isCodingAgent(agent)
-              ? Promise.resolve("coding" as BrainIdleTier)
-              : linkedRepos().then((repos) =>
-                  repos.length > 0 ? ("coding" as BrainIdleTier) : ("default" as BrainIdleTier),
-                ),
-        ]);
+          (initialSessionWindow !== undefined
+            ? initialSessionWindow
+            : await sessionWindowAt(db, run.orgId, run.channelId, run.createdAt, run.id).catch(() => null)) === null;
+        const builtHandoff = await (finishedStages.length > 0
+          ? recentConversation(db, run, {
+              excludeMessageId: run.triggerMessageId,
+              limit: STAGE_CONVERSATION_MAX_CHARS,
+              perMessage: STAGE_CONVERSATION_MESSAGE_CHARS,
+            })
+              .catch(() => [])
+              .then((conversation) =>
+                buildStageHandoffPacket({
+                  originalRequest: transcript.request ?? triggerMessage?.body ?? triggerText,
+                  triggerMessageId: run.triggerMessageId,
+                  goal: transcript.goal ?? null,
+                  stages: finishedStages,
+                  next: finishedStages.at(-1)?.next ?? "",
+                  conversation,
+                }),
+              )
+          : needsHandoff && !emptyFreshChat
+            ? buildReplacementHandoff(db, run, {
+                excludeMessageId: computerTurns === 0 ? run.triggerMessageId : null,
+                requesterId: triggerMessage?.authorUserId,
+                readReports:
+                  computerTurns === 0 &&
+                  !steered &&
+                  !Object.keys(triggerMessage?.meta ?? {}).length &&
+                  turnTools.some((t) => !t.connectionId && t.name === HISTORY_READ_TOOL),
+                searchable:
+                  agent.cliSession === true &&
+                  !!turnPlan.session?.id &&
+                  !transcript.answerCatalog &&
+                  turnTools.some((t) => !t.connectionId && t.name === HISTORY_SEARCH_TOOL) &&
+                  turnTools.some((t) => !t.connectionId && t.name === HISTORY_READ_TOOL),
+                // These lines already follow the trigger in this turn's prompt.
+                burstIds: computerTurns === 0 && steered ? [...readIds] : undefined,
+                question: triggerMessage && ownTyped(triggerMessage) ? triggerMessage.body : undefined,
+                routine: Boolean(viaRoutine) || run.background,
+                ...(sessionCap ? { capped: true } : {}),
+              }).catch(() => null)
+            : Promise.resolve(null));
         // A reply names a change of AI once. Compute that label and the rotation
         // reason together while the session prepares its skills and memory.
         const checkLabel = !transcript.handoffChecked && (turnPlan.kind === "model" || !!builtHandoff);
@@ -9654,7 +9810,7 @@ async function executeRunInner(
                     };
                     const autoEffort = apiFallbackEffort(agent, undefined, transcript.autoModel?.effort);
                     plan = { kind: "model", ...(autoEffort ? { effort: autoEffort } : {}) };
-                    brain = createBrain(deps, thinker, run, "model", turnToken, () => transcript as Transcript);
+                    brain = makeBrain("model");
                     onDemandForOtherBrain(transcript);
                     appendUserText(transcript, handoffPrompt);
                     await saveTranscript(db, transcript);
@@ -10235,14 +10391,27 @@ async function executeRunInner(
             // volume (including batched & indirect calls), marginal new evidence, and remaining context/step budget,
             // reserving a dedicated synthesis phase before the run exhausts its budget or hits max_tokens.
             if (stuck.endAt === undefined) {
-              const postToolTokens =
-                turnContextBudgetTokens !== undefined
-                  ? estimateRequestTokens({
-                      system: transcript.system,
-                      messages: cutOldToolSteps(transcript.messages, turnTools),
-                      tools: turnTools,
-                    })
-                  : undefined;
+              let postToolTokens: number | undefined;
+              if (turnContextBudgetTokens !== undefined) {
+                const postToolView = cutOldToolSteps(transcript.messages, turnTools);
+                postToolTokens = estimateRequestTokens({
+                  system: transcript.system,
+                  messages: postToolView,
+                  tools: turnTools,
+                });
+                modelCutCache.current = {
+                  messages: transcript.messages,
+                  messagesLen: transcript.messages.length,
+                  lastContent: transcript.messages.at(-1)?.content,
+                  hasExpand: turnTools.some((t) => t.name === EXPAND_TOOL),
+                  view: postToolView,
+                  system: transcript.system,
+                  systemLen: transcript.system.length,
+                  tools: turnTools,
+                  toolsLen: turnTools.length,
+                  tokens: postToolTokens,
+                };
+              }
               const research = noteResearchStep(
                 transcript.researchBudget,
                 run.turns,
@@ -10411,28 +10580,31 @@ async function executeRunInner(
         // goes to a conversation whose own run can.
         // A report `hand_off` held as untried (ADR 0109) used the run's extra turn too.
         const shared = transcript.continuation ?? { count: 0 };
-        const state = { ...shared, count: Math.max(shared.count, await handOffHolds(db, run)) };
         // Its hand_off already spoke (the routine run is `reported`): that was its last act, and it fires again on
         // its own schedule, so a "next time I'll check" in its record is no unkept promise.
         const routineRunId = routineRunIdOf(triggerMessage?.meta);
-        const [routineRun] = routineRunId
-          ? await db
-              .select({ status: routineRuns.status, code: routineRuns.code })
-              .from(routineRuns)
-              .where(and(eq(routineRuns.id, routineRunId), eq(routineRuns.orgId, run.orgId)))
-          : [];
+        const [holds, [routineRun], routineSteps, judging] = await Promise.all([
+          handOffHolds(db, run),
+          routineRunId
+            ? db
+                .select({ status: routineRuns.status, code: routineRuns.code })
+                .from(routineRuns)
+                .where(and(eq(routineRuns.id, routineRunId), eq(routineRuns.orgId, run.orgId)))
+            : Promise.resolve([]),
+          !record && !wantsQuiet ? loadRecentSteps().catch(() => []) : Promise.resolve([]),
+          evidenceFor(transcript),
+        ]);
+        const state = { ...shared, count: Math.max(shared.count, holds) };
         if (truncated && !record && !wantsQuiet && routineRun?.status !== "reported") {
           if (transcript.messages.length > messagesBeforeTurn) transcript.messages.splice(messagesBeforeTurn);
           await saveTranscript(db, transcript);
           return fail(MAX_TOKENS_ERROR, { code: MAX_TOKENS_ERROR });
         }
-        const routineSteps = !record && !wantsQuiet ? await loadRecentSteps().catch(() => []) : [];
         const routinePriorFailure =
           !record &&
           !wantsQuiet &&
           routineRun?.status !== "reported" &&
           Boolean(transcript.interruptedTurn || transcript.lastBrainError || hasUnrecoveredFailure(routineSteps));
-        const judging = await evidenceFor(transcript);
         let routineGap = "";
         const decision = await decideTurnEnd({
           state,
@@ -10814,7 +10986,7 @@ async function executeRunInner(
                       ...(plan.missionId ? { missionId: plan.missionId } : {}),
                       ...(autoEffort ? { effort: autoEffort } : {}),
                     };
-                    brain = createBrain(deps, thinker, run, "model", turnToken, () => transcript as Transcript);
+                    brain = makeBrain("model");
                     onDemandForOtherBrain(t);
                     await recordRunBrain(db, run.id, "model");
                     run = { ...run, brain: "model" };
@@ -11373,6 +11545,7 @@ function createBrain(
   kind: BrainKind,
   token: { current: string },
   transcript: () => Transcript,
+  getCutView?: () => ModelCutView | undefined,
 ): Brain {
   const factory = deps.brains?.[kind];
   if (factory) return factory(agent, run, { mcpToken: () => token.current });
@@ -11391,7 +11564,8 @@ function createBrain(
     maxOutputTokens: deps.maxOutputTokens,
     conversation: () => {
       const t = transcript();
-      return { system: t.system, messages: t.messages, notesAt: t.notesAt };
+      const cutView = getCutView?.();
+      return { system: t.system, messages: t.messages, notesAt: t.notesAt, ...(cutView ? { cutView } : {}) };
     },
     // Where it answers, as a computer brain's session counts it: its thread, or the channel it answers in.
     session: brainSessionId(agent.id, replyThreadOf(run) ?? run.channelId, "model"),

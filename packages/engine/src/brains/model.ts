@@ -2,6 +2,7 @@ import type { BrainEffort } from "@dougbot/adapters";
 import { type ModelMessage, modelInfo, modelProvider, type SystemBlock, type ToolSpec } from "@dougbot/providers";
 import type { Agent } from "../agents";
 import { turnNotes } from "../context";
+import { EXPAND_TOOL } from "../context/tools";
 import { cutOldToolSteps } from "../context-budget";
 import type { GatewayResult, ModelGateway } from "../gateway";
 import { type PrefixHashes, prefixHashes } from "../prompt-prefix";
@@ -16,11 +17,22 @@ import type { Brain, BrainEvent, BrainIO, BrainTurn } from "./types";
  * brains; the model brain needs the exact blocks so resumes and prompt caches
  * stay valid, so it reads them here.
  */
+/** Precomputed `cutOldToolSteps(messages, tools)` result cached across turns when inputs remain unchanged. */
+export interface ModelCutView {
+  messages: ModelMessage[];
+  messagesLen: number;
+  lastContent: ModelMessage["content"] | undefined;
+  hasExpand: boolean;
+  view: ModelMessage[];
+}
+
 export interface ModelConversation {
   system: SystemBlock[];
   messages: ModelMessage[];
   /** The trigger's message: the per-turn notes follow its text there (`turnNotes`); absent: in the system. */
   notesAt?: number;
+  /** Optional precomputed `cutOldToolSteps` view; reused only when `messages`, length, last content and `expand` match. */
+  cutView?: ModelCutView;
 }
 
 export interface ModelBrainOptions {
@@ -72,8 +84,16 @@ export class ModelBrain implements Brain {
   private request(turn: BrainTurn) {
     const { agent } = this.options;
     const conversation = this.options.conversation();
-    const { system, notesAt } = conversation;
-    const messages = cutOldToolSteps(conversation.messages, turn.tools);
+    const { system, notesAt, cutView } = conversation;
+    const hasExpand = turn.tools.some((t) => t.name === EXPAND_TOOL);
+    const messages =
+      cutView &&
+      cutView.messages === conversation.messages &&
+      cutView.messagesLen === conversation.messages.length &&
+      cutView.lastContent === conversation.messages.at(-1)?.content &&
+      cutView.hasExpand === hasExpand
+        ? cutView.view
+        : cutOldToolSteps(conversation.messages, turn.tools);
     const laid = turnNotes(system, notesAt, messages);
     const effort = turn.effort ?? defaultModelEffort(agent.model);
     const specs: ToolSpec[] = turn.tools.map((t) => ({

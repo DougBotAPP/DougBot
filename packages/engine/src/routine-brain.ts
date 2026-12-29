@@ -210,9 +210,11 @@ export async function withRoutineBrain<
     triggerMessageId?: string | null;
   },
 ): Promise<T> {
-  const { missionThinker } = await import("./mission-ai");
-  const programs = await missionThinker(db, agent, run);
-  if (programs) return programs;
+  if (run.threadRootId && run.agentId && run.threadRootId !== run.triggerMessageId) {
+    const { missionThinker } = await import("./mission-ai");
+    const programs = await missionThinker(db, agent, run);
+    if (programs) return programs;
+  }
   const handoff = routineBrainOf(agent.handoffBrain);
   if (handoff && (!cachesEnabled() || "rollback" in db || (await orgHasConsultations(db, run.orgId)))) {
     const [consult] = await db
