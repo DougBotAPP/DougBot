@@ -215,7 +215,7 @@ export async function followMeetingActions(deps: Deps, orgId: string, sessionId:
   return result;
 }
 
-export async function sweepMeetingActions(deps: Deps) {
+export async function sweepMeetingActions(deps: Deps): Promise<number> {
   const due = await deps.db
     .select({ orgId: sessions.orgId, id: sessions.id })
     .from(sessions)
@@ -229,4 +229,5 @@ export async function sweepMeetingActions(deps: Deps) {
       deps.log?.warn("meeting action check failed", { sessionId: row.id });
     }
   }
+  return due.length;
 }

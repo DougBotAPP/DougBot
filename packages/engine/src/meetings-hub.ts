@@ -55,6 +55,7 @@ import {
   type ParsedMeetingUrl,
   parseMeetingUrl,
   startMeetingSession,
+  wakeMeetingPoller,
 } from "./meetings";
 import { meetingSummaryOf, searchMeetingHistory } from "./meetings-insights";
 import { can, getMembership } from "./organizations";
@@ -394,7 +395,7 @@ export async function getMeetingHubRules(
 }
 
 export async function updateMeetingHubRules(
-  deps: Pick<MeetingHubDeps, "db" | "now">,
+  deps: Pick<MeetingHubDeps, "db" | "now"> & Partial<Pick<MeetingHubDeps, "pubsub" | "meetings">>,
   userId: string,
   orgId: string,
   patch: Partial<MeetingHubRulesView>,
@@ -461,6 +462,7 @@ export async function updateMeetingHubRules(
     target: { type: "meeting_calendar_rules", id: userId },
     details: { autoJoinMode: saved.autoJoinMode, leadMinutes: saved.leadMinutes, followUpDays: saved.followUpDays },
   });
+  if (saved.autoJoinMode !== "manual") wakeMeetingPoller(deps.pubsub ?? deps.meetings?.pubsub);
   return saved;
 }
 
@@ -977,6 +979,7 @@ async function upsertEvent(
       .set(fields)
       .where(eq(schema.meetingScheduledEvents.id, existing.id))
       .returning();
+    if (row?.urlHash) wakeMeetingPoller(deps.pubsub ?? deps.meetings?.pubsub);
     return row!;
   }
   const [row] = await deps.db
@@ -992,6 +995,7 @@ async function upsertEvent(
       set: fields,
     })
     .returning();
+  if (row?.urlHash) wakeMeetingPoller(deps.pubsub ?? deps.meetings?.pubsub);
   return row!;
 }
 
@@ -1660,7 +1664,10 @@ const AUTO_JOIN_SCAN_MAX = 2_000;
  * override, lead time) are read per owner, so the tick pages through the window by start time until it has found
  * `limit` of them, and other people's manual meetings never hide one set to join (docs/adr/doug-0127-meetings-hub.md).
  */
-export async function autoJoinDueMeetings(deps: MeetingHubDeps, options: { limit?: number } = {}): Promise<number> {
+export async function autoJoinDueMeetings(
+  deps: MeetingHubDeps,
+  options: { limit?: number; onUpcoming?: () => void } = {},
+): Promise<number> {
   const bridge = deps.meetings?.bridge;
   if (!bridge || (bridge.relay?.alone && !(await bridge.relay.offered()))) return 0;
   const at = nowOf(deps);
@@ -1688,6 +1695,7 @@ export async function autoJoinDueMeetings(deps: MeetingHubDeps, options: { limit
       )
       .orderBy(t.startAt, t.id)
       .limit(AUTO_JOIN_PAGE);
+    if (rows.length > 0) options.onUpcoming?.();
     scanned += rows.length;
     for (const row of rows) {
       if (due >= limit) break;
