@@ -82,6 +82,7 @@ import {
   stallNote,
   stallWords,
 } from "./brain-silence";
+import { type ClaudeThinkingDisplay, claudeThinkingArgs } from "./claude-transport";
 import { cachedClaudeAiIds, claudeDisabledToolsFor } from "./cli-mcp";
 import { cliSkillsOf, SKILLS_MAX, writeSkillsPlugin } from "./cli-skills";
 import { coAuthorLines } from "./co-authors";
@@ -981,6 +982,8 @@ export interface ClaudeLaunch {
   addDirs?: string[];
   /** Protocol 13: `--effort` (anything else is left out). */
   effort?: BrainEffort;
+  /** Adaptive thinking display mode (`--thinking-display summarized`), when supported and configured. */
+  thinkingDisplay?: ClaudeThinkingDisplay;
   /**
    * Which settings files load (`--setting-sources`). "" loads none: not the computer owner's own CLAUDE.md, skills
    * and plugins, which every agent there paid for on every step, and not the checkout's `.claude/settings*.json`,
@@ -1272,6 +1275,7 @@ export function claudeBrainArgs(l: ClaudeLaunch): string[] {
     ...(model ? ["--model", model] : []),
     ...(fallback ? ["--fallback-model", fallback] : []),
     ...(isBrainEffort(l.effort) ? ["--effort", l.effort] : []),
+    ...claudeThinkingArgs(l.thinkingDisplay),
     ...(l.systemPrompt ? ["--system-prompt", l.systemPrompt] : l.chat ? ["--system-prompt", CHAT_SYSTEM] : []),
     ...(l.systemFile ? ["--append-system-prompt-file", l.systemFile] : []),
     ...(l.mcpConfigFile ? ["--mcp-config", l.mcpConfigFile] : []),
@@ -1357,6 +1361,8 @@ export class ClaudeProcess {
   private lockPassed = false;
   /** The tools it said it has (`system` `init`), read by our hook on its ToolSearch (`tool-search.ts`). */
   private tools: string[] = [];
+  /** Optional custom guidance injected into native Claude `Agent` subagents via the `SubagentStart` hook. */
+  subagentContext?: string;
   /**
    * Claude Code started a turn by itself while no request listened (a background
    * task that ended after its turn): its output goes nowhere, and until its
@@ -1520,7 +1526,9 @@ export class ClaudeProcess {
   /** Our own hooks (`controlHooks`): answered in every mode, a locked or delegated one too (it only adds words). */
   private answerHook(line: string) {
     try {
-      const answer = answerToolHook(JSON.parse(line) as Record<string, unknown>, this.tools);
+      const answer = answerToolHook(JSON.parse(line) as Record<string, unknown>, this.tools, {
+        subagentContext: this.subagentContext,
+      });
       if (answer) this.write(answer);
       return answer !== null;
     } catch {
@@ -2328,6 +2336,10 @@ export interface BrainManagerOptions {
   hotSpare?: boolean;
   /** Idle TTL for an unused hot-spare process (default 90 s). */
   spareUnusedMs?: number;
+  /** Optional adaptive thinking display mode (`--thinking-display summarized`) forwarded to Claude launches. */
+  thinkingDisplay?: ClaudeThinkingDisplay;
+  /** Optional guidance injected into native Claude `Agent` subagents via the `SubagentStart` hook. */
+  subagentContext?: string;
   log?: (line: string) => void;
 }
 
@@ -4142,6 +4154,7 @@ export class BrainManager {
         : {}),
       ...(addDirs.length ? { addDirs } : {}),
       ...(isBrainEffort(req.effort) ? { effort: req.effort } : {}),
+      ...(this.opts.thinkingDisplay ? { thinkingDisplay: this.opts.thinkingDisplay } : {}),
     });
     // Claimed before it starts: a CLI that dies in its first turn still left a transcript that is this agent's.
     if (delegated && !resume) claimSession(delegated.room, session, ctx.agent.id, String(req.account));
@@ -4155,6 +4168,7 @@ export class BrainManager {
       settings.env,
       () => this.now(),
     );
+    if (this.opts.subagentContext) proc.subagentContext = this.opts.subagentContext;
     if (mode === "chat") proc.lock = chatToolsBreach;
     else if (delegated) proc.lock = delegatedToolsBreach;
     if (delegated) {

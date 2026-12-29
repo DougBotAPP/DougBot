@@ -82,6 +82,7 @@ export * from "./block-state";
 export * from "./blocks";
 export * from "./brain-settings";
 export * from "./brains/background-compaction";
+export * from "./brains/capabilities";
 export * from "./brains/claude-code";
 export * from "./brains/codex";
 export * from "./brains/compaction";

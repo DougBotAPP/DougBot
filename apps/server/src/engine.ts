@@ -1983,6 +1983,7 @@ export function buildEngine(o: EngineOptions) {
     quickAck: config.QUICK_ACK === "on",
     statusJudge: config.STATUS_JUDGE === "on",
     conductJudges,
+    looseEndsPolicing: config.LOOSE_ENDS_POLICING,
     // Tools on demand (ADR 0043): each run lists what the judge expects it to need; the rest behind `find_tools`.
     toolsOnDemand: o.toolsOnDemand ?? true,
     warmBrowser,

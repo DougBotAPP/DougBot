@@ -718,6 +718,12 @@ export const envVars = {
       "End-of-turn and question conduct judgments (`follow_through` conduct verdicts, `held_reply`, `holdUntried`, and `ask_check` findable/none, docs/adr/doug-0098-agent-communication-policy.md). `on` (default) keeps them active while evaluated; `off` disables conduct nudges while keeping every safety gate active (secret-in-chat guards, gated actions, purchase checks, run policy). Each one is a judge call per turn, paid by the token where no Jev key answers it.",
     section: "Agents",
   },
+  LOOSE_ENDS_POLICING: {
+    schema: z.enum(["auto", "on", "off"]).default("auto"),
+    description:
+      "Code-level regex turn-end policing (`looseEndsSaid` / `looseEndLeft`, docs/adr/doug-0254-capability-driven-providers-and-clean-turn-end.md). `auto` (default) turns regex policing off for CLI session runs so the CLI's own loop finishes cleanly without held replies or synthetic nudges, while keeping existing behavior on non-CLI runs with no judge. `on` enables regex policing on all unjudged runs (CLI sessions included); `off` disables it everywhere. Hard safety invariants (secret-in-chat checks, permissions, approvals, purchase checks) always stay active.",
+    section: "Agents",
+  },
   AGENT_MAX_OUTPUT_TOKENS: {
     schema: z.coerce.number().int().min(256).max(128_000).default(16_000),
     description: "Upper bound on tokens an agent may generate in one reply.",
