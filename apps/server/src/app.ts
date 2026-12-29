@@ -798,14 +798,12 @@ export function createApp(options: AppOptions) {
     const isSourceMap = (path: string) => /\.map(?:\.(?:zst|br|gz))?$/i.test(path);
     // DougBot: the setup the installer downloads (`install.sh`, ADR doug-0044), built into the image beside the web
     // app, so a server hands out the setup of its own build. Never the SPA when missing.
-    const setupFile = join(options.webDir, "install", "setup.js");
     app.get("/install/setup.js", async (c) => {
-      const file = Bun.file(setupFile);
-      if (!(await file.exists())) return c.text("Not found", 404);
-      return c.body(await file.text(), 200, {
-        "content-type": "text/javascript; charset=utf-8",
-        "cache-control": "no-cache",
-      });
+      const res = await assets(c, async () => {});
+      if (!res) return c.text("Not found", 404);
+      res.headers.set("cache-control", "no-cache");
+      res.headers.set("content-type", "text/javascript; charset=utf-8");
+      return res;
     });
     // The `doug` command and what installs it, of this server's own build and address (docs/adr/doug-0220-local-folder-and-cli.md).
     const publicUrl = options.services?.config.PUBLIC_URL;

@@ -78,8 +78,11 @@ export function findFirecrawlLocal(
  * The Chromium it renders JavaScript pages with: the option, its own (`FIRECRAWL_CHROME_PATH`, the image's wrapper),
  * the Doug's browser's, then the system's (`findChromeExecutable`).
  */
-export function findFirecrawlChrome(override?: string): string | null {
-  return findChromeExecutable({ override, preferFirecrawlWrapper: true });
+export function findFirecrawlChrome(
+  override?: string,
+  fallbackChrome?: string | null | (() => string | null),
+): string | null {
+  return findChromeExecutable({ override, preferFirecrawlWrapper: true, fallbackChrome });
 }
 
 /** Windows' own variables a program needs to start at all: none of them holds anything of this server's. */

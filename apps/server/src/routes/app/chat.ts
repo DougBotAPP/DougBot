@@ -607,8 +607,10 @@ export function chatRoutes(deps: AppDeps) {
     async (c) => {
       const { orgId, channelId } = c.req.valid("param");
       const userId = c.get("user").id;
-      await requireChannelAccess(db, userId, orgId, channelId);
-      const seesCost = await canViewCost(db, userId, orgId);
+      const [, seesCost] = await Promise.all([
+        requireChannelAccess(db, userId, orgId, channelId),
+        canViewCost(db, userId, orgId),
+      ]);
       const list = await consultationsIn(db, orgId, channelId, { canViewCost: seesCost });
       return c.json({ consultations: list.map(serializeConsultation) }, 200);
     },
@@ -626,8 +628,10 @@ export function chatRoutes(deps: AppDeps) {
     async (c) => {
       const { orgId, channelId, consultationId } = c.req.valid("param");
       const userId = c.get("user").id;
-      await requireChannelAccess(db, userId, orgId, channelId);
-      const seesCost = await canViewCost(db, userId, orgId);
+      const [, seesCost] = await Promise.all([
+        requireChannelAccess(db, userId, orgId, channelId),
+        canViewCost(db, userId, orgId),
+      ]);
       const found = await consultationConversation(db, orgId, channelId, consultationId, userId, {
         canViewCost: seesCost,
       });

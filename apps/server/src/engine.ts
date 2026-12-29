@@ -345,6 +345,8 @@ export interface EngineOptions {
   serverBrowser?: ServerBrowser | null;
   /** Firecrawl Local on this server (docs/adr/doug-0113-firecrawl-local.md); absent: none. */
   firecrawlLocal?: { readonly url: string } | null;
+  /** Precomputed SHA-256 of the runner bundle (`runnerBundleSha256Async` at boot); absent: computed from `config.WEB_DIR`. */
+  runnerSha256?: string | null;
 }
 
 /**
@@ -804,7 +806,7 @@ export function buildEngine(o: EngineOptions) {
     errors: o.errors,
     egressUpstream: (orgId) => fixedIp.upstream(orgId),
     egressUpstreamFailed: (orgId) => void fixedIp.failing(orgId).catch(() => undefined),
-    runnerSha256: runnerBundleSha256(config.WEB_DIR),
+    runnerSha256: o.runnerSha256 !== undefined ? o.runnerSha256 : runnerBundleSha256(config.WEB_DIR),
   });
   // An agent's pictures drawn on a ChatGPT or Gemini plan go through the computers (docs/adr/doug-0159).
   media.machines = machineHub;
