@@ -37,9 +37,8 @@ export function Recut({ review, video, busy }: { review: VideoReview; video: HTM
       await navigate({ to: "/org/$orgId/video-studio", params: { orgId: org.id }, search: { project: created.id } });
     } catch (e) {
       toast.show(errorText(t, e), "error");
-    } finally {
-      setSaving(false);
     }
+    setSaving(false);
   };
   return (
     <div className="vr-extras">

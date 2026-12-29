@@ -96,12 +96,13 @@ function BringOverDialog({ orgId, sources, onClose }: { orgId: string; sources: 
     sources.flatMap((s) => s.agents.filter((a) => agents.has(a.id)).flatMap((a) => a.connectionIds)),
   );
   const count = agents.size + [...connections].filter((id) => !along.has(id)).length + keys.size;
+  const catalogConnectors = catalog.data?.connectors ?? [];
+  const connectorById = new Map(catalogConnectors.map((d) => [d.id, d]));
+  const remoteMcpConnectors = catalogConnectors.filter((d) => d.kind === "remote_mcp");
   const defOf = (c: CarrySourceConnection): ConnectorDef | null =>
-    catalog.data?.connectors.find((d) =>
-      c.connector.startsWith("custom:")
-        ? d.kind === "remote_mcp" && sameServer(d.serverUrl, c.serverUrl)
-        : d.id === c.connector,
-    ) ?? null;
+    c.connector.startsWith("custom:")
+      ? (remoteMcpConnectors.find((d) => sameServer(d.serverUrl, c.serverUrl)) ?? null)
+      : (connectorById.get(c.connector) ?? null);
   const bring = () =>
     carry.mutate(
       {
@@ -135,102 +136,116 @@ function BringOverDialog({ orgId, sources, onClose }: { orgId: string; sources: 
     >
       <Locked when={carry.isPending}>
         <DialogBody className="bring-over__body ac-groups">
-          {sources.map((source) => (
-            <section key={source.id} className="bring-over__source">
-              <GroupHeading title={source.name} level={3} />
-              {source.agents.length > 0 && (
-                <div className="bring-over__list">
-                  <h4 className="ac-eyebrow">{t("permissions.areas.agents")}</h4>
-                  {source.agents.map((a) => {
-                    const id = `bring-a-${a.id}`;
-                    const names = source.connections.filter((c) => a.connectionIds.includes(c.id)).map((c) => c.label);
-                    const facts = [
-                      a.role,
-                      a.skills.length > 0 && t("onboarding.import.report.kinds.skill", { count: a.skills.length }),
-                      names.length > 0 && t("carry.with", { names: joinNames(names, t) }),
-                    ].filter((x): x is string => Boolean(x));
-                    return (
-                      <label key={a.id} htmlFor={id} className="scope-row" data-off={a.here ? "" : undefined}>
-                        <Checkbox
-                          id={id}
-                          checked={agents.has(a.id)}
-                          disabled={a.here}
-                          onCheckedChange={(on) => setAgents(toggle(agents, a.id, on))}
-                        />
-                        <AgentAvatar name={a.name} appearance={lookOf(a)} size="sm" />
-                        <span className="scope-row__text">
-                          <span>{a.name}</span>
-                          {facts.map((fact) => (
-                            <span key={fact} className="small muted">
-                              {fact}
-                            </span>
-                          ))}
-                          {a.here && <Chip>{t("carry.here")}</Chip>}
-                        </span>
-                      </label>
-                    );
-                  })}
-                </div>
-              )}
-              {source.connections.length > 0 && (
-                <div className="bring-over__list">
-                  <h4 className="ac-eyebrow">{t("carry.connections")}</h4>
-                  {source.connections.map((c) => {
-                    const id = `bring-c-${c.id}`;
-                    const off = c.here || c.blocked !== null;
-                    const taken = along.has(c.id) && !off;
-                    return (
-                      <label key={c.id} htmlFor={id} className="scope-row" data-off={off ? "" : undefined}>
-                        <Checkbox
-                          id={id}
-                          checked={taken || connections.has(c.id)}
-                          disabled={off || taken}
-                          onCheckedChange={(on) => setConnections(toggle(connections, c.id, on))}
-                        />
-                        <ConnectorIcon def={defOf(c)} label={c.label} image={c.icon} />
-                        <span className="scope-row__text">
-                          <span>{c.label}</span>
-                          {c.accountLabel && <span className="small muted">{c.accountLabel}</span>}
-                          {c.personal && <PersonalChip />}
-                          {c.here ? (
-                            <Chip>{t("carry.here")}</Chip>
-                          ) : c.blocked === "needs_reconnect" ? (
-                            <Chip tone="waiting">{t("carry.needsReconnect")}</Chip>
-                          ) : c.blocked === "github_app" ? (
-                            <Chip>{t("carry.githubApp")}</Chip>
-                          ) : null}
-                        </span>
-                      </label>
-                    );
-                  })}
-                </div>
-              )}
-              {(source.keys ?? []).length > 0 && (
-                <div className="bring-over__list">
-                  <h4 className="ac-eyebrow">{t("carry.keys")}</h4>
-                  {(source.keys ?? []).map((k) => {
-                    const id = `bring-k-${k.id}`;
-                    return (
-                      <label key={k.id} htmlFor={id} className="scope-row" data-off={k.here ? "" : undefined}>
-                        <Checkbox
-                          id={id}
-                          checked={keys.has(k.id)}
-                          disabled={k.here}
-                          onCheckedChange={(on) => setKeys(toggle(keys, k.id, on))}
-                        />
-                        <ProviderLogo id={k.provider} size="sm" />
-                        <span className="scope-row__text">
-                          <span>{k.label}</span>
-                          <span className="small muted">{`${providerLabel(k.provider)} · …${k.hint}`}</span>
-                          {k.here && <Chip>{t("carry.here")}</Chip>}
-                        </span>
-                      </label>
-                    );
-                  })}
-                </div>
-              )}
-            </section>
-          ))}
+          {sources.map((source) => {
+            const connById = new Map(source.connections.map((c, idx) => [c.id, { label: c.label, idx }]));
+            return (
+              <section key={source.id} className="bring-over__source">
+                <GroupHeading title={source.name} level={3} />
+                {source.agents.length > 0 && (
+                  <div className="bring-over__list">
+                    <h4 className="ac-eyebrow">{t("permissions.areas.agents")}</h4>
+                    {source.agents.map((a) => {
+                      const id = `bring-a-${a.id}`;
+                      const matched: { label: string; idx: number }[] = [];
+                      const seen = new Set<string>();
+                      for (const cid of a.connectionIds) {
+                        if (seen.has(cid)) continue;
+                        const entry = connById.get(cid);
+                        if (entry) {
+                          seen.add(cid);
+                          matched.push(entry);
+                        }
+                      }
+                      if (matched.length > 1) matched.sort((x, y) => x.idx - y.idx);
+                      const names = matched.map((m) => m.label);
+                      const facts = [
+                        a.role,
+                        a.skills.length > 0 && t("onboarding.import.report.kinds.skill", { count: a.skills.length }),
+                        names.length > 0 && t("carry.with", { names: joinNames(names, t) }),
+                      ].filter((x): x is string => Boolean(x));
+                      return (
+                        <label key={a.id} htmlFor={id} className="scope-row" data-off={a.here ? "" : undefined}>
+                          <Checkbox
+                            id={id}
+                            checked={agents.has(a.id)}
+                            disabled={a.here}
+                            onCheckedChange={(on) => setAgents(toggle(agents, a.id, on))}
+                          />
+                          <AgentAvatar name={a.name} appearance={lookOf(a)} size="sm" />
+                          <span className="scope-row__text">
+                            <span>{a.name}</span>
+                            {facts.map((fact) => (
+                              <span key={fact} className="small muted">
+                                {fact}
+                              </span>
+                            ))}
+                            {a.here && <Chip>{t("carry.here")}</Chip>}
+                          </span>
+                        </label>
+                      );
+                    })}
+                  </div>
+                )}
+                {source.connections.length > 0 && (
+                  <div className="bring-over__list">
+                    <h4 className="ac-eyebrow">{t("carry.connections")}</h4>
+                    {source.connections.map((c) => {
+                      const id = `bring-c-${c.id}`;
+                      const off = c.here || c.blocked !== null;
+                      const taken = along.has(c.id) && !off;
+                      return (
+                        <label key={c.id} htmlFor={id} className="scope-row" data-off={off ? "" : undefined}>
+                          <Checkbox
+                            id={id}
+                            checked={taken || connections.has(c.id)}
+                            disabled={off || taken}
+                            onCheckedChange={(on) => setConnections(toggle(connections, c.id, on))}
+                          />
+                          <ConnectorIcon def={defOf(c)} label={c.label} image={c.icon} />
+                          <span className="scope-row__text">
+                            <span>{c.label}</span>
+                            {c.accountLabel && <span className="small muted">{c.accountLabel}</span>}
+                            {c.personal && <PersonalChip />}
+                            {c.here ? (
+                              <Chip>{t("carry.here")}</Chip>
+                            ) : c.blocked === "needs_reconnect" ? (
+                              <Chip tone="waiting">{t("carry.needsReconnect")}</Chip>
+                            ) : c.blocked === "github_app" ? (
+                              <Chip>{t("carry.githubApp")}</Chip>
+                            ) : null}
+                          </span>
+                        </label>
+                      );
+                    })}
+                  </div>
+                )}
+                {(source.keys ?? []).length > 0 && (
+                  <div className="bring-over__list">
+                    <h4 className="ac-eyebrow">{t("carry.keys")}</h4>
+                    {(source.keys ?? []).map((k) => {
+                      const id = `bring-k-${k.id}`;
+                      return (
+                        <label key={k.id} htmlFor={id} className="scope-row" data-off={k.here ? "" : undefined}>
+                          <Checkbox
+                            id={id}
+                            checked={keys.has(k.id)}
+                            disabled={k.here}
+                            onCheckedChange={(on) => setKeys(toggle(keys, k.id, on))}
+                          />
+                          <ProviderLogo id={k.provider} size="sm" />
+                          <span className="scope-row__text">
+                            <span>{k.label}</span>
+                            <span className="small muted">{`${providerLabel(k.provider)} · …${k.hint}`}</span>
+                            {k.here && <Chip>{t("carry.here")}</Chip>}
+                          </span>
+                        </label>
+                      );
+                    })}
+                  </div>
+                )}
+              </section>
+            );
+          })}
         </DialogBody>
       </Locked>
       <DialogFooter>

@@ -22,7 +22,7 @@ import {
   Segmented,
   Switch,
 } from "@dougbot/ui";
-import { type ReactNode, useId, useState } from "react";
+import { type ReactNode, useId, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ActorAvatar } from "@/components/AgentAvatar";
 import { actorFromKey, actorKey, NO_ACTOR, useActors } from "@/components/actors";
@@ -53,35 +53,54 @@ export function IssueFilters({
   const { me } = useOrg();
   const actors = useActors();
   const copy = useFilterCopy();
-  const mine: Actor = { type: "person", id: me.user.id };
-  const keys = new Set([...issues.flatMap(issueAssigneeKeys), ...view.assignees]);
-  keys.delete(actorKey(mine));
-  keys.delete(NO_ACTOR);
-  // Agents first, then people, each by name.
-  const kind = (a: Actor) => (a.type === "agent" ? 0 : 1);
-  const others = [...keys]
-    .map((k) => actorFromKey(k))
-    .filter((a): a is Actor => a !== null)
-    .sort((a, b) => kind(a) - kind(b) || actors.name(a).localeCompare(actors.name(b), i18n.language));
+  const mine = useMemo<Actor>(() => ({ type: "person", id: me.user.id }), [me.user.id]);
+  const myKey = actorKey(mine);
+  const { language } = i18n;
+  const others = useMemo(() => {
+    const keys = new Set<string>();
+    for (const issue of issues) {
+      for (const k of issueAssigneeKeys(issue)) keys.add(k);
+    }
+    for (const k of view.assignees) keys.add(k);
+    keys.delete(myKey);
+    keys.delete(NO_ACTOR);
+    // Agents first, then people, each by name.
+    const kind = (a: Actor) => (a.type === "agent" ? 0 : 1);
+    return [...keys]
+      .map((k) => actorFromKey(k))
+      .filter((a): a is Actor => a !== null)
+      .sort((a, b) => kind(a) - kind(b) || actors.name(a).localeCompare(actors.name(b), language));
+  }, [issues, view.assignees, myKey, actors, language]);
   const nameOf = (key: string) => {
     const actor = actorFromKey(key);
     return actor ? actors.name(actor) : t("issues.noAssignee");
   };
-  const labels = [...new Set([...issues.flatMap((i) => i.labels), ...view.labels])].sort((a, b) =>
-    a.localeCompare(b, i18n.language),
+  const labels = useMemo(() => {
+    const set = new Set<string>();
+    for (const issue of issues) {
+      for (const label of issue.labels) set.add(label);
+    }
+    for (const label of view.labels) set.add(label);
+    return [...set].sort((a, b) => a.localeCompare(b, language));
+  }, [issues, view.labels, language]);
+  const who = useMemo<{ key: string; label: string; actor: Actor | null }[]>(
+    () => [
+      { key: myKey, label: t("issues.me"), actor: mine },
+      ...others.map((a) => ({ key: actorKey(a), label: actors.name(a), actor: a })),
+      { key: NO_ACTOR, label: t("issues.noAssignee"), actor: null },
+    ],
+    [myKey, mine, others, actors, t],
   );
-  const who: { key: string; label: string; actor: Actor | null }[] = [
-    { key: actorKey(mine), label: t("issues.me"), actor: mine },
-    ...others.map((a) => ({ key: actorKey(a), label: actors.name(a), actor: a })),
-    { key: NO_ACTOR, label: t("issues.noAssignee"), actor: null },
-  ];
+  const selectedAssignees = useMemo(() => new Set(view.assignees), [view.assignees]);
+  const selectedPriorities = useMemo(() => new Set(view.priorities), [view.priorities]);
+  const selectedLabels = useMemo(() => new Set(view.labels), [view.labels]);
   const items = (
     <>
       <MenuHeading>{t("issues.assigneeFilter")}</MenuHeading>
       {who.map((o) => (
         <MenuCheckboxItem
           key={o.key}
-          checked={view.assignees.includes(o.key)}
+          checked={selectedAssignees.has(o.key)}
           onCheckedChange={() => onChange({ assignees: toggled(view.assignees, o.key) })}
           leading={
             o.actor ? <ActorAvatar actor={o.actor} name={o.label} size="xs" /> : <Icon name="person" size={16} />
@@ -96,7 +115,7 @@ export function IssueFilters({
         <MenuCheckboxItem
           key={p}
           icon={PRIORITY_ICON[p]}
-          checked={view.priorities.includes(p)}
+          checked={selectedPriorities.has(p)}
           onCheckedChange={() => onChange({ priorities: toggled(view.priorities, p) })}
         >
           {t(`issues.priority.${p}`)}
@@ -109,7 +128,7 @@ export function IssueFilters({
           {labels.map((l) => (
             <MenuCheckboxItem
               key={l}
-              checked={view.labels.includes(l)}
+              checked={selectedLabels.has(l)}
               onCheckedChange={() => onChange({ labels: toggled(view.labels, l) })}
             >
               {l}

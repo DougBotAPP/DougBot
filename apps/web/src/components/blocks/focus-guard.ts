@@ -32,7 +32,9 @@ export function useFocusGuard(
   onGrabbing: () => void,
 ) {
   const callbacks = useRef({ pressedAt, onUsed, onGrabbing });
-  callbacks.current = { pressedAt, onUsed, onGrabbing };
+  useEffect(() => {
+    callbacks.current = { pressedAt, onUsed, onGrabbing };
+  });
 
   useEffect(() => {
     const el = frame.current;
@@ -77,7 +79,8 @@ export function useFocusGuard(
         if (document.activeElement !== el) return;
         el.blur();
         if (from.isConnected) from.focus({ preventScroll: true });
-        if (++grabs >= GRABS) callbacks.current.onGrabbing();
+        grabs += 1;
+        if (grabs >= GRABS) callbacks.current.onGrabbing();
       }, PRESS_WAIT_MS);
     };
 

@@ -31,7 +31,7 @@ import {
   Switch,
 } from "@dougbot/ui";
 import { useQueries } from "@tanstack/react-query";
-import { type CSSProperties, useEffect, useState } from "react";
+import { type CSSProperties, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useOrg } from "@/components/org-context";
 import { useToast } from "@/lib/toast";
@@ -85,17 +85,28 @@ export function LookDialog({
   data: OrgRoles;
   people: Person[];
 }) {
+  if (!open) return null;
+  return <LookDialogOpen onOpenChange={onOpenChange} role={role} data={data} people={people} />;
+}
+
+function LookDialogOpen({
+  onOpenChange,
+  role,
+  data,
+  people,
+}: {
+  onOpenChange: (open: boolean) => void;
+  role: OrgRole;
+  data: OrgRoles;
+  people: Person[];
+}) {
   const { t } = useTranslation();
   const { org, me } = useOrg();
   const update = useUpdateRole(org.id, true);
   const base = isEveryone(role);
+  // Each opening mounts fresh from the cargo as it is now; while open, a change by someone else never overwrites the draft.
   const [draft, setDraft] = useState({ name: role.name, color: role.color, icon: role.icon, hoist: role.hoist });
   const [tried, setTried] = useState(false);
-  // Each opening starts from the cargo as it is now; while open, a change by someone else never overwrites the draft.
-  // biome-ignore lint/correctness/useExhaustiveDependencies: read once per opening
-  useEffect(() => {
-    if (open) setDraft({ name: role.name, color: role.color, icon: role.icon, hoist: role.hoist });
-  }, [open]);
   const name = draft.name.trim();
   const nameError = !base && tried && !name ? t("errors.role.nameRequired") : null;
   const tooLong = !base && name.length > NAME_MAX ? t("errors.role.nameLong", { max: NAME_MAX }) : null;
@@ -124,13 +135,7 @@ export function LookDialog({
   // Whose name the preview paints: someone who holds it, else the viewer.
   const sample = (isEveryone(role) ? undefined : peopleWith(role, people)[0]?.name) ?? me.user.name;
   return (
-    <Dialog
-      open={open}
-      onOpenChange={close}
-      title={t("rolesPage.lookTitle")}
-      closeLabel={t("common.close")}
-      width={440}
-    >
+    <Dialog open onOpenChange={close} title={t("rolesPage.lookTitle")} closeLabel={t("common.close")} width={440}>
       <Locked when={update.isPending}>
         <DialogBody>
           {/* The mark is a word of the name's line, on its capitals' middle; a long name wraps under it. */}
@@ -247,6 +252,19 @@ export function NewRoleDialog({
   roles: OrgRole[];
   onCreated: (id: string) => void;
 }) {
+  if (!open) return null;
+  return <NewRoleDialogOpen onOpenChange={onOpenChange} roles={roles} onCreated={onCreated} />;
+}
+
+function NewRoleDialogOpen({
+  onOpenChange,
+  roles,
+  onCreated,
+}: {
+  onOpenChange: (open: boolean) => void;
+  roles: OrgRole[];
+  onCreated: (id: string) => void;
+}) {
   const { t } = useTranslation();
   const { org } = useOrg();
   const toast = useToast();
@@ -307,7 +325,7 @@ export function NewRoleDialog({
       ? t("rolesPage.full", { max: ROLES_MAX })
       : errorText(t, create.error));
   return (
-    <Dialog open={open} onOpenChange={close} title={t("rolesPage.newTitle")} closeLabel={t("common.close")} width={440}>
+    <Dialog open onOpenChange={close} title={t("rolesPage.newTitle")} closeLabel={t("common.close")} width={440}>
       <Locked when={create.isPending}>
         <DialogBody>
           <Field
@@ -360,6 +378,19 @@ export function DeleteRoleDialog({
   role: OrgRole;
   people: Person[];
 }) {
+  if (!open) return null;
+  return <DeleteRoleDialogOpen onOpenChange={onOpenChange} role={role} people={people} />;
+}
+
+function DeleteRoleDialogOpen({
+  onOpenChange,
+  role,
+  people,
+}: {
+  onOpenChange: (open: boolean) => void;
+  role: OrgRole;
+  people: Person[];
+}) {
   const { t } = useTranslation();
   const { org } = useOrg();
   const api = useApi();
@@ -371,18 +402,19 @@ export function DeleteRoleDialog({
     (c) => c.visibility === "private" && (c.audienceRoleIds ?? []).includes(role.id),
   );
   const members = useQueries({
-    queries: channels.map((c) => ({ ...channelMembersQuery(api, org.id, c.id), enabled: open })),
+    queries: channels.map((c) => channelMembersQuery(api, org.id, c.id)),
   });
+  const channelIndex = new Map(channels.map((c, i) => [c.id, i]));
   const membersOf = (channelId: string) => {
-    const i = channels.findIndex((c) => c.id === channelId);
-    return (members[i]?.data ?? []).filter((m) => m.type === "person").map((m) => m.id);
+    const i = channelIndex.get(channelId);
+    return (i === undefined ? [] : (members[i]?.data ?? [])).filter((m) => m.type === "person").map((m) => m.id);
   };
   // Until its channels' members are in, the line holds its place and Apagar waits: who leaves is said before it goes.
-  const reading = open && members.some((m) => m.isPending);
-  const leaving = open ? deleteLeavers(role, channels, membersOf, people) : [];
+  const reading = members.some((m) => m.isPending);
+  const leaving = deleteLeavers(role, channels, membersOf, people);
   return (
     <Dialog
-      open={open}
+      open
       onOpenChange={(next) => !remove.isPending && onOpenChange(next)}
       title={t("rolesPage.deleteTitle", { name })}
       description={t("common.joinSentences", { a: t("rolesPage.deleteText"), b: t("common.cantUndo") })}

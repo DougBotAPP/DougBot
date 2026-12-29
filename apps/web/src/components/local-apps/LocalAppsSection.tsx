@@ -40,14 +40,16 @@ export function LocalAppsSection({ orgId }: { orgId: string }) {
 
   const refreshInstalled = useCallback(async () => {
     if (!hasDesktop) return;
+    let rows: LocalAppInstalledEntry[];
     try {
-      const rows = await localAppDesktop.listInstalled(orgId);
-      const next: Record<string, LocalAppInstalledEntry> = {};
-      for (const row of rows) next[row.appId] = row;
-      setInstalled(next);
+      rows = await localAppDesktop.listInstalled(orgId);
     } catch {
       // Non-fatal: desktop bridge may not have any apps installed yet.
+      return;
     }
+    const next: Record<string, LocalAppInstalledEntry> = {};
+    for (const row of rows) next[row.appId] = row;
+    setInstalled(next);
   }, [hasDesktop, orgId]);
 
   useEffect(() => {
@@ -76,11 +78,12 @@ export function LocalAppsSection({ orgId }: { orgId: string }) {
   const undoRemove = useCallback(
     async (target: LocalApp) => {
       setLastRemoved(null);
+      const restoreArtifactId = !target.sample && target.sourceExists ? target.artifactId : null;
       try {
         if (target.sample) {
           await restoreStarter.mutateAsync(target.id);
-        } else if (target.artifactId && target.sourceExists) {
-          await save.mutateAsync({ artifactId: target.artifactId, name: target.name });
+        } else if (restoreArtifactId) {
+          await save.mutateAsync({ artifactId: restoreArtifactId, name: target.name });
         }
         toast.show(w.restored, "success");
       } catch (error) {
@@ -99,20 +102,21 @@ export function LocalAppsSection({ orgId }: { orgId: string }) {
         await localAppDesktop.cleanup(orgId, keepIds).catch(() => {});
         await refreshInstalled();
       }
-      const canUndo = app.sample || (Boolean(app.artifactId) && app.sourceExists);
-      if (canUndo) {
-        setLastRemoved(app);
-        if (undoTimerRef.current) clearTimeout(undoTimerRef.current);
-        undoTimerRef.current = setTimeout(() => setLastRemoved(null), 6000);
-        toast.show(w.removed(app.name), "neutral", {
-          label: w.undo,
-          run: () => void undoRemove(app),
-        });
-      } else {
-        toast.show(w.removed(app.name), "neutral");
-      }
     } catch (error) {
       toast.show(say(error), "error");
+      return;
+    }
+    const canUndo = app.sample || (Boolean(app.artifactId) && app.sourceExists);
+    if (canUndo) {
+      setLastRemoved(app);
+      if (undoTimerRef.current) clearTimeout(undoTimerRef.current);
+      undoTimerRef.current = setTimeout(() => setLastRemoved(null), 6000);
+      toast.show(w.removed(app.name), "neutral", {
+        label: w.undo,
+        run: () => void undoRemove(app),
+      });
+    } else {
+      toast.show(w.removed(app.name), "neutral");
     }
   };
 
@@ -147,9 +151,8 @@ export function LocalAppsSection({ orgId }: { orgId: string }) {
       await refreshInstalled();
     } catch (error) {
       toast.show(say(error), "error");
-    } finally {
-      setDesktopBusyId(null);
     }
+    setDesktopBusyId(null);
   };
 
   return (

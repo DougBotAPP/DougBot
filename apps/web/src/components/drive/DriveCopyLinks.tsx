@@ -37,9 +37,8 @@ export function DriveCopyLinks({ picked }: { picked: Artifact[] }) {
       toast.show(t("drive.linksCopied", { count: picked.length }));
     } catch {
       toast.show(t("drive.linksFailed"), "error");
-    } finally {
-      setCopying(false);
     }
+    setCopying(false);
   };
   return (
     <>

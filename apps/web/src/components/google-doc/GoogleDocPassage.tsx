@@ -31,23 +31,27 @@ export function usePassage(documentId: string | null, channelId: string) {
   const locate = async (text: string, attempt: number) => {
     if (attempt !== ticket.current || !documentId) return;
     setStage({ kind: "reading" });
+    const fetchPassages = approvals.googleDocPassages;
+    if (!fetchPassages) {
+      setStage({ kind: "error", message: errorText(t, new Error()) });
+      return;
+    }
     try {
-      if (!approvals.googleDocPassages) throw new Error();
-      const live = await approvals.googleDocPassages(org.id, documentId, channelId);
+      const live = await fetchPassages(org.id, documentId, channelId);
       if (attempt !== ticket.current) return;
       const matches = passageMatches(live, text);
       const { connectionId, revisionId, agents } = live;
-      setStage(
-        matches.length
-          ? { kind: "matched", result: { connectionId, revisionId, agents, matches } }
-          : { kind: "missing" },
-      );
+      if (matches.length) {
+        setStage({ kind: "matched", result: { connectionId, revisionId, agents, matches } });
+      } else {
+        setStage({ kind: "missing" });
+      }
     } catch (e) {
-      if (attempt === ticket.current)
-        setStage({
-          kind: "error",
-          message: errorCode(e) === "google_doc.no_editor" ? t("approval.googleDoc.passage.noEditor") : errorText(t, e),
-        });
+      if (attempt === ticket.current) {
+        const message =
+          errorCode(e) === "google_doc.no_editor" ? t("approval.googleDoc.passage.noEditor") : errorText(t, e);
+        setStage({ kind: "error", message });
+      }
     }
   };
   const open = async () => {
@@ -57,14 +61,13 @@ export function usePassage(documentId: string | null, channelId: string) {
     const asking = setTimeout(() => {
       if (attempt === ticket.current) setStage({ kind: "asking" });
     }, ASKING_MS);
-    let text: string;
+    let text = "";
     try {
       text = await navigator.clipboard.readText();
     } catch {
       text = "";
-    } finally {
-      clearTimeout(asking);
     }
+    clearTimeout(asking);
     if (attempt !== ticket.current) return;
     if (!text.trim()) setStage({ kind: "paste" });
     else await locate(text, attempt);

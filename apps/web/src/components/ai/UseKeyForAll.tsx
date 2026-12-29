@@ -95,19 +95,21 @@ function KeyForAllDialog({
   const use = async () => {
     if (!chosen) return;
     setBusy(true);
+    let results: Awaited<ReturnType<typeof api.agents.applySetup>>;
     try {
-      const results = await api.agents.applySetup(org.id, { setup, agentIds: can });
-      const { done, missed } = setupOutcome(results, can.length);
-      if (done > 0) toast.show(t("aiAccounts.page.useAllDone", { count: done, model: chosen.label }));
-      if (missed > 0) toast.show(t("aiAccounts.page.useAllMissed", { count: missed }), "error");
-      for (const key of [keys.agents(org.id), keys.aiStatus(org.id), keys.aiAccounts(org.id)])
-        void qc.invalidateQueries({ queryKey: key });
-      onClose();
+      results = await api.agents.applySetup(org.id, { setup, agentIds: can });
     } catch {
       toast.show(t("agentPage.work.failed"), "error");
-    } finally {
       setBusy(false);
+      return;
     }
+    const { done, missed } = setupOutcome(results, can.length);
+    if (done > 0) toast.show(t("aiAccounts.page.useAllDone", { count: done, model: chosen.label }));
+    if (missed > 0) toast.show(t("aiAccounts.page.useAllMissed", { count: missed }), "error");
+    for (const key of [keys.agents(org.id), keys.aiStatus(org.id), keys.aiAccounts(org.id)])
+      void qc.invalidateQueries({ queryKey: key });
+    setBusy(false);
+    onClose();
   };
   const faces = can.slice(0, FACES).flatMap((id) => dir.agentById.get(id) ?? []);
   return (

@@ -64,7 +64,7 @@ export function ScrollTestPage({ token }: { token: string }) {
   const [sending, setSending] = useState(false);
   const [sendError, setSendError] = useState<"failed" | "full" | null>(null);
   const [justSent, setJustSent] = useState(false);
-  const clock = useMemo(createDwellClock, []);
+  const clock = useMemo(() => createDwellClock(), []);
   const measured = useRef(false);
   const onPieceShow = useCallback(
     (on: boolean) => {
@@ -104,30 +104,35 @@ export function ScrollTestPage({ token }: { token: string }) {
     if (!seen || sending) return;
     setSending(true);
     setSendError(null);
+    const body = JSON.stringify({
+      respondent: kept.respondent,
+      recall: recallNone ? null : recall.trim() || null,
+      seen,
+      understood: understood.trim() || null,
+      dwellMs: measured.current ? Math.round(clock.total(performance.now())) : null,
+    });
     try {
       const res = await fetch(`${base}/answers`, {
         method: "POST",
         credentials: "omit",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({
-          respondent: kept.respondent,
-          recall: recallNone ? null : recall.trim() || null,
-          seen,
-          understood: understood.trim() || null,
-          dwellMs: measured.current ? Math.round(clock.total(performance.now())) : null,
-        }),
+        body,
       });
-      if (res.status === 404) return setPhase("gone");
-      if (res.status === 409) return setSendError("full");
-      if (!res.ok) return setSendError("failed");
-      setKept({ ...kept, done: true });
-      setJustSent(true);
-      go("done");
+      if (res.status === 404) {
+        setPhase("gone");
+      } else if (res.status === 409) {
+        setSendError("full");
+      } else if (!res.ok) {
+        setSendError("failed");
+      } else {
+        setKept({ ...kept, done: true });
+        setJustSent(true);
+        go("done");
+      }
     } catch {
       setSendError("failed");
-    } finally {
-      setSending(false);
     }
+    setSending(false);
   };
 
   if (phase !== "ready" || !feed) {

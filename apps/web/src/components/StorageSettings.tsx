@@ -1,4 +1,4 @@
-import type { StorageConfig, StoragePlatform, StorageProvider, StorageTestResult } from "@dougbot/client";
+import type { S3Input, StorageConfig, StoragePlatform, StorageProvider, StorageTestResult } from "@dougbot/client";
 import {
   useSaveStorage,
   useStartMigration,
@@ -44,7 +44,7 @@ import {
   Select,
   SettingNote,
 } from "@dougbot/ui";
-import { type CSSProperties, type ReactNode, useEffect, useState } from "react";
+import { type CSSProperties, type ReactNode, useEffect, useMemo, useState } from "react";
 import { Trans, useTranslation } from "react-i18next";
 import { StorageMeter } from "@/components/Limits";
 import { LoadingCards } from "@/components/Loading";
@@ -453,6 +453,33 @@ function ConnectDialog({
   );
 }
 
+/** Shallow field comparison for `StorageForm` dirty checks without per-keystroke JSON serialization. */
+export function sameStorageForm(a: StorageForm, b: StorageForm): boolean {
+  return (
+    a.endpoint === b.endpoint &&
+    a.region === b.region &&
+    a.bucket === b.bucket &&
+    a.prefix === b.prefix &&
+    a.pathStyle === b.pathStyle &&
+    a.accessKeyId === b.accessKeyId &&
+    a.secretAccessKey === b.secretAccessKey
+  );
+}
+
+/** Shallow field comparison for `S3Input` test staleness checks without per-keystroke JSON serialization. */
+export function sameS3Input(a: S3Input, b: S3Input): boolean {
+  return (
+    a.provider === b.provider &&
+    a.endpoint === b.endpoint &&
+    a.region === b.region &&
+    a.bucket === b.bucket &&
+    a.prefix === b.prefix &&
+    a.pathStyle === b.pathStyle &&
+    a.accessKeyId === b.accessKeyId &&
+    a.secretAccessKey === b.secretAccessKey
+  );
+}
+
 /** One service's steps and fields, the test's result, and the footer that tests, then activates. */
 function ProviderSteps({
   open,
@@ -474,19 +501,19 @@ function ProviderSteps({
   const toast = useToast();
   const test = useTestStorage(org.id);
   const save = useSaveStorage(org.id);
-  const start = editing ? storageFormOf(config) : emptyStorageForm;
+  const start = useMemo(() => (editing ? storageFormOf(config) : emptyStorageForm), [editing, config]);
   const [form, setForm] = useState<StorageForm>(start);
   const [touched, setTouched] = useState(false);
   // The settings the last test ran with, and its result.
-  const [tested, setTested] = useState<{ sig: string; result: StorageTestResult } | null>(null);
+  const [tested, setTested] = useState<{ input: S3Input; result: StorageTestResult } | null>(null);
   const saved = editing ? config.s3 : null;
   const input = toS3Input(provider, form);
-  const sig = JSON.stringify(input);
   const missing = missingFields(provider, form, Boolean(saved));
-  const current = tested?.sig === sig ? tested.result : null;
+  const matchesTested = tested !== null && sameS3Input(tested.input, input);
+  const current = matchesTested ? tested.result : null;
   const failed = current && !current.ok ? current : null;
-  const stale = tested !== null && tested.sig !== sig;
-  const dirty = JSON.stringify(form) !== JSON.stringify(start);
+  const stale = tested !== null && !matchesTested;
+  const dirty = !sameStorageForm(form, start);
   const busy = test.isPending || save.isPending;
   const set = <K extends StorageField>(k: K, v: StorageForm[K]) => setForm((f) => ({ ...f, [k]: v }));
   const errorOf = (k: StorageField) => {
@@ -498,7 +525,7 @@ function ProviderSteps({
   const runTest = () => {
     setTouched(true);
     if (missing.length > 0) return;
-    test.mutate(input, { onSuccess: (result) => setTested({ sig, result }) });
+    test.mutate(input, { onSuccess: (result) => setTested({ input, result }) });
   };
   const activate = () =>
     save.mutate(

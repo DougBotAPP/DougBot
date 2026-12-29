@@ -116,8 +116,12 @@ interface ImageCropProps {
 }
 
 /** A square image: drop or pick an image, zoom and drag to frame the square, then Salvar (or Remover). */
-export function ImageCropDialog({
-  open,
+export function ImageCropDialog(props: ImageCropProps) {
+  if (!props.open) return null;
+  return <ImageCropDialogOpen {...props} />;
+}
+
+function ImageCropDialogOpen({
   onClose,
   title,
   help,
@@ -141,13 +145,6 @@ export function ImageCropDialog({
   const [error, setError] = useState<string | null>(null);
   const drag = useRef<{ x: number; y: number; crop: Crop } | null>(null);
 
-  useEffect(() => {
-    if (open) return;
-    setFile(null);
-    setUrl(null);
-    setCrop({ zoom: 1, x: 0, y: 0 });
-    setError(null);
-  }, [open]);
   useEffect(
     () => () => {
       if (url && typeof URL.revokeObjectURL === "function") URL.revokeObjectURL(url);
@@ -189,7 +186,7 @@ export function ImageCropDialog({
 
   return (
     <Dialog
-      open={open}
+      open
       onOpenChange={(o) => !o && onClose()}
       title={title}
       description={help}
@@ -328,6 +325,11 @@ export function ImageCropDialog({
 
 /** "Foto do perfil": the person's photo, theirs in every organization. */
 export function ProfilePhotoDialog({ open, onClose }: { open: boolean; onClose: () => void }) {
+  if (!open) return null;
+  return <ProfilePhotoDialogOpen onClose={onClose} />;
+}
+
+function ProfilePhotoDialogOpen({ onClose }: { onClose: () => void }) {
   const { t } = useTranslation();
   const { org, me } = useOrg();
   const api = useApi();
@@ -340,7 +342,7 @@ export function ProfilePhotoDialog({ open, onClose }: { open: boolean; onClose: 
   };
   return (
     <ImageCropDialog
-      open={open}
+      open
       onClose={onClose}
       title={t("photo.title")}
       help={t("photo.help")}
@@ -363,6 +365,11 @@ export function ProfilePhotoDialog({ open, onClose }: { open: boolean; onClose: 
 
 /** "Logo do workspace": an admin's square logo (PNG keeps transparency); everyone in the org sees it. */
 export function OrgLogoDialog({ open, onClose }: { open: boolean; onClose: () => void }) {
+  if (!open) return null;
+  return <OrgLogoDialogOpen onClose={onClose} />;
+}
+
+function OrgLogoDialogOpen({ onClose }: { onClose: () => void }) {
   const { t } = useTranslation();
   const { org } = useOrg();
   const api = useApi();
@@ -374,7 +381,7 @@ export function OrgLogoDialog({ open, onClose }: { open: boolean; onClose: () =>
   };
   return (
     <ImageCropDialog
-      open={open}
+      open
       onClose={onClose}
       title={t("orgLogo.title")}
       help={t("orgLogo.help")}
@@ -406,13 +413,24 @@ export function ChannelIconDialog({
   onClose: () => void;
   channel: { id: string; name: string; icon?: string | null };
 }) {
+  if (!open) return null;
+  return <ChannelIconDialogOpen onClose={onClose} channel={channel} />;
+}
+
+function ChannelIconDialogOpen({
+  onClose,
+  channel,
+}: {
+  onClose: () => void;
+  channel: { id: string; name: string; icon?: string | null };
+}) {
   const { t } = useTranslation();
   const { org } = useOrg();
   const setIcon = useSetChannelIcon(org.id, channel.id);
   const toast = useToast();
   return (
     <ImageCropDialog
-      open={open}
+      open
       onClose={onClose}
       title={t("channel.photo.title")}
       help={t("channel.photo.help")}

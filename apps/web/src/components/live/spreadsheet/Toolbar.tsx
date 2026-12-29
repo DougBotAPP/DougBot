@@ -475,25 +475,29 @@ function ColorButton({
         </Button>
       }
     >
-      <button type="button" className="sheet-colors__auto" aria-pressed={!value} onClick={() => pick(null)}>
-        <span className="sheet-colors__none" aria-hidden="true" />
-        {none}
-      </button>
-      {/* biome-ignore lint/a11y/noStaticElementInteractions: the arrow keys move between the swatches it holds */}
-      <div className="sheet-colors__grid" onKeyDown={onGridKey}>
-        {colors.map((color, i) => (
-          <button
-            key={color}
-            type="button"
-            className={cx("sheet-colors__swatch", value?.toLowerCase() === color.toLowerCase() && "is-on")}
-            style={{ background: color }}
-            aria-label={t(`live.sheet.colors.${COLOR_KEYS[i] ?? "slate"}`)}
-            title={t(`live.sheet.colors.${COLOR_KEYS[i] ?? "slate"}`)}
-            aria-pressed={value?.toLowerCase() === color.toLowerCase()}
-            onClick={() => pick(color)}
-          />
-        ))}
-      </div>
+      {open && (
+        <>
+          <button type="button" className="sheet-colors__auto" aria-pressed={!value} onClick={() => pick(null)}>
+            <span className="sheet-colors__none" aria-hidden="true" />
+            {none}
+          </button>
+          {/* biome-ignore lint/a11y/noStaticElementInteractions: the arrow keys move between the swatches it holds */}
+          <div className="sheet-colors__grid" onKeyDown={onGridKey}>
+            {colors.map((color, i) => (
+              <button
+                key={color}
+                type="button"
+                className={cx("sheet-colors__swatch", value?.toLowerCase() === color.toLowerCase() && "is-on")}
+                style={{ background: color }}
+                aria-label={t(`live.sheet.colors.${COLOR_KEYS[i] ?? "slate"}`)}
+                title={t(`live.sheet.colors.${COLOR_KEYS[i] ?? "slate"}`)}
+                aria-pressed={value?.toLowerCase() === color.toLowerCase()}
+                onClick={() => pick(color)}
+              />
+            ))}
+          </div>
+        </>
+      )}
     </Popover>
   );
 }
@@ -510,7 +514,10 @@ export function useRoving(ref: RefObject<HTMLElement | null>) {
     const settle = (current: HTMLElement | null) => {
       const list = items();
       const keep = current && list.includes(current) ? current : list[0];
-      for (const b of list) b.tabIndex = b === keep ? 0 : -1;
+      for (const b of list) {
+        const next = b === keep ? 0 : -1;
+        if (b.tabIndex !== next) b.tabIndex = next;
+      }
     };
     settle(null);
     const onFocus = (e: FocusEvent) => settle(e.target as HTMLElement);
@@ -528,12 +535,23 @@ export function useRoving(ref: RefObject<HTMLElement | null>) {
             : (at + (e.key === "ArrowRight" ? 1 : -1) + list.length) % list.length;
       list[next]?.focus();
     };
-    // Buttons that turn disabled or come back keep one stop.
-    const watch = new MutationObserver(() => settle(document.activeElement as HTMLElement));
+    // Buttons that turn disabled or come back keep one stop; coalesce bursts onto one microtask.
+    let pending = false;
+    let disposed = false;
+    const watch = new MutationObserver(() => {
+      if (pending) return;
+      pending = true;
+      queueMicrotask(() => {
+        pending = false;
+        if (disposed) return;
+        settle(document.activeElement as HTMLElement);
+      });
+    });
     watch.observe(el, { subtree: true, attributes: true, attributeFilter: ["disabled"] });
     el.addEventListener("focusin", onFocus);
     el.addEventListener("keydown", onKey);
     return () => {
+      disposed = true;
       watch.disconnect();
       el.removeEventListener("focusin", onFocus);
       el.removeEventListener("keydown", onKey);

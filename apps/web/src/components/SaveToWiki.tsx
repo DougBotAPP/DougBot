@@ -91,17 +91,15 @@ export function SaveToWikiDialog({
               <button
                 type="button"
                 className="save-wiki__page save-wiki__page--new"
-                onClick={async () => {
+                onClick={() => {
                   setBusy(true);
-                  try {
-                    const page = await action.mutateAsync({
+                  return action
+                    .mutateAsync({
                       type: "create",
                       input: { title: query, body: `# ${query}\n\n` },
-                    });
-                    appendTo(page.slug, page.title);
-                  } finally {
-                    setBusy(false);
-                  }
+                    })
+                    .then((page) => appendTo(page.slug, page.title))
+                    .finally(() => setBusy(false));
                 }}
               >
                 <Icon name="plus" size={14} />

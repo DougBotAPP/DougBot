@@ -35,9 +35,8 @@ export function CostlyProposalCardView({ card }: { message: Message; card: Costl
       await api.agents.decideCostly(org.id, card.signalId, decision);
     } catch (error) {
       toast.show(errorText(t, error), "error");
-    } finally {
-      setPending(null);
     }
+    setPending(null);
   };
   const decided = card.state !== "open";
   const by = card.decidedByUserId;
