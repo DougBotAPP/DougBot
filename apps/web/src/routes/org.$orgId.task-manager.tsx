@@ -18,7 +18,8 @@ export const Route = createFileRoute("/org/$orgId/task-manager")({
   loader: ({ context: { queryClient, api }, params: { orgId }, cause }) => {
     const working = api.working;
     const taskManager = working?.taskManager;
-    if (cause === "stay" || !working || !taskManager) return;
+    if (cause === "stay" || queryClient.getQueryData(keys.agents(orgId)) === undefined || !working || !taskManager)
+      return;
     const since = todayStart();
     void queryClient.prefetchQuery({
       queryKey: [...keys.taskManager(orgId), since, true],

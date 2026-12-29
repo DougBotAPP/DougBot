@@ -1,3 +1,4 @@
+import { keys } from "@dougbot/client/boot";
 import { createFileRoute } from "@tanstack/react-router";
 import { Main } from "@/components/Main";
 import { MeetingsPage } from "@/pages/MeetingsPage";
@@ -14,7 +15,7 @@ export const Route = createFileRoute("/org/$orgId/meetings")({
   loaderDeps: ({ search: { tab } }) => ({ tab }),
   loader: ({ context: { queryClient, api }, params: { orgId }, deps, cause }) => {
     const meetings = api.meetings;
-    if (cause === "stay" || !meetings) return;
+    if (cause === "stay" || queryClient.getQueryData(keys.agents(orgId)) === undefined || !meetings) return;
     if (meetings.list) {
       void queryClient.prefetchQuery({
         queryKey: ["meetings", orgId, "list"] as const,

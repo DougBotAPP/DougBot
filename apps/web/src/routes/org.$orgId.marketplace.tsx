@@ -14,7 +14,7 @@ interface MarketplaceSearch {
 export const Route = createFileRoute("/org/$orgId/marketplace")({
   loader: ({ context: { queryClient, api }, params: { orgId }, cause }) => {
     const marketplace = api.marketplace;
-    if (cause === "stay" || !marketplace?.catalog) return;
+    if (cause === "stay" || queryClient.getQueryData(keys.agents(orgId)) === undefined || !marketplace?.catalog) return;
     const locale = (typeof document !== "undefined" && document.documentElement.lang) || savedLocale();
     const filters = { kind: "all", category: "", q: "", locale };
     void queryClient.prefetchQuery({

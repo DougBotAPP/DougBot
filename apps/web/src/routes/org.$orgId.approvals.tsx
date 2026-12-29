@@ -11,7 +11,7 @@ const isFilter = (v: unknown): v is ApprovalFilter =>
 export const Route = createFileRoute("/org/$orgId/approvals")({
   loader: ({ context: { queryClient, api }, params: { orgId }, cause }) => {
     const approvals = api.approvals;
-    if (cause === "stay" || !approvals?.list) return;
+    if (cause === "stay" || queryClient.getQueryData(keys.agents(orgId)) === undefined || !approvals?.list) return;
     void queryClient.prefetchQuery({
       queryKey: keys.approvals(orgId),
       queryFn: () => approvals.list(orgId),

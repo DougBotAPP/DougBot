@@ -6,7 +6,7 @@ import { WikiPage } from "@/pages/WikiPage";
 export const Route = createFileRoute("/org/$orgId/wiki")({
   loader: ({ context: { queryClient, api }, params: { orgId }, cause }) => {
     const wiki = api.wiki;
-    if (cause === "stay" || !wiki) return;
+    if (cause === "stay" || queryClient.getQueryData(keys.agents(orgId)) === undefined || !wiki) return;
     if (wiki.tree) {
       void queryClient.prefetchQuery({
         queryKey: keys.wikiTree(orgId),

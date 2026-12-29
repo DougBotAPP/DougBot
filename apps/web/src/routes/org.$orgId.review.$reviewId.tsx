@@ -1,3 +1,4 @@
+import { keys } from "@dougbot/client/boot";
 import { createFileRoute } from "@tanstack/react-router";
 import { Main } from "@/components/Main";
 import { VideoReviewDetailPage } from "@/pages/VideoReviewDetailPage";
@@ -9,7 +10,7 @@ import { VideoReviewDetailPage } from "@/pages/VideoReviewDetailPage";
 export const Route = createFileRoute("/org/$orgId/review/$reviewId")({
   loader: ({ context: { queryClient, api }, params: { orgId, reviewId }, cause }) => {
     const reviews = api.videoReviews;
-    if (cause === "stay" || !reviews?.get) return;
+    if (cause === "stay" || queryClient.getQueryData(keys.agents(orgId)) === undefined || !reviews?.get) return;
     void queryClient.prefetchQuery({
       queryKey: ["org", orgId, "video-reviews", reviewId] as const,
       queryFn: () => reviews.get(orgId, reviewId),

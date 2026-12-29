@@ -11,7 +11,7 @@ import { AgentPage } from "@/pages/AgentPage";
  */
 export const Route = createFileRoute("/org/$orgId/agents/$agentId/")({
   loader: ({ context: { queryClient, api }, params: { orgId, agentId }, cause }) => {
-    if (cause === "stay") return;
+    if (cause === "stay" || queryClient.getQueryData(keys.agents(orgId)) === undefined) return;
     const agents = api.agents;
     if (agents?.detail) {
       void queryClient.prefetchQuery({

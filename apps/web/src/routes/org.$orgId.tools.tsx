@@ -6,7 +6,7 @@ import { ToolsPage } from "@/pages/ToolsPage";
 /** Ferramentas (docs/adr/doug-0055-redesign-vidro.md): every tool of the workspace as a tile. */
 export const Route = createFileRoute("/org/$orgId/tools")({
   loader: ({ context: { queryClient, api }, params: { orgId }, cause }) => {
-    if (cause === "stay") return;
+    if (cause === "stay" || queryClient.getQueryData(keys.agents(orgId)) === undefined) return;
     const orgs = api.orgs;
     if (orgs?.overview) {
       void queryClient.prefetchQuery({

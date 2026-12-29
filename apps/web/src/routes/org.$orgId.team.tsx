@@ -10,7 +10,7 @@ import { isTeamView, type TeamView } from "@/pages/team-views";
  */
 export const Route = createFileRoute("/org/$orgId/team")({
   loader: ({ context: { queryClient, api }, params: { orgId }, cause }) => {
-    if (cause === "stay") return;
+    if (cause === "stay" || queryClient.getQueryData(keys.agents(orgId)) === undefined) return;
     const agents = api.agents;
     if (agents?.team) {
       void queryClient.prefetchQuery({

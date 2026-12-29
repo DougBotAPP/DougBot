@@ -32,7 +32,14 @@ export const Route = createFileRoute("/org/$orgId/threads/")({
   loaderDeps: ({ search: { tab, channel } }) => ({ tab, channel }),
   loader: ({ context: { queryClient, api }, params: { orgId }, deps, cause }) => {
     const threads = api.threads;
-    if (cause === "stay" || !deps.channel || deps.tab === "missions" || !threads?.list) return;
+    if (
+      cause === "stay" ||
+      queryClient.getQueryData(keys.agents(orgId)) === undefined ||
+      !deps.channel ||
+      deps.tab === "missions" ||
+      !threads?.list
+    )
+      return;
     const filters = { tab: deps.tab ?? "all", channelId: deps.channel };
     void queryClient.prefetchInfiniteQuery({
       queryKey: keys.threadList(orgId, filters),

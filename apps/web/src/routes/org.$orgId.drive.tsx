@@ -41,7 +41,7 @@ export const Route = createFileRoute("/org/$orgId/drive")({
   loaderDeps: ({ search: { folder, q, who, kind, sort, trash } }) => ({ folder, q, who, kind, sort, trash }),
   loader: ({ context: { queryClient, api }, params: { orgId }, deps, cause }) => {
     const artifacts = api.artifacts;
-    if (cause === "stay" || !artifacts) return;
+    if (cause === "stay" || queryClient.getQueryData(keys.agents(orgId)) === undefined || !artifacts) return;
     if (artifacts.folders) {
       void queryClient.prefetchQuery({
         queryKey: keys.driveFolders(orgId),

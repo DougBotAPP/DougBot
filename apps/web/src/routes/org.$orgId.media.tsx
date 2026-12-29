@@ -1,3 +1,4 @@
+import { keys } from "@dougbot/client/boot";
 import { createFileRoute } from "@tanstack/react-router";
 import type { MediaMake } from "@/components/artifacts/ImageLightbox";
 import { Main } from "@/components/Main";
@@ -13,7 +14,7 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 export const Route = createFileRoute("/org/$orgId/media")({
   loader: ({ context: { queryClient, api }, params: { orgId }, cause }) => {
     const media = api.media;
-    if (cause === "stay" || !media) return;
+    if (cause === "stay" || queryClient.getQueryData(keys.agents(orgId)) === undefined || !media) return;
     if (media.overview) {
       void queryClient.prefetchQuery({
         queryKey: ["org", orgId, "media", "overview"] as const,

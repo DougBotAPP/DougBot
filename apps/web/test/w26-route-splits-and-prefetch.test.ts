@@ -377,6 +377,18 @@ describe("non-blocking route loaders warm exact query keys and tolerate offline 
       ["agent", AgentRoute, { orgId: ORG_ID, agentId: ADA_ID }],
     ];
 
+    // Before workspace boot seeds `keys.agents(orgId)`, child loaders must stay out of `/boot`'s way
+    // so pages never flash unloaded agent fallbacks ("Agente") or contend with the initial boot read.
+    for (const [name, route, params, deps] of cases) {
+      const ret = runLoader(route, { context: ctx, params, deps, cause: "enter" });
+      expect({ name, ret }).toEqual({ name, ret: undefined });
+    }
+    await settle(2);
+    expect(calls).toEqual([]);
+
+    // Once workspace boot has populated `keys.agents(orgId)`, loaders warm exact query keys synchronously.
+    qc.setQueryData(keys.agents(ORG_ID), []);
+
     for (const [name, route, params, deps] of cases) {
       const ret = runLoader(route, { context: ctx, params, deps, cause: "preload" });
       expect({ name, ret }).toEqual({ name, ret: undefined });
@@ -432,6 +444,7 @@ describe("non-blocking route loaders warm exact query keys and tolerate offline 
   test("route loaders never throw or reject when offline or when optional endpoints are unavailable", async () => {
     const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     qc.setQueryData(keys.me, { user: { id: "user-1", name: "Walter" } });
+    qc.setQueryData(keys.agents(ORG_ID), []);
     const offline = () => Promise.reject(new TypeError("Failed to fetch"));
     const offlineApi = {
       videoReviews: { get: offline, list: offline },

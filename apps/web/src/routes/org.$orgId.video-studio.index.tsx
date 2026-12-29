@@ -12,7 +12,7 @@ export const Route = createFileRoute("/org/$orgId/video-studio/")({
         : {},
   loaderDeps: ({ search: { project } }) => ({ project }),
   loader: ({ context: { queryClient, api }, params: { orgId }, deps, cause }) => {
-    if (cause === "stay") return;
+    if (cause === "stay" || queryClient.getQueryData(keys.agents(orgId)) === undefined) return;
     const reviews = api.videoReviews;
     if (reviews?.list) {
       void queryClient.prefetchQuery({

@@ -7,7 +7,7 @@ import { DashboardsPage } from "@/pages/DashboardsPage";
 export const Route = createFileRoute("/org/$orgId/dashboards/")({
   loader: ({ context: { queryClient, api }, params: { orgId }, cause }) => {
     const dashboards = api.dashboards;
-    if (cause === "stay" || !dashboards?.list) return;
+    if (cause === "stay" || queryClient.getQueryData(keys.agents(orgId)) === undefined || !dashboards?.list) return;
     void queryClient.prefetchQuery({
       queryKey: keys.dashboardList(orgId),
       queryFn: () => dashboards.list(orgId),
