@@ -341,17 +341,21 @@ async function summarize(
     const node = findTextPart(meta.bodyStructure);
     nodes.set(meta.uid, node);
     if (!node?.part) continue;
-    byPart.set(node.part, [...(byPart.get(node.part) ?? []), meta.uid]);
+    const list = byPart.get(node.part);
+    if (list) list.push(meta.uid);
+    else byPart.set(node.part, [meta.uid]);
   }
   const snippets = new Map<number, string>();
   for (const [part, partUids] of byPart) {
     const raw = await session.fetchPart(partUids, part, SNIPPET_BYTES);
-    for (const uid of partUids) {
-      const bytes = raw.get(uid);
-      const node = nodes.get(uid);
-      if (!bytes || !node) continue;
-      snippets.set(uid, await decodePartText(bytes, node).catch(() => ""));
-    }
+    await Promise.all(
+      partUids.map(async (uid) => {
+        const bytes = raw.get(uid);
+        const node = nodes.get(uid);
+        if (!bytes || !node) return;
+        snippets.set(uid, await decodePartText(bytes, node).catch(() => ""));
+      }),
+    );
   }
   const sorted = [...metas].sort((a, b) => (order === "newest" ? b.uid - a.uid : a.uid - b.uid));
   return sorted.map((meta) => summaryFromMeta(meta, status.path, status.uidValidity, snippets.get(meta.uid) ?? ""));

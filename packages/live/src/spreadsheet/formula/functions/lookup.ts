@@ -15,6 +15,7 @@ import {
   deref,
   type Env,
   ERR,
+  foldText,
   hasWildcards,
   isArr,
   isErr,
@@ -26,7 +27,7 @@ import {
   toBool,
   toNumber,
   type Val,
-  wildcardRegExp,
+  wildcardMatcher,
 } from "../runtime";
 import type { Ast } from "../types";
 import {
@@ -64,17 +65,181 @@ function same(lookup: CellValue, item: CellValue): boolean {
   return lookup === item;
 }
 
+const SAFE_INT_BOUND = 2 ** 47;
+const EXACT_INDEX_MIN = 16;
+
+interface ExactLookupIndex {
+  strFirst: Map<string, number>;
+  strLast: Map<string, number>;
+  numFirst: Map<number, number>;
+  numLast: Map<number, number>;
+  intOnly: boolean;
+  uVals: Float64Array | null;
+  uFirst: Int32Array | null;
+  uLast: Int32Array | null;
+  trueFirst: number;
+  trueLast: number;
+  falseFirst: number;
+  falseLast: number;
+}
+
+interface LookupCache {
+  hits: number;
+  exact: ExactLookupIndex | null;
+  nonEmpty: Int32Array | null;
+}
+
+const lookupCache = new WeakMap<readonly CellValue[], LookupCache>();
+
+function buildExactIndex(items: readonly CellValue[]): ExactLookupIndex {
+  const strFirst = new Map<string, number>();
+  const strLast = new Map<string, number>();
+  const numFirst = new Map<number, number>();
+  const numLast = new Map<number, number>();
+  let intOnly = true;
+  let trueFirst = -1;
+  let trueLast = -1;
+  let falseFirst = -1;
+  let falseLast = -1;
+  for (let i = 0; i < items.length; i++) {
+    const v = items[i];
+    if (v === null || isErr(v)) continue;
+    if (typeof v === "string") {
+      const k = v.toLowerCase();
+      if (!strFirst.has(k)) strFirst.set(k, i);
+      strLast.set(k, i);
+    } else if (typeof v === "number") {
+      const key = v === 0 ? 0 : v;
+      if (intOnly && (!Number.isInteger(key) || Math.abs(key) >= SAFE_INT_BOUND)) intOnly = false;
+      if (!numFirst.has(key)) numFirst.set(key, i);
+      numLast.set(key, i);
+    } else if (typeof v === "boolean") {
+      if (v) {
+        if (trueFirst < 0) trueFirst = i;
+        trueLast = i;
+      } else {
+        if (falseFirst < 0) falseFirst = i;
+        falseLast = i;
+      }
+    }
+  }
+  let uVals: Float64Array | null = null;
+  let uFirst: Int32Array | null = null;
+  let uLast: Int32Array | null = null;
+  if (!intOnly && numFirst.size > 0) {
+    const sorted = Array.from(numFirst.keys()).sort((a, b) => a - b);
+    const m = sorted.length;
+    uVals = new Float64Array(m);
+    uFirst = new Int32Array(m);
+    uLast = new Int32Array(m);
+    for (let k = 0; k < m; k++) {
+      const val = sorted[k] as number;
+      uVals[k] = val;
+      uFirst[k] = numFirst.get(val) as number;
+      uLast[k] = numLast.get(val) as number;
+    }
+  }
+  return {
+    strFirst,
+    strLast,
+    numFirst,
+    numLast,
+    intOnly,
+    uVals,
+    uFirst,
+    uLast,
+    trueFirst,
+    trueLast,
+    falseFirst,
+    falseLast,
+  };
+}
+
+function lookupApproxNumber(idx: ExactLookupIndex, lookup: number, fromEnd: boolean): number {
+  const vals = idx.uVals;
+  if (!vals || vals.length === 0) return -1;
+  const tol = Math.abs(lookup) * 2 ** -47;
+  const loVal = lookup - tol;
+  const hiVal = lookup + tol;
+  let lo = 0;
+  let hi = vals.length;
+  while (lo < hi) {
+    const mid = (lo + hi) >> 1;
+    if ((vals[mid] as number) < loVal) lo = mid + 1;
+    else hi = mid;
+  }
+  const indices = (fromEnd ? idx.uLast : idx.uFirst) as Int32Array;
+  let best = -1;
+  for (let k = lo; k < vals.length && (vals[k] as number) <= hiVal; k++) {
+    if (!approxEqual(lookup, vals[k] as number)) continue;
+    const at = indices[k] as number;
+    if (best < 0 || (fromEnd ? at > best : at < best)) best = at;
+  }
+  return best;
+}
+
+function getNonEmpty(items: readonly CellValue[]): Int32Array {
+  let entry = lookupCache.get(items);
+  if (entry?.nonEmpty) return entry.nonEmpty;
+  const n = items.length;
+  let count = 0;
+  for (let i = 0; i < n; i++) {
+    const v = items[i];
+    if (v !== null && !isErr(v)) count++;
+  }
+  const at = new Int32Array(count);
+  let k = 0;
+  for (let i = 0; i < n; i++) {
+    const v = items[i];
+    if (v !== null && !isErr(v)) at[k++] = i;
+  }
+  if (!entry) {
+    entry = { hits: 0, exact: null, nonEmpty: at };
+    lookupCache.set(items, entry);
+  } else {
+    entry.nonEmpty = at;
+  }
+  return at;
+}
+
 /** The first (or last) exact match, with wildcards in text when asked; -1 when none. */
 function exactIndex(lookup: CellValue, items: readonly CellValue[], wildcards: boolean, fromEnd = false): number {
+  if (lookup === null || isErr(lookup)) return -1;
   const n = items.length;
   if (typeof lookup === "string" && wildcards && hasWildcards(lookup)) {
-    const re = wildcardRegExp(lookup);
+    const match = wildcardMatcher(lookup);
     for (let k = 0; k < n; k++) {
       const i = fromEnd ? n - 1 - k : k;
       const v = items[i];
-      if (typeof v === "string" && re.test(v)) return i;
+      if (typeof v === "string" && match(v)) return i;
     }
     return -1;
+  }
+  if (n >= EXACT_INDEX_MIN) {
+    let entry = lookupCache.get(items);
+    if (!entry) {
+      entry = { hits: 1, exact: null, nonEmpty: null };
+      lookupCache.set(items, entry);
+    } else {
+      entry.hits++;
+      if (!entry.exact) entry.exact = buildExactIndex(items);
+      const idx = entry.exact;
+      if (typeof lookup === "string") {
+        return (fromEnd ? idx.strLast : idx.strFirst).get(lookup.toLowerCase()) ?? -1;
+      }
+      if (typeof lookup === "boolean") {
+        return lookup ? (fromEnd ? idx.trueLast : idx.trueFirst) : fromEnd ? idx.falseLast : idx.falseFirst;
+      }
+      if (idx.intOnly) {
+        const key = lookup === 0 ? 0 : lookup;
+        if (Number.isInteger(key) && Math.abs(key) < SAFE_INT_BOUND) {
+          return (fromEnd ? idx.numLast : idx.numFirst).get(key) ?? -1;
+        }
+        const rounded = Math.round(key);
+        return approxEqual(key, rounded) ? ((fromEnd ? idx.numLast : idx.numFirst).get(rounded) ?? -1) : -1;
+      }
+      return lookupApproxNumber(idx, lookup, fromEnd);
+    }
   }
   for (let k = 0; k < n; k++) {
     const i = fromEnd ? n - 1 - k : k;
@@ -88,8 +253,7 @@ function exactIndex(lookup: CellValue, items: readonly CellValue[], wildcards: b
  * empty cells as Excel does; -1 when none.
  */
 function sortedIndex(lookup: CellValue, items: readonly CellValue[], descending: boolean): number {
-  const at: number[] = [];
-  for (let i = 0; i < items.length; i++) if (items[i] !== null && !isErr(items[i])) at.push(i);
+  const at = getNonEmpty(items);
   let lo = 0;
   let hi = at.length - 1;
   let found = -1;
@@ -209,17 +373,6 @@ function rowsOrCols(isRow: boolean): FnSpec {
       return isRow ? makeArr(out.length, 1, out) : makeArr(1, out.length, out);
     },
   };
-}
-
-/** Sort order for SORT: numbers, then text, then booleans, then errors; empty cells always last. */
-function sortCompare(a: CellValue, b: CellValue): number {
-  const rank = (v: CellValue) =>
-    typeof v === "number" ? 0 : typeof v === "string" ? 1 : typeof v === "boolean" ? 2 : 3;
-  const ra = rank(a);
-  const rb = rank(b);
-  if (ra !== rb) return ra - rb;
-  if (ra === 3) return 0;
-  return compareValues(a, b);
 }
 
 function uniqueKey(v: CellValue): string {
@@ -615,12 +768,35 @@ export const LOOKUP: Record<string, FnSpec> = {
       if (index < 1 || index > width) return ERR["#VALUE!"];
       spend(env, all.length * Math.max(1, Math.ceil(Math.log2(all.length + 1))));
       const sortedLines = all
-        .map((line, i) => ({ line, i }))
+        .map((line, i) => {
+          const v = line[index - 1] as CellValue;
+          if (v === null) return { line, i, rank: 4, num: 0, lower: "", folded: "" };
+          if (typeof v === "number") return { line, i, rank: 0, num: v, lower: "", folded: "" };
+          if (typeof v === "string") {
+            const lower = v.toLowerCase();
+            return { line, i, rank: 1, num: 0, lower, folded: foldText(lower) };
+          }
+          if (typeof v === "boolean") return { line, i, rank: 2, num: v ? 1 : 0, lower: "", folded: "" };
+          return { line, i, rank: 3, num: 0, lower: "", folded: "" };
+        })
         .sort((a, b) => {
-          const x = a.line[index - 1] as CellValue;
-          const y = b.line[index - 1] as CellValue;
-          if (x === null || y === null) return x === y ? a.i - b.i : x === null ? 1 : -1;
-          return order * sortCompare(x, y) || a.i - b.i;
+          if (a.rank === 4 || b.rank === 4) return a.rank === b.rank ? a.i - b.i : a.rank === 4 ? 1 : -1;
+          if (a.rank !== b.rank) return order * (a.rank - b.rank) || a.i - b.i;
+          let c = 0;
+          if (a.rank === 0) c = approxEqual(a.num, b.num) ? 0 : a.num < b.num ? -1 : 1;
+          else if (a.rank === 1) {
+            c =
+              a.lower === b.lower
+                ? 0
+                : a.folded !== b.folded
+                  ? a.folded < b.folded
+                    ? -1
+                    : 1
+                  : a.lower < b.lower
+                    ? -1
+                    : 1;
+          } else if (a.rank === 2) c = a.num - b.num;
+          return order * c || a.i - b.i;
         })
         .map((e) => e.line);
       return fromLines(sortedLines, byCol);

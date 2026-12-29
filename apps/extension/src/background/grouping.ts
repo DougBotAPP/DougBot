@@ -209,14 +209,16 @@ export function installGroupingListeners() {
     void restore().then(async () => {
       if ((await collapseMode()) === "off") return;
       const tab = await chrome.tabs.get(tabId).catch(() => undefined);
-      for (const groupId of groups) {
-        if (tab?.groupId === groupId) continue;
-        const group = await chrome.tabGroups.get(groupId).catch(() => undefined);
-        if (!group) forget(groupId);
-        else if (group.windowId === windowId && !group.collapsed && !(await isGroupNeeded(groupId))) {
-          await chrome.tabGroups.update(groupId, { collapsed: true }).catch(() => undefined);
-        }
-      }
+      await Promise.all(
+        Array.from(groups, async (groupId) => {
+          if (tab?.groupId === groupId) return;
+          const group = await chrome.tabGroups.get(groupId).catch(() => undefined);
+          if (!group) forget(groupId);
+          else if (group.windowId === windowId && !group.collapsed && !(await isGroupNeeded(groupId))) {
+            await chrome.tabGroups.update(groupId, { collapsed: true }).catch(() => undefined);
+          }
+        }),
+      );
     });
   });
 
@@ -279,8 +281,10 @@ async function pickSessionColor(key: string, windowId: number): Promise<SessionC
   if (mine && SESSION_COLORS.includes(mine)) return mine;
   await restore();
   const taken = new Set<string>();
-  for (const groupId of groups) {
-    const g = await chrome.tabGroups.get(groupId).catch(() => undefined);
+  const fetched = await Promise.all(
+    Array.from(groups, (groupId) => chrome.tabGroups.get(groupId).catch(() => undefined)),
+  );
+  for (const g of fetched) {
     if (g && g.windowId === windowId) taken.add(g.color);
   }
   // Only panels still open hold a colour: a browser closed without its panels closing first frees theirs too.
@@ -392,11 +396,22 @@ async function ungroupLent(tabId?: number): Promise<void> {
   const going = tabId === undefined ? list : list.filter((id) => id === tabId);
   if (!going.length) return;
   const held = await tabSessions();
-  for (const id of going) {
-    // A tab whose panel holds a session keeps its session's group: it stays the session's tab after the agent stops.
-    if (held[id]?.root) continue;
-    const tab = await chrome.tabs.get(id).catch(() => undefined);
-    if (tab?.groupId !== undefined && groups.has(tab.groupId)) await chrome.tabs.ungroup([id]).catch(() => undefined);
+  // A tab whose panel holds a session keeps its session's group: it stays the session's tab after the agent stops.
+  const candidates = going.filter((id) => !held[id]?.root);
+  const tabs = await Promise.all(candidates.map((id) => chrome.tabs.get(id).catch(() => undefined)));
+  const toUngroup: number[] = [];
+  for (let i = 0; i < candidates.length; i++) {
+    const tab = tabs[i];
+    if (tab?.groupId !== undefined && groups.has(tab.groupId)) toUngroup.push(candidates[i] as number);
+  }
+  if (toUngroup.length === 1) {
+    await chrome.tabs.ungroup(toUngroup).catch(() => undefined);
+  } else if (toUngroup.length > 1) {
+    try {
+      await chrome.tabs.ungroup(toUngroup);
+    } catch {
+      await Promise.allSettled(toUngroup.map((id) => chrome.tabs.ungroup([id])));
+    }
   }
   const left = list.filter((id) => !going.includes(id));
   await chrome.storage.local.set({ [LENT_KEY]: left }).catch(() => undefined);

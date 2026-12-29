@@ -298,7 +298,7 @@ export class Runners {
       this.moveOwnHomes();
     }
     // Login starts only the app's own homes again, even after an app that never quit cleanly (`handoffToBackground`).
-    if (backgroundServiceEnabled()) syncBackgroundPlists();
+    if (backgroundServiceEnabled()) await syncBackgroundPlistsAsync();
     dropUnpaired(orgsRoot());
     await this.rescan();
   }
@@ -702,32 +702,57 @@ export function buildLaunchAgentPlist(label: string, binary: string, homeDir: st
 
 const launchAgentsDir = (): string => join(homeDir(), "Library", "LaunchAgents");
 
-function syncBackgroundPlists(): Array<[string, string]> {
+function writeBackgroundPlists(): { agentsDir: string; written: Array<[string, string]> } | null {
   const binary = runnerBinary();
-  if (!binary) return [];
+  if (!binary) return null;
   const agentsDir = launchAgentsDir();
   mkdirSync(agentsDir, { recursive: true });
   const pathEnv = process.env.PATH ?? "/usr/local/bin:/opt/homebrew/bin:/usr/bin:/bin:/usr/sbin:/sbin";
   const written: Array<[string, string]> = [];
+  const writtenPaths = new Set<string>();
   for (const [homeId, dir] of appHomes(orgsRoot(), ownServer())) {
     if (!pairedHome(dir)) continue;
     const label = launchAgentLabel(homeId);
     const plistPath = join(agentsDir, `${label}.plist`);
     writeFileSync(plistPath, buildLaunchAgentPlist(label, binary, dir, pathEnv));
     written.push([label, plistPath]);
+    writtenPaths.add(plistPath);
   }
   // One for a home that is no longer the app's (it moved, or it went) would start it at login.
   for (const name of readdirSync(agentsDir)) {
     if (!name.startsWith(DESKTOP_LAUNCHD_PREFIX) || !name.endsWith(".plist")) continue;
-    if (!written.some(([, path]) => path === join(agentsDir, name))) rmSync(join(agentsDir, name), { force: true });
+    const full = join(agentsDir, name);
+    if (!writtenPaths.has(full)) rmSync(full, { force: true });
   }
+  return { agentsDir, written };
+}
+
+function syncBackgroundPlists(): Array<[string, string]> {
+  const synced = writeBackgroundPlists();
+  if (!synced) return [];
   // The app's own under the earlier prefix give way to the ones just written, so no home runs twice; the agentes.chat
   // app's stay as they are.
-  for (const [label, file] of ownLegacyAgents(agentsDir)) {
+  for (const [label, file] of ownLegacyAgents(synced.agentsDir)) {
     spawnSync("launchctl", ["bootout", `gui/${uid()}/${label}`], { stdio: "ignore" });
     rmSync(file, { force: true });
   }
-  return written;
+  return synced.written;
+}
+
+/** Async startup variant of `syncBackgroundPlists` that boots out legacy LaunchAgents concurrently without blocking. */
+async function syncBackgroundPlistsAsync(): Promise<Array<[string, string]>> {
+  const synced = writeBackgroundPlists();
+  if (!synced) return [];
+  const legacy = ownLegacyAgents(synced.agentsDir);
+  if (legacy.length > 0) {
+    await Promise.all(
+      legacy.map(async ([label, file]) => {
+        await execFileAsync("launchctl", ["bootout", `gui/${uid()}/${label}`]).catch(() => {});
+        rmSync(file, { force: true });
+      }),
+    );
+  }
+  return synced.written;
 }
 
 /** The home a LaunchAgent's plist runs (its `DOUGBOT_RUNNER_HOME`, or `AGENTES_RUNNER_HOME` in one written before docs/adr/doug-0210-dougbot-env-names.md, else `--home`), or null. */

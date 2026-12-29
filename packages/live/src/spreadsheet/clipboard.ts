@@ -990,12 +990,56 @@ export function parseHtmlTable(html: string, locale: SheetLocale): ClipCell[][] 
     const v = tableDecls.get(prop);
     if (v) inherited.set(prop, v);
   }
-  const baseFor = (tagName: string): Decls => {
-    const decls: Decls = new Map(inherited);
-    for (const rule of rules) if (rule.tag === tagName && !rule.cls) for (const [k, v] of rule.decls) decls.set(k, v);
-    return decls;
+  const baseTd: Decls = new Map(inherited);
+  const rulesByClass = new Map<string, Array<{ idx: number; decls: Decls }>>();
+  for (let idx = 0; idx < rules.length; idx++) {
+    const rule = rules[idx] as CssRule;
+    if (rule.tag === "td" && !rule.cls) {
+      for (const [k, v] of rule.decls) baseTd.set(k, v);
+    } else if (rule.cls && (!rule.tag || rule.tag === "td" || rule.tag === "th")) {
+      let list = rulesByClass.get(rule.cls);
+      if (!list) {
+        list = [];
+        rulesByClass.set(rule.cls, list);
+      }
+      list.push({ idx, decls: rule.decls });
+    }
+  }
+  const baseStyle = cssStyle(baseTd, locale);
+  const baseSpill = baseTd.get("mso-ignore")?.includes("colspan") === true;
+  const resolvedStyles = new Map<string, { style: CellStyle; spill: boolean }>();
+  const resolveCellCss = (classRaw: string, inlineRaw: string): { style: CellStyle; spill: boolean } => {
+    if (!classRaw && !inlineRaw) return { style: baseStyle, spill: baseSpill };
+    const cacheKey = `${classRaw}\u0000${inlineRaw}`;
+    const hit = resolvedStyles.get(cacheKey);
+    if (hit) return hit;
+    const decls: Decls = new Map(baseTd);
+    if (classRaw) {
+      const classes = classRaw.toLowerCase().split(/\s+/);
+      if (classes.length === 1) {
+        const matched = rulesByClass.get(classes[0] as string);
+        if (matched) for (const entry of matched) for (const [k, v] of entry.decls) decls.set(k, v);
+      } else {
+        const seenCls = new Set<string>();
+        const matched: Array<{ idx: number; decls: Decls }> = [];
+        for (const cls of classes) {
+          if (!cls || seenCls.has(cls)) continue;
+          seenCls.add(cls);
+          const list = rulesByClass.get(cls);
+          if (list) for (const entry of list) matched.push(entry);
+        }
+        if (matched.length > 1) matched.sort((a, b) => a.idx - b.idx);
+        for (const entry of matched) for (const [k, v] of entry.decls) decls.set(k, v);
+      }
+    }
+    if (inlineRaw) for (const [k, v] of parseDecls(inlineRaw)) decls.set(k, v);
+    const resolved = {
+      style: cssStyle(decls, locale),
+      spill: decls.get("mso-ignore")?.includes("colspan") === true,
+    };
+    resolvedStyles.set(cacheKey, resolved);
+    return resolved;
   };
-  const baseStyle = cssStyle(baseFor("td"), locale);
 
   const grid: PasteCell[][] = [];
   const taken = new Set<string>();
@@ -1017,16 +1061,13 @@ export function parseHtmlTable(html: string, locale: SheetLocale): ClipCell[][] 
         }
       }
       // Styles: the `td` rule, then the cell's classes, then its own style attribute.
-      const decls: Decls = baseFor("td");
-      const classes = typeof attr("class") === "string" ? (attr("class") as string).toLowerCase().split(/\s+/) : [];
-      for (const rule of rules) {
-        if (rule.cls && classes.includes(rule.cls) && (!rule.tag || rule.tag === "td" || rule.tag === "th")) {
-          for (const [k, v] of rule.decls) decls.set(k, v);
-        }
-      }
-      const inline = attr("style");
-      if (typeof inline === "string") for (const [k, v] of parseDecls(inline)) decls.set(k, v);
-      const full = cssStyle(decls, locale);
+      const classAttr = attr("class");
+      const inlineAttr = attr("style");
+      const resolved = resolveCellCss(
+        typeof classAttr === "string" ? classAttr : "",
+        typeof inlineAttr === "string" ? inlineAttr : "",
+      );
+      const full: CellStyle = { ...resolved.style };
       // Words all inside <b>, <i>, <u>, <s> or a colored <font> or <span> give the cell that look.
       for (const mark of MARKS) if (open.every[mark]) full[mark] = 1;
       if (open.color) full.fc = open.color;
@@ -1054,7 +1095,7 @@ export function parseHtmlTable(html: string, locale: SheetLocale): ClipCell[][] 
       const style = ownStyle(full, baseStyle, out.v);
       if (style) out.s = style;
       // Excel writes text running over its empty neighbors as a span it marks `mso-ignore:colspan`: not a merge.
-      const spill = decls.get("mso-ignore")?.includes("colspan") === true;
+      const spill = resolved.spill;
       if (rowspan > 1 || (colspan > 1 && !spill)) out.span = { rows: rowspan, cols: spill ? 1 : colspan };
       (grid[r] as PasteCell[])[c] = out;
       c += colspan;
@@ -1229,7 +1270,9 @@ export function pasteCells(
       fallback: CellData | undefined;
     };
     const pending: Pending[] = [];
+    const writes: Array<{ key: string; cell: CellData | undefined }> = [];
     const localesFor = (how: Pending["how"]) => (how === "a1" ? [EN] : locale.tag === EN.tag ? [EN] : [EN, locale]);
+    // Resolve and shift all cells in a read-only pass before any `writeCell`, keeping `txVersion` constant.
     for (let r = target.r1; r <= target.r2; r++) {
       for (let c = target.c1; c <= target.c2; c++) {
         const p = sourceOf(r, c);
@@ -1239,7 +1282,7 @@ export function pasteCells(
         const sc = source ? source.c1 + ((c - target.c1) % width) : c;
         const kept = current?.s;
         if (p.covered) {
-          writeCell(parts.cells, key, opts.valuesOnly && kept ? { s: kept } : undefined);
+          writes.push({ key, cell: opts.valuesOnly && kept ? { s: kept } : undefined });
           continue;
         }
         const style = opts.valuesOnly || kind === "tsv" ? kept : p.s;
@@ -1257,17 +1300,17 @@ export function pasteCells(
           return style ? { s: style } : undefined;
         };
         if (opts.valuesOnly) {
-          writeCell(parts.cells, key, valueCell());
+          writes.push({ key, cell: valueCell() });
           continue;
         }
         if (kind === "cells" && p.f !== undefined) {
           if (sameDoc && source) {
             const f = shiftFormula(p.f, r - sr, c - sc, { doc, sheetId: source.sheet, toSheet: at.sheet });
-            writeCell(parts.cells, key, style ? { f, s: style } : { f });
+            writes.push({ key, cell: style ? { f, s: style } : { f } });
           } else if (p.a1) {
             const text = shiftA1Formula(p.a1, r - sr, c - sc);
             pending.push({ key, text, how: "a1", s: style, fallback: valueCell() });
-          } else writeCell(parts.cells, key, valueCell());
+          } else writes.push({ key, cell: valueCell() });
           continue;
         }
         if (p.r1c1) {
@@ -1279,7 +1322,7 @@ export function pasteCells(
           pending.push({ key, text, how: "typed", s: style, fallback: style ? { v: text, s: style } : { v: text } });
           continue;
         }
-        writeCell(parts.cells, key, valueCell());
+        writes.push({ key, cell: valueCell() });
       }
     }
     if (pending.length > 0) {
@@ -1311,9 +1354,10 @@ export function pasteCells(
       }
       for (let k = 0; k < pending.length; k++) {
         const p = pending[k] as Pending;
-        writeCell(parts.cells, p.key, results[k]?.cell ?? p.fallback);
+        writes.push({ key: p.key, cell: results[k]?.cell ?? p.fallback });
       }
     }
+    for (const w of writes) writeCell(parts.cells, w.key, w.cell);
     // Merges copied are made again, cut to what was pasted.
     if (!opts.valuesOnly) {
       for (let r = target.r1; r <= target.r2; r++) {
@@ -1357,6 +1401,45 @@ function unmergeOver(parts: SheetParts, range: RangeIds): void {
   }
 }
 
+/** Fast scan of `{[sheet!][$]row,[$]col}` tokens to skip parsing formulas that cannot touch the moved block. */
+function mightReferenceMoved(
+  f: string,
+  sheet: string,
+  fromSheet: string,
+  rows: ReadonlyMap<string, string>,
+  cols: ReadonlyMap<string, string>,
+): boolean {
+  let i = f.indexOf("{");
+  while (i >= 0) {
+    if (f.charCodeAt(i + 1) !== 32) {
+      const end = f.indexOf("}", i + 1);
+      if (end < 0) return false;
+      const comma = f.indexOf(",", i + 1);
+      if (comma > i + 1 && comma < end) {
+        const bang = f.indexOf("!", i + 1);
+        let refSheet = sheet;
+        let rowStart = i + 1;
+        if (bang > i + 1 && bang < comma) {
+          refSheet = f.slice(i + 1, bang);
+          rowStart = bang + 1;
+        }
+        if (refSheet === fromSheet) {
+          if (f.charCodeAt(rowStart) === 36) rowStart++;
+          if (rowStart < comma && rows.has(f.slice(rowStart, comma))) {
+            let colStart = comma + 1;
+            if (f.charCodeAt(colStart) === 36) colStart++;
+            if (colStart < end && cols.has(f.slice(colStart, end))) return true;
+          }
+        }
+      }
+      i = f.indexOf("{", end + 1);
+      continue;
+    }
+    i = f.indexOf("{", i + 2);
+  }
+  return false;
+}
+
 /**
  * Every formula of the document that points at a moved cell, or at a range wholly inside the moved block, follows it
  * to where it went (`rows` and `cols` map the block's ids on `fromSheet` to their new ones on `toSheet`). Whole rows
@@ -1372,9 +1455,10 @@ function followMoved(
   for (const sheet of sheetIds(doc)) {
     const cells = cellsMap(doc, sheet);
     if (!cells) continue;
-    for (const [key, raw] of [...cells.entries()]) {
+    const updates: Array<[string, CellData]> = [];
+    for (const [key, raw] of cells.entries()) {
       const cell = readCell(raw);
-      if (!cell?.f?.includes("{")) continue;
+      if (!cell?.f || !mightReferenceMoved(cell.f, sheet, fromSheet, rows, cols)) continue;
       const f = rewriteRefs(cell.f, (node) => {
         const ends = node.t === "ref" ? [node.ref] : [node.from, node.to];
         const inside = ends.every(
@@ -1395,8 +1479,9 @@ function followMoved(
         }
         return true;
       });
-      if (f) cells.set(key, { ...cell, f });
+      if (f) updates.push([key, { ...cell, f }]);
     }
+    for (const [key, next] of updates) cells.set(key, next);
   }
 }
 

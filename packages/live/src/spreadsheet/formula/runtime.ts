@@ -484,7 +484,15 @@ const FOLD: Readonly<Record<string, string>> = (() => {
   return map;
 })();
 
-function foldText(s: string): string {
+export function foldText(s: string): string {
+  let hasHigh = false;
+  for (let i = 0; i < s.length; i++) {
+    if (s.charCodeAt(i) > 127) {
+      hasHigh = true;
+      break;
+    }
+  }
+  if (!hasHigh) return s;
   let out = "";
   for (const c of s) out += FOLD[c] ?? c;
   return out;
@@ -540,6 +548,78 @@ export function sameValue(x: CellValue, y: CellValue): boolean {
 // Wildcards and criteria ------------------------------------------------------------------------------------------
 
 const wildcardRes = new Map<string, RegExp>();
+const wildcardTokens = new Map<string, Int32Array>();
+const WC_STAR = -1;
+const WC_QMARK = -2;
+
+function compileWildcard(pattern: string): Int32Array {
+  const hit = wildcardTokens.get(pattern);
+  if (hit) return hit;
+  const lower = pattern.toLowerCase();
+  const buf = new Int32Array(lower.length);
+  let len = 0;
+  for (let i = 0; i < lower.length; i++) {
+    const c = lower.charCodeAt(i);
+    if (c === 126 /* ~ */ && i + 1 < lower.length) {
+      const next = lower.charCodeAt(i + 1);
+      if (next === 42 /* * */ || next === 63 /* ? */ || next === 126 /* ~ */) {
+        buf[len++] = next;
+        i++;
+        continue;
+      }
+    }
+    if (c === 42 /* * */) {
+      if (len === 0 || buf[len - 1] !== WC_STAR) buf[len++] = WC_STAR;
+    } else if (c === 63 /* ? */) {
+      buf[len++] = WC_QMARK;
+    } else {
+      buf[len++] = c;
+    }
+  }
+  const tokens = buf.subarray(0, len);
+  if (wildcardTokens.size > 500) wildcardTokens.clear();
+  wildcardTokens.set(pattern, tokens);
+  return tokens;
+}
+
+function matchWildcardTokens(tokens: Int32Array, text: string): boolean {
+  const s = text.toLowerCase();
+  const n = s.length;
+  const m = tokens.length;
+  let ti = 0;
+  let pi = 0;
+  let starPi = -1;
+  let starTi = 0;
+  while (ti < n) {
+    if (pi < m) {
+      const tok = tokens[pi] as number;
+      if (tok === WC_STAR) {
+        starPi = pi++;
+        starTi = ti;
+        continue;
+      }
+      if (tok === WC_QMARK || tok === s.charCodeAt(ti)) {
+        pi++;
+        ti++;
+        continue;
+      }
+    }
+    if (starPi >= 0) {
+      pi = starPi + 1;
+      ti = ++starTi;
+      continue;
+    }
+    return false;
+  }
+  while (pi < m && tokens[pi] === WC_STAR) pi++;
+  return pi === m;
+}
+
+/** Iterative O(N×M) Excel wildcard matcher (`*`, `?`, `~` escapes), case-insensitive with zero regex backtracking. */
+export function wildcardMatcher(pattern: string): (text: string) => boolean {
+  const tokens = compileWildcard(pattern);
+  return (text: string) => matchWildcardTokens(tokens, text);
+}
 
 /** Excel's wildcards: `*` any text, `?` one character, `~` before either (or itself) for the character. */
 export function wildcardRegExp(pattern: string): RegExp {
@@ -616,8 +696,8 @@ export function makeCriterion(c: CellValue, calc: SheetLocale): Criterion {
     } else if (isErrorText) {
       test = (v) => isErr(v) && (v.error === errCode || ptError(v.error) === errCode);
     } else if (hasWildcards(rest)) {
-      const re = wildcardRegExp(rest);
-      test = (v) => typeof v === "string" && re.test(v);
+      const match = wildcardMatcher(rest);
+      test = (v) => typeof v === "string" && match(v);
     } else {
       const lower = rest.toLowerCase();
       test = (v) => typeof v === "string" && v.toLowerCase() === lower;

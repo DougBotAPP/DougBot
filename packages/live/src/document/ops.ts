@@ -260,17 +260,6 @@ function textsIn(node: Y.XmlElement | Y.XmlFragment, out: Y.XmlText[] = []): Y.X
 
 type DeltaOp = { insert?: unknown; attributes?: Record<string, unknown> };
 
-/** The marks at a character of a text (the attributes of the insert holding it). */
-function marksAt(delta: readonly DeltaOp[], at: number): Record<string, unknown> {
-  let pos = 0;
-  for (const op of delta) {
-    const length = typeof op.insert === "string" ? op.insert.length : 1;
-    if (at < pos + length) return { ...(op.attributes ?? {}) };
-    pos += length;
-  }
-  return {};
-}
-
 /**
  * Finds `find` in the document's text (within one stretch of text: not across a line break or a block) and writes
  * `replace` in its place with the marks the found text started with. Only in block `block` when given; every
@@ -306,8 +295,17 @@ export function replaceText(
           from = at + needle.length;
           if (!opts.all && count + hits.length >= 1) break;
         }
-        // From the end, so the earlier positions stay put.
-        for (const at of hits.reverse()) {
+        if (hits.length === 0) continue;
+        // From the end, so the earlier positions stay put; a single backward cursor reads marks in O(delta + hits).
+        let opIdx = delta.length - 1;
+        let opEnd = plain.length;
+        let opStart = opEnd;
+        if (opIdx >= 0) {
+          const op = delta[opIdx] as DeltaOp;
+          opStart = opEnd - (typeof op.insert === "string" ? op.insert.length : 1);
+        }
+        for (let hi = hits.length - 1; hi >= 0; hi--) {
+          const at = hits[hi] as number;
           // Only what differs is written: the words both share keep their own bold, links and comments.
           const was = plain.slice(at, at + find.length);
           let head = 0;
@@ -317,7 +315,23 @@ export function replaceText(
           while (tail < most && was[was.length - 1 - tail] === replace[replace.length - 1 - tail]) tail++;
           const gone = was.length - head - tail;
           const put = replace.slice(head, replace.length - tail);
-          const marks = marksAt(delta, gone > 0 || head === 0 ? at + head : at + head - 1);
+          const target = gone > 0 || head === 0 ? at + head : at + head - 1;
+          while (opIdx > 0 && target < opStart) {
+            opEnd = opStart;
+            opIdx--;
+            const op = delta[opIdx] as DeltaOp;
+            opStart = opEnd - (typeof op.insert === "string" ? op.insert.length : 1);
+          }
+          while (opIdx >= 0 && opIdx + 1 < delta.length && target >= opEnd) {
+            opStart = opEnd;
+            opIdx++;
+            const op = delta[opIdx] as DeltaOp;
+            opEnd = opStart + (typeof op.insert === "string" ? op.insert.length : 1);
+          }
+          const marks =
+            opIdx >= 0 && target >= opStart && target < opEnd
+              ? { ...((delta[opIdx] as DeltaOp).attributes ?? {}) }
+              : {};
           if (gone > 0) text.delete(at + head, gone);
           if (put) text.insert(at + head, put, marks);
         }

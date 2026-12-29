@@ -455,7 +455,7 @@ const SYSTEM_SECRETS = [
  * and the like, which hold none), the runner's own home.
  */
 const SECRET_PATH = new RegExp(
-  `(^|/)(${SECRET_DIRS.map(escapeRe).join("|")})(/|$)|^~/(${HOME_SECRET_DIRS.map(escapeRe).join("|")})(/|$)|(^|/)(${SECRET_FILES.map(escapeRe).join("|")}|\\.env(\\.(?!(example|sample|template|dist|defaults)$)[\\w.-]+)?|id_[a-z0-9]+(\\.pub)?|.*\\.pem|.*\\.key)$|(^|/)(${SECRET_SIGN_IN_FILES.map((f) => escapeRe(f).replaceAll("\\*", "[^/]+")).join("|")})$|${SYSTEM_SECRETS.join("|")}`,
+  `(^|/)(${SECRET_DIRS.map(escapeRe).join("|")})(/|$)|^~/(${HOME_SECRET_DIRS.map(escapeRe).join("|")})(/|$)|(^|/)(${SECRET_FILES.map(escapeRe).join("|")}|\\.env(\\.(?!(example|sample|template|dist|defaults)$)[\\w.-]+)?|id_[a-z0-9]+(\\.pub)?|[^/]*\\.pem|[^/]*\\.key)$|(^|/)(${SECRET_SIGN_IN_FILES.map((f) => escapeRe(f).replaceAll("\\*", "[^/]+")).join("|")})$|${SYSTEM_SECRETS.join("|")}`,
   "i",
 );
 
@@ -1796,8 +1796,24 @@ export interface Hold {
   never: boolean;
 }
 
-const globMatches = (pattern: string, s: string) =>
-  new RegExp(`^${pattern.split("*").map(escapeRe).join(".*")}$`).test(s);
+function globMatches(pattern: string, s: string): boolean {
+  if (!pattern.includes("*")) return pattern === s;
+  const parts = pattern.split("*");
+  const first = parts[0] as string;
+  const last = parts[parts.length - 1] as string;
+  if (first.length + last.length > s.length) return false;
+  if (!s.startsWith(first) || !s.endsWith(last)) return false;
+  let pos = first.length;
+  const limit = s.length - last.length;
+  for (let i = 1; i < parts.length - 1; i++) {
+    const part = parts[i] as string;
+    if (!part) continue;
+    const at = s.indexOf(part, pos);
+    if (at < 0 || at + part.length > limit) return false;
+    pos = at + part.length;
+  }
+  return true;
+}
 
 /**
  * Whether one push waits for a person (ADR 0053 §3, amended 2026-10-30): a push to the agent's own branches
@@ -2259,19 +2275,84 @@ const REVERSE_SHELL: ReadonlyArray<readonly RegExp[]> = [
   [/\btcpclient\b/i, /\b(iex|invoke-expression)\b/i],
 ];
 /** Code it hides by encoding it, then runs: `base64 -d | sh`, `eval "$(… | base64 -d)"`, `exec(b64decode(…))`. */
-const DECODE = String.raw`(\bbase64\b[^|;&\n]*\s(-d|-D|--decode)\b|\bxxd\b[^|;&\n]*\s-r\b|\bopenssl\s+(base64|enc)\b[^|;&\n]*\s-d\b)`;
-const ENCODED_RUN: ReadonlyArray<readonly RegExp[]> = [
-  // Piped into a shell or an interpreter that reads its program from that pipe (`| python3 -m json.tool` reads data).
-  [
-    new RegExp(
-      String.raw`${DECODE}[^;&\n]*\|\s*(\S*\/)?((ba|z|da|k)?sh|python[\d.]*|perl|ruby|node|php)\b(\s+-[\w-]*)*\s*($|[|;&)])`,
-      "m",
-    ),
-  ],
-  [new RegExp(String.raw`\b(eval|(ba|z|da|k)?sh\s+-c)\s+["']?\$\([^)]*${DECODE}`)],
+const BASE64_CMD = /\bbase64\b/;
+const BASE64_DECODE_FLAG = /\s(?:-d|-D|--decode)\b/;
+const XXD_CMD = /\bxxd\b/;
+const XXD_DECODE_FLAG = /\s-r\b/;
+const OPENSSL_DECODE_CMD = /\bopenssl\s+(?:base64|enc)\b/;
+const OPENSSL_DECODE_FLAG = /\s-d\b/;
+const PIPE_INTERP = /^(?:(?:ba|z|da|k)?sh|python[\d.]*|perl|ruby|node|php)$/;
+const PIPE_FLAGS_END = /^(?:\s+-[\w-]*)*\s*(?:$|\))/;
+const EVAL_SUBSHELL = /\b(?:eval|(?:ba|z|da|k)?sh\s+-c)\s+["']?\$\(/g;
+const ENCODED_RUN_CODE: ReadonlyArray<readonly RegExp[]> = [
   [/\bb64decode\b|\batob\s*\(|["']base64["']/, /(?<![.\w])(exec|eval)\s*\(|\bnew\s+Function\b/],
   [/\bfrombase64string\b/i, /\b(iex|invoke-expression)\b|\[scriptblock\]::create/i],
 ];
+
+/** Whether a single pipe stage (no `|`, `;`, `&`, `\n`) runs a base64/hex decoder. Linear time. */
+function stageHasDecode(stage: string): boolean {
+  if (stage.includes("base64")) {
+    const m = BASE64_CMD.exec(stage);
+    if (m && BASE64_DECODE_FLAG.test(stage.slice(m.index + m[0].length))) return true;
+  }
+  if (stage.includes("xxd")) {
+    const m = XXD_CMD.exec(stage);
+    if (m && XXD_DECODE_FLAG.test(stage.slice(m.index + m[0].length))) return true;
+  }
+  if (stage.includes("openssl")) {
+    const m = OPENSSL_DECODE_CMD.exec(stage);
+    if (m && OPENSSL_DECODE_FLAG.test(stage.slice(m.index + m[0].length))) return true;
+  }
+  return false;
+}
+
+/** Whether a pipe stage runs a shell or interpreter that reads its program from stdin (`| python3 -m json.tool` reads data). */
+function isPipeInterpreter(stage: string): boolean {
+  const trimmed = stage.trimStart();
+  if (!trimmed) return false;
+  const ws = trimmed.search(/\s/);
+  const token = ws < 0 ? trimmed : trimmed.slice(0, ws);
+  const rest = ws < 0 ? "" : trimmed.slice(ws);
+  const closeAt = token.indexOf(")");
+  if (closeAt >= 0) {
+    const beforeClose = token.slice(0, closeAt);
+    const slash = beforeClose.lastIndexOf("/");
+    const base = slash >= 0 ? beforeClose.slice(slash + 1) : beforeClose;
+    if (PIPE_INTERP.test(base)) return true;
+  }
+  const slash = token.lastIndexOf("/");
+  const base = slash >= 0 ? token.slice(slash + 1) : token;
+  return PIPE_INTERP.test(base) && PIPE_FLAGS_END.test(rest);
+}
+
+/** Evaluates encoded-run rules per statement and pipe stage in linear time (no regex backtracking). */
+function hasEncodedRun(flat: string): boolean {
+  if (flat.includes("base64") || flat.includes("xxd") || flat.includes("openssl")) {
+    for (const stmt of flat.split(/[;&\n]+/)) {
+      if (!stmt.includes("|")) continue;
+      let seenDecode = false;
+      for (const stage of stmt.split("|")) {
+        if (seenDecode && isPipeInterpreter(stage)) return true;
+        if (!seenDecode && stageHasDecode(stage)) seenDecode = true;
+      }
+    }
+    if (flat.includes("$(")) {
+      EVAL_SUBSHELL.lastIndex = 0;
+      let scannedUntil = -1;
+      for (let m = EVAL_SUBSHELL.exec(flat); m !== null; m = EVAL_SUBSHELL.exec(flat)) {
+        const start = m.index + m[0].length;
+        if (start < scannedUntil) continue;
+        const close = flat.indexOf(")", start);
+        const end = close < 0 ? flat.length : close;
+        scannedUntil = end;
+        for (const seg of flat.slice(start, end).split(/[|;&\n]+/)) {
+          if (stageHasDecode(seg)) return true;
+        }
+      }
+    }
+  }
+  return ENCODED_RUN_CODE.some((all) => all.every((r) => r.test(flat)));
+}
 /**
  * The runner's own variables read (`$DOUGBOT_MCP_TOKEN`, `os.environ["DOUGBOT_RUNNER_HOME"]`, PowerShell's
  * `$env:DOUGBOT_MCP_TOKEN`, cmd's `%DOUGBOT_MCP_TOKEN%`), not their names in a search. Any case: Windows ignores it.
@@ -2947,7 +3028,7 @@ function textProblem(flat: string): string | null {
   if (FORK_BOMB.test(flat)) return WIPE;
   if (PROXY_TEXT.some((r) => r.test(flat)) || proxyBypass(flat)) return NETWORK;
   if (RUNNER_VARIABLE.test(flat)) return RUNNER;
-  if (ENCODED_RUN.some((all) => all.every((r) => r.test(flat)))) return ENCODED;
+  if (hasEncodedRun(flat)) return ENCODED;
   return null;
 }
 

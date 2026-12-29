@@ -293,8 +293,97 @@ export function snippetOf(text: string): string {
   return flat.length > SNIPPET_CHARS ? `${flat.slice(0, SNIPPET_CHARS - 1)}…` : flat;
 }
 
+const utf8Decoder = new TextDecoder("utf-8");
+const latin1Decoder = new TextDecoder("iso-8859-1");
+
+function hexVal(b: number): number {
+  if (b >= 48 && b <= 57) return b - 48;
+  if (b >= 65 && b <= 70) return b - 55;
+  if (b >= 97 && b <= 102) return b - 87;
+  return -1;
+}
+
+function decodeQuotedPrintable(raw: Uint8Array): Uint8Array {
+  const out = new Uint8Array(raw.length);
+  let o = 0;
+  const n = raw.length;
+  for (let i = 0; i < n; i++) {
+    const b = raw[i] as number;
+    if (b === 61 /* = */) {
+      if (i + 2 < n) {
+        const hi = hexVal(raw[i + 1] as number);
+        const lo = hexVal(raw[i + 2] as number);
+        if (hi >= 0 && lo >= 0) {
+          out[o++] = (hi << 4) | lo;
+          i += 2;
+          continue;
+        }
+      }
+      // Soft line break: `=` followed by optional horizontal whitespace and CRLF/LF.
+      let j = i + 1;
+      while (j < n && (raw[j] === 32 || raw[j] === 9)) j++;
+      if (j < n && raw[j] === 13 && j + 1 < n && raw[j + 1] === 10) {
+        i = j + 1;
+        continue;
+      }
+      if (j < n && raw[j] === 10) {
+        i = j;
+        continue;
+      }
+    }
+    out[o++] = b;
+  }
+  return out.subarray(0, o);
+}
+
+/** Direct decode for plain UTF-8/US-ASCII/Latin-1 parts; null falls back to `simpleParser`. */
+function fastDecodePlainPart(raw: Uint8Array, node: MessageStructureObject): string | null {
+  if (node.type.toLowerCase() === "text/html") return null;
+  let charset = "";
+  for (const [key, value] of Object.entries(node.parameters ?? {})) {
+    const k = key.toLowerCase();
+    const cleaned = value
+      .replace(/["\r\n]/g, "")
+      .trim()
+      .toLowerCase();
+    if (k === "format" && cleaned === "flowed") return null;
+    if (k === "charset") charset = cleaned;
+  }
+  let decoder: TextDecoder;
+  if (charset === "" || charset === "utf-8" || charset === "utf8" || charset === "us-ascii" || charset === "ascii") {
+    decoder = utf8Decoder;
+  } else if (
+    charset === "iso-8859-1" ||
+    charset === "latin1" ||
+    charset === "latin-1" ||
+    charset === "windows-1252" ||
+    charset === "cp1252"
+  ) {
+    decoder = latin1Decoder;
+  } else {
+    return null;
+  }
+  if (raw.byteLength === 0) return "";
+  const encoding = (node.encoding ?? "7bit").replace(/[^a-z0-9-]/gi, "").toLowerCase();
+  let bytes: Uint8Array;
+  if (encoding === "" || encoding === "7bit" || encoding === "8bit" || encoding === "binary") {
+    bytes = raw;
+  } else if (encoding === "base64") {
+    const b64 = Buffer.from(raw.buffer, raw.byteOffset, raw.byteLength).toString("latin1");
+    bytes = Buffer.from(b64, "base64");
+  } else if (encoding === "quoted-printable") {
+    bytes = decodeQuotedPrintable(raw);
+  } else {
+    return null;
+  }
+  const text = decoder.decode(bytes);
+  return text.includes("\r\n") ? text.replaceAll("\r\n", "\n") : text;
+}
+
 /** Decodes a (possibly truncated) raw body part using its structure (transfer encoding, charset, HTML). */
 export async function decodePartText(raw: Uint8Array, node: MessageStructureObject): Promise<string> {
+  const fast = fastDecodePlainPart(raw, node);
+  if (fast !== null) return fast;
   const params = Object.entries(node.parameters ?? {})
     .filter(([key]) => ["charset", "format", "delsp"].includes(key.toLowerCase()))
     .map(([key, value]) => `; ${key}="${value.replace(/["\r\n]/g, "")}"`)

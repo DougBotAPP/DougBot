@@ -113,58 +113,203 @@ export function snapLines(
   others: readonly Box[],
   tolerance: number,
 ): { dx: number; dy: number; guides: Guide[] } {
-  const xsOf = (b: Box) => [b.x, b.x + b.w / 2, b.x + b.w];
-  const ysOf = (b: Box) => [b.y, b.y + b.h / 2, b.y + b.h];
-  const best = (mine: number[], pick: (b: Box) => number[]): number | null => {
-    let found: number | null = null;
-    for (const other of others) {
-      for (const theirs of pick(other)) {
-        for (const at of mine) {
-          const delta = theirs - at;
-          if (Math.abs(delta) <= tolerance && (found === null || Math.abs(delta) < Math.abs(found))) found = delta;
-        }
-      }
+  const mx0 = moving.x;
+  const mx1 = moving.x + moving.w / 2;
+  const mx2 = moving.x + moving.w;
+  const my0 = moving.y;
+  const my1 = moving.y + moving.h / 2;
+  const my2 = moving.y + moving.h;
+
+  let bestDx: number | null = null;
+  let bestAbsDx = tolerance + 1;
+  let bestDy: number | null = null;
+  let bestAbsDy = tolerance + 1;
+
+  for (let i = 0; i < others.length; i++) {
+    const o = others[i] as Box;
+    const ox0 = o.x;
+    const ox1 = o.x + o.w / 2;
+    const ox2 = o.x + o.w;
+    let d: number;
+    let ad: number;
+    d = ox0 - mx0;
+    ad = Math.abs(d);
+    if (ad <= tolerance && (bestDx === null || ad < bestAbsDx)) {
+      bestDx = d;
+      bestAbsDx = ad;
     }
-    return found;
-  };
-  const dx = best(xsOf(moving), xsOf) ?? 0;
-  const dy = best(ysOf(moving), ysOf) ?? 0;
-  const moved: Box = { x: moving.x + dx, y: moving.y + dy, w: moving.w, h: moving.h };
+    d = ox0 - mx1;
+    ad = Math.abs(d);
+    if (ad <= tolerance && (bestDx === null || ad < bestAbsDx)) {
+      bestDx = d;
+      bestAbsDx = ad;
+    }
+    d = ox0 - mx2;
+    ad = Math.abs(d);
+    if (ad <= tolerance && (bestDx === null || ad < bestAbsDx)) {
+      bestDx = d;
+      bestAbsDx = ad;
+    }
+    d = ox1 - mx0;
+    ad = Math.abs(d);
+    if (ad <= tolerance && (bestDx === null || ad < bestAbsDx)) {
+      bestDx = d;
+      bestAbsDx = ad;
+    }
+    d = ox1 - mx1;
+    ad = Math.abs(d);
+    if (ad <= tolerance && (bestDx === null || ad < bestAbsDx)) {
+      bestDx = d;
+      bestAbsDx = ad;
+    }
+    d = ox1 - mx2;
+    ad = Math.abs(d);
+    if (ad <= tolerance && (bestDx === null || ad < bestAbsDx)) {
+      bestDx = d;
+      bestAbsDx = ad;
+    }
+    d = ox2 - mx0;
+    ad = Math.abs(d);
+    if (ad <= tolerance && (bestDx === null || ad < bestAbsDx)) {
+      bestDx = d;
+      bestAbsDx = ad;
+    }
+    d = ox2 - mx1;
+    ad = Math.abs(d);
+    if (ad <= tolerance && (bestDx === null || ad < bestAbsDx)) {
+      bestDx = d;
+      bestAbsDx = ad;
+    }
+    d = ox2 - mx2;
+    ad = Math.abs(d);
+    if (ad <= tolerance && (bestDx === null || ad < bestAbsDx)) {
+      bestDx = d;
+      bestAbsDx = ad;
+    }
+
+    const oy0 = o.y;
+    const oy1 = o.y + o.h / 2;
+    const oy2 = o.y + o.h;
+    d = oy0 - my0;
+    ad = Math.abs(d);
+    if (ad <= tolerance && (bestDy === null || ad < bestAbsDy)) {
+      bestDy = d;
+      bestAbsDy = ad;
+    }
+    d = oy0 - my1;
+    ad = Math.abs(d);
+    if (ad <= tolerance && (bestDy === null || ad < bestAbsDy)) {
+      bestDy = d;
+      bestAbsDy = ad;
+    }
+    d = oy0 - my2;
+    ad = Math.abs(d);
+    if (ad <= tolerance && (bestDy === null || ad < bestAbsDy)) {
+      bestDy = d;
+      bestAbsDy = ad;
+    }
+    d = oy1 - my0;
+    ad = Math.abs(d);
+    if (ad <= tolerance && (bestDy === null || ad < bestAbsDy)) {
+      bestDy = d;
+      bestAbsDy = ad;
+    }
+    d = oy1 - my1;
+    ad = Math.abs(d);
+    if (ad <= tolerance && (bestDy === null || ad < bestAbsDy)) {
+      bestDy = d;
+      bestAbsDy = ad;
+    }
+    d = oy1 - my2;
+    ad = Math.abs(d);
+    if (ad <= tolerance && (bestDy === null || ad < bestAbsDy)) {
+      bestDy = d;
+      bestAbsDy = ad;
+    }
+    d = oy2 - my0;
+    ad = Math.abs(d);
+    if (ad <= tolerance && (bestDy === null || ad < bestAbsDy)) {
+      bestDy = d;
+      bestAbsDy = ad;
+    }
+    d = oy2 - my1;
+    ad = Math.abs(d);
+    if (ad <= tolerance && (bestDy === null || ad < bestAbsDy)) {
+      bestDy = d;
+      bestAbsDy = ad;
+    }
+    d = oy2 - my2;
+    ad = Math.abs(d);
+    if (ad <= tolerance && (bestDy === null || ad < bestAbsDy)) {
+      bestDy = d;
+      bestAbsDy = ad;
+    }
+  }
+
+  const dx = bestDx ?? 0;
+  const dy = bestDy ?? 0;
+  const nx0 = mx0 + dx;
+  const nx1 = nx0 + moving.w / 2;
+  const nx2 = nx0 + moving.w;
+  const ny0 = my0 + dy;
+  const ny1 = ny0 + moving.h / 2;
+  const ny2 = ny0 + moving.h;
+  const kx0 = Math.round(nx0 * 2);
+  const kx1 = Math.round(nx1 * 2);
+  const kx2 = Math.round(nx2 * 2);
+  const ky0 = Math.round(ny0 * 2);
+  const ky1 = Math.round(ny1 * 2);
+  const ky2 = Math.round(ny2 * 2);
+
   const guides: Guide[] = [];
-  const seen = new Set<string>();
-  const near = (a: number, b: number) => Math.abs(a - b) < 0.5;
-  for (const other of others) {
-    for (const at of xsOf(moved)) {
-      if (!xsOf(other).some((v) => near(v, at))) continue;
-      const key = `x:${Math.round(at * 2)}`;
-      const from = Math.min(moved.y, other.y);
-      const to = Math.max(moved.y + moved.h, other.y + other.h);
-      if (!seen.has(key)) {
-        seen.add(key);
-        guides.push({ axis: "x", at, from, to });
-      } else {
-        const g = guides.find((guide) => guide.axis === "x" && near(guide.at, at));
-        if (g) {
-          g.from = Math.min(g.from, from);
-          g.to = Math.max(g.to, to);
-        }
+  const xKeys: number[] = [];
+  const yKeys: number[] = [];
+  const recordGuide = (axis: "x" | "y", at: number, key: number, from: number, to: number) => {
+    const keys = axis === "x" ? xKeys : yKeys;
+    if (!keys.includes(key)) {
+      keys.push(key);
+      guides.push({ axis, at, from, to });
+      return;
+    }
+    for (let j = 0; j < guides.length; j++) {
+      const g = guides[j] as Guide;
+      if (g.axis === axis && Math.abs(g.at - at) < 0.5) {
+        if (from < g.from) g.from = from;
+        if (to > g.to) g.to = to;
+        return;
       }
     }
-    for (const at of ysOf(moved)) {
-      if (!ysOf(other).some((v) => near(v, at))) continue;
-      const key = `y:${Math.round(at * 2)}`;
-      const from = Math.min(moved.x, other.x);
-      const to = Math.max(moved.x + moved.w, other.x + other.w);
-      if (!seen.has(key)) {
-        seen.add(key);
-        guides.push({ axis: "y", at, from, to });
-      } else {
-        const g = guides.find((guide) => guide.axis === "y" && near(guide.at, at));
-        if (g) {
-          g.from = Math.min(g.from, from);
-          g.to = Math.max(g.to, to);
-        }
-      }
+  };
+
+  for (let i = 0; i < others.length; i++) {
+    const o = others[i] as Box;
+    const ox0 = o.x;
+    const ox1 = o.x + o.w / 2;
+    const ox2 = o.x + o.w;
+    const oy0 = o.y;
+    const oy1 = o.y + o.h / 2;
+    const oy2 = o.y + o.h;
+    const yFrom = ny0 < oy0 ? ny0 : oy0;
+    const yTo = ny2 > oy2 ? ny2 : oy2;
+    if (Math.abs(ox0 - nx0) < 0.5 || Math.abs(ox1 - nx0) < 0.5 || Math.abs(ox2 - nx0) < 0.5) {
+      recordGuide("x", nx0, kx0, yFrom, yTo);
+    }
+    if (Math.abs(ox0 - nx1) < 0.5 || Math.abs(ox1 - nx1) < 0.5 || Math.abs(ox2 - nx1) < 0.5) {
+      recordGuide("x", nx1, kx1, yFrom, yTo);
+    }
+    if (Math.abs(ox0 - nx2) < 0.5 || Math.abs(ox1 - nx2) < 0.5 || Math.abs(ox2 - nx2) < 0.5) {
+      recordGuide("x", nx2, kx2, yFrom, yTo);
+    }
+    const xFrom = nx0 < ox0 ? nx0 : ox0;
+    const xTo = nx2 > ox2 ? nx2 : ox2;
+    if (Math.abs(oy0 - ny0) < 0.5 || Math.abs(oy1 - ny0) < 0.5 || Math.abs(oy2 - ny0) < 0.5) {
+      recordGuide("y", ny0, ky0, xFrom, xTo);
+    }
+    if (Math.abs(oy0 - ny1) < 0.5 || Math.abs(oy1 - ny1) < 0.5 || Math.abs(oy2 - ny1) < 0.5) {
+      recordGuide("y", ny1, ky1, xFrom, xTo);
+    }
+    if (Math.abs(oy0 - ny2) < 0.5 || Math.abs(oy1 - ny2) < 0.5 || Math.abs(oy2 - ny2) < 0.5) {
+      recordGuide("y", ny2, ky2, xFrom, xTo);
     }
   }
   return { dx, dy, guides };

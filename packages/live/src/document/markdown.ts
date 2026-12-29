@@ -478,9 +478,9 @@ function parseBlocks(
       const mark = fence[2] ?? "```";
       const code: string[] = [];
       i++;
+      const close = new RegExp(`^ {0,3}${mark[0] === "`" ? "`" : "~"}{${mark.length},}[ \\t]*$`);
       while (i < lines.length) {
         const inner = lines[i] ?? "";
-        const close = new RegExp(`^ {0,3}${mark[0] === "`" ? "`" : "~"}{${mark.length},}[ \\t]*$`);
         if (close.test(inner)) {
           i++;
           break;
