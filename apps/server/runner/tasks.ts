@@ -1533,15 +1533,33 @@ export class TaskManager {
       ((x: string) => x);
     const lines: string[] = [];
     let truncated = false;
-    for (const stream of ["stdout", "stderr"] as const) {
+    let hasMore = false;
+    for (const stream of ["stderr", "stdout"] as const) {
+      if (lines.length >= n && (truncated || hasMore)) break;
       const read = readTail(path.join(dir, `${stream}.log`), OUTPUT_READ_BYTES);
       truncated ||= read.truncated;
-      for (const raw of read.text.split("\n")) {
-        const parsed = parseOutputLine(raw, stream === "stdout" ? t.executor : "shell", t.cwd);
-        if (parsed.line) lines.push(redact(parsed.line).slice(0, TASK_LIMITS.line));
+      if (lines.length >= n && truncated) break;
+      const executor = stream === "stdout" ? t.executor : "shell";
+      const { text } = read;
+      for (let end = text.length; end > 0; ) {
+        const nl = text.lastIndexOf("\n", end - 1);
+        const start = nl + 1;
+        const len = end - start;
+        end = nl;
+        if (len === 0) continue;
+        const parsed = parseOutputLine(text.slice(start, start + len), executor, t.cwd);
+        if (!parsed.line) continue;
+        if (lines.length < n) {
+          lines.push(redact(parsed.line).slice(0, TASK_LIMITS.line));
+          if (lines.length >= n && truncated) break;
+        } else {
+          hasMore = true;
+          break;
+        }
       }
     }
-    return { lines: lines.slice(-n), truncated: truncated || lines.length > n };
+    lines.reverse();
+    return { lines, truncated: truncated || hasMore };
   }
 
   cancel(agent: AgentScope | undefined, taskId: string): MachineReplies["task.cancel"] {

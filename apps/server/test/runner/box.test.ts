@@ -367,6 +367,37 @@ describe("the computer's own tools that the box shows", () => {
     expect(tools.roots).toEqual(["/opt/google"]);
     expect(tools.links).toEqual([["chrome", "/opt/google/chrome/chrome"]]);
   });
+
+  test("memoizes tool-root .env checks so fs.list(root) runs once per unique root", () => {
+    const home = tmp();
+    const listCounts = new Map<string, number>();
+    const cargoRoot = path.join(home, ".cargo");
+    const secretRoot = path.join(home, ".local/share/secret-tool");
+    const cargoBin = path.join(cargoRoot, "bin");
+    const secretBin = path.join(home, ".local/bin");
+    const cargoTools = Array.from({ length: 20 }, (_, i) => `cargo-${i}`);
+    const secretTools = Array.from({ length: 10 }, (_, i) => `secret-${i}`);
+    const fake: ToolFs = {
+      list: (dir) => {
+        listCounts.set(dir, (listCounts.get(dir) ?? 0) + 1);
+        if (dir === cargoBin) return cargoTools;
+        if (dir === secretBin) return secretTools;
+        if (dir === cargoRoot) return ["bin", "config.toml"];
+        if (dir === secretRoot) return [".env.local", "run"];
+        return [];
+      },
+      realpath: (file) => (file.startsWith(`${secretBin}/`) ? path.join(secretRoot, path.basename(file)) : file),
+      executable: () => true,
+      exists: () => true,
+    };
+
+    const tools = hostTools([cargoBin, secretBin], home, fake);
+    expect(tools.roots).toEqual([cargoRoot]);
+    expect(tools.links).toHaveLength(20);
+    expect(tools.links.every(([name]) => name.startsWith("cargo-"))).toBe(true);
+    expect(listCounts.get(cargoRoot)).toBe(1);
+    expect(listCounts.get(secretRoot)).toBe(1);
+  });
 });
 
 /** A context for the box on a home of its own, with stand-ins for the tools. */

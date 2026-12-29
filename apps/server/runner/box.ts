@@ -507,6 +507,7 @@ export function hostTools(pathDirs: readonly string[], home: string, fs: ToolFs 
   const links = new Map<string, string>();
   const roots = new Set<string>();
   const files = new Set<string>();
+  const rootHasEnv = new Map<string, boolean>();
   for (const dir of pathDirs) {
     const here = path.isAbsolute(dir) ? dir : null;
     if (!here || !(here.startsWith(`${home}/`) || here.startsWith("/opt/"))) continue;
@@ -520,7 +521,12 @@ export function hostTools(pathDirs: readonly string[], home: string, fs: ToolFs 
         links.set(name, real);
       } else if (root !== null) {
         // A folder of tools that holds secrets (a `.env` at its top) is never shown.
-        if (fs.list(root).some((n) => n === ".env" || n.startsWith(".env."))) continue;
+        let hasEnv = rootHasEnv.get(root);
+        if (hasEnv === undefined) {
+          hasEnv = fs.list(root).some((n) => n === ".env" || n.startsWith(".env."));
+          rootHasEnv.set(root, hasEnv);
+        }
+        if (hasEnv) continue;
         roots.add(root);
         links.set(name, real);
       } else if (

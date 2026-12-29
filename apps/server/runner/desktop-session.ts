@@ -513,6 +513,97 @@ export function procStat(line: string): ProcessStat | null {
   return { pid, ppid, name: line.slice(open + 1, close), start: start / TICKS_PER_SECOND, cpu: cpu / TICKS_PER_SECOND };
 }
 
+/**
+ * Indexed snapshot of `/proc` processes for a single sweep, park, or makeRoom pass: O(1) pid/ppid lookups, and each
+ * `/proc/<pid>/environ` is read lazily at most once across all desktops in the pass.
+ */
+class ProcessIndex {
+  readonly byPid = new Map<number, ProcessStat>();
+  readonly byPpid = new Map<number, ProcessStat[]>();
+  private readonly envs = new Map<number, Record<string, string> | null>();
+  private panelDisplays: Set<string> | undefined;
+  private terminalsByDisplay: Map<string, ProcessStat[]> | undefined;
+
+  constructor(
+    readonly procs: readonly ProcessStat[],
+    private readonly readEnviron?: (pid: number) => Record<string, string> | null,
+  ) {
+    for (const p of procs) {
+      this.byPid.set(p.pid, p);
+      let kids = this.byPpid.get(p.ppid);
+      if (!kids) {
+        kids = [];
+        this.byPpid.set(p.ppid, kids);
+      }
+      kids.push(p);
+    }
+  }
+
+  environ(pid: number): Record<string, string> | null {
+    if (!this.readEnviron) return null;
+    if (this.envs.has(pid)) return this.envs.get(pid) ?? null;
+    const env = this.readEnviron(pid);
+    this.envs.set(pid, env);
+    return env;
+  }
+
+  hasPanelOn(display: string): boolean {
+    if (!this.readEnviron) return false;
+    if (!this.panelDisplays) {
+      this.panelDisplays = new Set();
+      for (const p of this.procs) {
+        if (p.name !== "xfce4-panel") continue;
+        const disp = this.environ(p.pid)?.DISPLAY;
+        if (disp) this.panelDisplays.add(disp);
+      }
+    }
+    return this.panelDisplays.has(display);
+  }
+
+  terminalShellsOn(display: string): ProcessStat[] {
+    if (!this.readEnviron) return [];
+    if (!this.terminalsByDisplay) {
+      this.terminalsByDisplay = new Map();
+      for (const p of this.procs) {
+        if (p.name !== "xfce4-terminal") continue;
+        const disp = this.environ(p.pid)?.DISPLAY;
+        if (!disp) continue;
+        const kids = this.byPpid.get(p.pid);
+        if (!kids || kids.length === 0) continue;
+        let list = this.terminalsByDisplay.get(disp);
+        if (!list) {
+          list = [];
+          this.terminalsByDisplay.set(disp, list);
+        }
+        for (const k of kids) list.push(k);
+      }
+    }
+    return this.terminalsByDisplay.get(display) ?? [];
+  }
+
+  tree(rootPid: number): ProcessStat[] {
+    const root = this.byPid.get(rootPid);
+    if (!root) return [];
+    const out: ProcessStat[] = [root];
+    const seen = new Set<number>([root.pid]);
+    for (let i = 0; i < out.length; i++) {
+      const kids = this.byPpid.get((out[i] as ProcessStat).pid);
+      if (!kids) continue;
+      for (const k of kids) {
+        if (seen.has(k.pid)) continue;
+        seen.add(k.pid);
+        out.push(k);
+      }
+    }
+    return out;
+  }
+
+  hasChild(pid: number): boolean {
+    const kids = this.byPpid.get(pid);
+    return kids !== undefined && kids.length > 0;
+  }
+}
+
 function spawnProcess(argv: string[], opts: DesktopSpawnOptions): DesktopProcess {
   const [file = "", ...args] = argv;
   const out = opts.log ?? "ignore";
@@ -899,14 +990,20 @@ export class DesktopSessions {
       return (free !== null && free < MIN_FREE_BYTES) || (display && this.freeSlots().length === 0);
     };
     while (full()) {
-      const [oldest] = [...this.desktops.values()]
-        .filter((d) => this.parkable(d, forAgentId))
+      const candidates = [...this.desktops.values()]
+        .filter((d) => this.idleEnough(d, forAgentId))
         .sort((a, b) => a.lastUsed - b.lastUsed);
+      let snap: ProcessIndex | undefined;
+      const index = () => (snap ??= this.processIndex());
+      const oldest = candidates.find((d) => !this.holdsWork(d, index));
       if (!oldest) return false;
+      const queued = (this.operations.get(oldest.agent.id) ?? 0) > 0;
       await this.serial(oldest.agent.id, async () => {
-        if (this.desktops.get(oldest.agent.id) !== oldest || !this.parkable(oldest, forAgentId)) return;
+        let snap2: ProcessIndex | undefined;
+        const idx = queued ? () => (snap2 ??= this.processIndex()) : index;
+        if (this.desktops.get(oldest.agent.id) !== oldest || !this.parkable(oldest, forAgentId, idx)) return;
         this.opts.log(`the desktop of ${oldest.agent.handle} was parked to make room: nobody used it for an hour`);
-        await this.end(oldest, true);
+        await this.end(oldest, true, idx());
       });
     }
     return true;
@@ -914,19 +1011,42 @@ export class DesktopSessions {
 
   /** Every desktop that may be parked (`parkable`) is, what was open on each kept for its next start. How many. */
   async parkIdle(): Promise<number> {
+    if (this.stopping) return 0;
+    let snap: ProcessIndex | undefined;
+    const index = () => (snap ??= this.processIndex());
+    const candidates = [...this.desktops.values()].filter((d) => this.parkable(d, "", index));
+    if (candidates.length === 0) return 0;
     let parked = 0;
-    for (const d of [...this.desktops.values()]) {
-      if (this.stopping) break;
-      await this.serial(d.agent.id, async () => {
-        if (this.stopping || this.desktops.get(d.agent.id) !== d || !this.parkable(d, "")) return;
-        this.opts.log(
-          `the desktop of ${d.agent.handle} was parked: its server is short of memory, nobody used it for an hour`,
-        );
-        await this.end(d, true);
-        parked++;
-      });
-    }
+    await Promise.all(
+      candidates.map((d) => {
+        const queued = (this.operations.get(d.agent.id) ?? 0) > 0;
+        return this.serial(d.agent.id, async () => {
+          let snap2: ProcessIndex | undefined;
+          const idx = queued ? () => (snap2 ??= this.processIndex()) : index;
+          if (this.stopping || this.desktops.get(d.agent.id) !== d || !this.parkable(d, "", idx)) return;
+          this.opts.log(
+            `the desktop of ${d.agent.handle} was parked: its server is short of memory, nobody used it for an hour`,
+          );
+          await this.end(d, true, idx());
+          parked++;
+        });
+      }),
+    );
     return parked;
+  }
+
+  private processIndex(): ProcessIndex {
+    return new ProcessIndex(this.sys.processes(), this.sys.environ?.bind(this.sys));
+  }
+
+  /** Cheap metadata checks before reading the keeper file or scanning `/proc`. */
+  private idleEnough(d: Desktop, forAgentId: string) {
+    return (
+      d.agent.id !== forAgentId &&
+      d.streams === 0 &&
+      this.now() - d.lastUsed >= PARK_AFTER_MS &&
+      !this.opts.inUse?.(d.agent.id)
+    );
   }
 
   /**
@@ -935,14 +1055,8 @@ export class DesktopSessions {
    * ponytail: parking closes what was left open on the least-used desktops, which on 8 GB happens only with many
    * agents browsing at once; a per-agent memory measure replaces the hour rule if that ever bites.
    */
-  private parkable(d: Desktop, forAgentId: string) {
-    return (
-      d.agent.id !== forAgentId &&
-      d.streams === 0 &&
-      this.now() - d.lastUsed >= PARK_AFTER_MS &&
-      !this.opts.inUse?.(d.agent.id) &&
-      !this.holdsWork(d)
-    );
+  private parkable(d: Desktop, forAgentId: string, getIndex?: () => ProcessIndex) {
+    return this.idleEnough(d, forAgentId) && !this.holdsWork(d, getIndex);
   }
 
   /**
@@ -952,19 +1066,18 @@ export class DesktopSessions {
    * (no keeper, or one from an earlier session) or with a window it couldn't list, the desktop's apps are unknown, so
    * it holds.
    */
-  private holdsWork(d: Desktop) {
+  private holdsWork(d: Desktop, getIndex?: () => ProcessIndex) {
     const list = this.keeperList(d);
     if (!list || list.unkept === true || this.keeperListAt(d) < d.startedAt) return true;
     if (appsOf(list.apps).some((a) => path.basename(a.argv[0] ?? "") !== "thunar")) return true;
-    return this.terminalWork(d, this.sys.processes());
+    return this.terminalWork(d, getIndex ? getIndex() : this.processIndex());
   }
 
   /** A command runs in one of the desktop's Terminals (or one was started with a program): a new shell loses it. */
-  private terminalWork(d: Desktop, procs: readonly ProcessStat[]) {
-    const shells = this.terminalShells(d, procs);
+  private terminalWork(d: Desktop, idx: ProcessIndex) {
+    const shells = this.terminalShells(d, idx);
     if (shells.some((p) => !SHELLS.has(p.name))) return true;
-    const pids = new Set(shells.map((p) => p.pid));
-    return procs.some((p) => pids.has(p.ppid));
+    return shells.some((p) => idx.hasChild(p.pid));
   }
 
   /** When the keeper last wrote its list (ms), or 0. */
@@ -1099,11 +1212,8 @@ export class DesktopSessions {
    * runner started says how its session's start went (`sessionStart`), once that is over.
    */
   sweep(): Promise<void> {
-    let procs: ProcessStat[] | undefined;
-    const processes = () => {
-      procs ??= this.sys.processes();
-      return procs;
-    };
+    let idx: ProcessIndex | undefined;
+    const processes = () => (idx ??= this.processIndex());
     for (const d of [...this.desktops.values()]) {
       if (!this.alive(d)) {
         this.ended(d);
@@ -1138,17 +1248,14 @@ export class DesktopSessions {
    * a socket that is gone, or no xfce4-panel runs on its display (one the runner started again is no child of its
    * session, so every panel's DISPLAY is read). Null where processes' environments can't be read.
    */
-  private brokenOf(d: Desktop, procs: readonly ProcessStat[]): Broken | null {
-    const environ = this.sys.environ?.bind(this.sys);
-    if (!environ) return null;
-    const session = this.sessionTree(d, procs).find((p) => p.name === "xfce4-session");
-    const env = session ? environ(session.pid) : null;
+  private brokenOf(d: Desktop, idx: ProcessIndex): Broken | null {
+    if (!this.sys.environ) return null;
+    const session = this.sessionTree(d, idx).find((p) => p.name === "xfce4-session");
+    const env = session ? idx.environ(session.pid) : null;
     if (!env) return null;
     const socket = /^unix:path=([^,]+)/.exec(env.DBUS_SESSION_BUS_ADDRESS ?? "")?.[1];
     if (socket && !this.sys.exists(socket)) return "bus";
-    const display = `:${d.display}`;
-    const panel = procs.some((p) => p.name === "xfce4-panel" && environ(p.pid)?.DISPLAY === display);
-    return panel ? null : "panel";
+    return idx.hasPanelOn(`:${d.display}`) ? null : "panel";
   }
 
   /**
@@ -1158,8 +1265,8 @@ export class DesktopSessions {
    * for a minute and no Terminal runs a command there (`terminalWork`). Its apps can't reach their settings or each
    * other any more, and no panel can start there: the screen stays its wallpaper alone until it does.
    */
-  private mend(d: Desktop, procs: readonly ProcessStat[]) {
-    const why = this.brokenOf(d, procs);
+  private mend(d: Desktop, idx: ProcessIndex) {
+    const why = this.brokenOf(d, idx);
     if (!why) {
       d.mend = undefined;
       return;
@@ -1174,7 +1281,7 @@ export class DesktopSessions {
       mend.panelAt = this.now();
       mend.queued = true;
       this.refreshes = this.refreshes.then(() =>
-        this.serial(d.agent.id, () => this.startPanel(d, procs))
+        this.serial(d.agent.id, () => this.startPanel(d, idx))
           .catch((err: unknown) => this.opts.log(`${who} has no panel, and starting one failed: ${errorText(err)}`))
           .finally(() => {
             mend.queued = false;
@@ -1183,7 +1290,7 @@ export class DesktopSessions {
       return;
     }
     const idle = d.streams === 0 && !this.opts.inUse?.(d.agent.id) && this.now() - d.lastUsed >= REFRESH_IDLE_MS;
-    if (!idle || this.terminalWork(d, procs)) {
+    if (!idle || this.terminalWork(d, idx)) {
       if (!mend.held) this.opts.log(`${who} lost its session's bus; it starts again once nobody uses it`);
       mend.held = true;
       return;
@@ -1200,13 +1307,13 @@ export class DesktopSessions {
   }
 
   /** Starts a panel in the desktop's session, as the agent, on the session's bus (`mend`). */
-  private async startPanel(d: Desktop, procs: readonly ProcessStat[]) {
+  private async startPanel(d: Desktop, idx: ProcessIndex) {
     if (this.desktops.get(d.agent.id) !== d || !this.alive(d)) return;
     const user = await this.opts.user(d.agent);
     if (this.asRoot(user)) return;
     const panel = this.sys.which("xfce4-panel", user.env.PATH);
-    const session = this.sessionTree(d, procs).find((p) => p.name === "xfce4-session");
-    const bus = session ? this.sys.environ?.(session.pid)?.DBUS_SESSION_BUS_ADDRESS : undefined;
+    const session = this.sessionTree(d, idx).find((p) => p.name === "xfce4-session");
+    const bus = session ? idx.environ(session.pid)?.DBUS_SESSION_BUS_ADDRESS : undefined;
     if (!panel || !bus || !/^unix:[\w=/.,%-]+$/.test(bus)) return;
     this.sys.spawn([...user.prefix, panel], {
       cwd: "/",
@@ -1221,9 +1328,9 @@ export class DesktopSessions {
    * processes used so far (a program building a cache shows seconds; one waiting on another, none): the processes
    * under the one this runner started, as `/proc` has them. Once per desktop it started.
    */
-  private sessionStart(d: Desktop, procs: readonly ProcessStat[]) {
+  private sessionStart(d: Desktop, idx: ProcessIndex) {
     d.untold = false;
-    const tree = this.sessionTree(d, procs);
+    const tree = this.sessionTree(d, idx);
     const base = tree.find((p) => p.name === "xfce4-session")?.start;
     if (base === undefined) return;
     const parts = SESSION_PROGRAMS.map((name) => {
@@ -1238,29 +1345,27 @@ export class DesktopSessions {
   }
 
   /** The processes under the session this runner started, as `/proc` has them. */
-  private sessionTree(d: Desktop, procs: readonly ProcessStat[]) {
-    const tree = procs.filter((p) => p.pid === d.sessionPid);
-    for (let i = 0; i < tree.length; i++) tree.push(...procs.filter((p) => p.ppid === tree[i]?.pid));
-    return tree;
+  private sessionTree(d: Desktop, idx: ProcessIndex) {
+    return idx.tree(d.sessionPid);
   }
 
   private openFile(agent: AgentScope) {
     return path.join(this.dir, `${id8(agent)}.open`);
   }
 
-  private openNow(d: Desktop, procs: readonly ProcessStat[]): OpenOnDesktop {
+  private openNow(d: Desktop, idx: ProcessIndex): OpenOnDesktop {
     const kept = this.keeperList(d);
     const apps = appsOf(kept?.apps);
     return {
-      terminals: this.terminalFolders(d, procs),
+      terminals: this.terminalFolders(d, idx),
       ...(apps.length > 0 ? { apps } : {}),
       ...(kept?.browser === true ? { browser: true } : {}),
     };
   }
 
   /** What is open on the desktop now, in its `<id8>.open` when that changed: what a start after a restart reopens. */
-  private recordOpen(d: Desktop, procs: readonly ProcessStat[]) {
-    const open = this.openNow(d, procs);
+  private recordOpen(d: Desktop, idx: ProcessIndex) {
+    const open = this.openNow(d, idx);
     const text = JSON.stringify(open);
     if (text === d.recorded) return;
     try {
@@ -1298,8 +1403,8 @@ export class DesktopSessions {
    * The folders of the desktop's Terminals, oldest first: the shells of the `xfce4-terminal`s on its display (the
    * dock starts them apart from its session, so they aren't in its tree).
    */
-  private terminalFolders(d: Desktop, procs: readonly ProcessStat[]) {
-    return this.terminalShells(d, procs)
+  private terminalFolders(d: Desktop, idx: ProcessIndex) {
+    return [...this.terminalShells(d, idx)]
       .sort((a, b) => a.start - b.start)
       .flatMap((p) => {
         const folder = this.sys.cwd?.(p.pid);
@@ -1308,13 +1413,8 @@ export class DesktopSessions {
       .slice(0, REOPEN_MAX);
   }
 
-  private terminalShells(d: Desktop, procs: readonly ProcessStat[]) {
-    const terminals = new Set(
-      procs
-        .filter((p) => p.name === "xfce4-terminal" && this.sys.environ?.(p.pid)?.DISPLAY === `:${d.display}`)
-        .map((p) => p.pid),
-    );
-    return procs.filter((p) => terminals.has(p.ppid));
+  private terminalShells(d: Desktop, idx: ProcessIndex) {
+    return idx.terminalShellsOn(`:${d.display}`);
   }
 
   /**
@@ -1338,7 +1438,7 @@ export class DesktopSessions {
     const machine = this.sys.machineId?.();
     const cause: ReopenCause =
       open.machine && machine && open.machine !== machine ? "moved" : open.parked ? "parked" : "restarted";
-    const session = this.sessionTree(d, this.sys.processes()).find((p) => p.name === "xfce4-session");
+    const session = this.sessionTree(d, this.processIndex()).find((p) => p.name === "xfce4-session");
     const bus = session ? this.sys.environ?.(session.pid)?.DBUS_SESSION_BUS_ADDRESS : undefined;
     const env = {
       ...sessionEnv({ ...user.env, HOME: d.home }, d.display, d.xauthority),
@@ -1777,10 +1877,10 @@ export class DesktopSessions {
    * Stops the desktop's processes (pids checked first: one could be reused) and forgets it, and what was open on it
    * unless `parked`: then that is kept for its next start (one still to open again stays as it was).
    */
-  private async end(d: Desktop, parked = false) {
+  private async end(d: Desktop, parked = false, idx?: ProcessIndex) {
     if (parked) {
       try {
-        this.writeOpen(d, { ...(d.reopen ?? this.openNow(d, this.sys.processes())), parked: true });
+        this.writeOpen(d, { ...(d.reopen ?? this.openNow(d, idx ?? this.processIndex())), parked: true });
       } catch {
         // Its next start opens nothing again: as before parks kept anything.
       }

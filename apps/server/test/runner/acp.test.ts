@@ -101,3 +101,29 @@ test("what it last heard: any line from the agent", async () => {
   await tick();
   expect(Date.now() - conn.lastHeard).toBeLessThan(1000);
 });
+
+test("empty lines, CRLF, multi-chunk lines across many chunks, and overflow beyond ACP_MAX_LINE", async () => {
+  const notes: { method: string; params: unknown }[] = [];
+  const { conn, fromAgent } = wired({
+    onNotification: (method, params) => notes.push({ method, params }),
+  });
+  // Empty lines, whitespace-only lines, CRLF, and a line split across 4 chunks.
+  fromAgent.write("\n  \r\n");
+  fromAgent.write('{"jsonrpc":"2.0",');
+  fromAgent.write('"method":"m1",');
+  fromAgent.write('"params":{"v":1}}\r\n');
+  fromAgent.write('{"jsonrpc":"2.0","method":"m2"}\n\n{"jsonrpc":"2.0","method":"m3"}\r\n');
+  await tick();
+  expect(notes).toEqual([
+    { method: "m1", params: { v: 1 } },
+    { method: "m2", params: undefined },
+    { method: "m3", params: undefined },
+  ]);
+
+  // A line exceeding ACP_MAX_LINE without a newline closes the connection and rejects pending requests.
+  const waiting = conn.request("session/prompt", {});
+  const chunk = "x".repeat(1024 * 1024);
+  for (let i = 0; i < 65; i++) fromAgent.write(chunk);
+  await expect(waiting).rejects.toThrow("The agent sent a message too large to read");
+  expect(conn.closed?.message).toBe("The agent sent a message too large to read");
+});

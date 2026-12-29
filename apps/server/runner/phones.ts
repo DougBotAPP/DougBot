@@ -487,6 +487,7 @@ export class PhoneManager {
   private lookUntil = 0;
   private driverless: { at: number; phones: Phone[] } | null = null;
   private tick = 0;
+  private devicectlSeq = 0;
   private polling: Promise<void> | null = null;
   private first: Promise<void> | null = null;
   private cachedTools: { at: number; tools: Tools } | null = null;
@@ -747,17 +748,25 @@ export class PhoneManager {
 
   private async scan() {
     const tools = await this.tools();
-    const found: Phone[] = [];
     const reach = new Map<string, string>();
-    if (tools.adb) found.push(...(await this.scanAndroid(tools.adb, reach)));
-    found.push(...(await this.scanDriverless(found)));
-    if (tools.xcrun) {
+    const scanAndroidAll = async (): Promise<Phone[]> => {
+      const android = tools.adb ? await this.scanAndroid(tools.adb, reach) : [];
+      const driverless = await this.scanDriverless(android);
+      return driverless.length > 0 ? [...android, ...driverless] : android;
+    };
+    const scanAppleAll = async (): Promise<Phone[]> => {
+      if (!tools.xcrun) {
+        this.appleSeen = null;
+        return [];
+      }
       if (this.appleSeen === null || this.appleNow || this.tick % APPLE_EVERY === 0) {
         this.appleNow = false;
         this.appleSeen = await this.scanApple(tools);
       }
-      found.push(...this.appleSeen);
-    } else this.appleSeen = null;
+      return this.appleSeen;
+    };
+    const [androidFound, appleFound] = await Promise.all([scanAndroidAll(), scanAppleAll()]);
+    const found = appleFound.length > 0 ? [...androidFound, ...appleFound] : androidFound;
     this.tick++;
     if (this.stopped) return;
     this.seen = new Map(found.map((p) => [keyOf(p), p]));
@@ -819,65 +828,73 @@ export class PhoneManager {
       if (adbSerial !== phone.serial) reach.set(key, adbSerial);
       else reach.delete(key);
     };
-    for (const e of parseAdbDevices(r.stdout.toString("utf8"))) {
-      if (this.pairer.hides(e.serial)) continue;
-      const transport = androidTransport(e.serial);
-      const phone: Phone = {
-        platform: "android",
-        serial: e.serial,
-        kind: androidKind(e.serial),
-        model: e.model ?? "Android phone",
-        osVersion: "",
-        transport,
-        ...adbStateOf(e.state),
-      };
-      if (e.state !== "device") {
-        this.facts.delete(`android:${e.serial}`);
-        if (transport === "wifi") phone.serial = this.ownSerial.get(e.serial) ?? serialOfMdnsName(e.serial) ?? e.serial;
-        keep(phone, e.serial);
-        continue;
-      }
-      const facts = await this.androidFacts(adb, e.serial);
-      if (facts) {
-        Object.assign(phone, {
-          model: facts.model,
-          osVersion: facts.osVersion,
-          kind: facts.emulator ? "emulator" : phone.kind,
-          ...(facts.name ? { name: facts.name } : {}),
-          ...(facts.abi ? { abi: facts.abi } : {}),
-          ...(facts.screen ? { screen: facts.screen } : {}),
-          ...(facts.power ? { power: facts.power } : {}),
-          ...(facts.battery !== undefined ? { battery: facts.battery } : {}),
-        });
-        if (!facts.booted) Object.assign(phone, { state: "preparing", reason: "booting" });
-        else if (facts.sdk > 0 && facts.sdk < 21) Object.assign(phone, { state: "unsupported", reason: "os_too_old" });
-      }
-      if (transport === "wifi" && phone.kind === "device") {
-        const own = facts?.serialno ?? serialOfMdnsName(e.serial);
-        if (own) {
-          phone.serial = own;
-          this.ownSerial.set(e.serial, own);
+    const entries = parseAdbDevices(r.stdout.toString("utf8")).filter((e) => !this.pairer.hides(e.serial));
+    const probed = await Promise.all(
+      entries.map(async (e): Promise<{ phone: Phone; adbSerial: string; key: string } | null> => {
+        const transport = androidTransport(e.serial);
+        const phone: Phone = {
+          platform: "android",
+          serial: e.serial,
+          kind: androidKind(e.serial),
+          model: e.model ?? "Android phone",
+          osVersion: "",
+          transport,
+          ...adbStateOf(e.state),
+        };
+        if (e.state !== "device") {
+          this.facts.delete(`android:${e.serial}`);
+          if (transport === "wifi")
+            phone.serial = this.ownSerial.get(e.serial) ?? serialOfMdnsName(e.serial) ?? e.serial;
+          return { phone, adbSerial: e.serial, key: keyOf(phone) };
         }
-        if (own && this.wifiRefused.has(own)) {
-          if (facts && wifiOutdated(facts)) {
-            void runTool(adb, ["disconnect", e.serial], { timeoutMs: 10_000, env: this.env });
-            continue;
+        const facts = await this.androidFacts(adb, e.serial);
+        if (facts) {
+          Object.assign(phone, {
+            model: facts.model,
+            osVersion: facts.osVersion,
+            kind: facts.emulator ? "emulator" : phone.kind,
+            ...(facts.name ? { name: facts.name } : {}),
+            ...(facts.abi ? { abi: facts.abi } : {}),
+            ...(facts.screen ? { screen: facts.screen } : {}),
+            ...(facts.power ? { power: facts.power } : {}),
+            ...(facts.battery !== undefined ? { battery: facts.battery } : {}),
+          });
+          if (!facts.booted) Object.assign(phone, { state: "preparing", reason: "booting" });
+          else if (facts.sdk > 0 && facts.sdk < 21)
+            Object.assign(phone, { state: "unsupported", reason: "os_too_old" });
+        }
+        if (transport === "wifi" && phone.kind === "device") {
+          const own = facts?.serialno ?? serialOfMdnsName(e.serial);
+          if (own) {
+            phone.serial = own;
+            this.ownSerial.set(e.serial, own);
           }
-          this.wifiRefused.delete(own);
+          if (own && this.wifiRefused.has(own)) {
+            if (facts && wifiOutdated(facts)) {
+              void runTool(adb, ["disconnect", e.serial], { timeoutMs: 10_000, env: this.env });
+              return null;
+            }
+            this.wifiRefused.delete(own);
+          }
         }
-      }
-      const key = keyOf(phone);
-      if (phone.state === "ready" && this.locked.has(key)) {
-        const lock = await this.shell(adb, e.serial, KEYGUARD_SHELL).catch(() => "");
-        if (keyguardShowing(lock)) Object.assign(phone, { state: "needs_you", reason: "locked" });
-        else this.locked.delete(key);
-      }
+        const key = keyOf(phone);
+        if (phone.state === "ready" && this.locked.has(key)) {
+          const lock = await this.shell(adb, e.serial, KEYGUARD_SHELL).catch(() => "");
+          if (keyguardShowing(lock)) Object.assign(phone, { state: "needs_you", reason: "locked" });
+          else this.locked.delete(key);
+        }
+        return { phone, adbSerial: e.serial, key };
+      }),
+    );
+    for (const item of probed) {
+      if (!item) continue;
+      const { phone, adbSerial, key } = item;
       if (phone.state === "ready" && phone.kind === "device" && !this.opts.readOnly && !this.prepared.has(key)) {
         this.prepared.add(key);
         // An authorization lapses after 7 days without a connection (Android 11+) unless this is off.
-        void this.shell(adb, e.serial, "settings put global adb_allowed_connection_time 0").catch(() => undefined);
+        void this.shell(adb, adbSerial, "settings put global adb_allowed_connection_time 0").catch(() => undefined);
       }
-      keep(phone, e.serial);
+      keep(phone, adbSerial);
     }
     return [...out.values()];
   }
@@ -893,13 +910,18 @@ export class PhoneManager {
     if (missing.length === 0) return;
     this.lastReconnect = now;
     this.reconnecting = (async () => {
+      const missingSet = new Set(missing);
       const r = await runTool(adb, ["mdns", "services"], { timeoutMs: 10_000, env: this.env });
-      for (const s of parseMdnsServices(r.stdout.toString("utf8"))) {
+      const targets = parseMdnsServices(r.stdout.toString("utf8")).filter((s) => {
         const own = s.kind === "connect" ? serialOfMdnsName(s.name) : null;
-        if (!own || !missing.includes(own)) continue;
-        const done = await runTool(adb, ["connect", s.address], { timeoutMs: 15_000, env: this.env });
-        this.opts.log(`phones: Wi-Fi ${s.address}: ${done.stdout.toString("utf8").trim().slice(0, 200)}`);
-      }
+        return Boolean(own && missingSet.has(own));
+      });
+      await Promise.all(
+        targets.map(async (s) => {
+          const done = await runTool(adb, ["connect", s.address], { timeoutMs: 15_000, env: this.env });
+          this.opts.log(`phones: Wi-Fi ${s.address}: ${done.stdout.toString("utf8").trim().slice(0, 200)}`);
+        }),
+      );
     })()
       .catch(() => undefined)
       .finally(() => {
@@ -922,17 +944,19 @@ export class PhoneManager {
 
   private async scanApple(tools: Tools): Promise<Phone[]> {
     const xcrun = tools.xcrun as string;
+    const [sims, devices] = await Promise.all([
+      runTool(xcrun, ["simctl", "list", "devices", "booted", "-j"], {
+        timeoutMs: 15_000,
+        env: this.env,
+      }),
+      this.devicectlJson(xcrun, ["list", "devices"]),
+    ]);
     const out: Phone[] = [];
-    const sims = await runTool(xcrun, ["simctl", "list", "devices", "booted", "-j"], {
-      timeoutMs: 15_000,
-      env: this.env,
-    });
     try {
       if (sims.code === 0) out.push(...parseSimctl(JSON.parse(sims.stdout.toString("utf8"))));
     } catch {
       // not JSON: an Xcode mid-update
     }
-    const devices = await this.devicectlJson(xcrun, ["list", "devices"]);
     // devicectl failing or slow for a look or two (a busy Mac) isn't every iPhone unplugged: the last ones stand.
     if (devices === null) {
       if (++this.appleMisses > APPLE_MISSES_KEPT) return out;
@@ -944,17 +968,23 @@ export class PhoneManager {
       : undefined;
     const picks = this.wifiPicks();
     this.nearby = wifiNearby(devices, picks);
-    for (const phone of parseDevicectl(devices, usb, picks)) {
-      const key = keyOf(phone);
-      if (phone.state === "ready" && this.locked.has(key)) {
+    const parsed = parseDevicectl(devices, usb, picks);
+    const locks = await Promise.all(
+      parsed.map(async (phone) => {
+        const key = keyOf(phone);
+        if (phone.state !== "ready" || !this.locked.has(key)) return false;
         const lock = parseLockState(
           await this.devicectlJson(xcrun, ["device", "info", "lockState", "--device", phone.serial]),
         );
-        if (lock) {
-          out.push({ ...phone, state: "needs_you", reason: "locked" });
-          continue;
-        }
-        this.locked.delete(key);
+        if (!lock) this.locked.delete(key);
+        return Boolean(lock);
+      }),
+    );
+    for (let i = 0; i < parsed.length; i++) {
+      const phone = parsed[i] as Phone;
+      if (locks[i]) {
+        out.push({ ...phone, state: "needs_you", reason: "locked" });
+        continue;
       }
       // Ready to the Mac, the iPhone still waits for its test helper: built, renewed and checked by itself.
       // Read-only (`doctor`) says the helper's state and builds nothing (`need` without xcrun only looks).
@@ -978,7 +1008,10 @@ export class PhoneManager {
 
   /** `xcrun devicectl <args> --quiet --json-output`, read; null when it failed (no devicectl before Xcode 15). */
   private async devicectlJson(xcrun: string, args: string[]): Promise<unknown> {
-    const file = path.join(os.tmpdir(), `dougbot-devicectl-${process.pid}-${this.tick}-${args[0]}.json`);
+    const file = path.join(
+      os.tmpdir(),
+      `dougbot-devicectl-${process.pid}-${this.tick}-${++this.devicectlSeq}-${args[0]}.json`,
+    );
     try {
       const r = await runTool(xcrun, ["devicectl", ...args, "--quiet", "--json-output", file], {
         timeoutMs: 20_000,
