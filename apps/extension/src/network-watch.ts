@@ -8,6 +8,9 @@
 
 /** The kinds of request whose answer the page draws: what a click's "Load prices" asks for. */
 const COUNTED = new Set(["Document", "XHR", "Fetch"]);
+/** Requests open longer than this (SSE streams, aborted fetches, memory-cached hits) never belong to a settle window. */
+const MAX_AGE_MS = 60_000;
+const PRUNE_THRESHOLD = 32;
 
 export interface NetworkWatch {
   /** One debugger event of a tab; anything but the three network events is ignored. */
@@ -19,6 +22,14 @@ export interface NetworkWatch {
 
 export function createNetworkWatch(): NetworkWatch {
   const tabs = new Map<number, Map<string, number>>();
+  const pruneFront = (open: Map<string, number>, now: number) => {
+    const cutoff = now - MAX_AGE_MS;
+    for (const [id, at] of open) {
+      // Map preserves insertion order; stop at the first fresh entry under monotonic timestamps.
+      if (at >= cutoff) break;
+      open.delete(id);
+    }
+  };
   return {
     event(tabId, method, params, now) {
       const p = (params ?? {}) as { requestId?: unknown; type?: unknown };
@@ -29,16 +40,29 @@ export function createNetworkWatch(): NetworkWatch {
         if (!open) {
           open = new Map();
           tabs.set(tabId, open);
+        } else if (open.size >= PRUNE_THRESHOLD) {
+          pruneFront(open, now);
         }
         // A redirect sends the same id again: it stays one request, from its first start.
         if (!open.has(p.requestId)) open.set(p.requestId, now);
       } else if (method === "Network.loadingFinished" || method === "Network.loadingFailed") {
-        tabs.get(tabId)?.delete(p.requestId);
+        const open = tabs.get(tabId);
+        if (open) {
+          open.delete(p.requestId);
+          if (open.size === 0) tabs.delete(tabId);
+        }
       }
     },
     pending(tabId, since) {
+      const open = tabs.get(tabId);
+      if (!open || open.size === 0) return 0;
+      pruneFront(open, since);
+      if (open.size === 0) {
+        tabs.delete(tabId);
+        return 0;
+      }
       let n = 0;
-      for (const at of tabs.get(tabId)?.values() ?? []) if (at >= since) n++;
+      for (const at of open.values()) if (at >= since) n++;
       return n;
     },
     forget(tabId) {

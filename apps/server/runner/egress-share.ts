@@ -113,9 +113,17 @@ export class EgressShare {
  */
 export function pipeSocket(tcp: Socket, data: DataSocket, o: { ended?: () => void } = {}): () => void {
   let done = false;
+  let resumeTimer: ReturnType<typeof setInterval> | null = null;
+  const clearResume = () => {
+    if (resumeTimer !== null) {
+      clearInterval(resumeTimer);
+      resumeTimer = null;
+    }
+  };
   const end = () => {
     if (done) return;
     done = true;
+    clearResume();
     tcp.destroy();
     data.close(STREAM_CLOSE.normal, "");
     o.ended?.();
@@ -125,9 +133,10 @@ export function pipeSocket(tcp: Socket, data: DataSocket, o: { ended?: () => voi
     data.send(new Uint8Array(chunk.buffer, chunk.byteOffset, chunk.byteLength));
     if (data.bufferedAmount <= HIGH_WATER) return;
     tcp.pause();
-    const wait = setInterval(() => {
+    if (resumeTimer !== null) return;
+    resumeTimer = setInterval(() => {
       if (done || data.bufferedAmount <= HIGH_WATER / 2) {
-        clearInterval(wait);
+        clearResume();
         if (!done) tcp.resume();
       }
     }, RESUME_POLL_MS);

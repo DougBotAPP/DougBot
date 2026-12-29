@@ -1,4 +1,16 @@
-import { type Lang, localeLang, parseLang } from "@dougbot/setup/src/lang";
+export type Lang = "pt" | "en";
+
+/** "pt", "pt-BR" or "pt_BR" is Portuguese, "en" or "en-US" English; null for anything else. */
+function parseLang(value: string): Lang | null {
+  const match = /^(pt|en)(?:[-_][a-z]{2})?$/i.exec(value.trim());
+  return match ? (match[1]?.toLowerCase() as Lang) : null;
+}
+
+/** POSIX locale lookup (LC_ALL, LC_MESSAGES, LANG), matching `@dougbot/setup` without importing its wizard strings. */
+function localeLang(env: Record<string, string | undefined>): Lang {
+  const locale = env.LC_ALL || env.LC_MESSAGES || env.LANG || "";
+  return /^$|^(C|POSIX)(\..*)?$/.test(locale) || /^pt/i.test(locale) ? "pt" : "en";
+}
 
 /**
  * The command's words, Brazilian Portuguese and English, chosen as the installer chooses them: `--lang`, DOUGBOT_LANG,
@@ -455,7 +467,6 @@ Opções
 };
 
 export const TEXTS: Record<Lang, Text> = { pt, en };
-export type { Lang };
 
 export function langOf(asked: string | undefined, env: Record<string, string | undefined> = process.env): Lang {
   return parseLang(asked ?? "") ?? parseLang(env.DOUGBOT_LANG ?? "") ?? localeLang(env);

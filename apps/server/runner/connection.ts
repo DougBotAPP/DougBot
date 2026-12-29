@@ -304,6 +304,7 @@ export class RunnerConnection {
       let serverStop = false;
       let heartbeatMs = HEARTBEAT_MS;
       let watchdog: ReturnType<typeof setTimeout> | undefined;
+      let lastActivityAt = Date.now();
       let sentLoad: MachineLoad | null = null;
       let sentTraffic: BrowserTraffic | null = null;
       let sentEgress: MachineEgress | null = null;
@@ -340,7 +341,10 @@ export class RunnerConnection {
       const end = () => {
         if (finished) return;
         finished = true;
-        if (watchdog) clearTimeout(watchdog);
+        if (watchdog) {
+          clearTimeout(watchdog);
+          watchdog = undefined;
+        }
         if (this.live === send) this.live = null;
         this.handshake = undefined;
         runner.close();
@@ -352,19 +356,32 @@ export class RunnerConnection {
         opts.onState?.("offline");
         resolve({ welcomed, outcome, serverStop });
       };
-      const arm = () => {
+      const scheduleWatchdog = (delayMs: number) => {
         if (watchdog) clearTimeout(watchdog);
-        const armedAt = Date.now();
+        const scheduledAt = Date.now();
         watchdog = setTimeout(() => {
+          watchdog = undefined;
+          if (finished) return;
+          const now = Date.now();
+          const deadlineMs = 2 * heartbeatMs;
+          const elapsed = now - lastActivityAt;
+          if (elapsed < deadlineMs) {
+            scheduleWatchdog(Math.max(1, deadlineMs - elapsed));
+            return;
+          }
           // Fired much later than asked: this process was suspended (the Mac slept), not the server gone quiet.
-          const late = Date.now() - armedAt - 2 * heartbeatMs;
+          const late = now - scheduledAt - delayMs;
           log(
             late > SUSPENDED_AFTER_MS
               ? `no ping from the server: this computer was asleep for about ${Math.round(late / 1000)} s; reconnecting`
               : "no ping from the server; reconnecting",
           );
           end();
-        }, 2 * heartbeatMs);
+        }, delayMs);
+      };
+      const arm = () => {
+        lastActivityAt = Date.now();
+        scheduleWatchdog(2 * heartbeatMs);
       };
 
       const onFrame = (raw: string) => {
@@ -377,7 +394,9 @@ export class RunnerConnection {
           case "welcome": {
             welcomed = true;
             observeEgress = frame.observeEgress === true;
+            const prevHeartbeatMs = heartbeatMs;
             if (typeof frame.heartbeatMs === "number" && frame.heartbeatMs > 0) heartbeatMs = frame.heartbeatMs;
+            if (heartbeatMs !== prevHeartbeatMs) arm();
             log(`connected as ${frame.name}`);
             this.live = send;
             const control = this.handshake?.personalControl;
@@ -474,7 +493,7 @@ export class RunnerConnection {
               onFrame(raw);
             } finally {
               // Any frame is a sign of life, not only a ping: a busy server's pings may come late behind others.
-              if (!finished) arm();
+              if (!finished) lastActivityAt = Date.now();
             }
           },
           onClose: (code, reason) => {

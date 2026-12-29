@@ -57,15 +57,39 @@ const once = <T>(read: () => Promise<T>) => {
 /** `RepoFacts` for the repository at `dir`, read with git when a decision needs them. */
 export function repoFacts(dir: string): RepoFacts {
   const current = once(async () => (await git(dir, ["symbolic-ref", "--quiet", "--short", "HEAD"])) || null);
+  const config = once(async () => {
+    const raw = await git(dir, [
+      "config",
+      "-z",
+      "--get-regexp",
+      "^(push\\.default|agentes\\.protectedbranch|.*\\.pushinsteadof)$",
+    ]);
+    let pushDefault: string | null = null;
+    const protectedBranches: string[] = [];
+    let hasPushInsteadOf = false;
+    for (const entry of (raw ?? "").split("\0")) {
+      if (!entry) continue;
+      const nl = entry.indexOf("\n");
+      const key = (nl >= 0 ? entry.slice(0, nl) : entry).toLowerCase();
+      const val = nl >= 0 ? entry.slice(nl + 1).trim() : "";
+      if (key === "push.default") pushDefault = val;
+      else if (key === "agentes.protectedbranch") {
+        if (val) protectedBranches.push(val);
+      } else if (key.endsWith(".pushinsteadof")) {
+        hasPushInsteadOf = true;
+      }
+    }
+    return { pushDefault, protectedBranches, hasPushInsteadOf };
+  });
   const defaults = new Map<string, Promise<string | null>>();
   const proxies = new Map<string, Promise<boolean>>();
   return {
     current,
     pushTarget: once(async () => {
-      const branch = await current();
+      const [branch, cfg] = await Promise.all([current(), config()]);
       if (!branch) return null;
       // `matching` pushes every branch both sides have: no single target.
-      if ((await git(dir, ["config", "--get", "push.default"])) === "matching") return null;
+      if (cfg.pushDefault === "matching") return null;
       const line = await git(dir, [
         "for-each-ref",
         "--format=%(push:remotename)%00%(push:remoteref)%00%(push)",
@@ -95,12 +119,7 @@ export function repoFacts(dir: string): RepoFacts {
       }
       return known;
     },
-    protectedBranches: once(async () =>
-      ((await git(dir, ["config", "--get-all", "agentes.protectedBranch"])) ?? "")
-        .split("\n")
-        .map((p) => p.trim())
-        .filter(Boolean),
-    ),
+    protectedBranches: once(async () => (await config()).protectedBranches),
     viaProxy(remote) {
       let known = proxies.get(remote);
       if (!known) {
@@ -110,9 +129,10 @@ export function repoFacts(dir: string): RepoFacts {
           // insteadOf can be printed, so any pushInsteadOf leaves it unknown.
           const urls =
             (await git(dir, ["remote", "get-url", "--push", "--all", remote])) ??
-            ((await git(dir, ["config", "--get-regexp", "\\.pushinsteadof$"])) === null
-              ? await git(dir, ["ls-remote", "--get-url", remote])
-              : null);
+            (await (async () => {
+              const [cfg, lsUrl] = await Promise.all([config(), git(dir, ["ls-remote", "--get-url", remote])]);
+              return cfg.hasPushInsteadOf ? null : lsUrl;
+            })());
           const list = (urls ?? "").split("\n").filter((u) => u.trim());
           return list.length > 0 && list.every(isProxyUrl);
         })();
@@ -203,9 +223,11 @@ export async function commandApproval(
  * and nothing tells gh otherwise: `remote.<name>.gh-resolved` names any repository, whatever the remotes say.
  */
 async function remoteRepo(dir: string): Promise<string | null> {
-  const pinned = await git(dir, ["config", "--get-regexp", "^remote\\..*\\.gh-resolved$"]);
+  const [pinned, remotes] = await Promise.all([
+    git(dir, ["config", "--get-regexp", "^remote\\..*\\.gh-resolved$"]),
+    git(dir, ["remote", "-v"]),
+  ]);
   if (pinned?.split("\n").some((line) => !line.endsWith(" base"))) return null;
-  const remotes = await git(dir, ["remote", "-v"]);
   const repos = [...(remotes ?? "").matchAll(/^\S+\t(\S+) \((?:fetch|push)\)$/gm)].map((m) =>
     githubRepo(m[1] as string),
   );

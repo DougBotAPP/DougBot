@@ -112,10 +112,12 @@ export function Servers() {
     setBusy(true);
     try {
       // Its organizations' agents stop working here; their folders stay, as when leaving one.
-      for (const h of homesOf(removing)) {
-        await store.request(h.homeId, { type: "unpair" }).catch(() => {});
-        await store.removeHome(h.homeId);
-      }
+      await Promise.all(
+        homesOf(removing).map(async (h) => {
+          await store.request(h.homeId, { type: "unpair" }).catch(() => {});
+          await store.removeHome(h.homeId);
+        }),
+      );
       await host.removeServer(removing);
       toast(t("desktop.servers.removed", { host: serverName(removing) }));
       setRemoving(null);

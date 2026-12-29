@@ -12,14 +12,14 @@ const python = Bun.which("python3") ?? (process.env.CI ? "python3" : null);
 const dirs: string[] = [];
 afterEach(() => removeDirs(dirs));
 
-test("the helper runs from its source in one argument, isolated, with a UTF-8 locale", () => {
-  const [command, isolated, flag, source = "", ...rest] = helperCommand();
+test("the helper runs from its source in one argument, isolated, with a UTF-8 locale", async () => {
+  const [command, isolated, flag, source = "", ...rest] = await helperCommand();
   expect([command, isolated, flag, rest]).toEqual(["python3", "-I", "-c", []]);
   expect(source).toBe(readFileSync(SOURCE, "utf8"));
   // Linux takes at most 128 KiB in one argument, and decodes it with whatever locale the computer has.
   expect(Buffer.byteLength(source)).toBeLessThan(128 * 1024);
   expect(/^[\t\n\x20-\x7e]*$/.test(source)).toBe(true);
-  expect(helperCommand("/usr/bin/python3")[0]).toBe("/usr/bin/python3");
+  expect((await helperCommand("/usr/bin/python3"))[0]).toBe("/usr/bin/python3");
   expect(HELPER_ENV.LC_ALL).toBe("C.UTF-8");
 });
 
@@ -35,7 +35,7 @@ test.skipIf(!python)("the helper's pure parts pass their Python tests", () => {
 test.skipIf(!python)("with no desktop, the helper still answers each line, and writes nothing else", async () => {
   const home = tempDir("desktop-helper-");
   dirs.push(home);
-  const proc = Bun.spawn(helperCommand(python ?? ""), {
+  const proc = Bun.spawn(await helperCommand(python ?? ""), {
     cwd: home,
     env: { HOME: home, PATH: process.env.PATH ?? "/usr/bin:/bin", ...HELPER_ENV },
     stdin: "pipe",
