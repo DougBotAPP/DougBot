@@ -8,8 +8,12 @@ export function jpegFrame(
   const limit = Math.min(maxBytes, b.length);
   if (limit < 2 || b[0] !== 0xff || b[1] !== 0xd8) return null;
   let scan = false;
+  let scanView: Uint8Array | null = null;
   for (let i = 2; i < limit; ) {
-    if (scan) i = b.indexOf(0xff, i);
+    if (scan) {
+      if (!scanView) scanView = limit < b.length ? b.subarray(0, limit) : b;
+      i = scanView.indexOf(0xff, i);
+    }
     if (i < 0 || i >= limit || b[i] !== 0xff) break;
     const from = i;
     while (i + 1 < limit && b[i + 1] === 0xff) i++;
@@ -71,6 +75,10 @@ function decode(base64: string) {
   return out;
 }
 
+function okDim(width: number, height: number): { width: number; height: number } | null {
+  return width > 0 && height > 0 && width <= 100_000 && height <= 100_000 ? { width, height } : null;
+}
+
 /**
  * A picture's width and height from its first bytes (PNG, JPEG, GIF, WebP), so a conversation draws it in its own
  * proportions before it loads (`FileContent.width`/`height`). Null for anything else or a header it can't read.
@@ -80,26 +88,69 @@ export function imageSize(
   type?: "image/jpeg" | "image/png" | "image/gif" | "image/webp",
 ): { width: number; height: number } | null {
   const b = bytes;
-  const at = (i: number) => b[i] ?? 0;
-  const le16 = (i: number) => at(i) | (at(i + 1) << 8);
-  const be32 = (i: number) => ((at(i) << 24) | (at(i + 1) << 16) | (at(i + 2) << 8) | at(i + 3)) >>> 0;
-  const ascii = (i: number, s: string) => [...s].every((c, k) => at(i + k) === c.charCodeAt(0));
-  const ok = (width: number, height: number) =>
-    width > 0 && height > 0 && width <= 100_000 && height <= 100_000 ? { width, height } : null;
-  // PNG: the signature, then the IHDR chunk.
-  if ((!type || type === "image/png") && b.length >= 24 && at(0) === 0x89 && ascii(1, "PNG") && ascii(12, "IHDR"))
-    return ok(be32(16), be32(20));
-  // GIF87a / GIF89a: the logical screen.
-  if ((!type || type === "image/gif") && b.length >= 10 && ascii(0, "GIF8")) return ok(le16(6), le16(8));
-  // WebP: lossy (VP8), lossless (VP8L) or extended (VP8X).
-  if ((!type || type === "image/webp") && b.length >= 30 && ascii(0, "RIFF") && ascii(8, "WEBP")) {
-    if (ascii(12, "VP8 ")) return ok(le16(26) & 0x3fff, le16(28) & 0x3fff);
-    if (ascii(12, "VP8L")) {
-      const v = at(21) | (at(22) << 8) | (at(23) << 16) | (at(24) << 24);
-      return ok((v & 0x3fff) + 1, ((v >>> 14) & 0x3fff) + 1);
+  const len = b.length;
+  // PNG: signature (`\x89PNG`) then `IHDR` chunk.
+  if (
+    (!type || type === "image/png") &&
+    len >= 24 &&
+    b[0] === 0x89 &&
+    b[1] === 0x50 &&
+    b[2] === 0x4e &&
+    b[3] === 0x47 &&
+    b[12] === 0x49 &&
+    b[13] === 0x48 &&
+    b[14] === 0x44 &&
+    b[15] === 0x52
+  ) {
+    const w =
+      (((b[16] as number) << 24) | ((b[17] as number) << 16) | ((b[18] as number) << 8) | (b[19] as number)) >>> 0;
+    const h =
+      (((b[20] as number) << 24) | ((b[21] as number) << 16) | ((b[22] as number) << 8) | (b[23] as number)) >>> 0;
+    return okDim(w, h);
+  }
+  // GIF87a / GIF89a: logical screen (`GIF8`).
+  if (
+    (!type || type === "image/gif") &&
+    len >= 10 &&
+    b[0] === 0x47 &&
+    b[1] === 0x49 &&
+    b[2] === 0x46 &&
+    b[3] === 0x38
+  ) {
+    return okDim((b[6] as number) | ((b[7] as number) << 8), (b[8] as number) | ((b[9] as number) << 8));
+  }
+  // WebP (`RIFF....WEBP`): lossy (`VP8 `), lossless (`VP8L`) or extended (`VP8X`).
+  if (
+    (!type || type === "image/webp") &&
+    len >= 30 &&
+    b[0] === 0x52 &&
+    b[1] === 0x49 &&
+    b[2] === 0x46 &&
+    b[3] === 0x46 &&
+    b[8] === 0x57 &&
+    b[9] === 0x45 &&
+    b[10] === 0x42 &&
+    b[11] === 0x50
+  ) {
+    if (b[12] === 0x56 && b[13] === 0x50 && b[14] === 0x38) {
+      const kind = b[15];
+      if (kind === 0x20) {
+        return okDim(
+          ((b[26] as number) | ((b[27] as number) << 8)) & 0x3fff,
+          ((b[28] as number) | ((b[29] as number) << 8)) & 0x3fff,
+        );
+      }
+      if (kind === 0x4c) {
+        const v = (b[21] as number) | ((b[22] as number) << 8) | ((b[23] as number) << 16) | ((b[24] as number) << 24);
+        return okDim((v & 0x3fff) + 1, ((v >>> 14) & 0x3fff) + 1);
+      }
+      if (kind === 0x58) {
+        return okDim(
+          ((b[24] as number) | ((b[25] as number) << 8) | ((b[26] as number) << 16)) + 1,
+          ((b[27] as number) | ((b[28] as number) << 8) | ((b[29] as number) << 16)) + 1,
+        );
+      }
     }
-    if (ascii(12, "VP8X"))
-      return ok((at(24) | (at(25) << 8) | (at(26) << 16)) + 1, (at(27) | (at(28) << 8) | (at(29) << 16)) + 1);
     return null;
   }
   return !type || type === "image/jpeg" ? jpegSize(b) : null;

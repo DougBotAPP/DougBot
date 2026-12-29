@@ -7,6 +7,8 @@ import type { CellValue } from "../values";
 import { FUNCTIONS } from "./functions";
 import type { FnSpec } from "./functions/spec";
 import {
+  type ArrValue,
+  approxEqual,
   arrAt,
   broadcast,
   compareValues,
@@ -155,12 +157,69 @@ function rangeOp(a: Val, b: Val): Val {
   };
 }
 
+/**
+ * Evaluates a node and dereferences it, resolving single-cell `ref` nodes directly without allocating a `RefValue`
+ * while still calling `env.host.size(sheet)` to record sheet dependencies.
+ */
+function evalDeref(ast: Ast, env: Env): CellValue | ArrValue {
+  if (ast.t === "num") {
+    spend(env, 1);
+    return ast.v;
+  }
+  if (ast.t === "ref") {
+    spend(env, 1);
+    const ref = ast.ref;
+    if (ref.row !== null && ref.col !== null) {
+      const sheet = ref.sheet ?? env.sheet;
+      if (!env.host.size(sheet)) return ERR["#REF!"];
+      const r = env.host.rowPos(sheet, ref.row);
+      if (r < 0) return ERR["#REF!"];
+      const c = env.host.colPos(sheet, ref.col);
+      if (c < 0) return ERR["#REF!"];
+      return env.host.cell(sheet, r, c);
+    }
+    return deref(resolveRef(ref, ref, env), env);
+  }
+  if (ast.t === "paren") {
+    spend(env, 1);
+    return evalDeref(ast.a, env);
+  }
+  const v = evaluate(ast, env);
+  return typeof v === "object" && v !== null ? deref(v, env) : v;
+}
+
 function binary(ast: Extract<Ast, { t: "bin" }>, env: Env): Val {
-  const left = evaluate(ast.a, env);
-  const right = evaluate(ast.b, env);
-  if (ast.op === ":") return rangeOp(left, right);
-  const a = deref(left, env);
-  const b = deref(right, env);
+  if (ast.op === ":") return rangeOp(evaluate(ast.a, env), evaluate(ast.b, env));
+  const a = evalDeref(ast.a, env);
+  const b = evalDeref(ast.b, env);
+  if (typeof a === "number" && typeof b === "number") {
+    switch (ast.op) {
+      case "+":
+        return finite(a + b);
+      case "-":
+        return finite(a - b);
+      case "*":
+        return finite(a * b);
+      case "/":
+        return b === 0 ? ERR["#DIV/0!"] : finite(a / b);
+      case "^":
+        return power(a, b);
+      case "=":
+        return approxEqual(a, b);
+      case "<>":
+        return !approxEqual(a, b);
+      case "<":
+        return !approxEqual(a, b) && a < b;
+      case ">":
+        return !approxEqual(a, b) && a > b;
+      case "<=":
+        return a < b || approxEqual(a, b);
+      case ">=":
+        return a > b || approxEqual(a, b);
+      default:
+        return concat(a, b, env);
+    }
+  }
   if (isArr(a) || isArr(b)) return broadcast(a, b, env, (x, y) => scalarOp(ast.op, x, y, env));
   return scalarOp(ast.op, a, b, env);
 }
@@ -173,9 +232,9 @@ function unaryScalar(op: "-" | "+" | "%", v: CellValue, env: Env): CellValue {
 }
 
 function unary(ast: Extract<Ast, { t: "un" }>, env: Env): Val {
-  const v = evaluate(ast.a, env);
-  if (ast.op === "+") return v;
-  const d = deref(v, env);
+  if (ast.op === "+") return evaluate(ast.a, env);
+  const d = evalDeref(ast.a, env);
+  if (typeof d === "number") return finite(ast.op === "-" ? -d : d / 100);
   if (isArr(d)) return mapArr(d, env, (x) => unaryScalar(ast.op, x, env));
   return unaryScalar(ast.op, d, env);
 }
@@ -187,80 +246,145 @@ function arrayLiteral(ast: Extract<Ast, { t: "arr" }>, env: Env): Val {
   const out: CellValue[] = [];
   for (const row of ast.rows) {
     for (const item of row) {
-      const v = deref(evaluate(item, env), env);
+      const v = evalDeref(item, env);
       out.push(isArr(v) ? (v.v[0] ?? ERR["#VALUE!"]) : v);
     }
   }
   return makeArr(rows, cols, out);
 }
 
-/** A lifted argument's value at one item of the result. */
-function itemOf(v: Val | undefined, r: number, c: number): Val | undefined {
-  return v !== undefined && isArr(v) ? arrAt(v, r, c) : v;
-}
-
-/** One value out of whatever a function returned for one item. */
-function oneValue(v: Val, env: Env): CellValue {
+/** One value out of whatever a function returned for one item (caller guards `typeof v === "object" && v !== null`). */
+function oneValueObj(v: Val, env: Env): CellValue {
   const d = deref(v, env);
   return isArr(d) ? (d.v[0] ?? ERR["#VALUE!"]) : d;
 }
 
-const LIFTED = new WeakMap<FnSpec, ReadonlySet<number>>();
+const LIFT_MASK = new WeakMap<FnSpec, number>();
 
-/** The lifted parameters of a function, null when all are. */
-function liftedSet(spec: FnSpec): ReadonlySet<number> | null {
-  if (spec.lift === "all" || spec.lift === undefined) return null;
-  let set = LIFTED.get(spec);
-  if (!set) {
-    set = new Set(spec.lift);
-    LIFTED.set(spec, set);
+/** Bitmask of lifted parameter indices (`-1` when every parameter lifts). */
+function liftedMask(spec: FnSpec): number {
+  if (spec.lift === "all" || spec.lift === undefined) return -1;
+  let mask = LIFT_MASK.get(spec);
+  if (mask === undefined) {
+    mask = 0;
+    for (let i = 0; i < spec.lift.length; i++) {
+      const idx = spec.lift[i] as number;
+      if (idx >= 0 && idx < 31) mask |= 1 << idx;
+    }
+    LIFT_MASK.set(spec, mask);
   }
-  return set;
+  return mask;
 }
 
 /**
  * Runs a function whose parameters take one value each over arrays and ranges given there, item by item (Excel's
  * lifting: `=LEN(A1:A9)` is nine lengths), broadcasting a single row or column.
+ * Mutates `args` (freshly allocated in `call`) in place.
  */
 function lifted(spec: FnSpec, args: (Val | undefined)[], env: Env): Val {
   const fn = spec.fn as (args: Val[], env: Env) => Val;
-  const which = liftedSet(spec);
-  const vals = args.slice();
+  const mask = liftedMask(spec);
+  const takesErrors = spec.takesErrors === true;
+  const n = args.length;
   let rows = 1;
   let cols = 1;
-  let any = false;
-  for (let i = 0; i < vals.length; i++) {
-    const v = vals[i];
-    if (v === undefined || (which && !which.has(i))) continue;
-    const d = deref(v, env);
-    vals[i] = d;
-    if (isArr(d)) {
-      any = true;
-      rows = Math.max(rows, d.rows);
-      cols = Math.max(cols, d.cols);
+  let arrCount = 0;
+  let firstArrIdx = -1;
+  let firstScalarErr: CellValue | null = null;
+  let firstScalarErrIdx = n;
+
+  for (let i = 0; i < n; i++) {
+    const v = args[i];
+    if (v === undefined || (mask !== -1 && (i >= 31 || (mask & (1 << i)) === 0))) continue;
+    if (typeof v === "object" && v !== null) {
+      if (isArr(v)) {
+        if (arrCount === 0) firstArrIdx = i;
+        arrCount++;
+        if (v.rows > rows) rows = v.rows;
+        if (v.cols > cols) cols = v.cols;
+      } else if (!takesErrors && firstScalarErr === null) {
+        firstScalarErr = v as CellValue;
+        firstScalarErrIdx = i;
+      }
     }
   }
-  const firstError = (list: (Val | undefined)[]): CellValue | null => {
-    if (spec.takesErrors) return null;
-    for (let i = 0; i < list.length; i++) {
-      if (which && !which.has(i)) continue;
-      const v = list[i];
-      if (v !== undefined && isErr(v)) return v;
-    }
-    return null;
-  };
-  if (!any) {
-    const err = firstError(vals);
-    return err ?? fn(vals as Val[], env);
+
+  if (arrCount === 0) {
+    return firstScalarErr ?? fn(args as Val[], env);
   }
-  if (rows * cols > MAX_ARRAY) return ERR["#NUM!"];
-  spend(env, rows * cols);
-  const out = new Array<CellValue>(rows * cols);
+  const total = rows * cols;
+  if (total > MAX_ARRAY) return ERR["#NUM!"];
+  spend(env, total);
+  const out = new Array<CellValue>(total);
+
+  // A static lifted error earlier than the first array argument wins for every cell.
+  if (firstScalarErr !== null && firstScalarErrIdx < firstArrIdx) {
+    out.fill(firstScalarErr);
+    return makeArr(rows, cols, out);
+  }
+
+  if (arrCount === 1) {
+    const arrIdx = firstArrIdx;
+    const arrV = (args[arrIdx] as ArrValue).v;
+    if (firstScalarErr !== null) {
+      // Static error sits after `arrIdx`: an element error at `arrIdx` wins, otherwise `firstScalarErr`.
+      for (let k = 0; k < total; k++) {
+        const el = arrV[k] as CellValue;
+        out[k] = typeof el === "object" && el !== null ? el : firstScalarErr;
+      }
+      return makeArr(rows, cols, out);
+    }
+    // Reuse `args` directly as the scratch item array (no lifted function retains or mutates `args`).
+    if (takesErrors) {
+      for (let k = 0; k < total; k++) {
+        args[arrIdx] = arrV[k];
+        const res = fn(args as Val[], env);
+        out[k] = typeof res === "object" && res !== null ? oneValueObj(res, env) : res;
+      }
+    } else {
+      for (let k = 0; k < total; k++) {
+        const el = arrV[k] as CellValue;
+        if (typeof el === "object" && el !== null) {
+          out[k] = el;
+        } else {
+          args[arrIdx] = el;
+          const res = fn(args as Val[], env);
+          out[k] = typeof res === "object" && res !== null ? oneValueObj(res, env) : res;
+        }
+      }
+    }
+    return makeArr(rows, cols, out);
+  }
+
+  const item = args.slice();
+  let idx = 0;
   for (let r = 0; r < rows; r++) {
     for (let c = 0; c < cols; c++) {
-      const item = vals.map((v, i) => (which && !which.has(i) ? v : itemOf(v, r, c)));
-      const err = firstError(item);
-      out[r * cols + c] = err ?? oneValue(fn(item as Val[], env), env);
+      let err: CellValue | null = null;
+      for (let i = 0; i < n; i++) {
+        if (mask !== -1 && (i >= 31 || (mask & (1 << i)) === 0)) continue;
+        const v = args[i];
+        if (v === undefined) continue;
+        if (typeof v === "object" && v !== null) {
+          if (isArr(v)) {
+            const el = arrAt(v, r, c);
+            item[i] = el;
+            if (!takesErrors && typeof el === "object" && el !== null) {
+              err = el;
+              break;
+            }
+          } else if (!takesErrors) {
+            err = v as CellValue;
+            break;
+          }
+        }
+      }
+      if (err !== null) {
+        out[idx++] = err;
+      } else {
+        const res = fn(item as Val[], env);
+        out[idx++] = typeof res === "object" && res !== null ? oneValueObj(res, env) : res;
+      }
     }
   }
   return makeArr(rows, cols, out);
@@ -273,11 +397,20 @@ function call(ast: Extract<Ast, { t: "call" }>, env: Env): Val {
   if (n < spec.min || n > spec.max) return ERR["#VALUE!"];
   if (spec.lazy) return spec.lazy(ast.args, env);
   const args = new Array<Val | undefined>(n);
+  if (spec.lift) {
+    const mask = liftedMask(spec);
+    for (let i = 0; i < n; i++) {
+      const a = ast.args[i] as Ast;
+      if (a.t === "missing") args[i] = spec.omit ? undefined : null;
+      else if (mask === -1 || (i < 31 && (mask & (1 << i)) !== 0)) args[i] = evalDeref(a, env);
+      else args[i] = evaluate(a, env);
+    }
+    return lifted(spec, args, env);
+  }
   for (let i = 0; i < n; i++) {
     const a = ast.args[i] as Ast;
     args[i] = a.t === "missing" ? (spec.omit ? undefined : null) : evaluate(a, env);
   }
-  if (spec.lift) return lifted(spec, args, env);
   return (spec.fn as (args: (Val | undefined)[], env: Env) => Val)(args, env);
 }
 
@@ -319,6 +452,10 @@ export function evaluate(ast: Ast, env: Env): Val {
  * reference to an empty cell shows 0 as in Excel, and numbers past a double's range are `#NUM!`.
  */
 export function cellResult(v: Val, env: Env): CellValue {
+  if (typeof v === "number") return finite(v);
+  if (v === null) return 0;
+  if (typeof v === "string") return v.length > MAX_TEXT ? ERR["#VALUE!"] : v;
+  if (typeof v === "boolean") return v;
   let out: CellValue;
   if (isRef(v)) out = env.host.cell(v.sheet, v.r1, v.c1);
   else if (isArr(v)) out = v.v.length > 0 ? (v.v[0] as CellValue) : ERR["#VALUE!"];
