@@ -193,9 +193,14 @@ export async function githubListingHeaders(
   if (connection.authType !== GITHUB_APP_AUTH) return connectionHeaders(connectors, connection);
   const app = github?.app();
   if (!app || !github) return null;
-  for (const i of await boundInstallations(ctx.db, ctx.orgId)) {
-    const token = await installationToken(app, github.http, ctx, i.installationId);
-    if (token) return { authorization: `Bearer ${token}` };
-  }
-  return null;
+  const [primary, ...others] = await boundInstallations(ctx.db, ctx.orgId);
+  if (!primary) return null;
+  // Fast-path: try the first installation first (1 call in the common case).
+  const first = await installationToken(app, github.http, ctx, primary.installationId);
+  if (first) return { authorization: `Bearer ${first}` };
+  if (others.length === 0) return null;
+  // Fallback: probe remaining installations concurrently, preserving installation order.
+  const rest = await Promise.all(others.map((i) => installationToken(app, github.http, ctx, i.installationId)));
+  const token = rest.find((t): t is string => Boolean(t));
+  return token ? { authorization: `Bearer ${token}` } : null;
 }

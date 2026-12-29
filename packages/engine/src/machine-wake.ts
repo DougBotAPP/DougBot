@@ -1,5 +1,6 @@
 import type { PubSub } from "@dougbot/adapters";
 import { and, type Database, eq, isNull, schema, sql } from "@dougbot/db";
+import { cachesEnabled } from "./cache";
 import { type MachineRow, publishMachineUpdated } from "./machines";
 import { recordWakeWanted } from "./operator-events";
 
@@ -22,8 +23,14 @@ export const WANTED_BUSY_MS = 2 * 60_000;
 /** Only runs and tasks created this recently count toward its last use: never a workspace's whole history. */
 const ACTIVITY_WINDOW_MS = 7 * 86_400_000;
 
+interface WantedWriteEntry {
+  writtenAt: number;
+  nonManaged: boolean;
+  standbyAt: Date | null;
+}
+
 // ponytail: per process; each replica writes `wanted_at` at most every 30 seconds. A shared table if that ever matters.
-const wantedWrites = new Map<string, number>();
+const wantedWrites = new Map<string, WantedWriteEntry>();
 
 const managedRow = (machineId: string) =>
   and(eq(machines.id, machineId), eq(machines.kind, "managed"), isNull(machines.deletedAt));
@@ -34,10 +41,12 @@ const managedRow = (machineId: string) =>
  */
 export async function wantMachine(db: Database, machineId: string, why: WakeWhy, now = Date.now()) {
   const last = wantedWrites.get(machineId);
-  const write = last === undefined || now - last >= WANTED_WRITE_MS;
+  const write = last === undefined || now - last.writtenAt >= WANTED_WRITE_MS;
+  // Within the write window, skip the fallback SELECT for known awake or non-managed machines when caches are on.
+  if (!write && cachesEnabled() && (last.nonManaged || last.standbyAt === null)) return;
   if (write) {
-    if (wantedWrites.size >= 10_000) wantedWrites.clear();
-    wantedWrites.set(machineId, now);
+    if (wantedWrites.size >= 10_000 && !wantedWrites.has(machineId)) wantedWrites.clear();
+    wantedWrites.set(machineId, { writtenAt: now, nonManaged: false, standbyAt: last?.standbyAt ?? null });
   }
   const columns = { orgId: machines.orgId, standbyAt: machines.standbyAt };
   const [row] = write
@@ -47,6 +56,11 @@ export async function wantMachine(db: Database, machineId: string, why: WakeWhy,
         .where(managedRow(machineId))
         .returning(columns)
     : await db.select(columns).from(machines).where(managedRow(machineId));
+  const entry = wantedWrites.get(machineId);
+  if (entry) {
+    entry.nonManaged = !row;
+    entry.standbyAt = row?.standbyAt ?? null;
+  }
   if (row?.standbyAt) await recordWakeWanted(db, { orgId: row.orgId, machineId, why }, now);
 }
 
@@ -64,8 +78,13 @@ export async function setMachineStandby(
     .update(machines)
     .set({ standbyAt: standby ? sql`coalesce(${machines.standbyAt}, now())` : null })
     .where(and(eq(machines.orgId, orgId), managedRow(machineId)))
-    .returning({ id: machines.id });
+    .returning({ id: machines.id, standbyAt: machines.standbyAt });
   if (!row) return null;
+  const cached = wantedWrites.get(machineId);
+  if (cached) {
+    cached.nonManaged = false;
+    cached.standbyAt = row.standbyAt;
+  }
   await publishMachineUpdated(deps.pubsub, orgId, machineId, { standby });
   return { standby };
 }

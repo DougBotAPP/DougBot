@@ -1,7 +1,9 @@
 import { and, type Database, eq, schema, sql } from "@dougbot/db";
+import { getAgentCached } from "./agents";
 import { caches } from "./cache";
+import { getChannelMembersCached } from "./channel-cache";
 
-const { agents, channelMembers, channels } = schema;
+const { channels } = schema;
 
 export type OrgChannelLeadMode = "off" | "explicit" | "doug_default";
 export const CHANNEL_LEAD_MODES = ["inherit", "agent", "none"] as const;
@@ -72,17 +74,13 @@ export async function isChannelIsolated(db: Database, orgId: string, channelId: 
   return Boolean(policy && policy.kind === "channel" && policy.isolated);
 }
 
-/**
- * Fail-closed check of whether `agentId` may use browser tools (`browser_*`) or `web_task` in `channelId`
- * (docs/adr/doug-0097-channel-lead-and-context.md §4).
- */
-export async function channelBrowserVerdict(
+async function verdictForPolicy(
   db: Database,
   orgId: string,
   channelId: string,
   agentId: string,
+  policy: ChannelPolicies | null,
 ): Promise<ChannelBrowserVerdict> {
-  const policy = await channelPoliciesOf(db, orgId, channelId);
   if (policy?.kind !== "channel" || policy.browserMode === "members") {
     return { allowed: true };
   }
@@ -101,27 +99,12 @@ export async function channelBrowserVerdict(
       text: "Browser access is turned off in this channel (no active browser agent is set). Do the work without the browser, or tell the person.",
     };
   }
-  const [designated] = await db
-    .select({
-      id: agents.id,
-      name: agents.name,
-      handle: agents.handle,
-      archivedAt: agents.archivedAt,
-      deletedAt: agents.deletedAt,
-      member: channelMembers.channelId,
-    })
-    .from(agents)
-    .leftJoin(
-      channelMembers,
-      and(
-        eq(channelMembers.orgId, orgId),
-        eq(channelMembers.channelId, channelId),
-        eq(channelMembers.agentId, agents.id),
-      ),
-    )
-    .where(and(eq(agents.orgId, orgId), eq(agents.id, policy.browserAgentId)))
-    .limit(1);
-  if (!designated || designated.archivedAt !== null || designated.deletedAt !== null || !designated.member) {
+  const [designated, members] = await Promise.all([
+    getAgentCached(db, orgId, policy.browserAgentId),
+    getChannelMembersCached(db, orgId, channelId),
+  ]);
+  const isMember = members.some((m) => m.agentId === policy.browserAgentId);
+  if (!designated || designated.archivedAt !== null || designated.deletedAt !== null || !isMember) {
     return {
       allowed: false,
       reason: "none",
@@ -140,6 +123,20 @@ export async function channelBrowserVerdict(
 }
 
 /**
+ * Fail-closed check of whether `agentId` may use browser tools (`browser_*`) or `web_task` in `channelId`
+ * (docs/adr/doug-0097-channel-lead-and-context.md §4).
+ */
+export async function channelBrowserVerdict(
+  db: Database,
+  orgId: string,
+  channelId: string,
+  agentId: string,
+): Promise<ChannelBrowserVerdict> {
+  const policy = await channelPoliciesOf(db, orgId, channelId);
+  return verdictForPolicy(db, orgId, channelId, agentId, policy);
+}
+
+/**
  * Per-turn browser policy line injected into `# Where you are` when the channel restricts browser access,
  * or `null` when default (`members`) or not a channel (docs/adr/doug-0097-channel-lead-and-context.md §4).
  */
@@ -151,7 +148,7 @@ export async function channelBrowserRuleLine(
 ): Promise<string | null> {
   const policy = await channelPoliciesOf(db, orgId, channelId);
   if (policy?.kind !== "channel" || policy.browserMode === "members") return null;
-  const verdict = await channelBrowserVerdict(db, orgId, channelId, agentId);
+  const verdict = await verdictForPolicy(db, orgId, channelId, agentId, policy);
   if (verdict.allowed) {
     return "Browser rule here: only you may use the browser in this channel. Other members hand their browser steps to you.";
   }

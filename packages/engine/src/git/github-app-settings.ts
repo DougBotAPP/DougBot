@@ -309,10 +309,19 @@ export function githubAppManifest(publicUrl: string) {
 /** GitHub's manifest code lasts an hour: so does the state that comes back with it. */
 const MANIFEST_STATE_SECONDS = 3600;
 
-const manifestMac = (secret: string, body: string) =>
-  createHmac("sha256", Buffer.from(deriveSecret(secret, "github-app-manifest"), "hex"))
-    .update(body)
-    .digest();
+const manifestKeys = new Map<string, Buffer>();
+
+function manifestKey(secret: string) {
+  let k = manifestKeys.get(secret);
+  if (!k) {
+    if (manifestKeys.size >= 16) manifestKeys.clear();
+    k = Buffer.from(deriveSecret(secret, "github-app-manifest"), "hex");
+    manifestKeys.set(secret, k);
+  }
+  return k;
+}
+
+const manifestMac = (secret: string, body: string) => createHmac("sha256", manifestKey(secret)).update(body).digest();
 
 /**
  * The manifest flow's `state`: who started it and where they land, signed (HMAC of `DOUGBOT_SECRET`), one hour. The

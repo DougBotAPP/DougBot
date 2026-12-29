@@ -62,25 +62,22 @@ export async function humanOversight(
   const membership = await requireGovernanceReader(db, actorId, orgId);
   const count = Math.min(Math.max(Math.trunc(options.months ?? 6), 1), OVERSIGHT_MONTHS_MAX);
   const from = monthStart(now, count - 1);
-  const rows = await db
-    .select({
-      id: agents.id,
-      name: agents.name,
-      handle: agents.handle,
-      approvalsLevel: agents.approvalsLevel,
-      approvalsLevelOwn: agents.approvalsLevelOwn,
-      neverAskReason: agents.neverAskReason,
-      archivedAt: agents.archivedAt,
-      ...ACCESS_COLUMNS,
-    })
-    .from(agents)
-    .where(and(eq(agents.orgId, orgId), isNull(agents.deletedAt)))
-    .orderBy(agents.name);
-  const shown = rows.filter((a) => listsAgentTo(a, actorId, membership));
-  const ids = new Set(shown.map((a) => a.id));
-
   const month = (col: unknown) => sql<string>`to_char(${col} at time zone 'UTC', 'YYYY-MM')`;
-  const [acted, refused, settings] = await Promise.all([
+  const [rows, acted, refused, settings] = await Promise.all([
+    db
+      .select({
+        id: agents.id,
+        name: agents.name,
+        handle: agents.handle,
+        approvalsLevel: agents.approvalsLevel,
+        approvalsLevelOwn: agents.approvalsLevelOwn,
+        neverAskReason: agents.neverAskReason,
+        archivedAt: agents.archivedAt,
+        ...ACCESS_COLUMNS,
+      })
+      .from(agents)
+      .where(and(eq(agents.orgId, orgId), isNull(agents.deletedAt)))
+      .orderBy(agents.name),
     db
       .select({
         agentId: teamActions.agentId,
@@ -112,6 +109,8 @@ export async function humanOversight(
       .from(organizationSettings)
       .where(eq(organizationSettings.orgId, orgId)),
   ]);
+  const shown = rows.filter((a) => listsAgentTo(a, actorId, membership));
+  const ids = new Set(shown.map((a) => a.id));
   const cells = new Map<string, OversightMonth>();
   const cell = (agentId: string, m: string) => {
     const key = `${agentId}:${m}`;

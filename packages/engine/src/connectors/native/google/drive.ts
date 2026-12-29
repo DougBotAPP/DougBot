@@ -168,7 +168,7 @@ export const driveTools: Record<string, NativeTool> = {
       return {
         content: untrustedBlock(
           "google drive search",
-          JSON.stringify({ files, nextPageToken: data.nextPageToken ?? null }, null, 2),
+          JSON.stringify({ files, nextPageToken: data.nextPageToken ?? null }),
           MAX_TEXT_OUT,
         ),
         data: { count: files.length, nextPageToken: data.nextPageToken ?? null },
@@ -191,7 +191,7 @@ export const driveTools: Record<string, NativeTool> = {
         `${DRIVE_API}/files/${encodeURIComponent(str(input.file_id))}?${params}`,
       );
       return {
-        content: untrustedBlock("google drive metadata", JSON.stringify(file, null, 2), MAX_TEXT_OUT),
+        content: untrustedBlock("google drive metadata", JSON.stringify(file), MAX_TEXT_OUT),
         data: { fileId: file.id, mimeType: file.mimeType },
       };
     },
@@ -342,7 +342,7 @@ export const driveTools: Record<string, NativeTool> = {
       );
       const comments = data.comments ?? [];
       return {
-        content: untrustedBlock("google drive comments", JSON.stringify(comments, null, 2), MAX_TEXT_OUT),
+        content: untrustedBlock("google drive comments", JSON.stringify(comments), MAX_TEXT_OUT),
         data: { count: comments.length },
       };
     },

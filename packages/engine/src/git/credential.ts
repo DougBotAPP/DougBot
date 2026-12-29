@@ -24,8 +24,16 @@ export const GIT_TOKEN_TTL_SECONDS = 6 * 3600;
 
 const PREFIX = "agtgit1";
 
+const derivedKeys = new Map<string, Buffer>();
+
 function key(masterSecret: string) {
-  return Buffer.from(deriveSecret(masterSecret, "git-proxy"), "hex");
+  let k = derivedKeys.get(masterSecret);
+  if (!k) {
+    if (derivedKeys.size >= 16) derivedKeys.clear();
+    k = Buffer.from(deriveSecret(masterSecret, "git-proxy"), "hex");
+    derivedKeys.set(masterSecret, k);
+  }
+  return k;
 }
 
 export function issueGitToken(masterSecret: string, claims: GitTokenClaims): string {

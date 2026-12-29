@@ -574,7 +574,29 @@ export interface CompanyRequestView {
   updatedAt: Date;
 }
 
-const viewOf = (row: typeof companyRequests.$inferSelect): CompanyRequestView => ({
+const VIEW_COLUMNS = {
+  id: companyRequests.id,
+  name: companyRequests.name,
+  email: companyRequests.email,
+  whatsapp: companyRequests.whatsapp,
+  company: companyRequests.company,
+  teamSize: companyRequests.teamSize,
+  interests: companyRequests.interests,
+  message: companyRequests.message,
+  locale: companyRequests.locale,
+  status: companyRequests.status,
+  clientCode: companyRequests.clientCode,
+  notes: companyRequests.notes,
+  confirmedAt: companyRequests.confirmedAt,
+  resendAt: companyRequests.resendAt,
+  invitedAt: companyRequests.invitedAt,
+  createdAt: companyRequests.createdAt,
+  updatedAt: companyRequests.updatedAt,
+};
+
+type ViewRow = Pick<typeof companyRequests.$inferSelect, keyof typeof VIEW_COLUMNS>;
+
+const viewOf = (row: ViewRow): CompanyRequestView => ({
   id: row.id,
   name: row.name,
   email: row.email,
@@ -624,35 +646,37 @@ export async function listCompanyRequests(db: Database, query: CompanyQuery) {
   const before: SQL | undefined = after
     ? sql`(${createdMs}, ${companyRequests.id}) < (${after[0]}::timestamptz, ${after[1]}::uuid)`
     : undefined;
-  const rows = await db
-    .select()
-    .from(companyRequests)
-    .where(
-      and(
-        isNotNull(companyRequests.confirmedAt),
-        query.status ? eq(companyRequests.status, query.status) : undefined,
-        match,
-        before,
-      ),
-    )
-    .orderBy(desc(createdMs), desc(companyRequests.id))
-    .limit(query.limit + 1);
+  const count = (state: CompanyStatus) =>
+    sql<number>`count(*) filter (where ${companyRequests.status} = ${state})`.mapWith(Number);
+  const [rows, [counts]] = await Promise.all([
+    db
+      .select(VIEW_COLUMNS)
+      .from(companyRequests)
+      .where(
+        and(
+          isNotNull(companyRequests.confirmedAt),
+          query.status ? eq(companyRequests.status, query.status) : undefined,
+          match,
+          before,
+        ),
+      )
+      .orderBy(desc(createdMs), desc(companyRequests.id))
+      .limit(query.limit + 1),
+    db
+      .select({
+        all: sql<number>`count(*)::int`.mapWith(Number),
+        new: count("new"),
+        talking: count("talking"),
+        invited: count("invited"),
+        deployed: count("deployed"),
+        discarded: count("discarded"),
+      })
+      .from(companyRequests)
+      .where(isNotNull(companyRequests.confirmedAt)),
+  ]);
   const page = rows.slice(0, query.limit).map(viewOf);
   const last = page.at(-1);
   const next = rows.length > query.limit && last ? encodeCursor([last.createdAt.toISOString(), last.id]) : null;
-  const count = (state: CompanyStatus) =>
-    sql<number>`count(*) filter (where ${companyRequests.status} = ${state})`.mapWith(Number);
-  const [counts] = await db
-    .select({
-      all: sql<number>`count(*)::int`.mapWith(Number),
-      new: count("new"),
-      talking: count("talking"),
-      invited: count("invited"),
-      deployed: count("deployed"),
-      discarded: count("discarded"),
-    })
-    .from(companyRequests)
-    .where(isNotNull(companyRequests.confirmedAt));
   return {
     requests: page,
     counts: counts ?? { all: 0, new: 0, talking: 0, invited: 0, deployed: 0, discarded: 0 },
@@ -661,7 +685,7 @@ export async function listCompanyRequests(db: Database, query: CompanyQuery) {
 }
 
 export async function companyRequestById(db: Executor, id: string): Promise<CompanyRequestView> {
-  const [row] = await db.select().from(companyRequests).where(eq(companyRequests.id, id));
+  const [row] = await db.select(VIEW_COLUMNS).from(companyRequests).where(eq(companyRequests.id, id));
   if (!row) throw new NotFoundError("Nenhuma inscrição com este id");
   return viewOf(row);
 }
@@ -673,10 +697,10 @@ export async function setCompanyStatus(db: Database, id: string, status: Company
     .update(companyRequests)
     .set({ status, updatedAt: now })
     .where(eq(companyRequests.id, id))
-    .returning({ id: companyRequests.id });
+    .returning(VIEW_COLUMNS);
   if (!row) throw new NotFoundError("Nenhuma inscrição com este id");
   await resolveOwnerNotice(db, id).catch((error) => logFailure("status resolve", error));
-  return companyRequestById(db, id);
+  return viewOf(row);
 }
 
 /**
@@ -698,9 +722,9 @@ export async function setCompanyNotes(db: Database, id: string, notes: string, n
     .update(companyRequests)
     .set({ notes: text, updatedAt: now })
     .where(eq(companyRequests.id, id))
-    .returning({ id: companyRequests.id });
+    .returning(VIEW_COLUMNS);
   if (!row) throw new NotFoundError("Nenhuma inscrição com este id");
-  return companyRequestById(db, id);
+  return viewOf(row);
 }
 
 /**
@@ -717,13 +741,13 @@ export async function setCompanyClientCode(db: Database, id: string, code: strin
       .update(companyRequests)
       .set({ clientCode, updatedAt: now })
       .where(eq(companyRequests.id, id))
-      .returning({ id: companyRequests.id });
+      .returning(VIEW_COLUMNS);
     if (!row) throw new NotFoundError("Nenhuma inscrição com este id");
+    return viewOf(row);
   } catch (error) {
     if (isUniqueViolation(error)) throw new ConflictError("Outra empresa já tem este código", "client_code_taken");
     throw error;
   }
-  return companyRequestById(db, id);
 }
 
 /**
