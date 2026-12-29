@@ -3,7 +3,7 @@ import { useRoles } from "@dougbot/client";
 import { errorText } from "@dougbot/client/lib/errors";
 import { firstName } from "@dougbot/client/lib/format";
 import { isEveryone, sortRoles } from "@dougbot/client/lib/roles";
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ActivityIndicator, StyleSheet } from "react-native";
 import { useOrg } from "@/providers/org";
@@ -16,6 +16,20 @@ import { findDevice, narrowsAudience } from "./logic";
 import { useDeviceMutation, useDevices } from "./queries";
 
 const MODES: DeviceAudience["mode"][] = ["owner", "everyone", "people"];
+
+function sameStringList(a: readonly string[], b: readonly string[]): boolean {
+  if (a === b) return true;
+  if (a.length !== b.length) return false;
+  for (let i = 0; i < a.length; i++) {
+    if (a[i] !== b[i]) return false;
+  }
+  return true;
+}
+
+/** Zero-allocation structural equality for `DeviceAudience` (replaces double `JSON.stringify`). */
+function sameDeviceAudience(a: DeviceAudience, b: DeviceAudience): boolean {
+  return a.mode === b.mode && sameStringList(a.userIds, b.userIds) && sameStringList(a.roleIds, b.roleIds);
+}
 
 /**
  * "Quem pode usar" a computer or an Android phone, as an agent's audience reads: only its owner, everyone, or some
@@ -84,14 +98,28 @@ function AudienceForm({
   );
   const mine = ownerId !== null && ownerId === meId;
   const ownerName = firstName(ownerId ? (dir.memberById.get(ownerId)?.name ?? "") : "");
+  const selectedRoleIds = useMemo(() => new Set(audience.roleIds), [audience.roleIds]);
+  const selectedUserIds = useMemo(() => new Set(audience.userIds), [audience.userIds]);
+  const savedRoleIds = useMemo(() => new Set(saved.roleIds), [saved.roleIds]);
+  const savedUserIds = useMemo(() => new Set(saved.userIds), [saved.userIds]);
   // Someone else's device: only what narrows its rule as it stands.
   const allowed = (a: DeviceAudience) => mine || narrowsAudience(saved, a);
-  const canAdd = (kind: "userIds" | "roleIds", id: string) =>
-    mine || saved.mode === "everyone" || saved[kind].includes(id) || audience[kind].includes(id);
-  const roleList = sortRoles((roles.data?.roles ?? []).filter((r) => !isEveryone(r)));
-  const people = [...dir.memberById.values()].filter((m) => m.userId !== ownerId);
+  const canAdd = (kind: "userIds" | "roleIds", id: string) => {
+    if (mine || saved.mode === "everyone") return true;
+    return kind === "roleIds"
+      ? savedRoleIds.has(id) || selectedRoleIds.has(id)
+      : savedUserIds.has(id) || selectedUserIds.has(id);
+  };
+  const roleList = useMemo(
+    () => sortRoles((roles.data?.roles ?? []).filter((r) => !isEveryone(r))),
+    [roles.data?.roles],
+  );
+  const people = useMemo(
+    () => [...dir.memberById.values()].filter((m) => m.userId !== ownerId),
+    [dir.memberById, ownerId],
+  );
   const valid = audience.mode !== "people" || audience.userIds.length + audience.roleIds.length > 0;
-  const changed = JSON.stringify(audience) !== JSON.stringify(saved);
+  const changed = !sameDeviceAudience(audience, saved);
   const pick = (mode: DeviceAudience["mode"]) => {
     tapHaptic();
     setAudience((a) => ({ ...a, mode }));
@@ -158,7 +186,7 @@ function AudienceForm({
                 key={r.id}
                 leading={<RoleMark color={r.color} icon={r.icon} size={22} />}
                 label={r.name}
-                checked={audience.roleIds.includes(r.id)}
+                checked={selectedRoleIds.has(r.id)}
                 {...(canAdd("roleIds", r.id)
                   ? { onPress: () => flip("roleIds", r.id) }
                   : { faint: true, disabled: true })}
@@ -169,7 +197,7 @@ function AudienceForm({
                 key={m.userId}
                 leading={<Face who={{ type: "person", id: m.userId }} size={26} live={false} />}
                 label={m.name}
-                checked={audience.userIds.includes(m.userId)}
+                checked={selectedUserIds.has(m.userId)}
                 {...(canAdd("userIds", m.userId)
                   ? { onPress: () => flip("userIds", m.userId) }
                   : { faint: true, disabled: true })}

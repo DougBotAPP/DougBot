@@ -1,6 +1,7 @@
 import { useArtifact } from "@dougbot/client";
 import { type FileLink, filePath } from "@dougbot/client/lib/message-links";
 import type { Href } from "expo-router";
+import { memo, useCallback } from "react";
 import { useTranslation } from "react-i18next";
 import { Text as RNText, StyleSheet } from "react-native";
 import { serverUrl } from "@/lib/server";
@@ -15,7 +16,7 @@ import { useColors } from "../shared/hooks";
  * `FilePill`: the file's name that opens it in the app. Another workspace's file goes through `/link`, which switches
  * to it first.
  */
-export function FilePillText({
+export const FilePillText = memo(function FilePillText({
   orgId,
   id,
   title,
@@ -29,14 +30,14 @@ export function FilePillText({
   const { t } = useTranslation();
   const c = useColors();
   const here = useOrg().orgId;
-  const open = () => {
+  const open = useCallback(() => {
     if (orgId === here) {
       router.push({ pathname: "/file/[id]", params: { id, ...(version ? { v: String(version) } : {}) } });
       return;
     }
     const other = appLinkFromUrl(`${serverUrl().replace(/\/+$/, "")}${filePath(orgId, id, version)}`);
     if (other && "href" in other) router.push(other.href as Href);
-  };
+  }, [orgId, here, id, version]);
   return (
     <RNText
       accessibilityRole="link"
@@ -47,13 +48,13 @@ export function FilePillText({
       <Icon name="file" size={14} color={c.ink} /> {title}
     </RNText>
   );
-}
+});
 
 /**
  * A file's link in a message (the web's `FileRef`: the app's address, or the API's address of its bytes), as its
  * `FilePillText`. One the reader can't open, deleted or out of reach, is the same plain "Arquivo sem acesso".
  */
-export function FileRefText({ link }: { link: FileLink }) {
+export const FileRefText = memo(function FileRefText({ link }: { link: FileLink }) {
   const { t } = useTranslation();
   const c = useColors();
   const query = useArtifact(link.orgId, link.artifactId, link.version ?? undefined);
@@ -71,7 +72,7 @@ export function FileRefText({ link }: { link: FileLink }) {
     );
   }
   return <FilePillText orgId={link.orgId} id={a.id} title={a.title} version={link.version} />;
-}
+});
 
 const styles = StyleSheet.create({
   ref: { fontWeight: "600", borderRadius: 4 },

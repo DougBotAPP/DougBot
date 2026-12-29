@@ -1,4 +1,4 @@
-import { useContext } from "react";
+import { memo, useContext, useMemo } from "react";
 import { useTranslation } from "react-i18next";
 import { ScrollView, StyleSheet, useWindowDimensions, View } from "react-native";
 import { SafeAreaCornerAdaptedInsetsContext, useSafeAreaInsets } from "react-native-safe-area-context";
@@ -21,13 +21,16 @@ import { useGoToPlace } from "./useGoToPlace";
 import { useWhere } from "./useWhere";
 
 const LOGO = 40;
+const openWorkspaces = () => router.push("/workspaces-sheet");
+const openSearch = () => router.push("/search");
+const expandNav = () => setListHidden(false);
 
 /**
  * An iPad's rail, always in sight at the left (docs/adr/doug-0237-big-screens.md): the workspace, the places in the
  * bar's order with their glyphs, words and badges, the search, and at its foot what the top bar of a phone's page
  * holds, the usage ring, the bell and the person's face. The places scroll where a short window has no room for all.
  */
-export function Rail({ width, listAway }: { width: number; listAway: boolean }) {
+export const Rail = memo(function Rail({ width, listAway }: { width: number; listAway: boolean }) {
   const { t } = useTranslation();
   const safe = useSafeAreaInsets();
   // Where the system draws a window's own buttons at this corner, the rail starts under them.
@@ -37,27 +40,23 @@ export function Rail({ width, listAway }: { width: number; listAway: boolean }) 
   const places = useTabPlaces();
   const here = useWhere((w) => w.place);
   const go = useGoToPlace(false);
-  const { labels, fontSize } = floatingTabWords(
-    places,
-    RAIL_WIDTH - 6,
-    Math.min(fontScale, CHROME_MAX_SCALE),
-    t("shell.more"),
-    t("mobile.compactChats"),
+  const clampedScale = Math.min(fontScale, CHROME_MAX_SCALE);
+  const moreLabel = t("shell.more");
+  const compactChatsLabel = t("mobile.compactChats");
+  const { labels, fontSize } = useMemo(
+    () => floatingTabWords(places, RAIL_WIDTH - 6, clampedScale, moreLabel, compactChatsLabel),
+    [places, clampedScale, moreLabel, compactChatsLabel],
+  );
+  const paddingTop = Math.max(safe.top, corner) + 12;
+  const paddingBottom = Math.max(safe.bottom, 16);
+  const railStyle = useMemo(
+    () => [styles.rail, { width, paddingLeft: width - RAIL_WIDTH, paddingTop, paddingBottom }],
+    [width, paddingTop, paddingBottom],
   );
   return (
-    <View
-      style={[
-        styles.rail,
-        {
-          width,
-          paddingLeft: width - RAIL_WIDTH,
-          paddingTop: Math.max(safe.top, corner) + 12,
-          paddingBottom: Math.max(safe.bottom, 16),
-        },
-      ]}
-    >
+    <View style={railStyle}>
       <PressScale
-        onPress={() => router.push("/workspaces-sheet")}
+        onPress={openWorkspaces}
         accessibilityRole="button"
         accessibilityLabel={t("mobile.vidro.workspaces.switch", { name: org?.name ?? "" })}
         hitSlop={4}
@@ -84,10 +83,8 @@ export function Rail({ width, listAway }: { width: number; listAway: boolean }) 
             />
           ))}
         </View>
-        <IconButton icon="search" label={t("mobile.vidro.search")} onPress={() => router.push("/search")} />
-        {listAway ? (
-          <IconButton icon="sidebar" label={t("shell.expandNav")} onPress={() => setListHidden(false)} />
-        ) : null}
+        <IconButton icon="search" label={t("mobile.vidro.search")} onPress={openSearch} />
+        {listAway ? <IconButton icon="sidebar" label={t("shell.expandNav")} onPress={expandNav} /> : null}
       </ScrollView>
       <View style={styles.foot}>
         <SectionErrorBoundary component="HeaderUsageRing" silent>
@@ -100,7 +97,7 @@ export function Rail({ width, listAway }: { width: number; listAway: boolean }) 
       </View>
     </View>
   );
-}
+});
 
 const styles = StyleSheet.create({
   rail: { flex: 1, alignItems: "center", gap: 16 },

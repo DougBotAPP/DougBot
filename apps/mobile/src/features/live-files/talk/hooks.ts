@@ -117,12 +117,21 @@ export function useRevealHere(
   }, [waiting, focused, ready, fileId]);
 }
 
+const EMPTY_MESSAGES: Message[] = [];
+const EMPTY_PINS: TalkPin[] = [];
+const EMPTY_RUNS: LiveRun[] = [];
+
 /** The conversation's messages (replies, its root left out), loaded once it exists. */
 export function useTalkMessages(talk: FileConversationRef | null | undefined): Message[] {
   const orgId = useOrgId();
   const query = useThreadMessages(orgId, talk?.channelId, talk?.rootId ?? "");
   const rootId = talk?.rootId;
-  return useMemo(() => (query.data ?? []).filter((m) => m.id !== rootId && !m.local), [query.data, rootId]);
+  return useMemo(() => {
+    const data = query.data;
+    if (!data || data.length === 0) return EMPTY_MESSAGES;
+    const out = data.filter((m) => m.id !== rootId && !m.local);
+    return out.length > 0 ? out : EMPTY_MESSAGES;
+  }, [query.data, rootId]);
 }
 
 /**
@@ -170,19 +179,19 @@ export function useAskAgent(file: TalkFile | undefined) {
       }),
     [open, handle],
   );
-  return { agent, label, ask, messages };
+  return useMemo(() => ({ agent, label, ask, messages }), [agent, label, ask, messages]);
 }
 
 /** The canvas's comment pins: its conversation's messages with a point (ADR 0199 §3). */
 export function useTalkPins(fileId: string, messages: readonly Message[]): TalkPin[] {
-  return useMemo(
-    () =>
-      talkPins(
-        fileId,
-        messages.map((m) => ({ id: m.id, author: m.author, liveRef: messageLiveRef(m) })),
-      ),
-    [fileId, messages],
-  );
+  return useMemo(() => {
+    if (messages.length === 0) return EMPTY_PINS;
+    const pins = talkPins(
+      fileId,
+      messages.map((m) => ({ id: m.id, author: m.author, liveRef: messageLiveRef(m) })),
+    );
+    return pins.length > 0 ? pins : EMPTY_PINS;
+  }, [fileId, messages]);
 }
 
 /** What in the conversation changes its line: a message, an agent starting, stepping or ending its turn. */
@@ -257,8 +266,9 @@ export function useTalkRuns(fileId: string, talk: FileConversationRef | null | u
       timer.current = null;
     };
   }, [channelId, rootId, focused, api, orgId, fileId, qc, connection]);
-  return useMemo(
-    () => (channelId ? runsInChannel(streams, channelId).filter((r) => AT_WORK.has(r.status)) : []),
-    [streams, channelId],
-  );
+  return useMemo(() => {
+    if (!channelId) return EMPTY_RUNS;
+    const active = runsInChannel(streams, channelId).filter((r) => AT_WORK.has(r.status));
+    return active.length > 0 ? active : EMPTY_RUNS;
+  }, [streams, channelId]);
 }
