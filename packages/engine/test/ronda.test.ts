@@ -298,7 +298,7 @@ test("the right hand's ronda is on for everyone who used the workspace lately; o
   expect((await getRonda(f.db, bia.id, f.org.id, lodi.id)).schedule).toBe("off");
 });
 
-test("the right hand's first ronda of the day opens it: it runs with nothing new, on its own AI, told to resolve and bring an idea", async () => {
+test("the right hand's first ronda of the day opens it: it runs with nothing new, on the ronda's AI, told to resolve and bring an idea", async () => {
   const requests: ModelRequest[] = [];
   f = await setup({
     reply: (req) => {
@@ -327,7 +327,8 @@ test("the right hand's first ronda of the day opens it: it runs with nothing new
   expect(seen).toContain("Check overnight email");
   expect(seen).toContain("one short private briefing");
   expect(typeof opening.event?.localHour).toBe("number");
-  expect(first?.model).not.toBe("claude-haiku-5-5");
+  // The model picked for the ronda, never the agent's own plan, which may be spent.
+  expect(first?.model).toBe("claude-haiku-5-5");
   // Later the same day, nothing new: the slot passes as any ronda's.
   const later = await fire(f, routineId ?? "", minutesFromNow(-1), "schedule");
   expect(later).toMatchObject({ status: "skipped", code: "ronda_nothing" });
