@@ -47,7 +47,7 @@ import { type ArtifactDeps, createDocument } from "./artifacts";
 import { recordAudit } from "./audit";
 import { actingFor } from "./audit-chain";
 import { fromMeeting, runAuthorityById, runPerson, UUID } from "./authority";
-import { hasOrgResource, markOrgResource } from "./cache";
+import { caches, cachesEnabled, hasOrgResource, markOrgResource, memoizedRunRead } from "./cache";
 import { channelHasAgent, requireChannelAccess } from "./channels";
 import { openSecret, sealSecret } from "./crypto";
 import type { DashboardDeps } from "./dashboards/types";
@@ -619,11 +619,55 @@ type OrgMeetingSettings = Awaited<ReturnType<typeof readOrgMeetingSettings>>;
 const relayAllowed = (cfg: OrgMeetingSettings) =>
   cfg.relayOn && cfg.speechMode !== "local_only" && cfg.egressMode === "direct";
 
+/** Pub/sub topic that wakes the meeting session poller and maintenance loop when a call or schedule changes. */
+export const MEETING_POLLER_WAKE_TOPIC = "system:meetings-wake";
+
+/** Best-effort wake signal for meeting pollers across processes when a meeting starts or is scheduled. */
+export function wakeMeetingPoller(pubsub?: Pick<PubSub, "publish"> | null): void {
+  if (!pubsub) return;
+  void pubsub.publish(MEETING_POLLER_WAKE_TOPIC, { type: "meetings.wake" }).catch(() => undefined);
+}
+
+const MEETING_BOT_AVAILABLE_TTL_MS = 30_000;
+const MEETING_BOT_AVAILABLE_MAX = 2_000;
+const meetingBotAvailableCache = new WeakMap<
+  Database,
+  Map<string, { bridge: MeetingBridge; value: boolean; expires: number }>
+>();
+
+function invalidateMeetingBotAvailable(db: Database, orgId: string): void {
+  meetingBotAvailableCache.get(db)?.delete(orgId);
+}
+
 /** Whether a bot can be sent from here at all: this server's own, or DougBot's where it is offered and allowed. */
 export async function meetingBotAvailable(deps: MeetingDeps, orgId: string): Promise<boolean> {
   if (!deps.bridge) return false;
   if (!deps.bridge.relay?.alone) return true;
-  return relayAllowed(await readOrgMeetingSettings(deps, orgId)) && (await deps.bridge.relay.offered());
+  const bridge = deps.bridge;
+  const useCache = cachesEnabled() && !("rollback" in deps.db);
+  if (useCache) {
+    const byOrg = meetingBotAvailableCache.get(deps.db);
+    const hit = byOrg?.get(orgId);
+    if (hit && hit.bridge === bridge && hit.expires > Date.now()) return hit.value;
+  }
+  const value = await memoizedRunRead(
+    `meetingBotAvailable:${orgId}`,
+    async () => relayAllowed(await readOrgMeetingSettings(deps, orgId)) && (await bridge.relay!.offered()),
+  );
+  if (useCache) {
+    let byOrg = meetingBotAvailableCache.get(deps.db);
+    if (!byOrg) {
+      byOrg = new Map();
+      meetingBotAvailableCache.set(deps.db, byOrg);
+    }
+    if (byOrg.has(orgId)) byOrg.delete(orgId);
+    else if (byOrg.size >= MEETING_BOT_AVAILABLE_MAX) {
+      const oldest = byOrg.keys().next().value;
+      if (oldest !== undefined) byOrg.delete(oldest);
+    }
+    byOrg.set(orgId, { bridge, value, expires: Date.now() + MEETING_BOT_AVAILABLE_TTL_MS });
+  }
+  return value;
 }
 
 export async function meetingSettingsView(
@@ -749,6 +793,7 @@ export async function updateMeetingSettings(
         meetingVoice: nextVoice,
       },
     });
+  invalidateMeetingBotAvailable(deps.db, orgId);
 
   await recordAudit(deps.db, {
     orgId,
@@ -1011,6 +1056,7 @@ export async function startMeetingSession(
     return { session: sessionRowToView(existing), deduplicated: true };
   }
   markOrgResource(input.orgId, "meetings");
+  wakeMeetingPoller(deps.pubsub);
 
   const { bridge } = deps;
   const allowRelay = relay;
@@ -2205,16 +2251,33 @@ export async function pollDueMeetingSessions(
 /**
  * Independent per-session polling coordinator (doug-0238): each active session runs on its own task so one quiet 8 s
  * long-poll never delays another active call's wake-word detection or cancellation reconciliation.
+ * When idle (no active or due sessions), the scan cadence backs off exponentially up to `maxIdleDelayMs` (default
+ * 30 s) and wakes immediately on `MEETING_POLLER_WAKE_TOPIC` or `wake()` when a session starts.
  */
 export function createMeetingSessionPoller(
   deps: MeetingDeps,
   leaseOwner: string,
-  options: { waitSec?: number; maxConcurrent?: number; isPaused?: () => boolean } = {},
+  options: {
+    waitSec?: number;
+    maxConcurrent?: number;
+    isPaused?: () => boolean;
+    idleDelayMs?: number;
+    maxIdleDelayMs?: number;
+    activeDelayMs?: number;
+  } = {},
 ) {
   const maxConcurrent = options.maxConcurrent ?? 10;
   const waitSec = options.waitSec ?? 8;
+  const baseIdleMs = Math.max(10, options.idleDelayMs ?? 1_500);
+  const maxIdleMs = Math.max(baseIdleMs, options.maxIdleDelayMs ?? 30_000);
+  const activeDelayMs = Math.max(10, options.activeDelayMs ?? 500);
   const inFlight = new Map<string, Promise<void>>();
   let timer: ReturnType<typeof setTimeout> | null = null;
+  let offWake: (() => void) | null = null;
+  let idleDelay = baseIdleMs;
+  let scanning = false;
+  let wakePending = false;
+  let started = false;
   let stopped = false;
 
   const startSessionLoop = (sessionId: string) => {
@@ -2238,10 +2301,10 @@ export function createMeetingSessionPoller(
     inFlight.set(sessionId, task);
   };
 
-  const scan = async () => {
-    if (stopped || options.isPaused?.()) return;
+  const scan = async (): Promise<boolean> => {
+    if (stopped || options.isPaused?.()) return false;
     const slots = maxConcurrent - inFlight.size;
-    if (slots <= 0) return;
+    if (slots <= 0) return true;
     const now = deps.now?.() ?? new Date();
     const due = await deps.db
       .select({ id: schema.meetingSessions.id })
@@ -2262,26 +2325,75 @@ export function createMeetingSessionPoller(
       if (inFlight.size >= maxConcurrent) break;
       startSessionLoop(row.id);
     }
+    return due.length > 0 || inFlight.size > 0;
   };
 
   const schedule = (delayMs: number) => {
     if (stopped) return;
+    if (timer) {
+      clearTimeout(timer);
+      timer = null;
+    }
     timer = setTimeout(() => {
       timer = null;
       if (stopped) return;
+      scanning = true;
+      let foundWork = false;
       void scan()
+        .then((worked) => {
+          foundWork = worked;
+        })
         .catch((error) => deps.log?.warn("meeting poller scan failed", { error: String(error) }))
-        .finally(() => schedule(inFlight.size > 0 ? 500 : 1_500));
+        .finally(() => {
+          scanning = false;
+          if (stopped) return;
+          if (wakePending) {
+            wakePending = false;
+            idleDelay = baseIdleMs;
+            schedule(0);
+            return;
+          }
+          if (inFlight.size > 0) {
+            idleDelay = baseIdleMs;
+            schedule(activeDelayMs);
+            return;
+          }
+          if (foundWork) {
+            idleDelay = baseIdleMs;
+            schedule(baseIdleMs);
+            return;
+          }
+          const nextDelay = options.isPaused?.() ? baseIdleMs : idleDelay;
+          if (!options.isPaused?.()) idleDelay = Math.min(maxIdleMs, idleDelay * 2);
+          schedule(nextDelay);
+        });
     }, delayMs);
     timer.unref?.();
   };
 
+  const wake = () => {
+    if (stopped || !started) return;
+    idleDelay = baseIdleMs;
+    if (scanning) {
+      wakePending = true;
+      return;
+    }
+    schedule(0);
+  };
+
   return {
-    start(initialDelayMs = 1_500) {
-      if (!stopped && !timer) schedule(initialDelayMs);
+    start(initialDelayMs = baseIdleMs) {
+      if (stopped || started) return;
+      started = true;
+      idleDelay = baseIdleMs;
+      offWake = deps.pubsub?.subscribe(MEETING_POLLER_WAKE_TOPIC, () => wake()) ?? null;
+      schedule(initialDelayMs);
     },
+    wake,
     async stopAndDrain(timeoutMs = 5_000) {
       stopped = true;
+      offWake?.();
+      offWake = null;
       if (timer) {
         clearTimeout(timer);
         timer = null;
@@ -2869,6 +2981,61 @@ function meetingStatusTool(deps: MeetingDeps): ToolDefinition {
   };
 }
 
+const UUID_V7_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+const UUID_V7_MIN_MS = Date.UTC(2020, 0, 1);
+const UUID_V7_MAX_MS = Date.UTC(2100, 0, 1);
+const PARTITION_WINDOW_MS = 86_400_000;
+
+function uuidV7PartitionWindow(id: string): { from: Date; to: Date } | null {
+  if (!UUID_V7_RE.test(id)) return null;
+  const ms = Number.parseInt(id.slice(0, 8) + id.slice(9, 13), 16);
+  if (!Number.isFinite(ms) || ms < UUID_V7_MIN_MS || ms > UUID_V7_MAX_MS) return null;
+  return { from: new Date(ms - PARTITION_WINDOW_MS), to: new Date(ms + PARTITION_WINDOW_MS) };
+}
+
+async function readTriggerMessageForMeeting(
+  db: Database,
+  orgId: string,
+  messageId: string,
+): Promise<{ body: string; authorUserId: string | null } | undefined> {
+  if (cachesEnabled() && !("rollback" in db)) {
+    const cached = caches.recentMessages.get(`${orgId}:${messageId}`) as
+      | { body?: unknown; authorUserId?: unknown }
+      | undefined;
+    if (
+      cached &&
+      typeof cached.body === "string" &&
+      (typeof cached.authorUserId === "string" || cached.authorUserId === null)
+    ) {
+      return { body: cached.body, authorUserId: cached.authorUserId };
+    }
+  }
+  return memoizedRunRead(`meetingTriggerMsg:${orgId}:${messageId}`, async () => {
+    const win = uuidV7PartitionWindow(messageId);
+    if (win) {
+      const [pruned] = await db
+        .select({ body: schema.messages.body, authorUserId: schema.messages.authorUserId })
+        .from(schema.messages)
+        .where(
+          and(
+            eq(schema.messages.orgId, orgId),
+            eq(schema.messages.id, messageId),
+            gte(schema.messages.createdAt, win.from),
+            lte(schema.messages.createdAt, win.to),
+          ),
+        )
+        .limit(1);
+      if (pruned) return pruned;
+    }
+    const [row] = await db
+      .select({ body: schema.messages.body, authorUserId: schema.messages.authorUserId })
+      .from(schema.messages)
+      .where(and(eq(schema.messages.orgId, orgId), eq(schema.messages.id, messageId)))
+      .limit(1);
+    return row;
+  });
+}
+
 /**
  * Exposes meeting bot controls to agents when a person is behind the run: joining needs a `MeetingBridge`. A run an
  * external call started (`meeting`, doug-0238) gets the ones about that call alone: a question asked there may be read,
@@ -2880,7 +3047,8 @@ export function createMeetingToolSource(deps: MeetingDeps | null): ToolSource {
     async tools(ctx) {
       if (!deps || !ctx.runId || ctx.background) return [];
       // With no bot, the tools about a meeting still serve what a person's browser records.
-      if (!deps.bridge && !(await hasMeetings(ctx.db, ctx.orgId))) return [];
+      const anyMeetings = !deps.bridge ? await hasMeetings(ctx.db, ctx.orgId) : null;
+      if (!deps.bridge && !anyMeetings) return [];
       const authority = await runAuthorityById(ctx.db, ctx.orgId, ctx.runId).catch(() => null);
       if (fromMeeting(authority)) {
         if (!authority.meetingLive) return [meetingReadLiveTool(), meetingStatusTool(deps)];
@@ -2894,31 +3062,34 @@ export function createMeetingToolSource(deps: MeetingDeps | null): ToolSource {
       }
       const person = await runPerson(ctx.db, ctx.orgId, ctx.runId).catch(() => null);
       if (!person) return [];
-      const [talks] = deps.bridge?.media
-        ? await ctx.db
-            .select({ id: schema.meetingSessions.id })
-            .from(schema.meetingSessions)
-            .where(
-              and(
-                eq(schema.meetingSessions.orgId, ctx.orgId),
-                eq(schema.meetingSessions.interactive, true),
-                notInArray(schema.meetingSessions.status, ACTIVE_EXCLUDED_STATES),
-              ),
-            )
-            .limit(1)
-        : [];
+      const hasOrgMeetings = anyMeetings ?? (deps.bridge?.media ? await hasMeetings(ctx.db, ctx.orgId) : false);
+      const talks =
+        deps.bridge?.media && hasOrgMeetings
+          ? await memoizedRunRead(`meetingInteractive:${ctx.orgId}`, async () => {
+              const [row] = await ctx.db
+                .select({ id: schema.meetingSessions.id })
+                .from(schema.meetingSessions)
+                .where(
+                  and(
+                    eq(schema.meetingSessions.orgId, ctx.orgId),
+                    eq(schema.meetingSessions.interactive, true),
+                    notInArray(schema.meetingSessions.status, ACTIVE_EXCLUDED_STATES),
+                  ),
+                )
+                .limit(1);
+              return Boolean(row);
+            })
+          : false;
+      const botAvailable = await meetingBotAvailable(deps, ctx.orgId);
       const pastedHashes = new Set<string>();
-      if (ctx.triggerMessageId) {
-        const [msg] = await ctx.db
-          .select({ body: schema.messages.body, authorUserId: schema.messages.authorUserId })
-          .from(schema.messages)
-          .where(and(eq(schema.messages.orgId, ctx.orgId), eq(schema.messages.id, ctx.triggerMessageId)));
+      if (botAvailable && ctx.triggerMessageId) {
+        const msg = await readTriggerMessageForMeeting(ctx.db, ctx.orgId, ctx.triggerMessageId);
         if (msg?.authorUserId === person && msg.body) {
           for (const u of extractMeetingUrls(msg.body)) pastedHashes.add(u.urlHash);
         }
       }
       return [
-        ...((await meetingBotAvailable(deps, ctx.orgId)) ? [meetingJoinTool(deps, pastedHashes)] : []),
+        ...(botAvailable ? [meetingJoinTool(deps, pastedHashes)] : []),
         meetingReadLiveTool(),
         meetingLeaveTool(deps),
         meetingStatusTool(deps),

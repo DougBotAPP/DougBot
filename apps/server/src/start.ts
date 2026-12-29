@@ -69,6 +69,7 @@ import {
   ensureMessagePartitions,
   MigrationMismatchError,
   schema,
+  sql,
 } from "@dougbot/db";
 import {
   APP_JOB_KINDS,
@@ -116,6 +117,7 @@ import {
   laneLimits,
   loadDougTeamTexts,
   loadModelFeed,
+  MEETING_POLLER_WAKE_TOPIC,
   memoryBudget,
   meterComposio,
   moveIssueComments,
@@ -871,29 +873,6 @@ async function boot(
   await engine.githubApp.ready();
   await engine.speech.ready();
   log.info("voice messages", { engines: engine.speech.chain().map((e) => e.id) });
-  // Off the boot path: it calls MillionSend once per mailbox left from the withdrawn path (ADR 0102).
-  void retireMillionSendMailboxes({ db: database.db, keyWrappers: engine.mail.keyWrappers })
-    .then((r) => {
-      if (r.checked > 0)
-        log.info("MillionSend mailboxes disconnected", { checked: r.checked, webhooksLeft: r.webhooksLeft });
-    })
-    .catch((error: unknown) => log.warn("MillionSend mailboxes cleanup failed", { error: String(error) }));
-  // Off the boot path: every workspace made before the right hand gets one (ADR 0137); one query once they all have it.
-  void ensureRightHands(database.db)
-    .then((made) => {
-      if (made > 0) log.info("right hands created", { made });
-    })
-    .catch((error: unknown) => log.warn("right hands backfill failed", { error: String(error) }));
-  // Off the boot path, once (ADR 0167): untrusted memories saved from a person's own words are trusted again, and
-  // how-tos agents worked out between themselves that name nobody reach their other work.
-  void backfillMemoryTrust(database.db)
-    .then(async (r) => {
-      if (Object.keys(r.changed).length > 0) log.info("memory trust re-derived", { ...r });
-      const widened = await widenDmHowTos(database.db);
-      if (widened > 0) log.info("how-tos out of agents' DMs", { widened });
-    })
-    .catch((error: unknown) => log.warn("memory backfill failed", { error: String(error) }));
-  // Off the boot path (ADR 0167): what this model hasn't embedded yet gets its vectors, a reindex per workspace.
   const vectors = engine.embeddings;
   if (config.EMBEDDINGS_PROVIDER !== "none" && !vectors) {
     const missing = config.EMBEDDINGS_PROVIDER === "voyage" ? "VOYAGE_API_KEY" : "EMBEDDINGS_URL";
@@ -901,39 +880,121 @@ async function boot(
       because: `EMBEDDINGS_PROVIDER=${config.EMBEDDINGS_PROVIDER} needs ${missing}`,
     });
   }
-  if (vectors?.kinds) {
-    void queueEmbeddingBackfill(database.db, { model: vectors.provider.model, kinds: vectors.kinds })
-      .then((queued) => {
-        if (queued > 0) log.info("embeddings backfill queued", { workspaces: queued, model: vectors.provider.model });
-      })
-      .catch((error: unknown) => log.warn("embeddings backfill failed", { error: String(error) }));
-  }
-  // Off the boot path: tasks' comments from before their conversations move into them once (ADR 0145).
-  void moveIssueComments(database.db)
-    .then((moved) => {
-      if (moved > 0) log.info("task comments moved to conversations", { moved });
-    })
-    .catch((error: unknown) => log.warn("task comments move failed", { error: String(error) }));
-  // Off the boot path: files agents saved in rooms no person reads go to the person they worked for (ADR 0111).
-  void surfaceRoomFiles(database.db)
-    .then((moved) => {
-      if (moved > 0) log.info("files moved out of agent rooms", { moved });
-    })
-    .catch((error: unknown) => log.warn("files move out of agent rooms failed", { error: String(error) }));
-  // Off the boot path: where this server lends (ADR 0237), each owner of a computer paired before hears it once.
-  if (serverLending()) {
-    void noticeLendingComputers(database.db)
-      .then((told) => {
-        if (told > 0) log.info("lending computers' owners told", { told });
-      })
-      .catch((error: unknown) => log.warn("lending computers' notice failed", { error: String(error) }));
-  }
-  // Off the boot path, idempotent: open reviews whose latest version's files were already trashed leave "Para ver".
-  void archiveReviewsWithRemovedFiles(database.db)
-    .then((archived) => {
-      if (archived > 0) log.info("reviews archived for removed files", { archived });
-    })
-    .catch((error: unknown) => log.warn("reviews archive backfill failed", { error: String(error) }));
+  // Boot backfills are assembled here and executed sequentially after `Bun.serve` is listening (guarded by a
+  // non-blocking Postgres advisory lock + one-shot completion watermarks in `drizzle.__boot_backfills`) so startup
+  // never stampedes the DB pool at T=0 or re-runs completed historical migrations on every deploy.
+  const bootBackfillTasks: BootBackfillTask[] = [
+    {
+      // Calls MillionSend once per mailbox left from the withdrawn path (ADR 0102); only watermark once all webhooks clear.
+      key: "retire_millionsend_mailboxes_v1",
+      oneShot: true,
+      run: async () => {
+        const r = await retireMillionSendMailboxes({ db: database.db, keyWrappers: engine.mail.keyWrappers });
+        if (r.checked > 0) {
+          log.info("MillionSend mailboxes disconnected", { checked: r.checked, webhooksLeft: r.webhooksLeft });
+        }
+        return r.webhooksLeft.length === 0;
+      },
+      onError: (error) => log.warn("MillionSend mailboxes cleanup failed", { error: String(error) }),
+    },
+    {
+      // Every workspace made before the right hand gets one (ADR 0137); one query once they all have it.
+      key: "ensure_right_hands",
+      oneShot: false,
+      run: async () => {
+        const made = await ensureRightHands(database.db);
+        if (made > 0) log.info("right hands created", { made });
+      },
+      onError: (error) => log.warn("right hands backfill failed", { error: String(error) }),
+    },
+    {
+      // Once (ADR 0167): untrusted memories saved from a person's own words are trusted again, and how-tos agents
+      // worked out between themselves that name nobody reach their other work.
+      key: "backfill_memory_trust_v1",
+      oneShot: true,
+      run: async () => {
+        const r = await backfillMemoryTrust(database.db);
+        if (Object.keys(r.changed).length > 0) log.info("memory trust re-derived", { ...r });
+        const widened = await widenDmHowTos(database.db);
+        if (widened > 0) log.info("how-tos out of agents' DMs", { widened });
+      },
+      onError: (error) => log.warn("memory backfill failed", { error: String(error) }),
+    },
+    ...(vectors?.kinds
+      ? [
+          {
+            // What this model hasn't embedded yet gets its vectors, a reindex per workspace (ADR 0167).
+            key: "queue_embedding_backfill",
+            oneShot: false,
+            run: async () => {
+              const kinds = vectors.kinds;
+              if (!kinds) return;
+              const queued = await queueEmbeddingBackfill(database.db, {
+                model: vectors.provider.model,
+                kinds,
+              });
+              if (queued > 0) {
+                log.info("embeddings backfill queued", { workspaces: queued, model: vectors.provider.model });
+              }
+            },
+            onError: (error: unknown) => log.warn("embeddings backfill failed", { error: String(error) }),
+          } satisfies BootBackfillTask,
+        ]
+      : []),
+    {
+      // Tasks' comments from before their conversations move into them once (ADR 0145).
+      key: "move_issue_comments_v1",
+      oneShot: true,
+      run: async () => {
+        const moved = await moveIssueComments(database.db);
+        if (moved > 0) log.info("task comments moved to conversations", { moved });
+      },
+      onError: (error) => log.warn("task comments move failed", { error: String(error) }),
+    },
+    {
+      // Files agents saved in rooms no person reads go to the person they worked for (ADR 0111).
+      key: "surface_room_files",
+      oneShot: false,
+      run: async () => {
+        const moved = await surfaceRoomFiles(database.db);
+        if (moved > 0) log.info("files moved out of agent rooms", { moved });
+      },
+      onError: (error) => log.warn("files move out of agent rooms failed", { error: String(error) }),
+    },
+    ...(serverLending()
+      ? [
+          {
+            // Where this server lends (ADR 0237), each owner of a computer paired before hears it once.
+            key: "notice_lending_computers",
+            oneShot: false,
+            run: async () => {
+              const told = await noticeLendingComputers(database.db);
+              if (told > 0) log.info("lending computers' owners told", { told });
+            },
+            onError: (error: unknown) => log.warn("lending computers' notice failed", { error: String(error) }),
+          } satisfies BootBackfillTask,
+        ]
+      : []),
+    {
+      // Idempotent: open reviews whose latest version's files were already trashed leave "Para ver".
+      key: "archive_reviews_with_removed_files",
+      oneShot: false,
+      run: async () => {
+        const archived = await archiveReviewsWithRemovedFiles(database.db);
+        if (archived > 0) log.info("reviews archived for removed files", { archived });
+      },
+      onError: (error) => log.warn("reviews archive backfill failed", { error: String(error) }),
+    },
+    {
+      // The audit trail's one-time chaining and twin-loop correction (doug-0152).
+      key: "prepare_audit_trail_v1",
+      oneShot: true,
+      run: async () => {
+        await prepareAuditTrail(database.db, log);
+      },
+      onError: (error) => log.error("audit trail preparation failed", { error }),
+    },
+  ];
   // A worker (`SERVER_ROLE=worker`) runs jobs only: no app, API, sockets or usage report, its health check alone. Its
   // runs reach computers through the process that holds their socket (`machine_rpc`).
   const worker = config.SERVER_ROLE === "worker";
@@ -1275,8 +1336,24 @@ async function boot(
           });
       }, 60_000)
     : null;
-  // Listening first: the audit trail's one-time chaining runs behind it (doug-0152).
-  void prepareAuditTrail(database.db, log).catch((error) => log.error("audit trail preparation failed", { error }));
+  // Listening first: run all boot backfills sequentially behind a non-blocking advisory lock after a short defer so
+  // `/api/health` and first requests never contend with startup table scans.
+  let bootBackfillsInFlight: Promise<unknown> | null = null;
+  const bootBackfillsTimer = setTimeout(() => {
+    if (stopping) return;
+    bootBackfillsInFlight = runBootBackfills({
+      db: database.db,
+      client: database.client,
+      log,
+      shouldStop: () => stopping,
+      tasks: bootBackfillTasks,
+    })
+      .catch((error: unknown) => log.warn("boot backfills failed", { error: String(error) }))
+      .finally(() => {
+        bootBackfillsInFlight = null;
+      });
+  }, 1_000);
+  bootBackfillsTimer.unref?.();
   const operator = worker
     ? null
     : serveOperatorApi({
@@ -1308,41 +1385,78 @@ async function boot(
   });
   meetingPoller.start(1_500);
 
+  const MEETING_MAINT_BASE_MS = 30_000;
+  const MEETING_MAINT_MAX_MS = 300_000;
+  let meetingMaintDelay = MEETING_MAINT_BASE_MS;
+  let meetingMaintScheduledDelay = 0;
   let meetingMaintTimer: ReturnType<typeof setTimeout> | null = null;
   let meetingMaintInFlight: Promise<void> | null = null;
   const scheduleMeetingMaint = (delayMs: number) => {
     if (stopping) return;
+    if (meetingMaintTimer) {
+      clearTimeout(meetingMaintTimer);
+      meetingMaintTimer = null;
+    }
+    meetingMaintScheduledDelay = delayMs;
     meetingMaintTimer = setTimeout(() => {
       meetingMaintTimer = null;
+      meetingMaintScheduledDelay = 0;
       if (stopping) return;
       if (hold.held()) {
         scheduleMeetingMaint(5_000);
         return;
       }
+      let worked = 0;
+      let hasUpcoming = false;
       meetingMaintInFlight = (async () => {
-        await saveMissingTranscripts(engine.meetings).catch((error: unknown) =>
-          log.warn("saving missing transcripts failed", { error: String(error) }),
-        );
+        worked += await saveMissingTranscripts(engine.meetings).catch((error: unknown) => {
+          log.warn("saving missing transcripts failed", { error: String(error) });
+          return 0;
+        });
         if (!stopping && !hold.held()) {
-          await sweepMeetingActions(engine.meetings).catch(() => log.warn("meeting action sweep failed"));
+          worked += await sweepMeetingActions(engine.meetings).catch(() => {
+            log.warn("meeting action sweep failed");
+            return 0;
+          });
         }
         if (!stopping && !hold.held() && adapters.meeting) {
-          await autoJoinDueMeetings(engine.meetingsHub).catch((error: unknown) =>
-            log.warn("meeting auto-join failed", { error: String(error) }),
-          );
+          worked += await autoJoinDueMeetings(engine.meetingsHub, {
+            onUpcoming: () => {
+              hasUpcoming = true;
+            },
+          }).catch((error: unknown) => {
+            log.warn("meeting auto-join failed", { error: String(error) });
+            return 0;
+          });
         }
       })().finally(() => {
         meetingMaintInFlight = null;
-        scheduleMeetingMaint(30_000);
+        if (worked > 0 || hasUpcoming) {
+          meetingMaintDelay = MEETING_MAINT_BASE_MS;
+          scheduleMeetingMaint(MEETING_MAINT_BASE_MS);
+        } else {
+          const nextDelay = meetingMaintDelay;
+          meetingMaintDelay = Math.min(MEETING_MAINT_MAX_MS, meetingMaintDelay * 2);
+          scheduleMeetingMaint(nextDelay);
+        }
       });
     }, delayMs);
     meetingMaintTimer.unref?.();
   };
+  const offMeetingMaintWake = adapters.pubsub.subscribe(MEETING_POLLER_WAKE_TOPIC, () => {
+    if (stopping) return;
+    meetingMaintDelay = MEETING_MAINT_BASE_MS;
+    if (meetingMaintTimer && meetingMaintScheduledDelay > MEETING_MAINT_BASE_MS) {
+      scheduleMeetingMaint(MEETING_MAINT_BASE_MS);
+    }
+  });
   scheduleMeetingMaint(15_000);
 
   const shutdown = async (signal: string) => {
     if (stopping) return;
     stopping = true;
+    clearTimeout(bootBackfillsTimer);
+    offMeetingMaintWake();
     if (meetingMaintTimer) clearTimeout(meetingMaintTimer);
     if (sweepTimer) clearInterval(sweepTimer);
     await publicTunnel?.stop().catch(() => log.warn("could not stop the public address connector"));
@@ -1396,6 +1510,7 @@ async function boot(
       meetingPoller.stopAndDrain(4_000),
       drainActiveMeetingSpeech(4_000),
       ...(meetingMaintInFlight ? [Promise.race([meetingMaintInFlight, Bun.sleep(4_000)])] : []),
+      ...(bootBackfillsInFlight ? [Promise.race([bootBackfillsInFlight, Bun.sleep(2_000)])] : []),
     ]);
     engine.closeMeetingResources();
     // Browser tabs, left open so they saw those runs finish, reconnect to the next instance.
@@ -1469,6 +1584,110 @@ export async function prepareDatabase(database: DatabaseHandle, log: Logger, mig
   if (protectedNow.agents + protectedNow.skills > 0) log.info("house material kept by reference", protectedNow);
   const synced = await syncHouseAgentSkills(database.db);
   if (synced.created + synced.linked + synced.descriptions > 0) log.info("house agent skills synced", synced);
+}
+
+export interface BootBackfillTask {
+  key: string;
+  /** When true, completion is persisted in `drizzle.__boot_backfills` so warm restarts skip the scan. */
+  oneShot: boolean;
+  /** Return `false` to indicate incomplete work (e.g. partial remote cleanup) so the watermark is not recorded yet. */
+  run: () => Promise<boolean> | Promise<void>;
+  onError?: (error: unknown) => void;
+}
+
+export interface BootBackfillsResult {
+  ran: string[];
+  skippedCompleted: string[];
+  skippedStopped: string[];
+  skippedByLock: boolean;
+}
+
+const BOOT_BACKFILLS_LOCK_CLASS = 20261229;
+const BOOT_BACKFILLS_LOCK_KEY = 701;
+
+function rowsOf<T>(result: unknown): T[] {
+  return (Array.isArray(result) ? result : ((result as { rows?: T[] }).rows ?? [])) as T[];
+}
+
+/**
+ * Runs server boot backfills strictly sequentially behind a non-blocking Postgres advisory lock and skips already
+ * completed one-shot historical backfills recorded in `drizzle.__boot_backfills`.
+ */
+export async function runBootBackfills(input: {
+  db: DatabaseHandle["db"];
+  client?: DatabaseHandle["client"];
+  log: Pick<Logger, "warn" | "info">;
+  shouldStop?: () => boolean;
+  tasks: BootBackfillTask[];
+}): Promise<BootBackfillsResult> {
+  const result: BootBackfillsResult = {
+    ran: [],
+    skippedCompleted: [],
+    skippedStopped: [],
+    skippedByLock: false,
+  };
+  if (input.shouldStop?.() || input.tasks.length === 0) return result;
+
+  const executeTasks = async () => {
+    await input.db.execute(sql`create schema if not exists drizzle`);
+    await input.db.execute(sql`
+      create table if not exists drizzle.__boot_backfills (
+        key text primary key,
+        completed_at timestamptz not null default now()
+      )
+    `);
+    const existing = rowsOf<{ key: string }>(await input.db.execute(sql`select key from drizzle.__boot_backfills`));
+    const completed = new Set(existing.map((r) => r.key));
+    for (const task of input.tasks) {
+      if (input.shouldStop?.()) {
+        result.skippedStopped.push(task.key);
+        continue;
+      }
+      if (task.oneShot && completed.has(task.key)) {
+        result.skippedCompleted.push(task.key);
+        continue;
+      }
+      try {
+        const done = await task.run();
+        result.ran.push(task.key);
+        if (task.oneShot && done !== false) {
+          await input.db.execute(
+            sql`insert into drizzle.__boot_backfills (key) values (${task.key}) on conflict (key) do nothing`,
+          );
+          completed.add(task.key);
+        }
+      } catch (error: unknown) {
+        if (task.onError) task.onError(error);
+        else input.log.warn("boot backfill task failed", { key: task.key, error: String(error) });
+      }
+    }
+  };
+
+  if (!input.client) {
+    await executeTasks();
+    return result;
+  }
+
+  const reserved = await input.client.reserve();
+  try {
+    const [lockRow] = await reserved<{ locked: boolean }[]>`
+      select pg_try_advisory_lock(${BOOT_BACKFILLS_LOCK_CLASS}, ${BOOT_BACKFILLS_LOCK_KEY}) as locked
+    `;
+    if (!lockRow?.locked) {
+      result.skippedByLock = true;
+      return result;
+    }
+    try {
+      await executeTasks();
+    } finally {
+      await reserved`select pg_advisory_unlock(${BOOT_BACKFILLS_LOCK_CLASS}, ${BOOT_BACKFILLS_LOCK_KEY})`.catch(
+        () => undefined,
+      );
+    }
+  } finally {
+    reserved.release();
+  }
+  return result;
 }
 
 /**

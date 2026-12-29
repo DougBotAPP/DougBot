@@ -21,6 +21,7 @@ import {
   sessionRowToView,
   speechEnginesForMeeting,
   transcribeSequentially,
+  wakeMeetingPoller,
 } from "./meetings";
 import { insertMessage, messageView } from "./messages";
 import { getMembership } from "./organizations";
@@ -148,6 +149,7 @@ export async function startCapturedMeeting(
     return inserted;
   });
   markOrgResource(input.orgId, "meetings");
+  wakeMeetingPoller(deps.pubsub);
 
   const card = await insertMessage(deps.db, {
     orgId: input.orgId,
