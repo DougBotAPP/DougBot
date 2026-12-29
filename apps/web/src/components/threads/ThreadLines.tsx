@@ -19,7 +19,6 @@ import {
   useContext,
   useLayoutEffect,
   useMemo,
-  useRef,
   useState,
   useSyncExternalStore,
 } from "react";
@@ -247,6 +246,26 @@ type ThreadReplyingStore = {
 
 const ThreadReplyingContext = createContext<ThreadReplyingStore | null>(null);
 
+class ThreadReplyingContainer {
+  current: Map<string, string>;
+  listeners = new Set<() => void>();
+  store: ThreadReplyingStore;
+  constructor(initial: Map<string, string>) {
+    this.current = initial;
+    this.store = {
+      get: (messageId) => this.current.get(messageId) ?? "",
+      subscribe: (listener) => {
+        this.listeners.add(listener);
+        return () => this.listeners.delete(listener);
+      },
+    };
+  }
+  publish(next: Map<string, string>) {
+    this.current = next;
+    for (const listener of this.listeners) listener();
+  }
+}
+
 /**
  * Single channel-wide `useStreams` subscription indexing replying agents per root `messageId` so timeline rows do
  * not each hold an independent stream listener.
@@ -280,35 +299,11 @@ export function ThreadReplyingProvider({ channelId, children }: { channelId: str
     }
     return map;
   }, [replyingSignature]);
-  const storeRef = useRef<{
-    current: Map<string, string>;
-    store: ThreadReplyingStore;
-    listeners: Set<() => void>;
-  } | null>(null);
-  if (!storeRef.current) {
-    const listeners = new Set<() => void>();
-    const container: { current: Map<string, string>; store: ThreadReplyingStore; listeners: Set<() => void> } = {
-      current: nextMap,
-      listeners,
-      store: {
-        get: (messageId) => container.current.get(messageId) ?? "",
-        subscribe: (listener) => {
-          listeners.add(listener);
-          return () => listeners.delete(listener);
-        },
-      },
-    };
-    storeRef.current = container;
-  } else {
-    storeRef.current.current = nextMap;
-  }
+  const [entry] = useState(() => new ThreadReplyingContainer(nextMap));
   useLayoutEffect(() => {
-    const entry = storeRef.current;
-    if (!entry) return;
-    entry.current = nextMap;
-    for (const listener of entry.listeners) listener();
-  }, [nextMap]);
-  return <ThreadReplyingContext.Provider value={storeRef.current.store}>{children}</ThreadReplyingContext.Provider>;
+    entry.publish(nextMap);
+  }, [entry, nextMap]);
+  return <ThreadReplyingContext.Provider value={entry.store}>{children}</ThreadReplyingContext.Provider>;
 }
 
 function ThreadReplyingRow({ messageId, agentIds }: { messageId: string; agentIds: string }) {

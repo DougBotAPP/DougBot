@@ -125,6 +125,33 @@ interface Landing {
   timer: number;
 }
 
+interface RowSnap {
+  top: number;
+  bottom: number;
+}
+
+interface PartSnap {
+  el: HTMLElement;
+  name: string;
+  top: number;
+  bottom: number;
+  rows: RowSnap[];
+}
+
+interface RowsSnapshot {
+  scrollTop: number;
+  parts: PartSnap[];
+}
+
+interface OrderSnapshot {
+  all: HTMLElement[];
+  from: number;
+  boxes: { top: number; bottom: number }[];
+  ownTop: number;
+  ownHeight: number;
+  room: number;
+}
+
 export function attachPartDrag(scroller: HTMLElement, options: () => PartDragOptions): PartDrag {
   const doc = scroller.ownerDocument;
   const win = doc.defaultView as Window & typeof globalThis;
@@ -134,45 +161,148 @@ export function attachPartDrag(scroller: HTMLElement, options: () => PartDragOpt
   let frame = 0;
   const pointer = { x: 0, y: 0 };
 
+  let scrollerBox: { top: number; bottom: number } | null = null;
+  let rowsSnap: RowsSnapshot | null = null;
+  let orderSnap: OrderSnapshot | null = null;
+  let snapDirty = true;
+  let scrollDirty = false;
+  let cachedScrollTop = 0;
+  let observer: MutationObserver | null = null;
+
+  let markedPart: HTMLElement | null = null;
+  let markedDrop: "" | "line" | null = null;
+  let markedLine: string | null = null;
+  let lastRowTransform = "";
+  let lastOrderTop = "";
+  let lastOrderH = "";
+  const lastCarryTransforms = new WeakMap<HTMLElement, string>();
+
   const parts = () => [...scroller.querySelectorAll<HTMLElement>("section[data-part]")];
   const rowsOf = (part: HTMLElement, without: HTMLElement) =>
     [...part.querySelectorAll<HTMLElement>("li[data-row-key]")].filter((el) => el !== without);
 
+  const invalidateSnap = () => {
+    snapDirty = true;
+  };
+  const onScroll = () => {
+    snapDirty = true;
+    scrollDirty = true;
+  };
+  const invalidateAll = () => {
+    snapDirty = true;
+    scrollDirty = true;
+    scrollerBox = null;
+  };
+
+  const resetCache = () => {
+    scrollerBox = null;
+    rowsSnap = null;
+    orderSnap = null;
+    snapDirty = true;
+    scrollDirty = false;
+    lastRowTransform = "";
+    lastOrderTop = "";
+    lastOrderH = "";
+  };
+
   const mark = (part: HTMLElement | null, line: number | null) => {
-    for (const el of parts()) {
-      if (el !== part) {
-        delete el.dataset.drop;
-        el.style.removeProperty("--drop-line");
-      }
+    const nextDrop: "" | "line" | null = part ? (line === null ? "" : "line") : null;
+    const nextLine = part && line !== null ? `${line}px` : null;
+    if (markedPart === part && markedDrop === nextDrop && markedLine === nextLine) return;
+    if (markedPart && markedPart !== part) {
+      delete markedPart.dataset.drop;
+      markedPart.style.removeProperty("--drop-line");
     }
+    markedPart = part;
+    markedDrop = nextDrop;
+    markedLine = nextLine;
     if (!part) return;
-    part.dataset.drop = line === null ? "" : "line";
-    if (line === null) part.style.removeProperty("--drop-line");
-    else part.style.setProperty("--drop-line", `${line}px`);
+    if (part.dataset.drop !== nextDrop) part.dataset.drop = nextDrop ?? "";
+    if (nextLine === null) part.style.removeProperty("--drop-line");
+    else part.style.setProperty("--drop-line", nextLine);
   };
 
   const ordered = () => [...scroller.querySelectorAll<HTMLElement>("section[data-order]")];
 
-  /** Where the held part is: the others make room, and a plate shows where it would land. */
-  const carry = (h: Held) => {
+  const readOrderSnap = (h: Held): OrderSnapshot | null => {
     const all = ordered();
     const from = all.indexOf(h.row);
     const own = all[from];
-    if (!own) {
+    if (!own) return null;
+    const boxes = all.map((el) => ({ top: el.offsetTop, bottom: el.offsetTop + el.offsetHeight }));
+    const ownBox = boxes[from];
+    if (!ownBox) return null;
+    const ownTop = ownBox.top;
+    const ownHeight = ownBox.bottom - ownBox.top;
+    const gap = Math.max(0, (boxes[1]?.top ?? 0) - (boxes[0]?.bottom ?? 0));
+    return { all, from, boxes, ownTop, ownHeight, room: ownHeight + gap };
+  };
+
+  const readRowsSnap = (h: Held): RowsSnapshot => {
+    const all = parts();
+    const scrollTop = scroller.scrollTop;
+    const partSnaps: PartSnap[] = all.map((el) => {
+      const r = el.getBoundingClientRect();
+      const openRows = el.dataset.open !== undefined ? rowsOf(el, h.row) : [];
+      const rowBoxes = openRows.map((row) => {
+        const b = row.getBoundingClientRect();
+        return { top: b.top, bottom: b.bottom };
+      });
+      return { el, name: el.dataset.part ?? "", top: r.top, bottom: r.bottom, rows: rowBoxes };
+    });
+    return { scrollTop, parts: partSnaps };
+  };
+
+  /** Where the held part is: the others make room, and a plate shows where it would land. */
+  const carry = (h: Held) => {
+    // Phase 1: reads (only on drag start or after DOM/scroll/resize invalidation).
+    if (!h.row.isConnected) {
       giveUp();
       return;
     }
-    const boxes = all.map((el) => ({ top: el.offsetTop, bottom: el.offsetTop + el.offsetHeight }));
-    const to = carryAt(boxes, from, pointer.y - h.y + scroller.scrollTop - h.scroll);
-    const gap = Math.max(0, (boxes[1]?.top ?? 0) - (boxes[0]?.bottom ?? 0));
-    const room = own.offsetHeight + gap;
-    all.forEach((el, i) => {
-      const by = i === from ? to.by : i >= to.index && i < from ? room : i <= to.index && i > from ? -room : 0;
-      if (by) el.style.transform = `translate3d(0, ${by}px, 0)`;
-      else el.style.removeProperty("transform");
-    });
-    scroller.style.setProperty("--order-top", `${own.offsetTop + to.land}px`);
-    scroller.style.setProperty("--order-h", `${own.offsetHeight}px`);
+    if (!orderSnap || snapDirty) {
+      orderSnap = readOrderSnap(h);
+      if (scrollDirty) {
+        cachedScrollTop = scroller.scrollTop;
+        scrollDirty = false;
+      }
+      snapDirty = false;
+    }
+    const snap = orderSnap;
+    if (!snap) {
+      giveUp();
+      return;
+    }
+    const to = carryAt(snap.boxes, snap.from, pointer.y - h.y + cachedScrollTop - h.scroll);
+    // Phase 2: dirty-checked writes only.
+    for (let i = 0; i < snap.all.length; i++) {
+      const el = snap.all[i];
+      if (!el) continue;
+      const by =
+        i === snap.from
+          ? to.by
+          : i >= to.index && i < snap.from
+            ? snap.room
+            : i <= to.index && i > snap.from
+              ? -snap.room
+              : 0;
+      const nextTransform = by ? `translate3d(0, ${by}px, 0)` : "";
+      if ((lastCarryTransforms.get(el) ?? "") !== nextTransform) {
+        lastCarryTransforms.set(el, nextTransform);
+        if (nextTransform) el.style.transform = nextTransform;
+        else el.style.removeProperty("transform");
+      }
+    }
+    const nextOrderTop = `${snap.ownTop + to.land}px`;
+    if (lastOrderTop !== nextOrderTop) {
+      lastOrderTop = nextOrderTop;
+      scroller.style.setProperty("--order-top", nextOrderTop);
+    }
+    const nextOrderH = `${snap.ownHeight}px`;
+    if (lastOrderH !== nextOrderH) {
+      lastOrderH = nextOrderH;
+      scroller.style.setProperty("--order-h", nextOrderH);
+    }
     h.index = to.index;
     h.land = to.land;
   };
@@ -181,10 +311,13 @@ export function attachPartDrag(scroller: HTMLElement, options: () => PartDragOpt
   const uncarry = () => {
     for (const el of scroller.querySelectorAll<HTMLElement>("section[data-part]")) {
       el.style.removeProperty("transform");
+      lastCarryTransforms.delete(el);
       delete el.dataset.carried;
     }
     scroller.style.removeProperty("--order-top");
     scroller.style.removeProperty("--order-h");
+    lastOrderTop = "";
+    lastOrderH = "";
     // The rows the page moved with their part come back into it: two frames in which none of them fades in again.
     scroller.dataset.ordering = "landed";
     win.requestAnimationFrame(() =>
@@ -217,6 +350,7 @@ export function attachPartDrag(scroller: HTMLElement, options: () => PartDragOpt
     held = null;
     if (frame) win.cancelAnimationFrame(frame);
     frame = 0;
+    resetCache();
     doc.body.classList.remove("lab-side-dragging");
     unlisten();
     landing = { key: h.key, index: h.index === from ? null : h.index, told: false, timer: 0 };
@@ -241,35 +375,44 @@ export function attachPartDrag(scroller: HTMLElement, options: () => PartDragOpt
       carry(h);
       return;
     }
-    h.row.style.transform = `translate3d(0, ${pointer.y - h.y + scroller.scrollTop - h.scroll}px, 0)`;
-    const all = parts();
-    const i = partAt(
-      all.map((el) => el.getBoundingClientRect()),
-      pointer.y,
-    );
-    const over = all[i] ?? null;
-    const name = over?.dataset.part ?? "";
+    // Phase 1: reads (cached geometry snapshot, refreshed only on drag start / scroll / resize / DOM mutation).
+    if (!rowsSnap || snapDirty || scrollDirty) {
+      if (scrollDirty) {
+        cachedScrollTop = scroller.scrollTop;
+        scrollDirty = false;
+      }
+      rowsSnap = readRowsSnap(h);
+      cachedScrollTop = rowsSnap.scrollTop;
+      snapDirty = false;
+    }
+    const i = partAt(rowsSnap.parts, pointer.y);
+    const overSnap = rowsSnap.parts[i] ?? null;
     const opts = options();
-    if (!over || !name || !opts.accepts(h.key, name)) {
-      h.part = null;
-      h.index = -1;
-      mark(null, null);
-      return;
+    const nextTransform = `translate3d(0, ${pointer.y - h.y + cachedScrollTop - h.scroll}px, 0)`;
+
+    let nextPart: HTMLElement | null = null;
+    let nextIndex = -1;
+    let nextLine: number | null = null;
+    if (overSnap?.name && opts.accepts(h.key, overSnap.name)) {
+      nextPart = overSnap.el;
+      nextIndex = placeAt(overSnap.rows, pointer.y);
+      if (opts.ordered(overSnap.name)) {
+        // The line between two rows (or under the last), from the part's own top.
+        const before = overSnap.rows[nextIndex];
+        const after = overSnap.rows[nextIndex - 1];
+        const y = before ? before.top : after ? after.bottom : overSnap.bottom;
+        nextLine = y - overSnap.top;
+      }
     }
-    const rows = over.dataset.open !== undefined ? rowsOf(over, h.row) : [];
-    const boxes = rows.map((el) => el.getBoundingClientRect());
-    h.part = over;
-    h.index = placeAt(boxes, pointer.y);
-    if (!opts.ordered(name)) {
-      mark(over, null);
-      return;
+
+    // Phase 2: dirty-checked writes only.
+    if (lastRowTransform !== nextTransform) {
+      lastRowTransform = nextTransform;
+      h.row.style.transform = nextTransform;
     }
-    // The line between two rows (or under the last), from the part's own top.
-    const top = over.getBoundingClientRect().top;
-    const before = boxes[h.index];
-    const after = boxes[h.index - 1];
-    const y = before ? before.top : after ? after.bottom : over.getBoundingClientRect().bottom;
-    mark(over, y - top);
+    h.part = nextPart;
+    h.index = nextIndex;
+    mark(nextPart, nextLine);
   };
 
   /** Near the scroller's top or foot the list scrolls under the row, a frame at a time while it is held there. */
@@ -277,17 +420,33 @@ export function attachPartDrag(scroller: HTMLElement, options: () => PartDragOpt
     frame = 0;
     const h = held;
     if (!h) return;
-    const box = scroller.getBoundingClientRect();
-    const step = pointer.y < box.top + EDGE ? -SCROLL_STEP : pointer.y > box.bottom - EDGE ? SCROLL_STEP : 0;
-    const before = scroller.scrollTop;
-    if (step) scroller.scrollTop = before + step;
+    if (!scrollerBox) {
+      const r = scroller.getBoundingClientRect();
+      scrollerBox = { top: r.top, bottom: r.bottom };
+    }
+    const step =
+      pointer.y < scrollerBox.top + EDGE ? -SCROLL_STEP : pointer.y > scrollerBox.bottom - EDGE ? SCROLL_STEP : 0;
+    let scrolled = false;
+    if (step) {
+      const before = scroller.scrollTop;
+      scroller.scrollTop = before + step;
+      const after = scroller.scrollTop;
+      cachedScrollTop = after;
+      scrollDirty = false;
+      if (after !== before) {
+        scrolled = true;
+        snapDirty = true;
+      }
+    }
     follow(h);
-    if (step && scroller.scrollTop !== before) frame = win.requestAnimationFrame(tick);
+    if (scrolled && held === h) frame = win.requestAnimationFrame(tick);
   };
 
   const begin = (p: Press) => {
     press = null;
-    held = { ...p, scroll: scroller.scrollTop, part: null, index: -1, land: 0 };
+    resetCache();
+    cachedScrollTop = scroller.scrollTop;
+    held = { ...p, scroll: cachedScrollTop, part: null, index: -1, land: 0 };
     doc.body.classList.add("lab-side-dragging");
     doc.getSelection?.()?.removeAllRanges();
     if (p.whole) {
@@ -297,6 +456,15 @@ export function attachPartDrag(scroller: HTMLElement, options: () => PartDragOpt
       p.row.dataset.moving = "";
       options().onHold?.(true);
     }
+    if (typeof win.MutationObserver === "function") {
+      observer = new win.MutationObserver(invalidateSnap);
+      observer.observe(scroller, {
+        childList: true,
+        subtree: true,
+        attributes: true,
+        attributeFilter: ["data-part", "data-open", "data-order"],
+      });
+    }
     follow(held);
   };
 
@@ -305,6 +473,7 @@ export function attachPartDrag(scroller: HTMLElement, options: () => PartDragOpt
     held = null;
     if (frame) win.cancelAnimationFrame(frame);
     frame = 0;
+    resetCache();
     if (h?.whole) uncarry();
     else if (h) {
       delete h.row.dataset.moving;
@@ -334,7 +503,6 @@ export function attachPartDrag(scroller: HTMLElement, options: () => PartDragOpt
       return;
     }
     if (!held) return;
-    follow(held);
     if (!frame) frame = win.requestAnimationFrame(tick);
   };
   const onUp = (e: PointerEvent) => {
@@ -347,12 +515,17 @@ export function attachPartDrag(scroller: HTMLElement, options: () => PartDragOpt
     }
     const h = held;
     if (!h) return;
+    if (frame) {
+      win.cancelAnimationFrame(frame);
+      frame = 0;
+    }
     follow(h);
     // Its part went while it was held: nothing to let go.
     if (held !== h) return;
     if (h.whole) {
+      const from = orderSnap?.from ?? ordered().indexOf(h.row);
       swallowClick();
-      land(h, ordered().indexOf(h.row));
+      land(h, from);
       return;
     }
     const part = h.part?.dataset.part;
@@ -389,6 +562,8 @@ export function attachPartDrag(scroller: HTMLElement, options: () => PartDragOpt
     doc.addEventListener("pointercancel", giveUp);
     doc.addEventListener("keydown", onKey, true);
     win.addEventListener("blur", giveUp);
+    win.addEventListener("resize", invalidateAll, { passive: true });
+    scroller.addEventListener("scroll", onScroll, { passive: true });
   }
   function unlisten() {
     doc.removeEventListener("pointermove", onMove);
@@ -396,6 +571,10 @@ export function attachPartDrag(scroller: HTMLElement, options: () => PartDragOpt
     doc.removeEventListener("pointercancel", giveUp);
     doc.removeEventListener("keydown", onKey, true);
     win.removeEventListener("blur", giveUp);
+    win.removeEventListener("resize", invalidateAll);
+    scroller.removeEventListener("scroll", onScroll);
+    observer?.disconnect();
+    observer = null;
   }
 
   const take = (e: PointerEvent, key: string, row: HTMLElement, whole: boolean) => {

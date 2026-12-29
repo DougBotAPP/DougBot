@@ -64,11 +64,40 @@ const MARK: Record<WalletServiceId | "other", IconName> = {
 const TONES = 6;
 const toneOf = (i: number) => `var(--wallet-tone-${(i % TONES) + 1})`;
 
+const INTL_CACHE_MAX = 32;
+const dtfCache = new Map<string, Intl.DateTimeFormat>();
+const nfCache = new Map<string, Intl.NumberFormat>();
+
+function getDateTimeFormat(locale: string, key: string, options: Intl.DateTimeFormatOptions): Intl.DateTimeFormat {
+  const full = `${locale}|${key}`;
+  let fmt = dtfCache.get(full);
+  if (!fmt) {
+    if (dtfCache.size >= INTL_CACHE_MAX) dtfCache.clear();
+    fmt = new Intl.DateTimeFormat(locale, options);
+    dtfCache.set(full, fmt);
+  }
+  return fmt;
+}
+
+function getNumberFormat(locale: string, currency?: "BRL"): Intl.NumberFormat {
+  const full = currency ? `${locale}|${currency}` : locale;
+  let fmt = nfCache.get(full);
+  if (!fmt) {
+    if (nfCache.size >= INTL_CACHE_MAX) nfCache.clear();
+    fmt = currency ? new Intl.NumberFormat(locale, { style: "currency", currency }) : new Intl.NumberFormat(locale);
+    nfCache.set(full, fmt);
+  }
+  return fmt;
+}
+
+const fmtNum = (language: string, n: number) => getNumberFormat(language).format(n);
+const fmtBrl = (language: string, n: number) => getNumberFormat(language, "BRL").format(n);
+
 /** "dezembro" and "1 dez" of the wallet's UTC month, whatever the reader's time zone. */
-const utc = (language: string, options: Intl.DateTimeFormatOptions, iso: string) =>
-  new Intl.DateTimeFormat(language, { ...options, timeZone: "UTC" }).format(new Date(iso));
+const utcMonth = (language: string, iso: string) =>
+  getDateTimeFormat(language, "month-long-utc", { month: "long", timeZone: "UTC" }).format(new Date(iso));
 const sinceDay = (language: string, iso: string) =>
-  new Intl.DateTimeFormat(language, { day: "numeric", month: "short", timeZone: "UTC" })
+  getDateTimeFormat(language, "day-short-utc", { day: "numeric", month: "short", timeZone: "UTC" })
     .formatToParts(new Date(iso))
     .map((p) =>
       p.type === "month" ? p.value.replace(/\.$/, "") : p.type === "literal" ? p.value.replace(/^ de $/, " ") : p.value,
@@ -189,8 +218,8 @@ function BalanceCard({
   const { t, i18n } = useTranslation();
   const { org } = useOrg();
   const lang = i18n.language;
-  const num = (n: number) => n.toLocaleString(lang);
-  const brl = (n: number) => n.toLocaleString(lang, { style: "currency", currency: "BRL" });
+  const num = (n: number) => fmtNum(lang, n);
+  const brl = (n: number) => fmtBrl(lang, n);
   const worth = walletWorthBrl(view);
   const pace = walletPace(view);
   const topup = lastTopup(history);
@@ -280,7 +309,7 @@ function MonthCard({ view }: { view: WalletView }) {
     <Card as="section" className="wallet-card wallet-month" aria-labelledby="wallet-month-title">
       <CardHeader
         id="wallet-month-title"
-        title={t("wallet.month.title", { month: utc(lang, { month: "long" }, view.month.since) })}
+        title={t("wallet.month.title", { month: utcMonth(lang, view.month.since) })}
         action={
           <span className="wallet-card__aside">
             {t("wallet.month.since", { date: sinceDay(lang, view.month.since) })}
@@ -321,9 +350,7 @@ function ServiceRow({ row, tone, editable }: { row: WalletRow; tone: string; edi
   const own = s?.paidBy === "own";
   const platform = s?.paidBy === "platform";
   const price =
-    s && sayablePrice(s.price)
-      ? t(`wallet.price.${s.price.unit}`, { credits: s.price.credits.toLocaleString(lang) })
-      : null;
+    s && sayablePrice(s.price) ? t(`wallet.price.${s.price.unit}`, { credits: fmtNum(lang, s.price.credits) }) : null;
   const line = own
     ? t("wallet.line.own")
     : platform
@@ -341,7 +368,7 @@ function ServiceRow({ row, tone, editable }: { row: WalletRow; tone: string; edi
             price
             ? null
             : t("wallet.count.monthly")
-          : t(`wallet.count.${unit}`, { count: row.calls, formatted: row.calls.toLocaleString(lang) });
+          : t(`wallet.count.${unit}`, { count: row.calls, formatted: fmtNum(lang, row.calls) });
   // Held at what was chosen until the answer comes back (ui-polish rule 29a).
   const checked = set.isPending && set.variables?.service === row.id ? set.variables.on : Boolean(s?.on && !own);
   return (
@@ -358,7 +385,7 @@ function ServiceRow({ row, tone, editable }: { row: WalletRow; tone: string; edi
         <b className="wallet-row__name">{name}</b>
       </span>
       <span className="ac-mediarow__end">
-        <span className="wallet-row__credits">{row.credits.toLocaleString(lang)}</span>
+        <span className="wallet-row__credits">{fmtNum(lang, row.credits)}</span>
         {editable && s && (
           <Switch
             checked={checked}
@@ -382,7 +409,7 @@ function ServiceRow({ row, tone, editable }: { row: WalletRow; tone: string; edi
 function HistoryCard({ history }: { history: WalletHistory }) {
   const { t, i18n } = useTranslation();
   const lang = i18n.language;
-  const brl = (n: number) => n.toLocaleString(lang, { style: "currency", currency: "BRL" });
+  const brl = (n: number) => fmtBrl(lang, n);
   const waiting = history.topups.filter((p) => p.status === "pending");
   const when = (iso: string) => `${formatShortDate(lang, iso)} ${formatTime(lang, iso)}`;
   // A charge by its service's name; one under an id outside the list by its home's (`phone`: the house voice).
@@ -391,8 +418,7 @@ function HistoryCard({ history }: { history: WalletHistory }) {
     const id = isWalletServiceId(row.service) ? row.service : (WALLET_SPEND_HOME[row.service] ?? "other");
     return t(`wallet.services.${id}.name`);
   };
-  const signed = (n: number) =>
-    n > 0 ? `+${n.toLocaleString(lang)}` : n < 0 ? `−${Math.abs(n).toLocaleString(lang)}` : "0";
+  const signed = (n: number) => (n > 0 ? `+${fmtNum(lang, n)}` : n < 0 ? `−${fmtNum(lang, Math.abs(n))}` : "0");
   return (
     <Card as="section" className="wallet-card wallet-history" aria-labelledby="wallet-history-title">
       <CardHeader id="wallet-history-title" title={t("wallet.history.title")} />
@@ -420,7 +446,7 @@ function HistoryCard({ history }: { history: WalletHistory }) {
                   {signed(row.credits)}
                 </span>
                 <span className="wallet-ledger__after">
-                  {t("wallet.history.balance", { balance: row.balanceAfter.toLocaleString(lang) })}
+                  {t("wallet.history.balance", { balance: fmtNum(lang, row.balanceAfter) })}
                 </span>
               </span>
             </li>

@@ -25,8 +25,14 @@ export function graphWidth(width: number, height: number) {
 }
 
 /** Pages linked to `slug` (both directions). */
-export const neighborsOf = (graph: WikiGraph, slug: string) =>
-  new Set(graph.edges.flatMap((e) => (e.from === slug ? [e.to] : e.to === slug ? [e.from] : [])));
+export function neighborsOf(graph: WikiGraph, slug: string) {
+  const out = new Set<string>();
+  for (const e of graph.edges) {
+    if (e.from === slug) out.add(e.to);
+    else if (e.to === slug) out.add(e.from);
+  }
+  return out;
+}
 
 type Filter = "all" | "agent" | "obsidian" | `folder:${string}`;
 
@@ -67,27 +73,63 @@ export function WikiGraphView({ onOpen, mini = false }: { onOpen?: () => void; m
   const [fullW, setFullW] = useState(960);
   useEffect(() => {
     if (mini || !el || typeof ResizeObserver === "undefined") return;
-    const measure = () => setFullW(graphWidth(el.clientWidth, el.clientHeight));
-    measure();
-    const ro = new ResizeObserver(measure);
+    const apply = (width: number, height: number) => {
+      const next = graphWidth(width, height);
+      setFullW((prev) => (prev === next ? prev : next));
+    };
+    if (!Function.prototype.toString.call(ResizeObserver).includes("[native code]")) {
+      apply(el.clientWidth, el.clientHeight);
+    }
+    const ro = new ResizeObserver((entries) => {
+      const entry = entries[entries.length - 1];
+      if (!entry) return;
+      apply(entry.contentRect.width, entry.contentRect.height);
+    });
     ro.observe(el);
     return () => ro.disconnect();
   }, [mini, el]);
   const W = mini ? 520 : fullW;
   const H = mini ? 200 : GRAPH_H;
   const placed = useMemo(() => (filtered ? layoutGraph(filtered, W, H) : []), [filtered, W, H]);
+  const at = useMemo(() => new Map(placed.map((p) => [p.slug, p])), [placed]);
+  const { degree, adjacency } = useMemo(() => {
+    const deg = new Map<string, number>();
+    const adj = new Map<string, Set<string>>();
+    if (!filtered) return { degree: deg, adjacency: adj };
+    for (const e of filtered.edges) {
+      deg.set(e.from, (deg.get(e.from) ?? 0) + 1);
+      deg.set(e.to, (deg.get(e.to) ?? 0) + 1);
+      let s1 = adj.get(e.from);
+      if (!s1) {
+        s1 = new Set();
+        adj.set(e.from, s1);
+      }
+      s1.add(e.to);
+      let s2 = adj.get(e.to);
+      if (!s2) {
+        s2 = new Set();
+        adj.set(e.to, s2);
+      }
+      s2.add(e.from);
+    }
+    return { degree: deg, adjacency: adj };
+  }, [filtered]);
+  const { folders, hasObsidian, hasAgents } = useMemo(() => {
+    if (!data) return { folders: [] as string[], hasObsidian: false, hasAgents: false };
+    const folderSet = new Set<string>();
+    let obsidian = false;
+    let agents = false;
+    for (const n of data.nodes) {
+      const top = n.folder.split("/")[0];
+      if (top) folderSet.add(top);
+      if (!obsidian && isImportedPage(n.sourceType)) obsidian = true;
+      if (!agents && n.agentId) agents = true;
+    }
+    return { folders: [...folderSet].sort(), hasObsidian: obsidian, hasAgents: agents };
+  }, [data]);
   if (graph.isLoading) return mini ? null : <LoadingCards count={2} />;
   if (!data || !filtered) return mini ? null : <ErrorState error={graph.error} onRetry={() => void graph.refetch()} />;
-  const at = new Map(placed.map((p) => [p.slug, p]));
-  const near = hover ? neighborsOf(filtered, hover) : null;
-  const degree = new Map<string, number>();
-  for (const e of filtered.edges) {
-    degree.set(e.from, (degree.get(e.from) ?? 0) + 1);
-    degree.set(e.to, (degree.get(e.to) ?? 0) + 1);
-  }
-  const folders = [...new Set(data.nodes.map((n) => n.folder.split("/")[0] || ""))].filter(Boolean).sort();
-  const hasObsidian = data.nodes.some((n) => isImportedPage(n.sourceType));
-  const hasAgents = data.nodes.some((n) => n.agentId);
+  const near = hover ? (adjacency.get(hover) ?? null) : null;
   const open = (slug: string) => {
     onOpen?.();
     void navigate({ to: "/org/$orgId/wiki/$slug", params: { orgId: org.id, slug } });

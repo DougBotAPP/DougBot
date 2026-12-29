@@ -10,7 +10,7 @@ import type {
   StreamsState,
   TypingState,
 } from "@dougbot/client";
-import { createContext, useContext, useEffect, useRef, useState } from "react";
+import { createContext, useCallback, useContext, useEffect, useState, useSyncExternalStore } from "react";
 import type { StreamsStore } from "./context";
 
 /** An agent I mentioned and my roles don't let me call, per channel: only for me, never stored. */
@@ -240,6 +240,25 @@ function shallowEqual(a: unknown, b: unknown): boolean {
   return ka.length === kb.length && ka.every((k) => Object.hasOwn(b, k) && Object.is(ra[k], rb[k]));
 }
 
+class LiveCell<T> {
+  hasSnap = false;
+  snap!: T;
+  constructor(private subscribeFn: (store: StreamsStore, listener: () => void) => () => void) {}
+  setSubscribe(fn: (store: StreamsStore, listener: () => void) => () => void) {
+    this.subscribeFn = fn;
+  }
+  subscribe(store: StreamsStore, _subKey: string, listener: () => void): () => void {
+    return this.subscribeFn(store, listener);
+  }
+  read(store: StreamsStore, select: (state: LiveState) => T, isEqual: (a: T, b: T) => boolean): T {
+    const next = select(store.get());
+    if (this.hasSnap && (isEqual(this.snap, next) || shallowEqual(this.snap, next))) return this.snap;
+    this.snap = next;
+    this.hasSnap = true;
+    return next;
+  }
+}
+
 function useLiveWithSubscription<T>(
   subscribe: (store: StreamsStore, listener: () => void) => () => void,
   subKey: string,
@@ -247,45 +266,13 @@ function useLiveWithSubscription<T>(
   isEqual: (a: T, b: T) => boolean = Object.is,
 ): T {
   const store = useContext(RealtimeContext)?.streams ?? getQuietStore();
-  const selectRef = useRef(select);
-  selectRef.current = select;
-  const subscribeRef = useRef(subscribe);
-  subscribeRef.current = subscribe;
-  const [value, setValue] = useState(() => select(store.get()));
-  const valueRef = useRef(value);
-  valueRef.current = value;
-  const derived = select(store.get());
-  const changed = !isEqual(value, derived) && !shallowEqual(value, derived);
-  const derivedRef = useRef(derived);
-  const changedRevRef = useRef(0);
-  if (changed) {
-    derivedRef.current = derived;
-    changedRevRef.current += 1;
-  }
-  const changedRev = changedRevRef.current;
-  // biome-ignore lint/correctness/useExhaustiveDependencies: the selector, subscribe fn and isEqual are read through refs
+  const [cell] = useState(() => new LiveCell<T>(subscribe));
   useEffect(() => {
-    const check = () => {
-      const next = selectRef.current(store.get());
-      // As the render's check: a selector that builds a new array of the same items re-renders nothing per delta.
-      if (!isEqual(valueRef.current, next) && !shallowEqual(valueRef.current, next)) {
-        valueRef.current = next;
-        setValue(() => next);
-      }
-    };
-    check();
-    return subscribeRef.current(store, check);
-  }, [store, subKey]);
-  // biome-ignore lint/correctness/useExhaustiveDependencies: derived value is held in derivedRef
-  useEffect(() => {
-    if (!changed) return;
-    const next = derivedRef.current;
-    if (!isEqual(valueRef.current, next) && !shallowEqual(valueRef.current, next)) {
-      valueRef.current = next;
-      setValue(() => next);
-    }
-  }, [changed, changedRev]);
-  return changed ? derived : value;
+    cell.setSubscribe(subscribe);
+  }, [cell, subscribe]);
+  const sub = useCallback((listener: () => void) => cell.subscribe(store, subKey, listener), [cell, store, subKey]);
+  const get = useCallback(() => cell.read(store, select, isEqual), [cell, store, select, isEqual]);
+  return useSyncExternalStore(sub, get, get);
 }
 
 const subAll = (store: StreamsStore, l: () => void) => store.subscribe(l);

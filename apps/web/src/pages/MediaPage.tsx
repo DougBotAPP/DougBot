@@ -57,7 +57,7 @@ import {
   Tip,
 } from "@dougbot/ui";
 import { useLocation, useNavigate, useSearch } from "@tanstack/react-router";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useApi } from "@/api/context";
 import { useArtifactViewer, type ViewerItem } from "@/components/artifacts/artifact-viewer-context";
@@ -72,6 +72,29 @@ import { dragHasFiles, MediaInput, type PendingFile } from "./media/MediaInput";
 import { MediaLibrary } from "./media/MediaLibrary";
 import "./media.css";
 import { ModelMark } from "./media/ModelMark";
+
+const INTL_CACHE_MAX = 32;
+const nfCache = new Map<string, Intl.NumberFormat>();
+
+function fmtNum(locale: string, n: number): string {
+  let fmt = nfCache.get(locale);
+  if (!fmt) {
+    if (nfCache.size >= INTL_CACHE_MAX) nfCache.clear();
+    fmt = new Intl.NumberFormat(locale);
+    nfCache.set(locale, fmt);
+  }
+  return fmt.format(n);
+}
+
+async function runWithFinally(fn: () => Promise<void>, onError: (error: unknown) => void, onFinally: () => void) {
+  try {
+    await fn();
+  } catch (error) {
+    onError(error);
+  } finally {
+    onFinally();
+  }
+}
 
 /**
  * Mídia (ADR doug-0011): generate an image or a video with the workspace's credits, see what people and agents made,
@@ -89,7 +112,7 @@ export function MediaPage() {
     refKind?: "image" | "video";
     make?: MediaMake;
   };
-  const fmt = (n: number) => n.toLocaleString(i18n.language);
+  const fmt = (n: number) => fmtNum(i18n.language, n);
   // A file brought here (the chat's "Usar na Mídia", the viewer's Variar, Editar, Virar vídeo) starts the form afresh
   // with it, and stays the form's after it leaves the address: brought again, even while here, it starts again.
   const edit = useLocation({ select: (l) => l.state.mediaEdit });
@@ -212,6 +235,12 @@ function withPending(files: MediaFileSet, pending: PendingFile[]): MediaFileSet 
   return next;
 }
 
+function modelDurations(d: MediaModel["durations"] | undefined): number[] {
+  if (!d) return [];
+  if (d.fixed?.length) return d.fixed;
+  return Array.from({ length: d.max - d.min + 1 }, (_, i) => d.min + i);
+}
+
 function MediaForm({
   models,
   balance,
@@ -272,12 +301,7 @@ function MediaForm({
   // The Zim Studio's default: 16:9 for a video, square for an image, when the model offers it.
   const preferred = kind === "video" ? "16:9" : "1:1";
   const a = aspect && aspects.includes(aspect) ? aspect : aspects.includes(preferred) ? preferred : aspects[0];
-  const durations = useMemo(() => {
-    const d = model?.durations;
-    if (!d) return [];
-    if (d.fixed?.length) return d.fixed;
-    return Array.from({ length: d.max - d.min + 1 }, (_, i) => d.min + i);
-  }, [model]);
+  const durations = modelDurations(model?.durations);
   const s =
     seconds && durations.includes(Number(seconds)) ? Number(seconds) : (model?.durations?.default ?? durations[0]);
   const withSound = model?.audio === "always" ? true : model?.audio === "none" ? false : audio;
@@ -308,7 +332,7 @@ function MediaForm({
   const price = needsQuote ? (quote.data ?? null) : local;
   const quoting = needsQuote && quote.isFetching;
   const short = price !== null && price > balance;
-  const fmt = (n: number) => n.toLocaleString(i18n.language);
+  const fmt = (n: number) => fmtNum(i18n.language, n);
   const why = pending.length ? "uploading" : (missing ?? (prompt.trim() ? null : "prompt"));
   /** A model's line in the picker: new, what it's best at, its price at its defaults. */
   const modelLine = (m: MediaModel) => {
@@ -324,7 +348,9 @@ function MediaForm({
 
   // What the drop and paste handlers read: the latest choice, files and uploads, set as they change.
   const now = useRef({ model, q, mode, spec, files, pending });
-  now.current = { model, q, mode, spec, files, pending };
+  useLayoutEffect(() => {
+    now.current = { model, q, mode, spec, files, pending };
+  }, [model, q, mode, spec, files, pending]);
 
   /** Keeps only what the new choice takes, so a file the new model refuses never rides along unseen. */
   const choose = (next: MediaModel | undefined, nextQuality: string | undefined, wanted: MediaInputMode) => {
@@ -377,26 +403,28 @@ function MediaForm({
     const job = go();
     // Its own failure is told below: the chain only waits for its turn.
     job.catch(() => {});
-    try {
-      await after.catch(() => {});
-      const ref = await job;
-      if (ref.kind !== kindWanted) {
-        toast.show(t("mediaGen.wrongKind", { name }));
-        return;
-      }
-      place(target, {
-        token: ref.ref,
-        kind: ref.kind,
-        name,
-        url: url(),
-        ...(ref.seconds !== undefined ? { seconds: ref.seconds } : {}),
-      });
-    } catch (error) {
-      toast.show(errorText(t, error, i18n.language));
-    } finally {
-      now.current = { ...now.current, pending: now.current.pending.filter((p) => p.id !== id) };
-      setPending((p) => p.filter((x) => x.id !== id));
-    }
+    await runWithFinally(
+      async () => {
+        await after.catch(() => {});
+        const ref = await job;
+        if (ref.kind !== kindWanted) {
+          toast.show(t("mediaGen.wrongKind", { name }));
+          return;
+        }
+        place(target, {
+          token: ref.ref,
+          kind: ref.kind,
+          name,
+          url: url(),
+          ...(ref.seconds !== undefined ? { seconds: ref.seconds } : {}),
+        });
+      },
+      (error) => toast.show(errorText(t, error, i18n.language)),
+      () => {
+        now.current = { ...now.current, pending: now.current.pending.filter((p) => p.id !== id) };
+        setPending((p) => p.filter((x) => x.id !== id));
+      },
+    );
   };
 
   /**
@@ -457,7 +485,9 @@ function MediaForm({
     });
   };
   const add = useRef(addFiles);
-  add.current = addFiles;
+  useLayoutEffect(() => {
+    add.current = addFiles;
+  });
 
   // Ctrl/Cmd+V with a picture (or a clip, a sound) anywhere on the page puts it where it goes.
   useEffect(() => {
@@ -748,6 +778,7 @@ function MediaGallery({ models }: { models: MediaModel[] }) {
   const [scope, setScope] = useState<"mine" | "all">("mine");
   const [shown, setShown] = useState<GalleryKind>("all");
   const list = useMediaGenerations(org.id, scope === "mine");
+  const modelById = useMemo(() => new Map(models.map((m) => [m.id, m])), [models]);
   const items = (list.data ?? []).filter((g) => shown === "all" || g.kind === shown);
   const days: { label: string; items: MediaGenerationView[] }[] = [];
   for (const g of items) {
@@ -797,7 +828,7 @@ function MediaGallery({ models }: { models: MediaModel[] }) {
               <GroupHeading title={day.label} count={day.items.length} level={3} />
               <ul className="media-grid">
                 {day.items.map((g) => (
-                  <GenerationItem key={g.id} g={g} model={models.find((m) => m.id === g.model)} pictures={pictures} />
+                  <GenerationItem key={g.id} g={g} model={modelById.get(g.model)} pictures={pictures} />
                 ))}
               </ul>
             </section>

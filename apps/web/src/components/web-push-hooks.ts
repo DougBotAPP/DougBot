@@ -6,6 +6,8 @@ import { afterBoot } from "@/lib/after-boot";
 /** Who the server last heard this browser's subscription for, in which language (`useWebPushRefresh`). */
 let refreshedFor: string | null = null;
 
+const loadWebPush = () => import("@/lib/web-push");
+
 function mayOfferWebPush(): boolean {
   return (
     typeof window !== "undefined" &&
@@ -40,7 +42,7 @@ export function useWebPushRefresh(userId: string) {
     let cancelled = false;
     const inTest = Boolean((globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT);
     const stopTimer = schedulePostBootPush(inTest, () => {
-      void import("@/lib/web-push").then(({ canOfferWebPush, readPushEnvironment, refreshWebPush }) => {
+      void loadWebPush().then(({ canOfferWebPush, readPushEnvironment, refreshWebPush }) => {
         if (cancelled || refreshedFor === what || !canOfferWebPush(readPushEnvironment())) return;
         refreshedFor = what;
         void refreshWebPush(api, locale);
@@ -67,22 +69,20 @@ export function useWebPushClear() {
     let stop: (() => void) | undefined;
     const inTest = Boolean((globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT);
     const stopTimer = schedulePostBootPush(inTest, () => {
-      void import("@/lib/web-push").then(
-        ({ canOfferWebPush, readPushEnvironment, setStalePushSweeper, sweepStalePushes }) => {
-          if (cancelled || !canOfferWebPush(readPushEnvironment())) return;
-          const sweep = () => sweepStalePushes(api);
-          setStalePushSweeper(sweep);
-          void sweep();
-          const onVisible = () => {
-            if (document.visibilityState === "visible") void sweep();
-          };
-          document.addEventListener("visibilitychange", onVisible);
-          stop = () => {
-            document.removeEventListener("visibilitychange", onVisible);
-            setStalePushSweeper(null);
-          };
-        },
-      );
+      void loadWebPush().then(({ canOfferWebPush, readPushEnvironment, setStalePushSweeper, sweepStalePushes }) => {
+        if (cancelled || !canOfferWebPush(readPushEnvironment())) return;
+        const sweep = () => sweepStalePushes(api);
+        setStalePushSweeper(sweep);
+        void sweep();
+        const onVisible = () => {
+          if (document.visibilityState === "visible") void sweep();
+        };
+        document.addEventListener("visibilitychange", onVisible);
+        stop = () => {
+          document.removeEventListener("visibilitychange", onVisible);
+          setStalePushSweeper(null);
+        };
+      });
     });
     return () => {
       cancelled = true;

@@ -73,22 +73,36 @@ export function sessionStatusName(t: TFunction, status: string): string {
   return known ? t(`meetings.hub.sessionStatus.${known}`) : status;
 }
 
+const INTL_CACHE_MAX = 32;
+const dtfCache = new Map<string, Intl.DateTimeFormat>();
+
+function getDateTimeFormat(locale: string, key: string, options: Intl.DateTimeFormatOptions): Intl.DateTimeFormat {
+  const full = `${locale}|${key}`;
+  let fmt = dtfCache.get(full);
+  if (!fmt) {
+    if (dtfCache.size >= INTL_CACHE_MAX) dtfCache.clear();
+    fmt = new Intl.DateTimeFormat(locale, options);
+    dtfCache.set(full, fmt);
+  }
+  return fmt;
+}
+
 export function dayLabel(t: TFunction, iso: string, locale: string, now = new Date()): string {
   const d = new Date(iso);
   const startOf = (x: Date) => new Date(x.getFullYear(), x.getMonth(), x.getDate()).getTime();
   const diff = Math.round((startOf(d) - startOf(now)) / 86_400_000);
   if (diff === 0) return t("meetings.hub.today");
   if (diff === 1) return t("meetings.hub.tomorrow");
-  return new Intl.DateTimeFormat(locale, { weekday: "long", day: "numeric", month: "long" }).format(d);
+  return getDateTimeFormat(locale, "dayLabel", { weekday: "long", day: "numeric", month: "long" }).format(d);
 }
 
 export function timeRange(startIso: string, endIso: string, locale: string): string {
-  const f = new Intl.DateTimeFormat(locale, { hour: "2-digit", minute: "2-digit" });
+  const f = getDateTimeFormat(locale, "timeRange", { hour: "2-digit", minute: "2-digit" });
   return `${f.format(new Date(startIso))} – ${f.format(new Date(endIso))}`;
 }
 
 export function dateTime(iso: string, locale: string): string {
-  return new Intl.DateTimeFormat(locale, {
+  return getDateTimeFormat(locale, "dateTime", {
     day: "numeric",
     month: "short",
     hour: "2-digit",
