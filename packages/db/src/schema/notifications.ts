@@ -55,5 +55,11 @@ export const notifications = pgTable(
     index("notifications_group").on(t.orgId, t.groupKey),
     // Snoozed rows coming back (worker).
     index("notifications_snoozed").on(t.snoozedUntil).where(sql`${t.snoozedUntil} is not null and ${t.doneAt} is null`),
+    index("notifications_org_channel_user_idx")
+      .on(t.orgId, sql`(${t.source}->>'channelId')`, t.userId)
+      .where(sql`(${t.source}->>'channelId') is not null`),
+    index("notifications_active_actors_gin_idx")
+      .using("gin", t.actors.op("jsonb_path_ops"))
+      .where(sql`${t.doneAt} is null`),
   ],
 );

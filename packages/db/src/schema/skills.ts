@@ -168,6 +168,9 @@ export const skills = pgTable(
     uniqueIndex("skills_team_slug").on(t.orgId, t.slug).where(sql`${t.ownerUserId} is null`),
     uniqueIndex("skills_personal_slug").on(t.orgId, t.ownerUserId, t.slug).where(sql`${t.ownerUserId} is not null`),
     index().on(t.orgId),
+    index("skills_org_brand_idx")
+      .on(t.orgId)
+      .where(sql`${t.ownerUserId} is null and ${t.deletedAt} is null and (${t.metadata}->>'brand') = 'true'`),
   ],
 );
 
@@ -214,7 +217,7 @@ export const agentSkills = pgTable(
     installedRevision: integer(),
     createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
   },
-  (t) => [unique().on(t.agentId, t.skillId), index().on(t.orgId)],
+  (t) => [unique().on(t.agentId, t.skillId), index().on(t.orgId), index("agent_skills_skill_id_idx").on(t.skillId)],
 );
 
 /**

@@ -122,30 +122,34 @@ export const marketplaceFeedItems = pgTable(
 );
 
 /** The feed's items as this server last read them, verified: what its workspaces see as "DougBot" items. */
-export const marketplaceFeedRemote = pgTable("marketplace_feed_remote", {
-  /** The item's id in the feed. */
-  id: uuid().primaryKey(),
-  kind: text().$type<"bot" | "skill">().notNull(),
-  slug: text().notNull(),
-  name: text().notNull(),
-  summary: text().notNull().default(""),
-  description: text().notNull().default(""),
-  category: text().notNull().default("productivity"),
-  tags: text().array().notNull().default(sql`'{}'::text[]`),
-  locale: text(),
-  authorName: text().notNull().default(""),
-  payload: jsonb().$type<MarketplaceBotPayload | MarketplaceSkillPayload>().notNull(),
-  version: integer().notNull(),
-  releaseHash: text().notNull(),
-  publishedAt: timestamp({ withTimezone: true }).notNull(),
-  fetchedAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
-  /**
-   * Read through its link, not the feed (addendum 2026-12-10): out of the catalog, kept by the feed's reads and read
-   * again on its own (`refreshSharedFeedItems`).
-   */
-  unlisted: boolean().notNull().default(false),
-  shareId: text(),
-});
+export const marketplaceFeedRemote = pgTable(
+  "marketplace_feed_remote",
+  {
+    /** The item's id in the feed. */
+    id: uuid().primaryKey(),
+    kind: text().$type<"bot" | "skill">().notNull(),
+    slug: text().notNull(),
+    name: text().notNull(),
+    summary: text().notNull().default(""),
+    description: text().notNull().default(""),
+    category: text().notNull().default("productivity"),
+    tags: text().array().notNull().default(sql`'{}'::text[]`),
+    locale: text(),
+    authorName: text().notNull().default(""),
+    payload: jsonb().$type<MarketplaceBotPayload | MarketplaceSkillPayload>().notNull(),
+    version: integer().notNull(),
+    releaseHash: text().notNull(),
+    publishedAt: timestamp({ withTimezone: true }).notNull(),
+    fetchedAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+    /**
+     * Read through its link, not the feed (addendum 2026-12-10): out of the catalog, kept by the feed's reads and read
+     * again on its own (`refreshSharedFeedItems`).
+     */
+    unlisted: boolean().notNull().default(false),
+    shareId: text(),
+  },
+  (t) => [index("marketplace_feed_remote_listed_pub_idx").on(t.publishedAt).where(sql`${t.unlisted} = false`)],
+);
 
 /** One row: when this server last read the feed, what it read and when it reads it next (shared by replicas). */
 export const instanceMarketplaceFeed = pgTable(

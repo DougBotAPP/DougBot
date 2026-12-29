@@ -92,7 +92,11 @@ export const agentWorkEvents = pgTable(
     payload: jsonb().$type<Record<string, unknown>>().notNull().default({}),
     createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
   },
-  (t) => [uniqueIndex().on(t.runId, t.seq), index().on(t.orgId, t.agentId, t.createdAt)],
+  (t) => [
+    uniqueIndex().on(t.runId, t.seq),
+    index().on(t.orgId, t.agentId, t.createdAt),
+    index("agent_work_events_agent_id_idx").on(t.agentId),
+  ],
 );
 
 /**

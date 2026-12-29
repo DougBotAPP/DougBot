@@ -225,6 +225,11 @@ export const agentRuns = pgTable(
       .where(
         sql`${t.status} in ('done', 'failed', 'canceled') and (cardinality(${t.pendingMessageIds}) + cardinality(${t.afterMessageIds})) > 0`,
       ),
+    index("agent_runs_waiting_brain_limit_idx")
+      .on(t.orgId)
+      .where(
+        sql`${t.status} = 'waiting_input' and (${t.transcript}->'waitingForBrain'->>'code') in ('plan_limit', 'usage_pause')`,
+      ),
   ],
 );
 
@@ -356,6 +361,12 @@ export const agentRunSteps = pgTable(
     // A workspace's tool calls in a range of dates, for the operator API (only those steps are indexed). Built
     // concurrently: every step of every run is a row here, and a plain build keeps them all waiting until it ends.
     index("agent_run_steps_tool_calls_idx").on(t.orgId, t.createdAt).where(sql`${t.kind} = 'tool_call'`).concurrently(),
+    index("agent_run_steps_org_run_steered_idx")
+      .on(t.orgId, t.runId)
+      .where(sql`${t.kind} = 'context' and (${t.data} ? 'steeredMessageIds')`),
+    index("agent_run_steps_run_reach_idx")
+      .on(t.runId)
+      .where(sql`${t.kind} = 'tool_result' and (${t.data} -> 'data' ? 'reach')`),
   ],
 );
 
@@ -426,6 +437,7 @@ export const usageRecords = pgTable(
     index().on(t.orgId, t.personId, t.createdAt),
     // The operator's work analytics read every workspace's usage in a range of dates.
     index().on(t.createdAt),
+    index("usage_records_credential_id_idx").on(t.credentialId).where(sql`${t.credentialId} is not null`),
   ],
 );
 
@@ -721,6 +733,13 @@ export const approvals = pgTable(
     index().on(t.orgId, t.status, t.createdAt),
     index().on(t.expiresAt).where(sql`${t.status} = 'pending'`),
     index().on(t.routineId, t.runAt).where(sql`${t.runAt} is not null`),
+    index("approvals_approved_run_at_idx")
+      .on(t.runAt)
+      .where(sql`${t.status} = 'approved' and ${t.executedAt} is null and ${t.runAt} is not null`),
+    index("approvals_pending_unreminded_created_idx")
+      .on(t.createdAt)
+      .where(sql`${t.status} = 'pending' and ${t.remindedAt} is null`),
+    index("approvals_org_channel_created_idx").on(t.orgId, t.channelId, t.createdAt),
   ],
 );
 
@@ -845,6 +864,7 @@ export const approvalRules = pgTable(
     unique().on(t.agentId, t.connectionId, t.tool, t.action),
     uniqueIndex("approval_rules_no_connection").on(t.agentId, t.tool, t.action).where(sql`${t.connectionId} is null`),
     index().on(t.connectionId),
+    index("approval_rules_org_action_created_idx").on(t.orgId, t.action, t.createdAt, t.id),
   ],
 );
 
@@ -948,6 +968,8 @@ export const agentScopes = pgTable(
   (t) => [
     foreignKey({ columns: [t.orgId, t.agentId], foreignColumns: [agents.orgId, agents.id] }).onDelete("cascade"),
     unique().on(t.agentId, t.connectionId, t.scope).nullsNotDistinct(),
+    index("agent_scopes_org_scope_idx").on(t.orgId, t.scope),
+    index("agent_scopes_org_conn_idx").on(t.orgId, t.connectionId).where(sql`${t.connectionId} is not null`),
   ],
 );
 
@@ -1330,6 +1352,7 @@ export const machineHolds = pgTable(
     foreignKey({ columns: [t.orgId, t.agentId], foreignColumns: [agents.orgId, agents.id] }).onDelete("cascade"),
     index().on(t.orgId, t.agentId, t.createdAt),
     index().on(t.machineId).where(sql`${t.endedAt} is null`),
+    index("machine_holds_active_until_idx").on(t.until).where(sql`${t.endedAt} is null`),
   ],
 );
 

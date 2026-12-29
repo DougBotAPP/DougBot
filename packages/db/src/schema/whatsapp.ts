@@ -286,6 +286,9 @@ export const whatsappChats = pgTable(
     index("whatsapp_chats_deal_due").on(t.dealDueAt).where(sql`${t.dealDueAt} is not null`),
     index("whatsapp_chats_recent").on(t.accountId, t.lastAt),
     index("whatsapp_chats_crm_contact").on(t.orgId, t.crmContactId),
+    index("whatsapp_chats_account_member_idx")
+      .on(t.accountId, t.memberUserId)
+      .where(sql`${t.memberUserId} is not null`),
   ],
 );
 
@@ -356,6 +359,9 @@ export const whatsappMessages = pgTable(
     index("whatsapp_messages_first_ad").on(t.chatId, t.at, t.id).where(sql`${t.adOrigin} is not null`),
     index("whatsapp_messages_ad_origin").on(t.accountId, t.at.desc()).where(sql`${t.adOrigin} is not null`),
     index("whatsapp_messages_sender_name").on(t.accountId, t.senderJid, t.at.desc()).where(sql`${t.senderName} <> ''`),
+    index("whatsapp_messages_portal_key_idx")
+      .on(t.accountId, sql`(${t.raw}->>'portalKey')`, t.createdAt)
+      .where(sql`${t.fromMe} = true and (${t.raw}->>'portalKey') is not null`),
   ],
 );
 

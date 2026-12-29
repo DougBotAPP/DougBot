@@ -297,6 +297,12 @@ export const messages = pgTable(
     index().on(t.authorAgentId).where(sql`${t.authorAgentId} is not null`),
     // A run's messages (learning from its turn, the tools that look back at what it posted): no channel to bound by.
     index().on(t.agentRunId).where(sql`${t.agentRunId} is not null`),
+    index("messages_org_steered_idx").on(t.orgId, t.channelId, t.createdAt).where(sql`${t.meta} ? 'steeredRunIds'`),
+    index("messages_org_pending_follow_up_idx")
+      .on(t.orgId, t.createdAt)
+      .where(
+        sql`${t.deletedAt} is null and (${t.meta}->'notice'->>'kind') = 'follow_up' and (${t.meta}->'notice'->'refs'->>'state') = 'pending'`,
+      ),
     check(
       "messages_author",
       sql`(${t.authorType} = 'person' and ${t.authorAgentId} is null) or (${t.authorType} = 'agent' and ${t.authorUserId} is null) or (${t.authorType} = 'app' and ${t.authorUserId} is null and ${t.authorAgentId} is null)`,

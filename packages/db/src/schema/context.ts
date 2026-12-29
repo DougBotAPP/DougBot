@@ -205,6 +205,21 @@ export const contextItems = pgTable(
     index().on(t.orgId, t.scopeType, t.scopeId),
     index().on(t.agentId, t.status),
     index().on(t.orgId, t.subjectKey),
+    index("context_items_org_team_wide_created_idx")
+      .on(t.orgId, t.createdAt)
+      .where(
+        sql`${t.status} = 'active' and ${t.supersededBy} is null and ${t.agentId} is null and ${t.createdByKind} = 'person' and ${t.kind} in ('rule', 'preference') and ${t.channelIds} = '{}'`,
+      ),
+    index("context_items_org_agent_person_rules_idx")
+      .on(t.orgId, t.agentId, t.createdAt, t.id)
+      .where(
+        sql`${t.status} = 'active' and ${t.supersededBy} is null and ${t.kind} = 'rule' and ${t.createdByKind} = 'person'`,
+      ),
+    index("context_items_org_howto_idx")
+      .on(t.orgId)
+      .where(
+        sql`${t.status} = 'active' and ${t.kind} = 'note' and 'howto' = any(string_to_array(${t.subjectKey}, ' '))`,
+      ),
   ],
 );
 
@@ -382,6 +397,7 @@ export const messageReactions = pgTable(
     uniqueIndex("message_reactions_user").on(t.messageId, t.userId, t.reaction).where(sql`${t.userId} is not null`),
     uniqueIndex("message_reactions_agent").on(t.messageId, t.agentId, t.reaction).where(sql`${t.agentId} is not null`),
     index().on(t.orgId, t.messageId),
+    index("message_reactions_agent_id_idx").on(t.agentId).where(sql`${t.agentId} is not null`),
     check("message_reactions_one_reactor", sql`(${t.userId} is null) <> (${t.agentId} is null)`),
   ],
 );

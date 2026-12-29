@@ -283,7 +283,12 @@ export const artifacts = pgTable(
     createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
   },
-  (t) => [index().on(t.orgId, t.updatedAt), index().on(t.channelId), uniqueIndex().on(t.conversationChannelId)],
+  (t) => [
+    index().on(t.orgId, t.updatedAt),
+    index().on(t.channelId),
+    uniqueIndex().on(t.conversationChannelId),
+    index("artifacts_org_file_channel_idx").on(t.orgId, t.id).where(sql`${t.conversationChannelId} is not null`),
+  ],
 );
 
 /**
