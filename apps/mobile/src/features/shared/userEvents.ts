@@ -1,4 +1,5 @@
 import {
+  type ApiClient,
   type Approval,
   applyComputerEvent,
   applyDashboardEvent,
@@ -14,6 +15,7 @@ import {
   isNotificationEvent,
   keys,
   type NotificationCount,
+  type RealtimeConnection,
   refreshMission,
   refreshProposals,
   type ThreadFollowEvent,
@@ -21,11 +23,89 @@ import {
   useApi,
 } from "@dougbot/client";
 import { playSound, soundForEvent } from "@dougbot/client/lib/sounds";
-import { useQueryClient } from "@tanstack/react-query";
+import { type QueryClient, useQueryClient } from "@tanstack/react-query";
 import { useEffect } from "react";
 import { feedIsland, island } from "../island/island";
 import { clearPresentedPushes, countsDropped, sweepStalePushes } from "../push/stale";
 import { useConnection, useOrgId } from "./hooks";
+
+export type UserEvent = Parameters<Parameters<RealtimeConnection["onUserEvent"]>[0]>[0];
+
+/**
+ * Applies a single realtime user-topic event to the mobile query cache and side effects (island, sounds, stale push
+ * sweep). Approval updates write directly into the approval caches (`cacheApproval`) and conversation unread updates
+ * go through `applyUnreadEvent` (`channel.activity`) without full-list HTTP invalidation bursts.
+ */
+export function handleUserEvent(qc: QueryClient, api: ApiClient, orgId: string, event: UserEvent) {
+  if ((event.type === "approval.created" || event.type === "approval.decided") && "approval" in event) {
+    cacheApproval(qc, orgId, event.approval as Approval);
+  }
+  if (isNotificationEvent(event)) {
+    const prevCounts =
+      event.type === "notification.counts"
+        ? qc.getQueryData<NotificationCount>(keys.notificationCount(orgId))
+        : undefined;
+    applyNotificationEvent(qc, orgId, event);
+    // The island at the top (ADR 0071 §9): what reaches me while the app is open, and what I settled elsewhere.
+    feedIsland(event);
+    // Clear stale delivered pushes on this phone when items are read/done here or on another device.
+    if (event.type === "notification.removed") {
+      void clearPresentedPushes([event.id]);
+    } else if (event.type === "notification.counts") {
+      if (countsDropped(prevCounts, { unread: event.unread, waiting: event.waiting })) void sweepStalePushes(api);
+    } else if (event.notification.readAt || event.notification.doneAt) {
+      void clearPresentedPushes([event.notification.id]);
+    }
+    if (event.type === "notification.upserted") {
+      // Its sound (ADR 0070); the push covers the app in the background.
+      const sound = soundForEvent(event);
+      if (sound) playSound(sound);
+    }
+  }
+  // Unread marks: a message where you are, and your reads and mutes from any device.
+  applyUnreadEvent(qc, orgId, event);
+  // "Seguir" changed on one of your devices.
+  if (event.type === "thread.follow" && "threadId" in event) {
+    const follow = event as ThreadFollowEvent;
+    qc.setQueryData<ThreadInfo>(keys.threadInfo(orgId, follow.threadId), (t) =>
+      t ? { ...t, following: follow.following } : t,
+    );
+    void qc.invalidateQueries({ queryKey: keys.channels(orgId) });
+  }
+  // Org events about the computers, as on the web: one went offline or came back (and the agents waiting for
+  // it, "Computador desconectado"), paused, renamed, removed, its agents moved; an agent switched computers.
+  applyMachineEvent(qc, orgId, event);
+  applyComputerEvent(qc, orgId, event);
+  // A device, a phone's state or holder, or a request to join changed: the devices list (it names no computer).
+  if (event.type === "devices.changed") void qc.invalidateQueries({ queryKey: keys.devices(orgId) });
+  // A WhatsApp number's message, read or status: scoped to what changed (as on the web).
+  applyWhatsAppEvent(qc, orgId, event);
+  // The workspace's standing (the suspended screen comes and goes), its own computer on its way, the groups of
+  // agents (Agentes' sections), and the lists anyone may have open (Drive, Wiki, calendar, routines, memory).
+  applyWorkspaceEvent(qc, orgId, event);
+  // Dashboards and widgets (ADR 0135): a board changed, a widget updated, failed or was removed.
+  applyDashboardEvent(qc, orgId, event);
+  // Who is in a Drive file now (ADR 0196 §5): the cards showing it ask again.
+  applyLiveEvent(qc, orgId, event);
+  // Org event: someone changed the task board's columns or projects. Deleting a column moves its tasks and
+  // a project's name is on its cards, so the tasks refresh too (both live under the same key).
+  if (event.type === "issue.columns" || event.type === "issue.projects")
+    void qc.invalidateQueries({ queryKey: keys.issues(orgId) });
+  applyIssueEvent(qc, orgId, event);
+  // A change I asked the right hand for was decided by someone else (ADR 0137): "Aplicado por …" on my card.
+  if (event.type === "proposal.created") void refreshProposals(qc, orgId);
+  if (event.type === "proposal.decided") {
+    void refreshProposals(qc, orgId);
+    void qc.invalidateQueries({ queryKey: keys.agents(orgId) });
+  }
+  if (event.type.startsWith("mission.") && "missionId" in event && typeof event.missionId === "string")
+    refreshMission(qc, orgId, event.missionId);
+  if (event.type === "phone.caller_id") {
+    void qc.invalidateQueries({ queryKey: callKeys.callerId(orgId) });
+    void qc.invalidateQueries({ queryKey: callKeys.ready(orgId) });
+    void qc.invalidateQueries({ queryKey: callKeys.myNumber });
+  }
+}
 
 /**
  * Events for the signed-in person, whatever screen is open: requests they
@@ -41,79 +121,7 @@ export function useUserEvents() {
   useEffect(() => {
     if (!connection) return;
     const offUser = connection.onUserEvent((event) => {
-      if ((event.type === "approval.created" || event.type === "approval.decided") && "approval" in event) {
-        cacheApproval(qc, orgId, event.approval as Approval);
-        void qc.invalidateQueries({ queryKey: keys.approvals(orgId) });
-      }
-      if (isNotificationEvent(event)) {
-        const prevCounts =
-          event.type === "notification.counts"
-            ? qc.getQueryData<NotificationCount>(keys.notificationCount(orgId))
-            : undefined;
-        applyNotificationEvent(qc, orgId, event);
-        // The island at the top (ADR 0071 §9): what reaches me while the app is open, and what I settled elsewhere.
-        feedIsland(event);
-        // Clear stale delivered pushes on this phone when items are read/done here or on another device.
-        if (event.type === "notification.removed") {
-          void clearPresentedPushes([event.id]);
-        } else if (event.type === "notification.counts") {
-          if (countsDropped(prevCounts, { unread: event.unread, waiting: event.waiting })) void sweepStalePushes(api);
-        } else if (event.notification.readAt || event.notification.doneAt) {
-          void clearPresentedPushes([event.notification.id]);
-        }
-        // Something new reached you somewhere: the conversation list's unread and last lines. A fetch under way
-        // serves a burst (the undo of "Concluir todas" restores row by row).
-        if (event.type === "notification.upserted") {
-          void qc.invalidateQueries({ queryKey: keys.channels(orgId) }, { cancelRefetch: false });
-          void qc.invalidateQueries({ queryKey: keys.dms(orgId) }, { cancelRefetch: false });
-          // Its sound (ADR 0070); the push covers the app in the background.
-          const sound = soundForEvent(event);
-          if (sound) playSound(sound);
-        }
-      }
-      // Unread marks: a message where you are, and your reads and mutes from any device.
-      applyUnreadEvent(qc, orgId, event);
-      // "Seguir" changed on one of your devices.
-      if (event.type === "thread.follow" && "threadId" in event) {
-        const follow = event as ThreadFollowEvent;
-        qc.setQueryData<ThreadInfo>(keys.threadInfo(orgId, follow.threadId), (t) =>
-          t ? { ...t, following: follow.following } : t,
-        );
-        void qc.invalidateQueries({ queryKey: keys.channels(orgId) });
-      }
-      // Org events about the computers, as on the web: one went offline or came back (and the agents waiting for
-      // it, "Computador desconectado"), paused, renamed, removed, its agents moved; an agent switched computers.
-      applyMachineEvent(qc, orgId, event);
-      applyComputerEvent(qc, orgId, event);
-      // A device, a phone's state or holder, or a request to join changed: the devices list (it names no computer).
-      if (event.type === "devices.changed") void qc.invalidateQueries({ queryKey: keys.devices(orgId) });
-      // A WhatsApp number's message, read or status: scoped to what changed (as on the web).
-      applyWhatsAppEvent(qc, orgId, event);
-      // The workspace's standing (the suspended screen comes and goes), its own computer on its way, the groups of
-      // agents (Agentes' sections), and the lists anyone may have open (Drive, Wiki, calendar, routines, memory).
-      applyWorkspaceEvent(qc, orgId, event);
-      // Dashboards and widgets (ADR 0135): a board changed, a widget updated, failed or was removed.
-      applyDashboardEvent(qc, orgId, event);
-      // Who is in a Drive file now (ADR 0196 §5): the cards showing it ask again.
-      applyLiveEvent(qc, orgId, event);
-      // Org event: someone changed the task board's columns or projects. Deleting a column moves its tasks and
-      // a project's name is on its cards, so the tasks refresh too (both live under the same key).
-      if (event.type === "issue.columns" || event.type === "issue.projects")
-        void qc.invalidateQueries({ queryKey: keys.issues(orgId) });
-      applyIssueEvent(qc, orgId, event);
-      // A change I asked the right hand for was decided by someone else (ADR 0137): "Aplicado por …" on my card.
-      if (event.type === "proposal.created") void refreshProposals(qc, orgId);
-      if (event.type === "proposal.decided") {
-        void refreshProposals(qc, orgId);
-        void qc.invalidateQueries({ queryKey: keys.agents(orgId) });
-      }
-      if (event.type.startsWith("mission.") && "missionId" in event && typeof event.missionId === "string")
-        refreshMission(qc, orgId, event.missionId);
-      if (event.type === "phone.caller_id") {
-        void qc.invalidateQueries({ queryKey: callKeys.callerId(orgId) });
-        void qc.invalidateQueries({ queryKey: callKeys.ready(orgId) });
-        void qc.invalidateQueries({ queryKey: callKeys.myNumber });
-      }
+      handleUserEvent(qc, api, orgId, event);
     });
     // Missed while offline: the inbox, its badge and the requests catch up.
     const offReconnect = connection.onReconnect(() => {

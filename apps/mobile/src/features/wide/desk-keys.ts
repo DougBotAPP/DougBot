@@ -4,7 +4,7 @@ import { useTranslation } from "react-i18next";
 import { Platform } from "react-native";
 import { touched } from "@/ui/last-touch";
 import { router } from "@/ui/navigation";
-import { useTabPlaces } from "../shell/useTabPlaces";
+import { useTabPlaceMeta } from "../shell/useTabPlaces";
 import { setListHidden } from "./list-hidden";
 import { useGoToPlace } from "./useGoToPlace";
 
@@ -22,7 +22,7 @@ const module =
  */
 export function useDeskKeys(on: boolean, listFits: boolean, listHidden: boolean) {
   const { t } = useTranslation();
-  const places = useTabPlaces();
+  const places = useTabPlaceMeta();
   const go = useGoToPlace(false);
   const act = useRef<(id: string) => void>(() => {});
   useEffect(() => {

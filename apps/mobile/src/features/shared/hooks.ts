@@ -1,8 +1,11 @@
 import {
   type Agent,
   type Edition,
+  keys,
   type Member,
+  onQueryEvent,
   type RealtimeConnection,
+  unlessBooting,
   useAllAgents,
   useAuthConfig,
   useComputerSetup,
@@ -16,9 +19,10 @@ import { formerById } from "@dougbot/client/lib/directory";
 import { errorText } from "@dougbot/client/lib/errors";
 import { clockHour } from "@dougbot/client/lib/format";
 import { namesComputers } from "@dougbot/client/lib/machines";
+import { hashKey, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { useTranslation } from "react-i18next";
-import { AppState } from "react-native";
+import { AppState, type AppStateStatus } from "react-native";
 import { useOrg } from "@/providers/org";
 import { useRealtime } from "@/providers/realtime";
 import { haptics, rememberAgentLooks, useTheme, useToast } from "@/ui";
@@ -29,17 +33,63 @@ export function useOrgId(): string {
   return useOrg().orgId;
 }
 
+/** Safety ceiling before secondary queries release if `GET …/boot` takes unusually long or fails silently. */
+const BOOT_SETTLE_FALLBACK_MS = 2_000;
+
+/**
+ * Whether the workspace's single `GET …/boot` request has settled for `orgId`. Secondary T=0 queries gate on this so
+ * cold start prioritizes the boot payload while still rendering snapshot-hydrated cache data immediately at Frame 0.
+ * Releases immediately once `keys.boot(orgId)` lands, on boot fallback/error, or when no boot request is in flight.
+ */
+export function useBootSettled(orgId: string): boolean {
+  const qc = useQueryClient();
+  const cache = qc.getQueryCache();
+  const bootHash = useMemo(() => (orgId ? hashKey(keys.boot(orgId)) : ""), [orgId]);
+  const readBooted = useCallback(() => Boolean(orgId && qc.getQueryData(keys.boot(orgId)) !== undefined), [qc, orgId]);
+  const subscribeBoot = useCallback(
+    (notify: () => void) => (bootHash ? onQueryEvent(cache, bootHash, ["added", "updated"], notify) : () => {}),
+    [cache, bootHash],
+  );
+  const bootLanded = useSyncExternalStore(subscribeBoot, readBooted, readBooted);
+  const [fallbackOrg, setFallbackOrg] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!orgId || bootLanded) return;
+    if (unlessBooting({ queryKey: keys.boot(orgId) })) {
+      setFallbackOrg(orgId);
+      return;
+    }
+    const channelsHash = hashKey(keys.channels(orgId));
+    const stopChannels = onQueryEvent(cache, channelsHash, ["updated"], () => {
+      queueMicrotask(() => {
+        if (unlessBooting({ queryKey: keys.boot(orgId) })) setFallbackOrg(orgId);
+      });
+    });
+    const timer = setTimeout(() => setFallbackOrg(orgId), BOOT_SETTLE_FALLBACK_MS);
+    return () => {
+      stopChannels();
+      clearTimeout(timer);
+    };
+  }, [cache, orgId, bootLanded]);
+
+  return Boolean(orgId) && (bootLanded || fallbackOrg === orgId);
+}
+
 /**
  * Which words the computers get here: the Cloud's or self-host's (`computerEdition`). The server's
  * `workspaceComputer` until the workspace's setup answers, so it is known from boot; null while neither has said.
  */
 export function useEdition(): Edition | null {
-  return computerEdition(useComputerSetup(useOrgId()).data, useAuthConfig().data?.workspaceComputer);
+  const orgId = useOrgId();
+  const booted = useBootSettled(orgId);
+  return computerEdition(useComputerSetup(orgId, booted).data, useAuthConfig().data?.workspaceComputer);
 }
 
 /** Whether lines about where things run name the computer here (`namesComputers`); false while the list loads. */
 export function useNamesComputers(): boolean {
-  return namesComputers(useMachines(useOrgId()).data);
+  const orgId = useOrgId();
+  const booted = useBootSettled(orgId);
+  return namesComputers(useMachines(orgId, booted).data);
 }
 
 /** The signed-in person's id (null while it loads). */
@@ -323,23 +373,50 @@ export function createClockHub(deps: ClockHubDeps) {
   };
 }
 
+/**
+ * Maps React Native `AppState` changes to foreground/background transitions while ignoring transient iOS `"inactive"`
+ * overlays (Control Center, Face ID, Notification Center, alerts, share sheets).
+ */
+export function createAppStateActiveBridge(
+  initialState: AppStateStatus | string | null | undefined,
+  listener: (active: boolean) => void,
+): (state: AppStateStatus) => void {
+  let inBackground = initialState === "background";
+  return (state) => {
+    if (state === "background") {
+      if (inBackground) return;
+      inBackground = true;
+      listener(false);
+    } else if (state === "active" && inBackground) {
+      inBackground = false;
+      listener(true);
+    }
+  };
+}
+
 const clockHub = createClockHub({
   now: () => Date.now(),
   setInterval: (fn, ms) => setInterval(fn, ms),
   clearInterval: (timer) => clearInterval(timer as ReturnType<typeof setInterval>),
-  active: () => AppState.currentState === "active",
+  active: () => AppState.currentState !== "background",
   watchActive: (listener) => {
-    AppState.addEventListener("change", (state) => listener(state === "active"));
+    AppState.addEventListener("change", createAppStateActiveBridge(AppState.currentState, listener));
   },
 });
+
+const noopUnsubscribe = () => {};
 
 /**
  * The current time, refreshed every `ms` (fuses, "expira em", clocks), from the app's shared clock (`createClockHub`).
  * A new `ms` reads that pace's time in the render that asks for it, never older than the pace (`pacedClock`).
+ * Passing `enabled = false` skips subscribing to the shared clock so idle components never re-render on timer ticks.
  */
-export function useNow(ms = 30_000): number {
-  const subscribe = useCallback((listener: () => void) => clockHub.subscribe(ms, listener), [ms]);
-  const read = useCallback(() => clockHub.read(ms), [ms]);
+export function useNow(ms = 30_000, enabled = true): number {
+  const subscribe = useCallback(
+    (listener: () => void) => (enabled ? clockHub.subscribe(ms, listener) : noopUnsubscribe),
+    [ms, enabled],
+  );
+  const read = useCallback(() => (enabled ? clockHub.read(ms) : 0), [ms, enabled]);
   return useSyncExternalStore(subscribe, read, read);
 }
 

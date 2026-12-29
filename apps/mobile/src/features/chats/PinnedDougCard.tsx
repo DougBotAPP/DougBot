@@ -1,9 +1,11 @@
-import { usePrefetchMessages } from "@dougbot/client";
+import { type Channel, useChannels, usePrefetchMessages } from "@dougbot/client";
+import { WORK_TICK_MS, workLine } from "@dougbot/client/lib/agent-work";
 import { formatInt } from "@dougbot/client/lib/format";
 import { previewBody } from "@dougbot/client/lib/message-body";
-import { memo } from "react";
+import { memo, useMemo } from "react";
 import { useTranslation } from "react-i18next";
-import { Text as RNText, StyleSheet, View } from "react-native";
+import { Text as RNText, StyleSheet, useWindowDimensions, View } from "react-native";
+import { useLivePaused } from "@/agent/live";
 import { DB_FONTES } from "@/brand/tokens";
 import { useOrg } from "@/providers/org";
 import {
@@ -14,18 +16,21 @@ import {
   PixelOrbit,
   PressScale,
   SCREEN_X,
+  useConvoPreview,
   usePlateEdge,
   useTheme,
 } from "@/ui";
 import { glassInk } from "@/ui/glass-look";
 import { router } from "@/ui/navigation";
 import { useSimpleMode } from "@/ui/simple-mode";
+import { useTextScale } from "@/ui/text-scale";
+import { useReducedMotion } from "@/ui/theme";
 import { workTitle } from "../agents/work";
 import { chatHref } from "../links/logic";
 import { AgentFace } from "../shared/Face";
-import { useColors, useDirectory, useWhen } from "../shared/hooks";
+import { useColors, useDirectory, useNow, useWhen } from "../shared/hooks";
 import { agentLook, displayCase } from "../shared/logic";
-import { useAgentWorkLine, usePresenceOf } from "../status/hooks";
+import { usePresenceOf } from "../status/hooks";
 import { useOnPage } from "../wide/useWhere";
 import { agentDmWorkDisplay, type ConversationRow, opensAt } from "./logic";
 import type { AgentRowState } from "./now";
@@ -36,10 +41,15 @@ import {
   pinnedDougSurface,
   pinnedDougWords,
 } from "./pinned-doug";
+import { type ChatsRowEnv, useChatsRowEnv } from "./row-env";
+
+const NO_CHANNELS: Channel[] = [];
 
 export interface PinnedDougCardProps {
   row: Extract<ConversationRow, { kind: "dm" }>;
   agent?: AgentRowState;
+  /** Whether the host screen is focused so the avatar may animate when Doug is working or waiting. */
+  live?: boolean;
   onStart?: (agentId: string) => void;
   onHold?: (row: ConversationRow) => void;
   holdLabel?: string;
@@ -47,29 +57,87 @@ export interface PinnedDougCardProps {
 
 /**
  * Compact green-tinted Liquid Glass card pinning the right-hand agent (Doug) as the #1 conversation at the top of
- * Conversas. Shows Doug's live avatar, "Braço direito" pin tag, 1-line live status or latest preview, short time,
- * and lime unread pill.
+ * Conversas. Shows Doug's avatar, "Braço direito" pin tag, 1-line live status or latest preview, short time,
+ * and lime unread pill. Reuses `ChatsRowEnv` when mounted inside `ChatsScreen` to avoid redundant hook subscriptions.
  */
-export const PinnedDougCard = memo(function PinnedDougCard({
-  row,
-  agent,
-  onStart,
-  onHold,
-  holdLabel,
-}: PinnedDougCardProps) {
+export const PinnedDougCard = memo(function PinnedDougCard(props: PinnedDougCardProps) {
+  const env = useChatsRowEnv();
+  return env ? <PinnedDougCardCore {...props} env={env} /> : <PinnedDougCardStandalone {...props} />;
+});
+
+function PinnedDougCardStandalone(props: PinnedDougCardProps) {
   const { t, i18n } = useTranslation();
   const { scheme } = useTheme();
-  const c = useColors();
-  const simple = useSimpleMode();
-  const ink = simple ? { ...glassInk(scheme), green: c.greenText } : glassInk(scheme);
-  const surface = pinnedDougSurface(scheme);
-  const w = pinnedDougWords(i18n.language);
-  const edge = usePlateEdge();
+  const colors = useColors();
   const dir = useDirectory();
   const when = useWhen();
   const { org } = useOrg();
+  const orgId = org?.id ?? "";
   const presenceOf = usePresenceOf();
-  const prefetch = usePrefetchMessages(org?.id ?? "");
+  const channels = useChannels(orgId).data ?? NO_CHANNELS;
+  const channelById = useMemo(() => new Map(channels.map((ch) => [ch.id, ch])), [channels]);
+  const now = useNow(WORK_TICK_MS);
+  const prefetch = usePrefetchMessages(orgId);
+  const preview = useConvoPreview();
+  const { fontScale } = useWindowDimensions();
+  const appScale = useTextScale();
+  const reduced = useReducedMotion();
+  const env = useMemo<ChatsRowEnv>(
+    () => ({
+      org,
+      dir,
+      presenceOf,
+      when,
+      channelById,
+      now,
+      aiLimits: [],
+      prefetch,
+      t,
+      language: i18n.language,
+      colors,
+      scheme,
+      preview,
+      fontScale,
+      appScale,
+      reduced,
+    }),
+    [
+      org,
+      dir,
+      presenceOf,
+      when,
+      channelById,
+      now,
+      prefetch,
+      t,
+      i18n.language,
+      colors,
+      scheme,
+      preview,
+      fontScale,
+      appScale,
+      reduced,
+    ],
+  );
+  return <PinnedDougCardCore {...props} env={env} />;
+}
+
+const PinnedDougCardCore = memo(function PinnedDougCardCore({
+  row,
+  agent,
+  live = true,
+  onStart,
+  onHold,
+  holdLabel,
+  env,
+}: PinnedDougCardProps & { env: ChatsRowEnv }) {
+  const { t, language, scheme, colors: c, dir, when, org, presenceOf, channelById, now, prefetch, reduced } = env;
+  const simple = useSimpleMode();
+  const paused = useLivePaused();
+  const ink = simple ? { ...glassInk(scheme), green: c.greenText } : glassInk(scheme);
+  const surface = pinnedDougSurface(scheme);
+  const w = pinnedDougWords(language);
+  const edge = usePlateEdge();
 
   const agentShown = presenceOf.agent(row.with.id);
   const away = agent?.kind === "computer";
@@ -80,11 +148,25 @@ export const PinnedDougCard = memo(function PinnedDougCard({
     work: agentShown?.work,
     statusKind: agentShown?.status?.status?.kind,
   });
-  const work = useAgentWorkLine(dmDisplay.showWorkLine ? row.with.id : null);
+  const work = dmDisplay.showWorkLine
+    ? workLine(
+        t,
+        language,
+        agentShown?.work ?? null,
+        {
+          agentName: (id) => dir.agentById.get(id)?.name,
+          channelName: (id) => channelById.get(id)?.name,
+          here: null,
+        },
+        now,
+      )
+    : null;
   const working = dmDisplay.faceWorking;
   const subtitleWorking = dmDisplay.subtitleWorking;
   const showAgentLine = dmDisplay.showAgentLine;
   const waitingOnMe = agent?.kind === "waiting" || work?.tone === "you";
+  // Only retain the shared live animation clock when focused and Doug is actively working or asking.
+  const liveFace = Boolean(live && !paused && !reduced && (working || waitingOnMe));
 
   let subtitleText = w.quietFallback;
   let subtitleTone: "working" | "waiting" | "muted" = "muted";
@@ -122,11 +204,7 @@ export const PinnedDougCard = memo(function PinnedDougCard({
   const orbitColor = agentLook(dir.agentById.get(row.with.id)).color;
   const timeText = row.at ? when.short(row.at) : null;
   const unreadLabel =
-    row.unread > 0
-      ? row.unread > 99
-        ? `${formatInt(i18n.language, 99)}+`
-        : formatInt(i18n.language, row.unread)
-      : null;
+    row.unread > 0 ? (row.unread > 99 ? `${formatInt(language, 99)}+` : formatInt(language, row.unread)) : null;
 
   const open = () => {
     if (row.channelId) router.push(chatHref(opensAt(row)));
@@ -189,7 +267,7 @@ export const PinnedDougCard = memo(function PinnedDougCard({
             framed={false}
             mode={away ? "sleep" : working ? "run" : "idle"}
             {...(waitingOnMe ? { estado: "pedindo" as const } : {})}
-            live
+            live={liveFace}
           />
           <View style={styles.middle}>
             <View style={styles.topLine}>

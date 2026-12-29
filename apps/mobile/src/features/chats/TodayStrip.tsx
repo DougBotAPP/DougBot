@@ -1,4 +1,3 @@
-import { usePortalOverview } from "@dougbot/client";
 import { useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Text as RNText, ScrollView, StyleSheet, View } from "react-native";
@@ -20,8 +19,6 @@ import { AddWidgetSheet } from "../home/AddWidgetSheet";
 import { useHomeWidgets } from "../home/useHomeWidgets";
 import { MiniWidgets, useAvailableWidgets, WidgetBody, widgetHref } from "../home/WidgetBodies";
 import { widgetsShown } from "../home/widgets";
-import { usePortalOn } from "../portal/hooks";
-import { useOrgId } from "../shared/hooks";
 import { useWorkingNow } from "../shared/queries";
 import { useWhatsAppShown } from "../whatsapp/logic";
 import { StoppedRow, useStoppedParts } from "./StoppedLine";
@@ -55,10 +52,10 @@ export function TodayStrip() {
   const shown = useMemo(() => widgetsShown(widgets, available, defaults), [widgets, available, defaults]);
   // What a choice starts from: the row as it shows while the person never chose, else their own list.
   const base = defaults ? shown : widgets;
-  const portalClients = usePortalOverview(useOrgId(), usePortalOn()).data?.clients ?? [];
   const stopped = useStoppedParts();
   const decisions = useDecisions();
-  const changes = useClientChanges();
+  const changes = useClientChanges(open);
+  const portalClients = changes.clients;
   const work = useWorkingNow();
   const summary = todaySummary({
     shown,

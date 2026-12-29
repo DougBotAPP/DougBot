@@ -119,8 +119,16 @@ export function PushProvider({ children }: { children: ReactNode }) {
       was = now;
     };
     void check();
+    // Only re-check permission and sweep stale pushes when returning from background (e.g. after visiting Settings);
+    // transient iOS "inactive" states (Face ID, Control Center, alerts) cannot change notification permission.
+    let inBackground = AppState.currentState === "background";
     const sub = AppState.addEventListener("change", (state) => {
-      if (state === "active") void check();
+      if (state === "background") {
+        inBackground = true;
+      } else if (state === "active" && inBackground) {
+        inBackground = false;
+        void check();
+      }
     });
     return () => {
       alive = false;

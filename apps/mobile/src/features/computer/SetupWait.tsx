@@ -20,13 +20,15 @@ import { ComputerIcon, ComputerPortrait } from "@/computer/ComputerPortrait";
 import { useOrg, useOrgMaybe } from "@/providers/org";
 import { Button, type IconName, InfoHint, LineIcon, SheetScreen, Text } from "@/ui";
 import { router } from "@/ui/navigation";
-import { useColors, useOrgId } from "../shared/hooks";
+import { useBootSettled, useColors, useOrgId } from "../shared/hooks";
 import { useSurface } from "../shared/parts";
 import { setupNoticeLine } from "./logic";
 
 /** This workspace's computer on its way, or null where people connect their own (`pair`). */
 export function useSetupView(): SetupView | null {
-  const q = useComputerSetup(useOrgId());
+  const orgId = useOrgId();
+  const booted = useBootSettled(orgId);
+  const q = useComputerSetup(orgId, booted);
   return setupView(q.data, q.dataUpdatedAt);
 }
 

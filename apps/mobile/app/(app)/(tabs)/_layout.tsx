@@ -1,4 +1,5 @@
 import { NativeTabs } from "expo-router/native-tabs";
+import { useMemo } from "react";
 import { useTranslation } from "react-i18next";
 import { Platform, useWindowDimensions } from "react-native";
 import {
@@ -39,15 +40,27 @@ import { tabGlyphFamily } from "@/ui/tabIcons";
  * (`PortalSoon`), with no badge.
  * Web uses `_layout.web.tsx` (sharing `useTabPlaces`) so the native iOS/Android bar stays completely unchanged.
  */
+const TAB_SF: Record<SFSymbolName, { default: SFSymbolName; selected: SFSymbolName }> = Object.fromEntries(
+  PLACES.map((p) => [p.sf, { default: p.sf, selected: `${p.sf}.fill` as SFSymbolName }]),
+) as Record<SFSymbolName, { default: SFSymbolName; selected: SFSymbolName }>;
+
+const TAB_SCREEN_LISTENERS = {
+  tabPress: () => {
+    haptics.selection();
+    recordAction("Tabs", "select");
+  },
+};
+
 export default function TabsLayout() {
   const { t } = useTranslation();
   const { scheme, colors } = useTheme();
   const tabs = useTabPlaces();
   // A place the workspace turned off (Gestão) leaves the bar and stays reachable by address, as the old tabs do.
-  const hiddenRoutes = [
-    ...HIDDEN_TAB_ROUTES,
-    ...PLACES.map((p) => p.route).filter((route) => !tabs.some((tab) => tab.route === route)),
-  ];
+  const routeKey = tabs.map((tab) => tab.route).join(",");
+  const hiddenRoutes = useMemo(() => {
+    const visible = new Set(routeKey ? routeKey.split(",") : []);
+    return [...HIDDEN_TAB_ROUTES, ...PLACES.map((p) => p.route).filter((route) => !visible.has(route))];
+  }, [routeKey]);
   const withSearch = searchTabShown(liquidHere, tabs.length);
   const moreLabel = t("shell.more");
   const barLabels = tabs.map((tab) => (withSearch ? iosCompactTabLabel(tab.place, tab.label, moreLabel) : tab.label));
@@ -57,16 +70,25 @@ export default function TabsLayout() {
   const { width, fontScale } = useWindowDimensions();
   const androidSize = Platform.OS === "android" ? tabLabelSize(barLabels, width, fontScale) : undefined;
   const iosSize = liquidHere ? iosTabLabelSize(barLabels, width, withSearch) : undefined;
-  const sized =
-    androidSize !== undefined
-      ? { fontSize: androidSize }
-      : iosSize !== undefined
-        ? { fontSize: iosSize, fontWeight: "500" as const }
-        : null;
+  const sized = useMemo(
+    () =>
+      androidSize !== undefined
+        ? { fontSize: androidSize }
+        : iosSize !== undefined
+          ? { fontSize: iosSize, fontWeight: "500" as const }
+          : null,
+    [androidSize, iosSize],
+  );
   const simple = useSimpleMode();
   const form = useForm();
   const lime = colors.accent ?? (simple ? colors.ink : TAB_LIME[scheme]);
   const stage = simple ? colors.bg : stageLook(scheme).base;
+  const iconColor = useMemo(() => ({ default: colors.faint, selected: lime }), [colors.faint, lime]);
+  const labelStyle = useMemo(
+    () => ({ default: { color: colors.faint, ...sized }, selected: { color: colors.ink, ...sized } }),
+    [colors.faint, colors.ink, sized],
+  );
+  const contentStyle = useMemo(() => ({ backgroundColor: stage }), [stage]);
   const { backgroundColor, indicatorColor } = nativeTabBarChrome(
     Platform.OS,
     liquidHere,
@@ -78,8 +100,8 @@ export default function TabsLayout() {
       // A big screen has the places in its rail, or at the foot of its left page (features/wide).
       hidden={form !== "phone"}
       tintColor={lime}
-      iconColor={{ default: colors.faint, selected: lime }}
-      labelStyle={{ default: { color: colors.faint, ...sized }, selected: { color: colors.ink, ...sized } }}
+      iconColor={iconColor}
+      labelStyle={labelStyle}
       // iOS 26 draws its own glass; Android and older iOS take the stage's color.
       backgroundColor={simple ? stage : backgroundColor}
       blurEffect={simple ? "none" : undefined}
@@ -92,12 +114,7 @@ export default function TabsLayout() {
       // iOS 26: reading down a list, the bar folds to the current tab and comes back on the way up (the system's own).
       minimizeBehavior={simple ? "never" : "onScrollDown"}
       // The system's tab bars give no haptic on a tab change; the app's did, and keeps it.
-      screenListeners={{
-        tabPress: () => {
-          haptics.selection();
-          recordAction("Tabs", "select");
-        },
-      }}
+      screenListeners={TAB_SCREEN_LISTENERS}
     >
       {tabs.map((tab, i) => {
         const barLabel = barLabels[i] ?? tab.label;
@@ -108,11 +125,11 @@ export default function TabsLayout() {
             name={tab.route}
             // The tab roots lay out their own top and end (`TabScreen`); iOS gives them the bar's room as a safe area.
             disableAutomaticContentInsets
-            contentStyle={{ backgroundColor: stage }}
+            contentStyle={contentStyle}
             {...(a11y ? { accessibilityLabel: a11y } : {})}
           >
             <NativeTabs.Trigger.Icon
-              sf={{ default: tab.sf, selected: `${tab.sf}.fill` as SFSymbolName }}
+              sf={TAB_SF[tab.sf]}
               src={{
                 default: <NativeTabs.Trigger.VectorIcon family={tabGlyphFamily} name={tabGlyphKey(tab.glyph, false)} />,
                 selected: <NativeTabs.Trigger.VectorIcon family={tabGlyphFamily} name={tabGlyphKey(tab.glyph, true)} />,
@@ -133,26 +150,15 @@ export default function TabsLayout() {
           name={SEARCH_TAB_ROUTE}
           role="search"
           accessibilityLabel={t("mobile.find.title")}
-          contentStyle={{ backgroundColor: stage }}
+          contentStyle={contentStyle}
         >
           <NativeTabs.Trigger.Label>{t("mobile.find.title")}</NativeTabs.Trigger.Label>
         </NativeTabs.Trigger>
       ) : (
-        <NativeTabs.Trigger
-          name={SEARCH_TAB_ROUTE}
-          hidden
-          disableAutomaticContentInsets
-          contentStyle={{ backgroundColor: stage }}
-        />
+        <NativeTabs.Trigger name={SEARCH_TAB_ROUTE} hidden disableAutomaticContentInsets contentStyle={contentStyle} />
       )}
       {hiddenRoutes.map((route) => (
-        <NativeTabs.Trigger
-          key={route}
-          name={route}
-          hidden
-          disableAutomaticContentInsets
-          contentStyle={{ backgroundColor: stage }}
-        />
+        <NativeTabs.Trigger key={route} name={route} hidden disableAutomaticContentInsets contentStyle={contentStyle} />
       ))}
     </NativeTabs>
   );

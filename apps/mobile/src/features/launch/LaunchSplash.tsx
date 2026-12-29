@@ -102,8 +102,6 @@ export function LaunchSplash({
   const network = useNetworkState();
   const offline = network.isConnected === false || network.isInternetReachable === false;
   const words = launchWords(i18n.language);
-  const orbEffect = reduced ? null : getVidroEffect("vidro-orb", VIDRO_ORB_SHADER);
-  const orbRefractEffect = reduced ? null : getVidroEffect("vidro-orb-refract", VIDRO_ORB_REFRACT_SHADER);
   const [bgImage, setBgImage] = useState<SkImage | null>(null);
   const bgImageRef = useRef<SkImage | null>(null);
 
@@ -115,6 +113,17 @@ export function LaunchSplash({
 
   const [leaving, setLeaving] = useState(false);
   const asking = Boolean(waiting) && !leaving;
+  const wantsOrb = !asking && !hurry && !hasUpdateHero;
+  // Compile SkSL shaders lazily only when the orb morph can actually run; defer the lens-refraction shader until
+  // `ready` flips true right before backdrop capture so Frame 0 never pays for unused SkSL compilation.
+  const orbEffect = useMemo(
+    () => (!wantsOrb || reduced ? null : getVidroEffect("vidro-orb", VIDRO_ORB_SHADER)),
+    [wantsOrb, reduced],
+  );
+  const orbRefractEffect = useMemo(
+    () => (!wantsOrb || !ready || reduced ? null : getVidroEffect("vidro-orb-refract", VIDRO_ORB_REFRACT_SHADER)),
+    [wantsOrb, ready, reduced],
+  );
   const lateLine = leaving || asking ? null : waitLine(late, offline);
   const statusText = lateLine
     ? t(`mobile.splash.${lateLine}`)

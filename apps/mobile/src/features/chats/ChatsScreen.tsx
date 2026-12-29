@@ -2,12 +2,12 @@ import {
   type AgentGroup,
   type AiLimit,
   type Channel,
+  channelCategoriesQuery,
   keys,
   type OrgSummary,
-  useAgentGroups,
   useAiLimits,
+  useApi,
   useArchivedChannels,
-  useChannelCategories,
   useChannels,
   useMe,
   useMuteChannel,
@@ -32,7 +32,7 @@ import { labShape } from "@dougbot/client/lib/simple-mode";
 import { WORKING_POLL_MS } from "@dougbot/client/lib/working";
 import { isPersonal, modeKey } from "@dougbot/client/lib/workspace-mode";
 import { LegendList, type LegendListRef, type LegendListRenderItemProps } from "@legendapp/list/react-native";
-import { useQueryClient } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { BlurTargetView } from "expo-blur";
 import { useIsFocused, useScrollToTop } from "expo-router";
 import {
@@ -115,7 +115,16 @@ import { usePortalOn } from "../portal/hooks";
 import type { SearchFilter } from "../search/logic";
 import { SearchResults } from "../search/SearchResults";
 import { AgentFace } from "../shared/Face";
-import { type Directory, useColors, useDirectory, useNow, useOrgId, usePullRefresh, useWhen } from "../shared/hooks";
+import {
+  type Directory,
+  useBootSettled,
+  useColors,
+  useDirectory,
+  useNow,
+  useOrgId,
+  usePullRefresh,
+  useWhen,
+} from "../shared/hooks";
 import { useConversations, useHiddenAgents, useWorkingNow } from "../shared/queries";
 import { SectionErrorBoundary } from "../shared/SectionErrorBoundary";
 import { SheetHostProvider } from "../shared/SheetHost";
@@ -123,7 +132,7 @@ import { useTabHeader } from "../shared/tabHeader";
 import { useReconnectRoom } from "../shell/HeaderStatusPill";
 import { searchTabShown } from "../shell/places";
 import { LendBlur, TabScreen, TabTop, TitleRow, tabHeaderHeight, tabRootEnd } from "../shell/TabScreen";
-import { useTabPlaces } from "../shell/useTabPlaces";
+import { useTabPlaceCount } from "../shell/useTabPlaces";
 import { usePresenceOf } from "../status/hooks";
 import { AndroidAppUpdateNotice } from "../updates/AndroidAppUpdateNotice";
 import { useLiveUpdateWatcher } from "../updates/live-update";
@@ -234,13 +243,20 @@ function Home() {
   const ink = glassInk(scheme);
   const orgId = useOrgId();
   const { org } = useOrg();
+  const api = useApi();
+  const booted = useBootSettled(orgId);
   const personal = isPersonal(org);
+  // The lab's shape (docs/adr/doug-0045-simple-mode.md, addendum 2026-11-26), the web's rule: one list as a chat
+  // app's, the Doug first, the pins, then everything by its last message, no sections; the person's categories are
+  // chips over the list (the owner, 29 November 2026).
+  // Modo Dev and a personal workspace keep the sections below.
+  const lab = labShape(org);
   const hideGeneral = useHidesQuietGeneral();
   // What rests while another screen covers the list; what must know at once is in `WhileOnShow`.
   const focused = useSettledFocus();
   // The bar holds DougBot's signature alone: Buscar is one of the tools, "+" is in their "Mais".
   const header = useTabHeader();
-  const places = useTabPlaces();
+  const placeCount = useTabPlaceCount();
   // Procurar in place: the roster and the messages that match, as the words come; a chip keeps one kind.
   const [query, setQuery] = useState("");
   const [kind, setKind] = useState<SearchFilter>("all");
@@ -256,25 +272,25 @@ function Home() {
   const work = useWorkingNow();
   const waiting = useWaitingItems();
   const { collapsed, toggle } = useHomeCollapsed();
-  const categories = useChannelCategories(orgId);
+  const categories = useQuery({ ...channelCategoriesQuery(api, orgId), enabled: !lab && booted });
   // An administrator reads every channel (ADR 0151): the ones they aren't in wait at the end of the home.
   const allChannels = useChannels(orgId).data;
   const others = (allChannels ?? []).filter((c) => c.seenAsAdmin);
   // "Clientes" or "Grupos": the web's rule (`groupsAreClients`), a group matched to one of the portal's clients.
   const portalOn = usePortalOn();
-  const portal = usePortalOverview(orgId, !personal && portalOn);
+  const portal = usePortalOverview(orgId, !lab && !personal && portalOn && booted);
   const clientsHere = groupsAreClients(allChannels ?? [], {
     team: !personal,
     portalOn,
     clients: portal.data?.clients,
     failed: portal.isError,
   });
-  const archived = useArchivedChannels(orgId).data?.length ?? 0;
+  const archived = useArchivedChannels(orgId, booted).data?.length ?? 0;
   const mute = useMuteChannel(orgId);
   const toggleMute = useCallback((channelId: string, muted: boolean) => mute.mutate({ channelId, muted }), [mute]);
   const menus = useCategoryMenus(toggleMute);
   // The workspace's AI accounts at their limit, read once here for every row (one query, not one per row).
-  const aiLimits = useAiLimits(orgId).data?.alerts ?? NO_LIMITS;
+  const aiLimits = useAiLimits(orgId, booted).data?.alerts ?? NO_LIMITS;
 
   const outages = useMachineOutages();
   const offline = useMemo(() => waitingComputerByAgent(outages.outages), [outages.outages]);
@@ -326,11 +342,6 @@ function Home() {
     [dir.agents, hidden, pinnedId],
   );
   const pins = usePins();
-  // The lab's shape (docs/adr/doug-0045-simple-mode.md, addendum 2026-11-26), the web's rule: one list as a chat
-  // app's, the Doug first, the pins, then everything by its last message, no sections; the person's categories are
-  // chips over the list (the owner, 29 November 2026).
-  // Modo Dev and a personal workspace keep the sections below.
-  const lab = labShape(org);
   const labMenus = useLabMenus(pinnedId, toggleMute);
   const labSource = useLabSource();
   const pinnedRow = pinnedId
@@ -347,7 +358,13 @@ function Home() {
     : undefined;
   // The team's sectors (agent groups, ADR 0083; docs/adr/doug-0045-simple-mode.md, addendum 2026-12-09): a chip each
   // after Não lidas and, on Todas, parts of the list that close. Only the ones with an agent the list shows.
-  const groups = useAgentGroups(orgId).data ?? NO_GROUPS;
+  const groupsQuery = useQuery({
+    queryKey: keys.agentGroups(orgId),
+    queryFn: () => api.agentGroups.list(orgId),
+    staleTime: 30_000,
+    enabled: lab && booted,
+  });
+  const groups = groupsQuery.data ?? NO_GROUPS;
   const sectors = lab ? sectorsShown(groups, labSource) : NO_GROUPS;
   // The chip chosen over the list, as the web's tabs: Todas (null), Não lidas, a sector, or one of the person's
   // categories; one that went falls back to Todas.
@@ -740,7 +757,7 @@ function Home() {
   useAndroidUpdateWatcher();
   useLiveUpdateWatcher();
   const me = useMe();
-  const serverUpdate = useServerUpdate();
+  const serverUpdate = useServerUpdate(Boolean(me.data?.updateAvailable || org?.role === "owner") && booted);
   const [, setHeroRev] = useState(0);
   const [notesOpen, setNotesOpen] = useState(false);
   const heroModel = resolveUpdateHero({
@@ -787,7 +804,7 @@ function Home() {
       // person's own widgets small (each one's choice, the web's), the search a round glass button in the top bar.
       large={lab}
       // Where Buscar is the system's search tab beside the tab bar: no second search at the top.
-      noSearch={lab && form === "phone" && searchTabShown(liquidHere, places.length)}
+      noSearch={lab && form === "phone" && searchTabShown(liquidHere, placeCount)}
       {...(todayStripNode && !showHero ? { above: todayStripNode } : {})}
       below={query.trim() ? undefined : labChips}
       aboveWithScroll={
@@ -841,9 +858,10 @@ function Home() {
                 <PinnedDougCard
                   row={pinnedRow}
                   agent={agentStates.get(pinnedRow.key)}
+                  live={focused}
                   onStart={startDm}
-                  onHold={rowMenus.openRowMenu}
-                  holdLabel={t("sidebarPins.pin")}
+                  onHold={openRowMenu}
+                  holdLabel={holdLabel}
                 />
               ) : null}
             </>
@@ -1184,7 +1202,7 @@ function Home() {
     ],
   );
   // The page's search: a large title's field of its own under it, else the field beside the small title.
-  const androidSearchField = !(lab && searchTabShown(liquidHere, places.length));
+  const androidSearchField = !(lab && searchTabShown(liquidHere, placeCount));
   const androidHeader = useMemo(
     () => (
       <>
@@ -1247,6 +1265,7 @@ function Home() {
                 <PinnedDougCard
                   row={pinnedRow}
                   agent={agentStates.get(pinnedRow.key)}
+                  live={focused}
                   onStart={startDm}
                   onHold={openRowMenu}
                   holdLabel={holdLabel}
@@ -1280,6 +1299,7 @@ function Home() {
       showPinnedDoug,
       pinnedRow,
       agentStates,
+      focused,
       startDm,
       openRowMenu,
       holdLabel,

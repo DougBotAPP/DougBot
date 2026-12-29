@@ -195,7 +195,7 @@ describe("Android's virtualized Conversas", () => {
 
   test("the screen reads the AI limits once and draws Android's list virtualized and recycled", () => {
     const chats = src("features/chats/ChatsScreen.tsx");
-    expect(chats).toContain("const aiLimits = useAiLimits(orgId).data?.alerts ?? NO_LIMITS;");
+    expect(chats).toContain("const aiLimits = useAiLimits(orgId, booted).data?.alerts ?? NO_LIMITS;");
     expect(chats).toContain("aiLimits={aiLimits}");
     expect(chats).toContain('from "@legendapp/list/react-native"');
     expect(chats).toMatch(/<LegendList[\s\S]*recycleItems[\s\S]*\/>/);
