@@ -107,13 +107,37 @@ export type ServerUpdateDeps = {
 };
 
 type Latest = { commit: string | null; at: number };
+type ChangesResult = { behind: number | null; changes: string[] };
+type CachedChanges = { value: ChangesResult; expiresAt: number | null };
+
+const CHANGES_CACHE_MAX = 512;
+/** Short negative cache when GitHub compare fails or rejects, preventing upstream storms. */
+const NEGATIVE_CHANGES_TTL_MS = 60_000;
+
 let latestCache: { image: string; value: Latest } | null = null;
-const changesCache = new Map<string, { behind: number | null; changes: string[] }>();
+const latestInFlight = new Map<string, Promise<Latest>>();
+const changesCache = new Map<string, CachedChanges>();
+const changesInFlight = new Map<string, Promise<ChangesResult>>();
+let cacheGen = 0;
 
 /** Test hook: forget what was read from the registry and GitHub. */
 export function resetServerUpdateCache() {
+  cacheGen++;
   latestCache = null;
+  latestInFlight.clear();
   changesCache.clear();
+  changesInFlight.clear();
+}
+
+function storeChanges(key: string, entry: CachedChanges, gen: number): void {
+  if (gen !== cacheGen) return;
+  if (changesCache.has(key)) {
+    changesCache.delete(key);
+  } else if (changesCache.size >= CHANGES_CACHE_MAX) {
+    const oldest = changesCache.keys().next().value;
+    if (oldest !== undefined) changesCache.delete(oldest);
+  }
+  changesCache.set(key, entry);
 }
 
 /** `ghcr.io/org/name:tag` → its parts; null when it isn't one. */
@@ -186,34 +210,56 @@ export async function changesBetween(
   from: string,
   to: string,
   fetcher: typeof fetch = fetch,
-): Promise<{ behind: number | null; changes: string[] }> {
+): Promise<ChangesResult> {
   const repo = githubRepoOf(sourceUrl);
   if (!repo) return { behind: null, changes: [] };
   const key = `${repo}:${from}:${to}`;
   const cached = changesCache.get(key);
-  if (cached) return cached;
-  try {
-    const res = await fetcher(`https://api.github.com/repos/${repo}/compare/${from}...${to}`, {
-      headers: { accept: "application/vnd.github+json" },
-      signal: AbortSignal.timeout(15_000),
-    });
-    if (!res.ok) return { behind: null, changes: [] };
-    const body = (await res.json()) as {
-      ahead_by?: number;
-      commits?: { commit: { message: string }; parents?: unknown[] }[];
-    };
-    const changes = (body.commits ?? [])
-      .filter((c) => (c.parents?.length ?? 1) < 2)
-      .map((c) => (c.commit.message.split("\n")[0] ?? "").trim())
-      .filter(Boolean)
-      .reverse()
-      .slice(0, CHANGES_SHOWN);
-    const value = { behind: typeof body.ahead_by === "number" ? body.ahead_by : null, changes };
-    changesCache.set(key, value);
-    return value;
-  } catch {
-    return { behind: null, changes: [] };
+  if (cached) {
+    if (cached.expiresAt === null || Date.now() < cached.expiresAt) {
+      changesCache.delete(key);
+      changesCache.set(key, cached);
+      return cached.value;
+    }
+    changesCache.delete(key);
   }
+  const pending = changesInFlight.get(key);
+  if (pending) return pending;
+  const gen = cacheGen;
+  const load = (async (): Promise<ChangesResult> => {
+    try {
+      const res = await fetcher(`https://api.github.com/repos/${repo}/compare/${from}...${to}`, {
+        headers: { accept: "application/vnd.github+json" },
+        signal: AbortSignal.timeout(15_000),
+      });
+      if (!res.ok) {
+        const empty: ChangesResult = { behind: null, changes: [] };
+        storeChanges(key, { value: empty, expiresAt: Date.now() + NEGATIVE_CHANGES_TTL_MS }, gen);
+        return empty;
+      }
+      const body = (await res.json()) as {
+        ahead_by?: number;
+        commits?: { commit: { message: string }; parents?: unknown[] }[];
+      };
+      const changes = (body.commits ?? [])
+        .filter((c) => (c.parents?.length ?? 1) < 2)
+        .map((c) => (c.commit.message.split("\n")[0] ?? "").trim())
+        .filter(Boolean)
+        .reverse()
+        .slice(0, CHANGES_SHOWN);
+      const value: ChangesResult = { behind: typeof body.ahead_by === "number" ? body.ahead_by : null, changes };
+      storeChanges(key, { value, expiresAt: null }, gen);
+      return value;
+    } catch {
+      const empty: ChangesResult = { behind: null, changes: [] };
+      storeChanges(key, { value: empty, expiresAt: Date.now() + NEGATIVE_CHANGES_TTL_MS }, gen);
+      return empty;
+    }
+  })().finally(() => {
+    if (changesInFlight.get(key) === load) changesInFlight.delete(key);
+  });
+  changesInFlight.set(key, load);
+  return load;
 }
 
 const sameCommit = (a: string, b: string) => a.startsWith(b) || b.startsWith(a);
@@ -232,14 +278,29 @@ const timeOf = (v: unknown) => (typeof v === "string" && !Number.isNaN(Date.pars
 export async function serverUpdateView(deps: ServerUpdateDeps): Promise<ServerUpdateView> {
   const now = (deps.now?.() ?? new Date()).getTime();
   const fetcher = deps.fetch ?? fetch;
-  if (!latestCache || latestCache.image !== deps.image || now - latestCache.value.at > LATEST_TTL_MS) {
-    latestCache = { image: deps.image, value: { commit: await publishedCommit(deps.image, fetcher), at: now } };
+  let latest: string | null;
+  if (latestCache && latestCache.image === deps.image && now - latestCache.value.at <= LATEST_TTL_MS) {
+    latest = latestCache.value.commit;
+  } else {
+    let pending = latestInFlight.get(deps.image);
+    if (!pending) {
+      const gen = cacheGen;
+      const load = (async (): Promise<Latest> => {
+        const value: Latest = { commit: await publishedCommit(deps.image, fetcher), at: now };
+        if (gen === cacheGen) latestCache = { image: deps.image, value };
+        return value;
+      })().finally(() => {
+        if (latestInFlight.get(deps.image) === load) latestInFlight.delete(deps.image);
+      });
+      latestInFlight.set(deps.image, load);
+      pending = load;
+    }
+    latest = (await pending).commit;
   }
-  const latest = latestCache.value.commit;
   const current = deps.commit ?? null;
   const available = latest !== null && (current === null || !sameCommit(current, latest));
   const { behind, changes } =
-    available && current
+    available && current && latest
       ? await changesBetween(deps.sourceUrl, current, latest, fetcher)
       : { behind: null, changes: [] };
 

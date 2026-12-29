@@ -1033,10 +1033,12 @@ test("questions and requests for a secret are found by their workspace and their
     ]);
     expect(plan).toMatch(
       new RegExp(
-        `Index Scan using ${table}_org_id_created_at_index on ${table}\\s+Index Cond: \\(\\(org_id = .+ AND \\(created_at >= `,
+        `Index Scan Backward using ${table}_org_id_created_at_index on ${table}\\s+Index Cond: \\(\\(org_id = .+ AND \\(created_at >= `,
       ),
     );
   }
+  const openPlan = await planOfLast(t, "approvals", () => get(`/orgs/${ADA}/asks?kind=approval&open=true`));
+  expect(openPlan).not.toContain("::text");
 });
 
 test("routines: when each runs, where it delivers and how its latest firings ended, never its name or instructions", async () => {

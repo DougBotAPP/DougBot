@@ -265,11 +265,27 @@ interface CacheEntry {
   value: AndroidApkRelease | null;
 }
 
+const MAX_APK_CACHE_ENTRIES = 64;
 const cache = new Map<string, CacheEntry>();
+const inFlight = new Map<string, Promise<AndroidApkRelease | null>>();
+let cacheGen = 0;
 
 /** Clears the cached remote APK metadata, for tests. */
 export function clearAndroidApkCache(): void {
+  cacheGen++;
   cache.clear();
+  inFlight.clear();
+}
+
+function storeCache(url: string, entry: CacheEntry, gen: number): void {
+  if (gen !== cacheGen) return;
+  if (cache.has(url)) {
+    cache.delete(url);
+  } else if (cache.size >= MAX_APK_CACHE_ENTRIES) {
+    const oldest = cache.keys().next().value;
+    if (oldest !== undefined) cache.delete(oldest);
+  }
+  cache.set(url, entry);
 }
 
 function parseContentLength(header: string | null): number | null {
@@ -319,77 +335,87 @@ export async function readRemoteAndroidApk(options: {
   const prev = cache.get(url);
   if (prev && t - prev.checkedAt < ttlMs) return prev.value;
 
-  try {
-    let etag: string | null = null;
-    let lastModifiedHeader: string | null = null;
-    let sizeBytes: number | null = null;
+  const pending = inFlight.get(url);
+  if (pending) return pending;
 
-    const headRes = await fetcher(url, { method: "HEAD", signal: AbortSignal.timeout(FETCH_TIMEOUT_MS) });
-    if (headRes.ok) {
-      etag = headRes.headers.get("etag");
-      lastModifiedHeader = headRes.headers.get("last-modified");
-      sizeBytes = parseContentLength(headRes.headers.get("content-length"));
-      const sameEtag = Boolean(etag && prev?.etag && etag === prev.etag);
-      const sameModified = Boolean(
-        lastModifiedHeader &&
-          prev?.lastModified &&
-          lastModifiedHeader === prev.lastModified &&
-          sizeBytes !== null &&
-          sizeBytes === prev.sizeBytes,
-      );
-      if (prev && (sameEtag || sameModified)) {
-        cache.set(url, { ...prev, checkedAt: t });
-        return prev.value;
+  const gen = cacheGen;
+  const load = (async (): Promise<AndroidApkRelease | null> => {
+    try {
+      let etag: string | null = null;
+      let lastModifiedHeader: string | null = null;
+      let sizeBytes: number | null = null;
+
+      const headRes = await fetcher(url, { method: "HEAD", signal: AbortSignal.timeout(FETCH_TIMEOUT_MS) });
+      if (headRes.ok) {
+        etag = headRes.headers.get("etag");
+        lastModifiedHeader = headRes.headers.get("last-modified");
+        sizeBytes = parseContentLength(headRes.headers.get("content-length"));
+        const sameEtag = Boolean(etag && prev?.etag && etag === prev.etag);
+        const sameModified = Boolean(
+          lastModifiedHeader &&
+            prev?.lastModified &&
+            lastModifiedHeader === prev.lastModified &&
+            sizeBytes !== null &&
+            sizeBytes === prev.sizeBytes,
+        );
+        if (prev && (sameEtag || sameModified)) {
+          storeCache(url, { ...prev, checkedAt: t }, gen);
+          return prev.value;
+        }
+      } else if (headRes.status === 404 || headRes.status === 410) {
+        await headRes.body?.cancel().catch(() => {});
+        storeCache(url, { checkedAt: t, etag: null, lastModified: null, sizeBytes: null, value: null }, gen);
+        return null;
       }
-    } else if (headRes.status === 404 || headRes.status === 410) {
-      await headRes.body?.cancel().catch(() => {});
-      cache.set(url, { checkedAt: t, etag: null, lastModified: null, sizeBytes: null, value: null });
-      return null;
-    }
 
-    const tail = await readRange(fetcher, url, `bytes=-${EOCD_TAIL_BYTES}`);
-    if (!tail) {
-      const stale = prev?.value ?? null;
-      cache.set(url, { checkedAt: t, etag, lastModified: lastModifiedHeader, sizeBytes, value: stale });
-      return stale;
-    }
-    const eocd = findZipEndOfCentralDirectory(tail);
-    if (!eocd || eocd.cdSize > MAX_CD_BYTES) return prev?.value ?? null;
+      const tail = await readRange(fetcher, url, `bytes=-${EOCD_TAIL_BYTES}`);
+      if (!tail) {
+        const stale = prev?.value ?? null;
+        storeCache(url, { checkedAt: t, etag, lastModified: lastModifiedHeader, sizeBytes, value: stale }, gen);
+        return stale;
+      }
+      const eocd = findZipEndOfCentralDirectory(tail);
+      if (!eocd || eocd.cdSize > MAX_CD_BYTES) return prev?.value ?? null;
 
-    const cd = await readRange(fetcher, url, `bytes=${eocd.cdOffset}-${eocd.cdOffset + eocd.cdSize - 1}`);
-    if (!cd) return prev?.value ?? null;
-    const entry = findZipEntryInCentralDirectory(cd, "AndroidManifest.xml");
-    if (!entry || entry.compressedSize > MAX_MANIFEST_COMPRESSED_BYTES) return prev?.value ?? null;
+      const cd = await readRange(fetcher, url, `bytes=${eocd.cdOffset}-${eocd.cdOffset + eocd.cdSize - 1}`);
+      if (!cd) return prev?.value ?? null;
+      const entry = findZipEntryInCentralDirectory(cd, "AndroidManifest.xml");
+      if (!entry || entry.compressedSize > MAX_MANIFEST_COMPRESSED_BYTES) return prev?.value ?? null;
 
-    const guessEnd = entry.localHeaderOffset + 30 + 256 + entry.compressedSize - 1;
-    let localBuf = await readRange(fetcher, url, `bytes=${entry.localHeaderOffset}-${guessEnd}`);
-    if (!localBuf) return prev?.value ?? null;
-    const headerSizes = zipLocalHeaderSizes(localBuf);
-    if (!headerSizes) return prev?.value ?? null;
-    const needed = 30 + headerSizes.nameLen + headerSizes.extraLen + entry.compressedSize;
-    if (needed > localBuf.length) {
-      if (headerSizes.nameLen + headerSizes.extraLen > 8192) return prev?.value ?? null;
-      localBuf = await readRange(
-        fetcher,
-        url,
-        `bytes=${entry.localHeaderOffset}-${entry.localHeaderOffset + needed - 1}`,
-      );
+      const guessEnd = entry.localHeaderOffset + 30 + 256 + entry.compressedSize - 1;
+      let localBuf = await readRange(fetcher, url, `bytes=${entry.localHeaderOffset}-${guessEnd}`);
       if (!localBuf) return prev?.value ?? null;
+      const headerSizes = zipLocalHeaderSizes(localBuf);
+      if (!headerSizes) return prev?.value ?? null;
+      const needed = 30 + headerSizes.nameLen + headerSizes.extraLen + entry.compressedSize;
+      if (needed > localBuf.length) {
+        if (headerSizes.nameLen + headerSizes.extraLen > 8192) return prev?.value ?? null;
+        localBuf = await readRange(
+          fetcher,
+          url,
+          `bytes=${entry.localHeaderOffset}-${entry.localHeaderOffset + needed - 1}`,
+        );
+        if (!localBuf) return prev?.value ?? null;
+      }
+
+      const xml = extractZipLocalFileData(localBuf, entry.compressedSize, entry.method);
+      const manifest = xml ? parseBinaryAndroidManifest(xml) : null;
+      if (!manifest) return prev?.value ?? null;
+
+      const release: AndroidApkRelease = {
+        url,
+        ...manifest,
+        sizeBytes,
+        updatedAt: parseLastModified(lastModifiedHeader),
+      };
+      storeCache(url, { checkedAt: t, etag, lastModified: lastModifiedHeader, sizeBytes, value: release }, gen);
+      return release;
+    } catch {
+      return prev?.value ?? null;
     }
-
-    const xml = extractZipLocalFileData(localBuf, entry.compressedSize, entry.method);
-    const manifest = xml ? parseBinaryAndroidManifest(xml) : null;
-    if (!manifest) return prev?.value ?? null;
-
-    const release: AndroidApkRelease = {
-      url,
-      ...manifest,
-      sizeBytes,
-      updatedAt: parseLastModified(lastModifiedHeader),
-    };
-    cache.set(url, { checkedAt: t, etag, lastModified: lastModifiedHeader, sizeBytes, value: release });
-    return release;
-  } catch {
-    return prev?.value ?? null;
-  }
+  })().finally(() => {
+    if (inFlight.get(url) === load) inFlight.delete(url);
+  });
+  inFlight.set(url, load);
+  return load;
 }

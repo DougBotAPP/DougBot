@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, setSystemTime, test } from "bun:test";
 import { MACHINE_PROTOCOL_VERSION, orgTopic, type ServerFrame } from "@dougbot/adapters";
-import { and, type Database, eq, schema, sql } from "@dougbot/db";
+import { and, countQueries, type Database, eq, schema, sql } from "@dougbot/db";
 import { runMigration } from "@dougbot/db/testing";
 import {
   agentComputerInfo,
@@ -12,12 +12,15 @@ import {
   DEVICE_CODE_TTL_MS,
   deleteMachine,
   ForbiddenError,
+  followWorkspaceName,
   issueManagedMachine,
   listMachineRequests,
   listMachines,
   type MachineHub,
   type MachineHubDeps,
+  managedMachineName,
   OrgPausedError,
+  operatorMachines,
   type ProvisioningStep,
   pollDeviceToken,
   reduceMachineAccess,
@@ -991,5 +994,51 @@ describe("external provisioning", () => {
     expect(again.machineId).toBe(machineId);
     await hello(again.token);
     expect(await agentMachine(f.agent.id)).toBe(machineId);
+  });
+
+  test("followWorkspaceName renames managed computers across locales in 1 SQL UPDATE and operatorMachines batches counts", async () => {
+    f = await setup();
+    await f.db.update(schema.users).set({ locale: "pt-BR" }).where(eq(schema.users.id, f.owner.id));
+    const issued = await issueManagedMachine({ db: f.db }, f.org.id);
+    if (!issued) throw new Error("expected managed machine");
+    const { machineId } = issued;
+    expect((await machineRow(machineId)).name).toBe(managedMachineName("Acme", "pt-BR"));
+
+    const renamed = await countQueries(() => followWorkspaceName(f.db, f.org.id, "Acme", "Nova"));
+    expect(renamed.queries).toBe(1);
+    expect((await machineRow(machineId)).name).toBe(managedMachineName("Nova", "pt-BR"));
+
+    // Custom names are left untouched.
+    await f.db.update(schema.machines).set({ name: "My Custom Box" }).where(eq(schema.machines.id, machineId));
+    await followWorkspaceName(f.db, f.org.id, "Nova", "Final");
+    expect((await machineRow(machineId)).name).toBe("My Custom Box");
+
+    // operatorMachines batches counts across multiple computers with exact parity.
+    const [extra] = await f.db
+      .insert(schema.machines)
+      .values({ orgId: f.org.id, name: "Second Box" })
+      .returning({ id: schema.machines.id });
+    if (!extra) throw new Error("no extra machine");
+    await f.db.insert(schema.machineTasks).values({
+      orgId: f.org.id,
+      agentId: f.agent.id,
+      machineId: extra.id,
+      channelId: f.general.id,
+      title: "Build",
+      executor: "shell",
+      status: "running",
+    });
+    await f.db.insert(schema.machineHolds).values({
+      orgId: f.org.id,
+      agentId: f.agent.id,
+      machineId: extra.id,
+      what: "Dev server",
+      why: "Testing",
+    });
+    const listed = await operatorMachines(f.db, f.org.id);
+    expect(listed?.machines).toHaveLength(2);
+    const byId = new Map(listed?.machines.map((m) => [m.id, m]));
+    expect(byId.get(machineId)).toMatchObject({ accountCount: 0, openTasks: 0, holds: 0, waitingRuns: 0 });
+    expect(byId.get(extra.id)).toMatchObject({ accountCount: 0, openTasks: 1, holds: 1, waitingRuns: 0 });
   });
 });

@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, test } from "bun:test";
-import { gt, schema, sql } from "@dougbot/db";
+import { countQueries, gt, schema, sql } from "@dougbot/db";
 import {
   analyticsRange,
   composioUsageHook,
@@ -639,9 +639,19 @@ describe("the operator's reads", () => {
         ...[f.org, ...orgs].map((o) => row(o.id, "github")),
       ]);
     const r = range();
-    const a = await operatorAnalytics(f.db, r);
-    expect([a.connectors.length, a.connectorsMore, a.connectors[0]?.connector]).toEqual([500, true, "github"]);
-    const gh = await operatorConnectorAnalytics(f.db, "github", r);
-    expect([gh.orgs.length, gh.orgsMore]).toEqual([500, true]);
+    const a = await countQueries(() => operatorAnalytics(f.db, r));
+    expect(a.queries).toBeLessThanOrEqual(6);
+    expect([a.result.connectors.length, a.result.connectorsMore, a.result.connectors[0]?.connector]).toEqual([
+      500,
+      true,
+      "github",
+    ]);
+    const gh = await countQueries(() => operatorConnectorAnalytics(f.db, "github", r));
+    expect(gh.queries).toBeLessThanOrEqual(3);
+    expect([gh.result.orgs.length, gh.result.orgsMore]).toEqual([500, true]);
+    const pg = await countQueries(() => operatorConnectorAnalytics(f.db, "postgres", r));
+    expect(pg.queries).toBeLessThanOrEqual(3);
+    const gm = await countQueries(() => operatorConnectorAnalytics(f.db, "gmail", r));
+    expect(gm.queries).toBeLessThanOrEqual(3);
   });
 });

@@ -187,6 +187,24 @@ export function testflightOf(url: string): { url: string; code: string } | null 
   return { url, code };
 }
 
+function weakEtagOf(body: string): string {
+  const hash = new Bun.CryptoHasher("sha256").update(body).digest("hex").slice(0, 16);
+  return `W/"${hash}"`;
+}
+
+function ifNoneMatchMatches(header: string | undefined, etag: string): boolean {
+  if (!header) return false;
+  const trimmed = header.trim();
+  if (trimmed === "*") return true;
+  const target = etag.startsWith("W/") ? etag.slice(2) : etag;
+  for (const part of trimmed.split(",")) {
+    const tag = part.trim();
+    const normalized = tag.startsWith("W/") ? tag.slice(2) : tag;
+    if (normalized === target) return true;
+  }
+  return false;
+}
+
 const ServerLatest = z
   .object({
     version: z.string().nullable().openapi({ description: "Its version (`APP_VERSION`), null when it has none." }),
@@ -223,6 +241,7 @@ const latestRoute = createRoute({
   },
   responses: {
     200: { description: "OK", content: { "application/json": { schema: ServerLatest } } },
+    304: { description: "Not Modified" },
     404: { description: "Not DougBot's own site" },
   },
 });
@@ -246,9 +265,12 @@ export function registerServerLatest(api: OpenAPIHono, deps: AppDeps, options: {
         })
       : null;
     if (!latest) return c.json({ error: { code: "not_found", message: "Not found" } }, 404);
+    const raw = JSON.stringify(latest);
+    const etag = weakEtagOf(raw);
     // Every server asks once a day: an hour in caches is plenty fresh.
-    c.header("cache-control", "public, max-age=3600");
-    return c.json(latest, 200);
+    const cacheHeaders = { etag, "cache-control": "public, max-age=3600" };
+    if (ifNoneMatchMatches(c.req.header("if-none-match"), etag)) return c.body(null, 304, cacheHeaders);
+    return c.newResponse(raw, 200, { "content-type": "application/json; charset=UTF-8", ...cacheHeaders }) as never;
   });
 }
 
@@ -272,6 +294,7 @@ const androidLatestRoute = createRoute({
     "Public metadata of the APK offered via `ANDROID_APK_URL` (docs/adr/doug-0170-android-apk-in-app-update.md), read from the APK's AndroidManifest.xml without hardcoding build numbers. 404 when `ANDROID_APK_URL` is `off`.",
   responses: {
     200: { description: "OK", content: { "application/json": { schema: AndroidLatestSchema } } },
+    304: { description: "Not Modified" },
     404: { description: "Android APK disabled" },
     503: { description: "Android APK metadata unavailable" },
   },
@@ -291,7 +314,10 @@ export function registerAndroidLatest(api: OpenAPIHono, deps: AppDeps, options: 
       ...(options.fetch ? { fetch: options.fetch } : {}),
     });
     if (!release) return c.json({ error: { code: "unavailable", message: "Android APK metadata unavailable" } }, 503);
-    c.header("cache-control", "public, max-age=300");
-    return c.json(release, 200);
+    const raw = JSON.stringify(release);
+    const etag = weakEtagOf(raw);
+    const cacheHeaders = { etag, "cache-control": "public, max-age=300" };
+    if (ifNoneMatchMatches(c.req.header("if-none-match"), etag)) return c.body(null, 304, cacheHeaders);
+    return c.newResponse(raw, 200, { "content-type": "application/json; charset=UTF-8", ...cacheHeaders }) as never;
   });
 }

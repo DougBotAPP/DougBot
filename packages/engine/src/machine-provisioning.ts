@@ -1,6 +1,6 @@
 import { randomBytes } from "node:crypto";
 import type { PubSub } from "@dougbot/adapters";
-import { and, asc, type Database, desc, type Executor, eq, inArray, isNull, schema, sql } from "@dougbot/db";
+import { and, asc, type Database, desc, type Executor, eq, gte, inArray, isNull, schema, sql } from "@dougbot/db";
 import { serverText } from "@dougbot/i18n";
 import { type AiStatusDeps, orgHasAi } from "./ai-status";
 import { caches, cachesEnabled, markOrgResource } from "./cache";
@@ -205,16 +205,20 @@ export async function listMachineRequests(
         )
         .orderBy(asc(organizationMembers.createdAt))
     : [];
+  const ownerByOrg = new Map<string, { userId: string; email: string }>();
+  for (const owner of owners) {
+    if (!ownerByOrg.has(owner.orgId)) ownerByOrg.set(owner.orgId, { userId: owner.userId, email: owner.email });
+  }
   const last = page.at(-1);
   return {
     requests: page.map((r) => {
-      const owner = owners.find((o) => o.orgId === r.orgId);
+      const owner = ownerByOrg.get(r.orgId);
       return {
         orgId: r.orgId,
         orgName: r.orgName,
         createdAt: r.createdAt,
         /** Its first owner. */
-        owner: owner ? { userId: owner.userId, email: owner.email } : null,
+        owner: owner ?? null,
         /** What the provisioner last said; null before anything. */
         provisioning: r.provisioning ? provisioningStatus(r.provisioning, r.createdAt) : null,
       };
@@ -337,21 +341,29 @@ export const managedMachineName = (orgName: string, locale: EmailLocale, persona
 
 /** The workspace was renamed: its computer, still under the name it got for the old one, takes the new one. */
 export async function followWorkspaceName(db: Executor, orgId: string, from: string, to: string) {
+  const renames = new Map<string, string>();
   for (const locale of USER_LOCALES) {
-    const [old, next] = [managedMachineName(from, locale), managedMachineName(to, locale)];
-    if (old === next) continue;
-    await db
-      .update(machines)
-      .set({ name: next, updatedAt: new Date() })
-      .where(
-        and(
-          eq(machines.orgId, orgId),
-          eq(machines.kind, "managed"),
-          eq(machines.name, old),
-          isNull(machines.deletedAt),
-        ),
-      );
+    const old = managedMachineName(from, locale);
+    const next = managedMachineName(to, locale);
+    if (old === next || renames.has(old)) continue;
+    renames.set(old, next);
   }
+  if (renames.size === 0) return;
+  const whenClauses = [...renames.entries()].map(([old, next]) => sql`when ${old} then ${next}`);
+  await db
+    .update(machines)
+    .set({
+      name: sql`case ${machines.name} ${sql.join(whenClauses, sql` `)} else ${machines.name} end`,
+      updatedAt: new Date(),
+    })
+    .where(
+      and(
+        eq(machines.orgId, orgId),
+        eq(machines.kind, "managed"),
+        inArray(machines.name, [...renames.keys()]),
+        isNull(machines.deletedAt),
+      ),
+    );
 }
 
 /** Codes issued for this computer and not redeemed yet stop working (a poll with one gets `access_denied`). */
@@ -382,14 +394,16 @@ export async function issueManagedMachine(
   if (!org) return null;
   const refusal = workRefusal(org.standing);
   if (refusal) throw refusal;
-  const [owner] = await db
-    .select({ locale: users.locale })
-    .from(organizationMembers)
-    .innerJoin(users, eq(users.id, organizationMembers.userId))
-    .where(and(eq(organizationMembers.orgId, orgId), eq(organizationMembers.role, "owner")))
-    .orderBy(asc(organizationMembers.createdAt))
-    .limit(1);
-  const personal = await isPersonalWorkspace(db, orgId);
+  const [[owner], personal] = await Promise.all([
+    db
+      .select({ locale: users.locale })
+      .from(organizationMembers)
+      .innerJoin(users, eq(users.id, organizationMembers.userId))
+      .where(and(eq(organizationMembers.orgId, orgId), eq(organizationMembers.role, "owner")))
+      .orderBy(asc(organizationMembers.createdAt))
+      .limit(1),
+    isPersonalWorkspace(db, orgId),
+  ]);
   const now = deps.now?.() ?? new Date();
   const enrollCode = randomBytes(32).toString("base64url");
   const expiresAt = new Date(now.getTime() + DEVICE_CODE_TTL_MS);
@@ -518,15 +532,17 @@ async function readyEmailDraft(db: Database, email: ReadyEmailDeps, orgId: strin
     .innerJoin(users, eq(users.id, organizationMembers.userId))
     .where(and(eq(organizationMembers.orgId, orgId), eq(organizationMembers.role, "owner")));
   if (owners.length === 0) return null;
-  const crew = await emailCrew(db, orgId);
-  // Not known now: the step that connects an AI stays in, rather than the computer's ready going unsaid.
-  const hasAi = await orgHasAi({ db, gateway: email.gateway, machines: email.machines }, orgId).catch(() => false);
-  const kept = await keptConversation(db, orgId);
+  const [crew, hasAi, kept] = await Promise.all([
+    emailCrew(db, orgId),
+    // Not known now: the step that connects an AI stays in, rather than the computer's ready going unsaid.
+    orgHasAi({ db, gateway: email.gateway, machines: email.machines }, orgId).catch(() => false),
+    keptConversation(db, orgId, org.createdAt),
+  ]);
   return { org, owners, crew, needsAi: !hasAi, kept, publicUrl: email.publicUrl };
 }
 
 /** The app path of the newest message kept on a billing hold: signing in there, it is answered right there. */
-async function keptConversation(db: Database, orgId: string) {
+async function keptConversation(db: Database, orgId: string, since?: Date) {
   const [card] = await db
     .select({ channelId: messages.channelId, agentId: messages.authorAgentId, kind: channels.kind })
     .from(messages)
@@ -534,6 +550,7 @@ async function keptConversation(db: Database, orgId: string) {
     .where(
       and(
         eq(messages.orgId, orgId),
+        since ? gte(messages.createdAt, new Date(since.getTime() - 60_000)) : undefined,
         isNull(messages.deletedAt),
         sql`${messages.meta}->'noAi'->>'reason' = 'plan_hold'`,
       ),

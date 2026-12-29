@@ -1,8 +1,7 @@
 import type { AuthMethod } from "@dougbot/adapters";
-import { and, type Database, desc, eq, gte, isNull, lt, schema, sql } from "@dougbot/db";
+import { and, count, type Database, desc, eq, gte, inArray, isNull, lt, rowsOf, schema, sql } from "@dougbot/db";
 import { GEMINI_ENTERPRISE_PROVIDER, isPlanId } from "@dougbot/providers/plans";
 import { z } from "zod";
-import { onLiveMachine } from "./claude-auth-policy";
 import { ANALYTICS_ROWS_MAX, analyticsRange, howMany } from "./connector-usage";
 import { decodeCursor, encodeCursor } from "./cursor";
 
@@ -16,12 +15,10 @@ const { machineAccounts: ma, machines, organizations, providerCredentials: pc, a
 
 const DAY_MS = 86_400_000;
 const asDate = (v: string | Date) => new Date(v);
+const asciiCompare = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
 /** At most this many recent failures per answer. */
 export const AI_ACCOUNTS_RECENT_FAILURES = 50;
 export const AI_ACCOUNT_STATUSES = ["active", "signed_out", "signing_in", "removing"] as const;
-
-const listed = sql`${ma.status} in ('active', 'signed_out')`;
-const known = sql`${ma.email} is not null and ${ma.providerOrgId} is not null`;
 
 const RUNTIME_PROVIDER: Record<string, string> = {
   claude_code: "anthropic",
@@ -50,55 +47,72 @@ function dimensionOf(kind: string, provider: string | null): { provider: string;
 /** Connections now (whatever the dates), and their failures and additions in the dates. */
 export async function operatorAiAccounts(db: Database, query: { from: string; to: string }, now = new Date()) {
   const r = analyticsRange(query.from, query.to);
-  const since = (ms: number) => sql`${ma.lastUsedAt} >= ${new Date(now.getTime() - ms).toISOString()}::timestamptz`;
+  const d1 = new Date(now.getTime() - DAY_MS).toISOString();
+  const d7 = new Date(now.getTime() - 7 * DAY_MS).toISOString();
+  const startIso = r.start.toISOString();
+  const endIso = r.end.toISOString();
   const failed = and(
     eq(operatorEvents.type, "account.failure"),
     gte(operatorEvents.createdAt, r.start),
     lt(operatorEvents.createdAt, r.end),
   );
   const field = (name: string) => sql<string | null>`${operatorEvents.data}->>${name}`;
-  const day = sql<string>`to_char(${ma.createdAt} at time zone 'utc', 'YYYY-MM-DD')`;
-  const method = sql<AuthMethod | "unknown">`coalesce(${ma.authMethod}, 'unknown')`;
-  // ponytail: every account row is read once per answer, grouped in SQL. A rollup if the table ever outgrows that.
-  const [[t], dims, [creds], credDims, [inherited], causes, recent, added, [oldest]] = await Promise.all([
-    db
-      .select({
-        connections: howMany(listed),
-        usable: howMany(sql`${ma.status} = 'active' and not ${ma.statusUnknown}`),
-        unknown: howMany(sql`${listed} and ${ma.statusUnknown}`),
-        signedOut: howMany(sql`${ma.status} = 'signed_out'`),
-        inProgress: howMany(sql`${ma.status} = 'signing_in'`),
-        removing: howMany(sql`${ma.status} = 'removing'`),
-        workspaces: howMany(listed, ma.orgId),
-        usedLast24h: howMany(sql`${listed} and ${since(DAY_MS)}`),
-        usedLast7d: howMany(sql`${listed} and ${since(7 * DAY_MS)}`),
-        withProviderIdentity: howMany(sql`${listed} and ${known}`),
-        distinctProviderAccounts: howMany(
-          sql`${listed} and ${known}`,
-          sql`${ma.kind} || ':' || lower(${ma.email}) || ':' || ${ma.providerOrgId}`,
-        ),
-      })
-      .from(ma)
-      .where(onLiveMachine),
-    db
-      .select({
-        kind: ma.kind,
-        provider: ma.provider,
-        authMethod: method,
-        connections: howMany(),
-        usable: howMany(sql`${ma.status} = 'active' and not ${ma.statusUnknown}`),
-        signedOut: howMany(sql`${ma.status} = 'signed_out'`),
-        unknown: howMany(sql`${ma.statusUnknown}`),
-        usedLast7d: howMany(since(7 * DAY_MS)),
-      })
-      .from(ma)
-      .where(and(listed, onLiveMachine))
-      .groupBy(ma.kind, ma.provider, method),
-    db
-      .select({ n: howMany(), workspaces: howMany(undefined, pc.orgId) })
-      .from(pc)
-      .where(isNull(pc.revokedAt)),
-    db.select({ provider: pc.provider, n: howMany() }).from(pc).where(isNull(pc.revokedAt)).groupBy(pc.provider),
+  // Single pass over live `machine_accounts` and active `provider_credentials` via `GROUPING SETS`.
+  const [maRes, pcRes, [inherited], causes, recent, [oldest]] = await Promise.all([
+    db.execute(sql`
+      with live_ma as (
+        select
+          m.org_id,
+          m.kind,
+          m.provider,
+          coalesce(m.auth_method, 'unknown') as auth_method,
+          m.status,
+          m.status_unknown,
+          m.last_used_at,
+          m.created_at,
+          (m.status in ('active', 'signed_out')) as listed,
+          (m.email is not null and m.provider_org_id is not null) as known,
+          case
+            when m.email is not null and m.provider_org_id is not null
+            then m.kind || ':' || lower(m.email) || ':' || m.provider_org_id
+          end as provider_identity,
+          to_char(m.created_at at time zone 'utc', 'YYYY-MM-DD') as day
+        from ${ma} m
+        where exists (
+          select 1 from ${machines} mc
+          where mc.org_id = m.org_id and mc.id = m.machine_id and mc.deleted_at is null
+        )
+      )
+      select
+        grouping(kind)::int as g_dim,
+        grouping(day)::int as g_day,
+        kind,
+        provider,
+        auth_method,
+        day,
+        count(*) filter (where listed)::int as connections,
+        count(*) filter (where status = 'active' and not status_unknown)::int as usable,
+        count(*) filter (where listed and status_unknown)::int as unknown,
+        count(*) filter (where status = 'signed_out')::int as signed_out,
+        count(*) filter (where status = 'signing_in')::int as in_progress,
+        count(*) filter (where status = 'removing')::int as removing,
+        count(distinct org_id) filter (where listed)::int as workspaces,
+        count(*) filter (where listed and last_used_at >= ${d1}::timestamptz)::int as used_24h,
+        count(*) filter (where listed and last_used_at >= ${d7}::timestamptz)::int as used_7d,
+        count(*) filter (where listed and known)::int as with_identity,
+        count(distinct provider_identity) filter (where listed and known)::int as distinct_identities,
+        count(*) filter (where listed and created_at >= ${startIso}::timestamptz and created_at < ${endIso}::timestamptz)::int as added_count
+      from live_ma
+      group by grouping sets ((), (kind, provider, auth_method), (day, auth_method))`),
+    db.execute(sql`
+      select
+        grouping(${pc.provider})::int as g_all,
+        ${pc.provider} as provider,
+        count(*)::int as n,
+        count(distinct ${pc.orgId})::int as workspaces
+      from ${pc}
+      where ${pc.revokedAt} is null
+      group by grouping sets ((), (${pc.provider}))`),
     // The computer's own sign-in, with no account row: only Claude's CLI reports whether it is signed in.
     db
       .select({ n: howMany() })
@@ -133,13 +147,6 @@ export async function operatorAiAccounts(db: Database, query: { from: string; to
       .where(failed)
       .orderBy(desc(operatorEvents.createdAt))
       .limit(AI_ACCOUNTS_RECENT_FAILURES),
-    // No event marks an account added, so these are the accounts still kept, by the day they were made.
-    db
-      .select({ day, authMethod: method, count: howMany() })
-      .from(ma)
-      .where(and(listed, onLiveMachine, gte(ma.createdAt, r.start), lt(ma.createdAt, r.end)))
-      .groupBy(day, method)
-      .orderBy(day, method),
     db.select({ at: sql<Date | null>`min(${operatorEvents.createdAt})`.mapWith(asDate) }).from(operatorEvents),
   ]);
 
@@ -152,21 +159,95 @@ export async function operatorAiAccounts(db: Database, query: { from: string; to
     for (const k of Object.keys(zero) as (keyof typeof zero)[]) had[k] += n[k];
     byDimension.set(key, had);
   };
-  for (const d of dims) add({ ...dimensionOf(d.kind, d.provider), authMethod: d.authMethod }, d);
-  for (const c of credDims) {
-    add(
-      {
-        provider: c.provider,
-        runtime: "api",
-        authMethod: "api_key",
-        billing: isPlanId(c.provider) ? "coding_plan" : "metered_api",
-      },
-      { ...zero, connections: c.n, usable: c.n },
-    );
+
+  let totals = {
+    connections: 0,
+    usable: 0,
+    unknown: 0,
+    signedOut: 0,
+    inProgress: 0,
+    removing: 0,
+    workspaces: 0,
+    usedLast24h: 0,
+    usedLast7d: 0,
+  };
+  let withProviderIdentity = 0;
+  let distinctProviderAccounts = 0;
+  const added: { day: string; authMethod: AuthMethod | "unknown"; count: number }[] = [];
+
+  for (const row of rowsOf<{
+    g_dim: number;
+    g_day: number;
+    kind: string | null;
+    provider: string | null;
+    auth_method: AuthMethod | "unknown" | null;
+    day: string | null;
+    connections: number;
+    usable: number;
+    unknown: number;
+    signed_out: number;
+    in_progress: number;
+    removing: number;
+    workspaces: number;
+    used_24h: number;
+    used_7d: number;
+    with_identity: number;
+    distinct_identities: number;
+    added_count: number;
+  }>(maRes)) {
+    if (row.g_dim === 1 && row.g_day === 1) {
+      totals = {
+        connections: Number(row.connections),
+        usable: Number(row.usable),
+        unknown: Number(row.unknown),
+        signedOut: Number(row.signed_out),
+        inProgress: Number(row.in_progress),
+        removing: Number(row.removing),
+        workspaces: Number(row.workspaces),
+        usedLast24h: Number(row.used_24h),
+        usedLast7d: Number(row.used_7d),
+      };
+      withProviderIdentity = Number(row.with_identity);
+      distinctProviderAccounts = Number(row.distinct_identities);
+    } else if (row.g_dim === 0 && row.kind !== null && row.auth_method !== null) {
+      const connections = Number(row.connections);
+      if (connections > 0) {
+        add(
+          { ...dimensionOf(row.kind, row.provider), authMethod: row.auth_method },
+          {
+            connections,
+            usable: Number(row.usable),
+            signedOut: Number(row.signed_out),
+            unknown: Number(row.unknown),
+            usedLast7d: Number(row.used_7d),
+          },
+        );
+      }
+    } else if (row.g_day === 0 && row.day !== null && row.auth_method !== null) {
+      const count = Number(row.added_count);
+      if (count > 0) added.push({ day: row.day, authMethod: row.auth_method, count });
+    }
+  }
+  added.sort((a, b) => asciiCompare(a.day, b.day) || asciiCompare(a.authMethod, b.authMethod));
+
+  let creds = { n: 0, workspaces: 0 };
+  for (const c of rowsOf<{ g_all: number; provider: string | null; n: number; workspaces: number }>(pcRes)) {
+    if (c.g_all === 1) {
+      creds = { n: Number(c.n), workspaces: Number(c.workspaces) };
+    } else if (c.provider !== null) {
+      const n = Number(c.n);
+      add(
+        {
+          provider: c.provider,
+          runtime: "api",
+          authMethod: "api_key",
+          billing: isPlanId(c.provider) ? "coding_plan" : "metered_api",
+        },
+        { ...zero, connections: n, usable: n },
+      );
+    }
   }
 
-  // An aggregate without `group by` always answers one row.
-  const { withProviderIdentity, distinctProviderAccounts, ...totals } = t as NonNullable<typeof t>;
   const { connections } = totals;
   return {
     generatedAt: now.toISOString(),
@@ -174,8 +255,8 @@ export async function operatorAiAccounts(db: Database, query: { from: string; to
     to: r.to,
     totals: {
       ...totals,
-      apiCredentials: creds?.n ?? 0,
-      apiCredentialWorkspaces: creds?.workspaces ?? 0,
+      apiCredentials: creds.n,
+      apiCredentialWorkspaces: creds.workspaces,
       inheritedMachineLogins: inherited?.n ?? 0,
     },
     byDimension: [...byDimension.values()].sort((a, b) => b.connections - a.connections),
@@ -244,10 +325,6 @@ export async function operatorListAiAccounts(db: Database, query: OperatorAiAcco
       statusUnknown: ma.statusUnknown,
       shared: ma.shared,
       ownerId: ma.createdBy,
-      // A scalar count per listed row: a join would repeat the account once per agent.
-      agents: sql<number>`(select count(*) from ${agents}
-        where ${agents.orgId} = ${ma.orgId} and ${agents.brainAccountId} = ${ma.id}
-        and ${agents.archivedAt} is null)`.mapWith(Number),
       createdAt: createdAtMs,
       lastUsedAt: ma.lastUsedAt,
       lastSuccessAt: ma.lastSuccessAt,
@@ -278,7 +355,24 @@ export async function operatorListAiAccounts(db: Database, query: OperatorAiAcco
     .orderBy(desc(createdAtMs), desc(ma.id))
     .limit(query.limit + 1);
   const accounts = rows.slice(0, query.limit);
+  const ids = accounts.map((a) => a.id);
+  const agentCounts =
+    ids.length === 0
+      ? []
+      : await db
+          .select({ orgId: agents.orgId, accountId: agents.brainAccountId, n: count() })
+          .from(agents)
+          .where(and(inArray(agents.brainAccountId, ids), isNull(agents.archivedAt)))
+          .groupBy(agents.orgId, agents.brainAccountId);
+  const agentsByAccount = new Map(agentCounts.map((c) => [`${c.orgId}:${c.accountId}`, Number(c.n)]));
   const last = accounts.at(-1);
   const next = rows.length > query.limit && last ? encodeCursor([last.createdAt.toISOString(), last.id]) : null;
-  return { accounts: accounts.map((a) => ({ ...a, runnerVersion: a.runnerVersion || null })), next };
+  return {
+    accounts: accounts.map((a) => ({
+      ...a,
+      agents: agentsByAccount.get(`${a.orgId}:${a.id}`) ?? 0,
+      runnerVersion: a.runnerVersion || null,
+    })),
+    next,
+  };
 }

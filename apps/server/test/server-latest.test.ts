@@ -44,6 +44,8 @@ test("DougBot's own site answers what it runs, with what changed since the askin
   const plain = await t.app.request("/api/server/latest");
   expect(plain.status).toBe(200);
   expect(plain.headers.get("access-control-allow-origin")).toBe("*");
+  const plainEtag = plain.headers.get("etag");
+  expect(plainEtag).toMatch(/^W\/"[0-9a-f]+"$/);
   expect(await plain.json()).toEqual({
     version: "2026.11.27.1",
     commit: NEW,
@@ -55,8 +57,18 @@ test("DougBot's own site answers what it runs, with what changed since the askin
       command: `cd "$(docker ps -a -f label=com.docker.compose.service=dougbot --format '{{.Label "com.docker.compose.project.working_dir"}}' | head -1)" && docker compose pull && docker compose up -d`,
     },
   });
-  const from = await (await t.app.request(`/api/server/latest?from=${OLD}`)).json();
+  const plain304 = await t.app.request("/api/server/latest", { headers: { "if-none-match": plainEtag ?? "" } });
+  expect(plain304.status).toBe(304);
+  expect(plain304.headers.get("access-control-allow-origin")).toBe("*");
+  const fromRes = await t.app.request(`/api/server/latest?from=${OLD}`);
+  const fromEtag = fromRes.headers.get("etag");
+  expect(fromEtag).toMatch(/^W\/"[0-9a-f]+"$/);
+  expect(fromEtag).not.toBe(plainEtag);
+  const from = await fromRes.json();
   expect(from).toMatchObject({ notes: ["Chat: faster replies"], behind: 2 });
+  expect(
+    (await t.app.request(`/api/server/latest?from=${OLD}`, { headers: { "if-none-match": fromEtag ?? "" } })).status,
+  ).toBe(304);
   expect((await t.app.request("/api/server/latest?from=not-a-commit")).status).toBe(400);
 });
 

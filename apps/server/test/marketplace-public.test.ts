@@ -1,6 +1,14 @@
 import { afterEach, expect, test } from "bun:test";
-import { eq, schema } from "@dougbot/db";
-import { builtinBotId, builtinSkillId, catalogForLocale, createAgent, PREVIEW_CHARS } from "@dougbot/engine";
+import { countQueries, eq, schema } from "@dougbot/db";
+import {
+  builtinBotId,
+  builtinSkillId,
+  catalogForLocale,
+  clearCaches,
+  createAgent,
+  enableCaches,
+  PREVIEW_CHARS,
+} from "@dougbot/engine";
 import { browser, createTestServer, signUp, type TestServer } from "./harness";
 
 /** The public Marketplace over HTTP (docs/adr/doug-0114-marketplace-bots-skills.md, addendum 2026-12-10). */
@@ -120,4 +128,79 @@ test("people signed in read the grid, anyone reads an item's start, and only wha
     .where(eq(schema.organizations.id, orgId));
   const closed = (await (await ana("/api/app/marketplace-public")).json()) as { items: Card[] };
   expect(closed.items.some((i) => i.name === "Garimpo")).toBe(false);
+});
+
+test("public marketplace caches per DB, coalesces concurrent reads, honors weak ETag/304, and invalidates on mutations", async () => {
+  const server = await createTestServer({ env: { ALLOW_SIGNUP: "true" } });
+  servers.push(server);
+  const ana = browser(server);
+  await signUp(ana, "ana-cache@casa.test");
+  const made = (await (await ana("/api/app/organizations", { json: { name: "Casa Cache" } })).json()) as {
+    organization: { id: string };
+  };
+  const orgId = made.organization.id;
+  const [user] = await server.db.select().from(schema.users).where(eq(schema.users.email, "ana-cache@casa.test"));
+  if (!user) throw new Error("no user");
+  const bot = await createAgent(
+    server.db,
+    user.id,
+    orgId,
+    { name: "Radar", handle: "radar", role: "Monitors trends", instructions: "Track mentions." },
+    { model: "claude-sonnet-5-5" },
+  );
+
+  try {
+    enableCaches(true);
+    // Warm up session lookup cache first so only catalog work is measured below.
+    const first = await ana("/api/app/marketplace-public?locale=pt");
+    expect(first.status).toBe(200);
+    const etag = first.headers.get("etag");
+    expect(etag).toMatch(/^W\/"[0-9a-f]+"$/);
+
+    // Cached repeat hits zero DB queries and honors If-None-Match -> 304.
+    const warm = await countQueries(() => ana("/api/app/marketplace-public?locale=pt"));
+    expect(warm.result.status).toBe(200);
+    expect(warm.result.headers.get("etag")).toBe(etag);
+    expect(warm.queries).toBe(0);
+
+    const notModified = await ana("/api/app/marketplace-public?locale=pt", {
+      headers: { "if-none-match": etag ?? "" },
+    });
+    expect(notModified.status).toBe(304);
+    expect(await notModified.text()).toBe("");
+
+    // Detail endpoint also emits weak ETag and returns 304 on matching If-None-Match.
+    const curated = catalogForLocale("pt");
+    const firstBot = curated.bots[0];
+    if (!firstBot) throw new Error("no curated bot");
+    const detailPath = `/api/app/marketplace-public/${builtinBotId(firstBot.slug)}?locale=pt`;
+    const detailRes = await server.app.request(detailPath);
+    expect(detailRes.status).toBe(200);
+    const detailEtag = detailRes.headers.get("etag");
+    expect(detailEtag).toMatch(/^W\/"[0-9a-f]+"$/);
+    const detail304 = await server.app.request(detailPath, { headers: { "if-none-match": detailEtag ?? "" } });
+    expect(detail304.status).toBe(304);
+
+    // Publishing a public bot invalidates the cached catalog and changes its ETag.
+    const pub = await ana(`/api/app/organizations/${orgId}/marketplace/publish/bot`, {
+      json: { agentId: bot.id, visibility: "public" },
+    });
+    expect(pub.status).toBe(201);
+    const afterPub = await ana("/api/app/marketplace-public?locale=pt");
+    expect(afterPub.status).toBe(200);
+    expect(afterPub.headers.get("etag")).not.toBe(etag);
+    const body = (await afterPub.json()) as { items: Card[] };
+    expect(body.items.some((i) => i.name === "Radar")).toBe(true);
+
+    // Isolated server/DB instances never share cached public catalog entries.
+    const otherServer = await createTestServer({ env: { ALLOW_SIGNUP: "true" } });
+    servers.push(otherServer);
+    const bia = browser(otherServer);
+    await signUp(bia, "bia-cache@other.test");
+    const otherCatalog = (await (await bia("/api/app/marketplace-public?locale=pt")).json()) as { items: Card[] };
+    expect(otherCatalog.items.some((i) => i.name === "Radar")).toBe(false);
+  } finally {
+    enableCaches(false);
+    clearCaches();
+  }
 });

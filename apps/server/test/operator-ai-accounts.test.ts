@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, expect, test } from "bun:test";
-import { schema } from "@dougbot/db";
+import { countQueries, schema } from "@dougbot/db";
 import { createLogger } from "../src/logger";
 import { createOperatorApp } from "../src/operator/app";
 import { createTestServer, type TestServer } from "./harness";
@@ -306,4 +306,13 @@ test("the list's filters and bounds", async () => {
   const bad = await get("/ai-accounts?cursor=nope");
   expect(bad.status).toBe(400);
   expect(await code(bad)).toBe("invalid_cursor");
+
+  // Consolidated GROUPING SETS analytics and batched agent counts stay within tight SQL budgets.
+  const analyticsQ = await countQueries(() => get(`/analytics/ai-accounts?${RANGE}`));
+  expect(analyticsQ.result.status).toBe(200);
+  expect(analyticsQ.queries).toBeLessThanOrEqual(6);
+
+  const listQ = await countQueries(() => get("/ai-accounts?limit=20"));
+  expect(listQ.result.status).toBe(200);
+  expect(listQ.queries).toBeLessThanOrEqual(2);
 });

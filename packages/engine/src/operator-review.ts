@@ -15,7 +15,7 @@ import { untrustedBlock } from "./untrusted";
  * envelopes, and every read leaves a `content.viewed` event.
  */
 
-const { agentRuns, agentRunSteps, machineTasks } = schema;
+const { agentRuns, agentRunSteps, machineTasks, messages } = schema;
 
 export const REVIEW_MAX_BYTES = 12_000;
 /** Characters kept of each piece before the whole block is fitted. */
@@ -28,6 +28,19 @@ const CUT = {
   command: 1000,
   output: 2000,
   screen: 4000,
+};
+/**
+ * Upper bound applied in SQL before transferring large text/jsonb columns over the wire: keeps ample headroom
+ * above `CUT` so credential masking sees full tokens/keys before `untrustedBlock` trims to `CUT`.
+ */
+const SQL_CUT = {
+  message: 6000,
+  toolInput: 1800,
+  toolResult: 2000,
+  title: 800,
+  prompt: 6000,
+  command: 3000,
+  output: 5000,
 };
 const TOOL_STEPS_READ = 200;
 const OUTPUT_LINES = 30;
@@ -58,20 +71,12 @@ const LEGEND =
 const quoted = (source: string, text: string, max: number) =>
   untrustedBlock(source, maskCredentials(redactCommon(text)), max);
 
-/** A tool's input as `key: value` lines, so a `password: …` or `token: …` field is masked like free text. */
-const inputLines = (input: unknown) =>
-  input && typeof input === "object" && !Array.isArray(input)
-    ? Object.entries(input)
-        .map(([key, value]) => `${key}: ${typeof value === "string" ? value : JSON.stringify(value)}`)
-        .join("\n")
-    : JSON.stringify(input ?? null);
-
 /** A labeled piece of workspace text; none when the text is empty. */
 const labeled = (rank: number, label: string, source: string, text: string | null | undefined, max: number): Part[] =>
   text ? [{ rank, text: `${label}:\n${quoted(source, text, max)}` }] : [];
 
 /** The message that started the work: what was asked, the strongest sign of intent. */
-const request = (message: Message | null) =>
+const request = (message: Pick<Message, "authorType" | "deletedAt" | "body"> | null) =>
   message
     ? labeled(
         1,
@@ -118,27 +123,58 @@ async function runReview(db: Database, runId: string): Promise<OperatorReview | 
     .from(agentRuns)
     .where(eq(agentRuns.id, runId));
   if (!run) return null;
+  const sqlInputCut = sql.raw(String(SQL_CUT.toolInput));
+  const sqlResultCut = sql.raw(String(SQL_CUT.toolResult));
   const [trigger, reply, steps] = await Promise.all([
     getMessage(db, run.orgId, run.triggerMessageId),
     run.replyMessageId ? getMessage(db, run.orgId, run.replyMessageId) : null,
     db
-      .select({ kind: agentRunSteps.kind, data: agentRunSteps.data })
+      .select({
+        kind: agentRunSteps.kind,
+        toolUseId: sql<string | null>`${agentRunSteps.data}->>'toolUseId'`,
+        name: sql<
+          string | null
+        >`case when ${agentRunSteps.kind} = 'tool_call' then left(coalesce(${agentRunSteps.data}->>'name', '?'), 100) else null end`,
+        isError: sql<boolean>`${agentRunSteps.kind} = 'tool_result' and ${agentRunSteps.data}->'isError' = 'true'::jsonb`,
+        content: sql<
+          string | null
+        >`case when ${agentRunSteps.kind} = 'tool_result' then left(coalesce(${agentRunSteps.data}->>'content', ''), ${sqlResultCut}) else null end`,
+        // Format object inputs as `key: value` lines in SQL so large TOAST payloads are trimmed before wire transfer
+        // while still letting credential masking see `password: …` / `token: …` fields as free text.
+        inputText: sql<string | null>`case
+          when ${agentRunSteps.kind} <> 'tool_call' then null
+          when jsonb_typeof(${agentRunSteps.data}->'input') = 'object' then coalesce((
+            select left(
+              string_agg(
+                e.key || ': ' || left(
+                  case when jsonb_typeof(e.value) = 'string' then e.value #>> '{}' else e.value::text end,
+                  ${sqlInputCut}
+                ),
+                E'\n'
+              ),
+              ${sqlInputCut}
+            )
+            from jsonb_each(${agentRunSteps.data}->'input') as e(key, value)
+          ), '')
+          else left(coalesce((${agentRunSteps.data}->'input')::text, 'null'), ${sqlInputCut})
+        end`,
+      })
       .from(agentRunSteps)
       .where(and(eq(agentRunSteps.runId, run.id), inArray(agentRunSteps.kind, ["tool_call", "tool_result"])))
       .orderBy(asc(agentRunSteps.seq))
       .limit(TOOL_STEPS_READ),
   ]);
-  const results = new Map(steps.filter((s) => s.kind === "tool_result").map((s) => [s.data.toolUseId, s.data]));
+  const results = new Map(steps.filter((s) => s.kind === "tool_result").map((s) => [s.toolUseId, s]));
   const calls = steps
     .filter((s) => s.kind === "tool_call")
     .map((s, i): Part => {
-      const result = results.get(s.data.toolUseId);
+      const result = results.get(s.toolUseId);
       const output = result
-        ? quoted(result.isError ? "tool error" : "tool result", String(result.content ?? ""), CUT.toolResult)
+        ? quoted(result.isError ? "tool error" : "tool result", result.content ?? "", CUT.toolResult)
         : "(no result)";
       return {
         rank: 3,
-        text: `Tool call ${i + 1}: ${String(s.data.name ?? "?").slice(0, 100)}\n${quoted("tool input", inputLines(s.data.input), CUT.toolInput)}\n${output}`,
+        text: `Tool call ${i + 1}: ${s.name ?? "?"}\n${quoted("tool input", s.inputText ?? "null", CUT.toolInput)}\n${output}`,
       };
     });
   const error = runErrorDetail(run.error)?.errorCode;
@@ -157,15 +193,36 @@ async function runReview(db: Database, runId: string): Promise<OperatorReview | 
 }
 
 async function taskReview(db: Database, taskId: string): Promise<OperatorReview | null> {
-  const [task] = await db.select().from(machineTasks).where(eq(machineTasks.id, taskId));
+  const [task] = await db
+    .select({
+      id: machineTasks.id,
+      orgId: machineTasks.orgId,
+      agentId: machineTasks.agentId,
+      machineId: machineTasks.machineId,
+      executor: machineTasks.executor,
+      status: machineTasks.status,
+      exitCode: machineTasks.exitCode,
+      seconds: machineTasks.seconds,
+      createdAt: machineTasks.createdAt,
+      endedAt: machineTasks.endedAt,
+      title: sql<string>`left(${machineTasks.title}, ${sql.raw(String(SQL_CUT.title))})`,
+      prompt: sql<string | null>`left(${machineTasks.prompt}, ${sql.raw(String(SQL_CUT.prompt))})`,
+      command: sql<string>`left(${machineTasks.command}, ${sql.raw(String(SQL_CUT.command))})`,
+      result: sql<string | null>`left(${machineTasks.result}, ${sql.raw(String(SQL_CUT.output))})`,
+      recentLines: machineTasks.recentLines,
+      files: machineTasks.files,
+      triggerAuthorType: messages.authorType,
+      triggerDeletedAt: messages.deletedAt,
+      triggerBody: sql<string | null>`left(${messages.body}, ${sql.raw(String(SQL_CUT.message))})`,
+    })
+    .from(machineTasks)
+    .leftJoin(agentRuns, eq(agentRuns.id, machineTasks.runId))
+    .leftJoin(messages, and(eq(messages.orgId, machineTasks.orgId), eq(messages.id, agentRuns.triggerMessageId)))
+    .where(eq(machineTasks.id, taskId));
   if (!task) return null;
-  const [origin] = task.runId
-    ? await db
-        .select({ triggerMessageId: agentRuns.triggerMessageId })
-        .from(agentRuns)
-        .where(eq(agentRuns.id, task.runId))
-    : [];
-  const trigger = origin ? await getMessage(db, task.orgId, origin.triggerMessageId) : null;
+  const trigger = task.triggerAuthorType
+    ? { authorType: task.triggerAuthorType, deletedAt: task.triggerDeletedAt, body: task.triggerBody ?? "" }
+    : null;
   const header = [
     `Task ${task.id} of agent ${task.agentId}, workspace ${task.orgId}, on computer ${task.machineId}.`,
     `Executor: ${task.executor} · status: ${task.status}${task.exitCode !== null ? ` · exit code ${task.exitCode}` : ""}${task.seconds !== null ? ` · ${task.seconds} s` : ""} · created ${task.createdAt.toISOString()}${task.endedAt ? ` · ended ${task.endedAt.toISOString()}` : ""}.`,

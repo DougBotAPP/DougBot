@@ -1,4 +1,4 @@
-import { and, asc, type Database, desc, eq, inArray, isNull, type SQL, schema, sql } from "@dougbot/db";
+import { and, asc, type Database, desc, eq, inArray, isNull, rowsOf, type SQL, schema, sql } from "@dougbot/db";
 import { provisioningStatus } from "./machine-provisioning";
 import { machineActivity } from "./machine-wake";
 import { inStandby, machineOnline } from "./machines";
@@ -17,12 +17,6 @@ const { organizations, machines, machineProvisioning, machineAccounts, machineTa
 /** How many AI accounts one answer lists across its computers, most recently used first. */
 export const OPERATOR_MACHINE_ACCOUNTS = 200;
 
-// In a select list over one table drizzle writes columns without their table, so in a subquery a bare
-// "id" would be the subquery's own: the outer computer is named in full.
-const MACHINE_ID = sql.raw(`"machines"."id"`);
-const MACHINE_ORG = sql.raw(`"machines"."org_id"`);
-const counted = (rows: SQL) => sql<number>`(select count(*) from ${rows})`.mapWith(Number);
-
 const machineColumns = {
   id: machines.id,
   orgId: machines.orgId,
@@ -35,15 +29,6 @@ const machineColumns = {
   standbyAt: machines.standbyAt,
   executors: machines.executors,
   deletedAt: machines.deletedAt,
-  accountCount: counted(sql`${machineAccounts}
-    where ${machineAccounts.orgId} = ${MACHINE_ORG} and ${machineAccounts.machineId} = ${MACHINE_ID}`),
-  // An interrupted task is open until its end is final: it may still come back or be resumed.
-  openTasks: counted(sql`${machineTasks} where ${machineTasks.machineId} = ${MACHINE_ID}
-    and ${machineTasks.endedAt} is null and ${machineTasks.status} in ('queued', 'running', 'interrupted')`),
-  holds: counted(sql`${machineHolds} where ${machineHolds.machineId} = ${MACHINE_ID}
-    and ${machineHolds.endedAt} is null and (${machineHolds.until} is null or ${machineHolds.until} > now())`),
-  waitingRuns: counted(sql`${agentRuns} where ${agentRuns.waitingMachineId} = ${MACHINE_ID}
-    and ${agentRuns.status} = 'waiting_input'`),
 };
 
 // A version line is what a program printed about itself on someone's computer: returned only when it reads as one.
@@ -63,33 +48,93 @@ async function machinesWhere(db: Database, where: SQL | undefined) {
   const rows = await db.select(machineColumns).from(machines).where(where).orderBy(asc(machines.createdAt));
   const [first] = rows;
   if (!first) return [];
+  const machineIds = rows.map((m) => m.id);
   const managed = rows.find((m) => m.kind === "managed" && !m.deletedAt);
-  const [activity, accounts] = await Promise.all([
+  const [activity, accounts, countResult] = await Promise.all([
     managed ? machineActivity(db, managed) : null,
     db
       .select({ machineId: machineAccounts.machineId, ...operatorAccountColumns, shared: machineAccounts.shared })
       .from(machineAccounts)
-      .where(
-        and(
-          eq(machineAccounts.orgId, first.orgId),
-          inArray(
-            machineAccounts.machineId,
-            rows.map((m) => m.id),
-          ),
-        ),
-      )
+      .where(and(eq(machineAccounts.orgId, first.orgId), inArray(machineAccounts.machineId, machineIds)))
       .orderBy(sql`${machineAccounts.lastUsedAt} desc nulls last`, desc(machineAccounts.createdAt))
       .limit(OPERATOR_MACHINE_ACCOUNTS),
+    // Batch all four per-machine counts in one round-trip instead of four correlated subqueries per computer.
+    db.execute(sql`
+      select ${machineAccounts.machineId} as machine_id, 'accounts'::text as kind, count(*)::int as n
+      from ${machineAccounts}
+      where ${and(eq(machineAccounts.orgId, first.orgId), inArray(machineAccounts.machineId, machineIds))}
+      group by ${machineAccounts.machineId}
+      union all
+      -- An interrupted task is open until its end is final: it may still come back or be resumed.
+      select ${machineTasks.machineId} as machine_id, 'open_tasks'::text as kind, count(*)::int as n
+      from ${machineTasks}
+      where ${and(
+        inArray(machineTasks.machineId, machineIds),
+        isNull(machineTasks.endedAt),
+        inArray(machineTasks.status, ["queued", "running", "interrupted"]),
+      )}
+      group by ${machineTasks.machineId}
+      union all
+      select ${machineHolds.machineId} as machine_id, 'holds'::text as kind, count(*)::int as n
+      from ${machineHolds}
+      where ${and(
+        inArray(machineHolds.machineId, machineIds),
+        isNull(machineHolds.endedAt),
+        sql`(${machineHolds.until} is null or ${machineHolds.until} > now())`,
+      )}
+      group by ${machineHolds.machineId}
+      union all
+      select ${agentRuns.waitingMachineId} as machine_id, 'waiting_runs'::text as kind, count(*)::int as n
+      from ${agentRuns}
+      where ${and(inArray(agentRuns.waitingMachineId, machineIds), eq(agentRuns.status, "waiting_input"))}
+      group by ${agentRuns.waitingMachineId}
+    `),
   ]);
-  return rows.map(({ standbyAt, executors, ...m }) => ({
-    ...m,
-    managed: m.kind === "managed",
-    online: machineOnline(m),
-    standby: inStandby({ kind: m.kind, standbyAt }),
-    ...(activity && m.id === managed?.id ? activity : { busy: false, lastUsedAt: null }),
-    executors: executorsOf(executors),
-    accounts: accounts.flatMap(({ machineId, ...account }) => (machineId === m.id ? [account] : [])),
-  }));
+
+  const countsByMachine = new Map<
+    string,
+    { accountCount: number; openTasks: number; holds: number; waitingRuns: number }
+  >();
+  for (const row of rowsOf<{ machine_id: string; kind: string; n: number }>(countResult)) {
+    let entry = countsByMachine.get(row.machine_id);
+    if (!entry) {
+      entry = { accountCount: 0, openTasks: 0, holds: 0, waitingRuns: 0 };
+      countsByMachine.set(row.machine_id, entry);
+    }
+    const n = Number(row.n);
+    if (row.kind === "accounts") entry.accountCount = n;
+    else if (row.kind === "open_tasks") entry.openTasks = n;
+    else if (row.kind === "holds") entry.holds = n;
+    else if (row.kind === "waiting_runs") entry.waitingRuns = n;
+  }
+
+  type AccountView = Omit<(typeof accounts)[number], "machineId">;
+  const accountsByMachine = new Map<string, AccountView[]>();
+  for (const { machineId, ...account } of accounts) {
+    let list = accountsByMachine.get(machineId);
+    if (!list) {
+      list = [];
+      accountsByMachine.set(machineId, list);
+    }
+    list.push(account);
+  }
+
+  return rows.map(({ standbyAt, executors, ...m }) => {
+    const counts = countsByMachine.get(m.id);
+    return {
+      ...m,
+      accountCount: counts?.accountCount ?? 0,
+      openTasks: counts?.openTasks ?? 0,
+      holds: counts?.holds ?? 0,
+      waitingRuns: counts?.waitingRuns ?? 0,
+      managed: m.kind === "managed",
+      online: machineOnline(m),
+      standby: inStandby({ kind: m.kind, standbyAt }),
+      ...(activity && m.id === managed?.id ? activity : { busy: false, lastUsedAt: null }),
+      executors: executorsOf(executors),
+      accounts: accountsByMachine.get(m.id) ?? [],
+    };
+  });
 }
 
 /**
@@ -99,15 +144,12 @@ async function machinesWhere(db: Database, where: SQL | undefined) {
  * one also with whether it sleeps, is in use and when it last was (ADR 0161). Null: no such workspace.
  */
 export async function operatorMachines(db: Database, orgId: string) {
-  const [org] = await db
-    .select({ createdAt: organizations.createdAt })
-    .from(organizations)
-    .where(eq(organizations.id, orgId));
-  if (!org) return null;
-  const [listed, said] = await Promise.all([
+  const [[org], listed, said] = await Promise.all([
+    db.select({ createdAt: organizations.createdAt }).from(organizations).where(eq(organizations.id, orgId)),
     machinesWhere(db, and(eq(machines.orgId, orgId), isNull(machines.deletedAt))),
     db.select().from(machineProvisioning).where(eq(machineProvisioning.orgId, orgId)),
   ]);
+  if (!org) return null;
   return { machines: listed, provisioning: said[0] ? provisioningStatus(said[0], org.createdAt) : null };
 }
 

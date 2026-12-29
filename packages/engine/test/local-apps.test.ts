@@ -7,9 +7,11 @@ import {
   createChannel,
   createOrganization,
   deleteArtifact,
+  ensureStarterApps,
   ForbiddenError,
   getLocalApp,
   getLocalAppDocument,
+  invalidateOrg,
   LOCAL_APP_VERSIONS,
   listLocalApps,
   NotFoundError,
@@ -216,6 +218,33 @@ describe("local apps (workspace mini-apps)", () => {
         expect(access.queries).toBeLessThan(full.queries);
       }
       await expect(requireVisibleApp(depsOf(f), bob.id, otherOrg.id, id, "read")).rejects.toBeInstanceOf(NotFoundError);
+    }
+  });
+
+  test("starter seeding batches cold inserts, caches steady-state at 0 SQL, isolates per DB, and invalidates on reset", async () => {
+    f = await setup();
+    // Cold seed: 2 parallel SELECTs + 2 batched multi-row INSERTs inside tx (<= 4 queries + BEGIN/COMMIT).
+    const cold = await countQueries(() => ensureStarterApps(f.db, f.org.id));
+    expect(cold.queries).toBeLessThanOrEqual(4);
+
+    // Steady-state repeated calls hit the per-DB cache with 0 SQL queries.
+    const warm = await countQueries(async () => {
+      for (let i = 0; i < 10; i++) await ensureStarterApps(f.db, f.org.id);
+    });
+    expect(warm.queries).toBe(0);
+
+    // Workspace reset calls invalidateOrg(orgId), evicting the cached flag so starters re-seed cleanly.
+    invalidateOrg(f.org.id);
+    const afterInvalidate = await countQueries(() => ensureStarterApps(f.db, f.org.id));
+    expect(afterInvalidate.queries).toBe(2);
+
+    // A separate Database instance never inherits cached seeded state even if an orgId collides.
+    const other = await setup();
+    try {
+      const otherCold = await countQueries(() => ensureStarterApps(other.db, other.org.id));
+      expect(otherCold.queries).toBeGreaterThan(0);
+    } finally {
+      await other.close();
     }
   });
 });

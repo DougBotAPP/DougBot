@@ -1,4 +1,6 @@
+import type { Database } from "@dougbot/db";
 import {
+  cachesEnabled,
   deleteMarketplaceListing,
   importMarketplaceBot,
   importMarketplaceSkill,
@@ -442,6 +444,91 @@ const SHARE_REPORTS_PER_IP = { limit: 10, windowMs: 60 * 60_000 };
 /** Opening a shared bot's or skill's page, per address: generous for a person, a wall for a scraper. */
 export const SHARED_ITEM_PER_IP = { limit: 120, windowMs: 60_000 };
 
+/** Short TTL for the public Marketplace grid: pre-serialized once per locale and invalidated on mutations. */
+const PUBLIC_CATALOG_TTL_MS = 30_000;
+const PUBLIC_CATALOG_MAX_KEYS = 64;
+
+interface CachedCatalog {
+  body: string;
+  etag: string;
+  expiresAt: number;
+}
+
+interface PublicCatalogCache {
+  entries: Map<string, CachedCatalog>;
+  inFlight: Map<string, Promise<{ body: string; etag: string }>>;
+  generation: number;
+}
+
+/** Keyed by database instance so isolated test databases never share cached public catalogs. */
+const publicCatalogCaches = new WeakMap<Database, PublicCatalogCache>();
+
+function catalogCacheOf(db: Database): PublicCatalogCache {
+  let cache = publicCatalogCaches.get(db);
+  if (!cache) {
+    cache = { entries: new Map(), inFlight: new Map(), generation: 0 };
+    publicCatalogCaches.set(db, cache);
+  }
+  return cache;
+}
+
+function invalidatePublicCatalog(db: Database): void {
+  const cache = publicCatalogCaches.get(db);
+  if (!cache) return;
+  cache.generation++;
+  cache.entries.clear();
+}
+
+function weakEtagOf(body: string): string {
+  const hash = new Bun.CryptoHasher("sha256").update(body).digest("hex").slice(0, 16);
+  return `W/"${hash}"`;
+}
+
+function ifNoneMatchMatches(header: string | undefined, etag: string): boolean {
+  if (!header) return false;
+  const trimmed = header.trim();
+  if (trimmed === "*") return true;
+  const target = etag.startsWith("W/") ? etag.slice(2) : etag;
+  for (const part of trimmed.split(",")) {
+    const tag = part.trim();
+    const normalized = tag.startsWith("W/") ? tag.slice(2) : tag;
+    if (normalized === target) return true;
+  }
+  return false;
+}
+
+async function loadPublicCatalog(db: Database, locale: string | undefined): Promise<{ body: string; etag: string }> {
+  const cache = catalogCacheOf(db);
+  const key = locale ?? "";
+  if (cachesEnabled()) {
+    const hit = cache.entries.get(key);
+    if (hit) {
+      if (hit.expiresAt > Date.now()) return { body: hit.body, etag: hit.etag };
+      cache.entries.delete(key);
+    }
+  }
+  const pending = cache.inFlight.get(key);
+  if (pending) return pending;
+  const gen = cache.generation;
+  const p = (async () => {
+    const data = await publicMarketplaceCatalog(db, locale);
+    const body = JSON.stringify(data);
+    const etag = weakEtagOf(body);
+    if (cachesEnabled() && cache.generation === gen) {
+      if (cache.entries.size >= PUBLIC_CATALOG_MAX_KEYS && !cache.entries.has(key)) {
+        const oldest = cache.entries.keys().next().value;
+        if (oldest !== undefined) cache.entries.delete(oldest);
+      }
+      cache.entries.set(key, { body, etag, expiresAt: Date.now() + PUBLIC_CATALOG_TTL_MS });
+    }
+    return { body, etag };
+  })().finally(() => {
+    if (cache.inFlight.get(key) === p) cache.inFlight.delete(key);
+  });
+  cache.inFlight.set(key, p);
+  return p;
+}
+
 const ItemParams = OrgParams.extend({
   itemId: z.string().min(1).max(120),
 });
@@ -551,6 +638,7 @@ export function marketplaceRoutes(deps: AppDeps) {
       const { orgId, itemId } = c.req.valid("param");
       const input = c.req.valid("json");
       const result = await importMarketplaceBot(marketplaceDeps(), c.get("user").id, orgId, itemId, input);
+      invalidatePublicCatalog(db);
       return c.json(
         {
           agent: {
@@ -634,6 +722,7 @@ export function marketplaceRoutes(deps: AppDeps) {
       const { orgId, itemId } = c.req.valid("param");
       const input = c.req.valid("json");
       const result = await importMarketplaceSkill(marketplaceDeps(), c.get("user").id, orgId, itemId, input);
+      invalidatePublicCatalog(db);
       return c.json(
         {
           skill: toImportedSkill(result.skill),
@@ -685,6 +774,7 @@ export function marketplaceRoutes(deps: AppDeps) {
     async (c) => {
       const { orgId } = c.req.valid("param");
       const listing = await publishBotToMarketplace(db, c.get("user").id, orgId, c.req.valid("json"));
+      invalidatePublicCatalog(db);
       return c.json(listing, 201);
     },
   );
@@ -713,6 +803,7 @@ export function marketplaceRoutes(deps: AppDeps) {
     async (c) => {
       const { orgId } = c.req.valid("param");
       const listing = await publishSkillToMarketplace(db, c.get("user").id, orgId, c.req.valid("json"));
+      invalidatePublicCatalog(db);
       return c.json(listing, 201);
     },
   );
@@ -727,6 +818,7 @@ export function marketplaceRoutes(deps: AppDeps) {
     async (c) => {
       const { orgId, listingId } = c.req.valid("param");
       await deleteMarketplaceListing(db, c.get("user").id, orgId, listingId);
+      invalidatePublicCatalog(db);
       return c.body(null, 204);
     },
   );
@@ -745,6 +837,7 @@ export function marketplaceRoutes(deps: AppDeps) {
       const sent = await submitListingToFeed({ db }, feedSource, c.get("user").id, orgId, listingId, new Date(), {
         unlisted: false,
       });
+      invalidatePublicCatalog(db);
       return c.json({ state: sent.state, version: sent.version, note: sent.note, sentAt: sent.sentAt }, 200);
     },
   );
@@ -780,6 +873,7 @@ export function marketplaceRoutes(deps: AppDeps) {
         listingId,
         c.req.valid("json"),
       );
+      invalidatePublicCatalog(db);
       return c.json(listing, 200);
     },
   );
@@ -875,23 +969,25 @@ export function marketplaceRoutes(deps: AppDeps) {
       description:
         "No session: the link is the whole access, though only a signed-in person reads its texts whole (`preview`). 404 for a link that is wrong, revoked, or whose workspace is closed.",
       request: { params: ShareParams },
-      responses: { 200: json(SharedMarketplaceItem), ...errors },
+      responses: { 200: json(SharedMarketplaceItem), 304: { description: "Not Modified" }, ...errors },
     }),
     async (c) => {
       const ip = requestLimitIp(c.req.raw.headers, deps.config.TRUSTED_PROXIES);
       if (!(await deps.adapters.rateLimiter.consume(`marketplace-share:${ip}`, SHARED_ITEM_PER_IP)).allowed) {
         throw new TooManyError("Too many requests");
       }
-      const item = await sharedMarketplaceItem(shareDeps, c.req.valid("param").shareId);
+      const [item, user] = await Promise.all([
+        sharedMarketplaceItem(shareDeps, c.req.valid("param").shareId),
+        sessionUser(deps.auth, c.req.raw.headers),
+      ]);
       if (!item) throw new NotFoundError("This link no longer works", "marketplace.share_gone");
-      return c.json(await forReader(c.req.raw.headers, item), 200);
+      const raw = JSON.stringify(user ? item : previewOf(item));
+      const etag = weakEtagOf(raw);
+      const cacheHeaders = { etag, "cache-control": "private, no-cache", vary: "Cookie" };
+      if (ifNoneMatchMatches(c.req.header("if-none-match"), etag)) return c.body(null, 304, cacheHeaders);
+      return c.newResponse(raw, 200, { "content-type": "application/json; charset=UTF-8", ...cacheHeaders }) as never;
     },
   );
-
-  // The public Marketplace (doug-0114 addendum 2026-12-10): what every workspace's Marketplace offers to all.
-  // Someone not signed in reads only the start of an item's texts (doug-0114 addendum 2026-12-11).
-  const forReader = async <T extends Parameters<typeof previewOf>[0]>(headers: Headers, item: T): Promise<T> =>
-    (await sessionUser(deps.auth, headers)) ? item : previewOf(item);
 
   // The grid is for people signed in (addendum 2026-12-11); an item's page stays open.
   app.use("/marketplace-public", requireSession(deps.auth));
@@ -912,11 +1008,18 @@ export function marketplaceRoutes(deps: AppDeps) {
       description: "Signed in. Built-in items, this server's public listings and the feed's listed items.",
       security,
       request: { query: PublicLocale },
-      responses: { 200: json(z.object({ items: z.array(PublicMarketplaceCard) })), ...errors },
+      responses: {
+        200: json(z.object({ items: z.array(PublicMarketplaceCard) })),
+        304: { description: "Not Modified" },
+        ...errors,
+      },
     }),
     async (c) => {
       await publicAllowed(c.req.raw.headers);
-      return c.json(await publicMarketplaceCatalog(db, c.req.valid("query").locale), 200);
+      const { body: raw, etag } = await loadPublicCatalog(db, c.req.valid("query").locale);
+      const cacheHeaders = { etag, "cache-control": "private, no-cache" };
+      if (ifNoneMatchMatches(c.req.header("if-none-match"), etag)) return c.body(null, 304, cacheHeaders);
+      return c.newResponse(raw, 200, { "content-type": "application/json; charset=UTF-8", ...cacheHeaders }) as never;
     },
   );
 
@@ -929,13 +1032,22 @@ export function marketplaceRoutes(deps: AppDeps) {
       description:
         "No session, though only a signed-in person reads its texts whole (`preview`). 404 for an id no public item has.",
       request: { params: z.object({ itemId: z.string().regex(PUBLIC_ITEM_ID) }), query: PublicLocale },
-      responses: { 200: json(PublicMarketplaceItem), ...errors },
+      responses: { 200: json(PublicMarketplaceItem), 304: { description: "Not Modified" }, ...errors },
     }),
     async (c) => {
       await publicAllowed(c.req.raw.headers);
-      const item = await publicMarketplaceItem(db, c.req.valid("param").itemId, c.req.valid("query").locale);
+      const [item, user] = await Promise.all([
+        publicMarketplaceItem(db, c.req.valid("param").itemId, c.req.valid("query").locale),
+        sessionUser(deps.auth, c.req.raw.headers),
+      ]);
       if (!item) throw new NotFoundError("This item isn't in the Marketplace", "marketplace.item_gone");
-      return c.json(await forReader(c.req.raw.headers, item), 200);
+      const view = user ? item : previewOf(item);
+      const raw = JSON.stringify(view);
+      // Curated built-in items carry a fresh `updatedAt` timestamp per read; exclude it so their ETag is stable.
+      const etag = weakEtagOf(item.id.startsWith("builtin-") ? JSON.stringify({ ...view, updatedAt: "" }) : raw);
+      const cacheHeaders = { etag, "cache-control": "private, no-cache", vary: "Cookie" };
+      if (ifNoneMatchMatches(c.req.header("if-none-match"), etag)) return c.body(null, 304, cacheHeaders);
+      return c.newResponse(raw, 200, { "content-type": "application/json; charset=UTF-8", ...cacheHeaders }) as never;
     },
   );
 
@@ -973,7 +1085,9 @@ export function marketplaceRoutes(deps: AppDeps) {
     },
     async (c) => {
       const { orgId, listingId } = c.req.valid("param");
-      return c.json(shareOf(await shareMarketplaceListing(shareDeps, c.get("user").id, orgId, listingId)), 200);
+      const share = await shareMarketplaceListing(shareDeps, c.get("user").id, orgId, listingId);
+      invalidatePublicCatalog(db);
+      return c.json(shareOf(share), 200);
     },
   );
 
@@ -987,6 +1101,7 @@ export function marketplaceRoutes(deps: AppDeps) {
     async (c) => {
       const { orgId, listingId } = c.req.valid("param");
       await unshareMarketplaceListing(shareDeps, c.get("user").id, orgId, listingId);
+      invalidatePublicCatalog(db);
       return c.body(null, 204);
     },
   );
@@ -1005,10 +1120,9 @@ export function marketplaceRoutes(deps: AppDeps) {
     },
     async (c) => {
       const { orgId } = c.req.valid("param");
-      return c.json(
-        shareOf(await shareMarketplaceSource(shareDeps, c.get("user").id, orgId, c.req.valid("json"))),
-        200,
-      );
+      const share = await shareMarketplaceSource(shareDeps, c.get("user").id, orgId, c.req.valid("json"));
+      invalidatePublicCatalog(db);
+      return c.json(shareOf(share), 200);
     },
   );
 
@@ -1053,6 +1167,7 @@ export function marketplaceRoutes(deps: AppDeps) {
         c.req.valid("json"),
         feedSource,
       );
+      invalidatePublicCatalog(db);
       return c.json(
         added.kind === "bot"
           ? {

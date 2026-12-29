@@ -1,6 +1,6 @@
 import { afterEach, expect, test } from "bun:test";
 import { MACHINE_PROTOCOL_VERSION, MACHINE_STATS_PROTOCOL } from "@dougbot/adapters";
-import { eq, schema } from "@dougbot/db";
+import { countQueries, eq, schema } from "@dougbot/db";
 import {
   buildTelemetryReport,
   createMachineHub,
@@ -529,4 +529,16 @@ test("computers alike go as one line with their count, and a report stays under 
   expect(report.computers).toHaveLength(50);
   expect(report.lastDay.models).toHaveLength(50);
   expect(new TextEncoder().encode(JSON.stringify(report)).length).toBeLessThan(32 * 1024);
+});
+
+test("telemetryState is SELECT-first and buildTelemetryReport reuses a preloaded state", async () => {
+  await seed();
+  // Warm telemetryState takes 1 SELECT (no redundant INSERT ON CONFLICT).
+  const warmState = await countQueries(() => telemetryState(f.db));
+  expect(warmState.queries).toBe(1);
+
+  const withoutPreload = await countQueries(() => buildTelemetryReport(f.db, FACTS));
+  const withPreload = await countQueries(() => buildTelemetryReport(f.db, FACTS, new Date(), warmState.result));
+  expect(withPreload.queries).toBeLessThan(withoutPreload.queries);
+  expect(withPreload.result.instance).toBe(warmState.result.instanceId);
 });

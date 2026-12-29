@@ -113,11 +113,14 @@ export function telemetryRoutes(deps: AppDeps) {
   const requireOwner = async (userId: string) => {
     if (isAgentesCloud(config.PUBLIC_URL) || (await pinnedOwner(db)) !== userId) throw new NotFoundError("Not found");
   };
-  const view = async () => ({
-    enabled: (await telemetryState(db)).enabled,
-    envOff: config.TELEMETRY === "off",
-    report: await buildTelemetryReport(db, telemetryFacts(config)),
-  });
+  const view = async () => {
+    const state = await telemetryState(db);
+    return {
+      enabled: state.enabled,
+      envOff: config.TELEMETRY === "off",
+      report: await buildTelemetryReport(db, telemetryFacts(config), new Date(), state),
+    };
+  };
 
   app.openapi(
     createRoute({
