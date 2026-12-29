@@ -1,4 +1,71 @@
-export * from "./api";
-export * from "./lib";
-export * from "./queries";
-export * from "./types";
+export type { KanbanApi } from "./api";
+export { createKanbanApi } from "./api";
+export type { KanbanTemplate, KanbanTemplateField, KanbanTemplateId, KanbanTemplateListMeta } from "./lib";
+export {
+  buildBoardFromTemplate,
+  cardOf,
+  checklistCount,
+  dueState,
+  formatFieldValue,
+  isCardStale,
+  KANBAN_TEMPLATES,
+  moveCardIn,
+  moveListIn,
+  patchCardIn,
+} from "./lib";
+export {
+  applyKanbanEvent,
+  kanbanKeys,
+  useCreateKanbanBoard,
+  useCreateKanbanCard,
+  useCreateKanbanList,
+  useDeleteKanbanBoard,
+  useDeleteKanbanCard,
+  useDeleteKanbanList,
+  useImportKanbanCsv,
+  useKanbanBoard,
+  useKanbanBoards,
+  useKanbanCardActivity,
+  useKanbanComment,
+  useRemoveKanbanComment,
+  useUpdateKanbanBoard,
+  useUpdateKanbanCard,
+  useUpdateKanbanList,
+} from "./queries";
+export type {
+  CreateKanbanBoardInput,
+  CreateKanbanBoardListInput,
+  CreateKanbanCardInput,
+  KanbanAudienceMode,
+  KanbanAuthor,
+  KanbanBoard,
+  KanbanBoardAggregations,
+  KanbanBoardAudience,
+  KanbanBoardKind,
+  KanbanBoardSummary,
+  KanbanCard,
+  KanbanCardActivity,
+  KanbanCardCompanySummary,
+  KanbanCardContactSummary,
+  KanbanCardLink,
+  KanbanCardPatch,
+  KanbanCardValues,
+  KanbanCheckItem,
+  KanbanColor,
+  KanbanComment,
+  KanbanFieldAggregation,
+  KanbanFieldDef,
+  KanbanFieldInput,
+  KanbanFieldOption,
+  KanbanFieldType,
+  KanbanLabel,
+  KanbanLabelInput,
+  KanbanLinkKind,
+  KanbanList,
+  KanbanListAggregation,
+  KanbanStageKind,
+  KanbanViewDef,
+  SearchKanbanCardsQuery,
+  UpdateKanbanBoardInput,
+} from "./types";
+export { KANBAN_COLORS } from "./types";

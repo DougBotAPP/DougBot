@@ -100,9 +100,13 @@ export const worstRowLevel = (rows: readonly RailAiRow[], now = Date.now()): Pla
 
 function keyRows(keys: readonly Credential[]): RailAiRow[] {
   const live = keys.filter((k) => !k.revokedAt && !k.copyOf);
+  const providerCounts = new Map<string, number>();
+  for (const k of live) {
+    providerCounts.set(k.provider, (providerCounts.get(k.provider) ?? 0) + 1);
+  }
   return live.map((k) => {
     const maker = providerLabel(k.provider);
-    const twins = live.filter((o) => o.provider === k.provider).length > 1;
+    const twins = (providerCounts.get(k.provider) ?? 0) > 1;
     const name = k.provider === "custom" ? k.label : twins && k.label !== maker ? `${maker} · ${k.label}` : maker;
     return {
       key: `key:${k.id}`,
@@ -132,20 +136,44 @@ export function buildRailUsageRows({
   credentials: readonly Credential[];
 }): RailAiRow[] {
   const grouped = planUsage ? groupUsageAccounts(planUsage.accounts, mine).filter((a) => !a.signedOut) : [];
-  const baseNames = grouped.map((a) => accountName(t, a));
+  const baseNames = new Array<string>(grouped.length);
+  const baseStats = new Map<string, { total: number; byMachine: Map<string, number> }>();
   const seenKeys = new Set<string>();
   const seenAccountIds = new Set<string>();
   const seenOwn = new Set<string>();
+  const groupedAccountIdsByMachine = new Map<string, Set<string>>();
 
-  const planRows: RailAiRow[] = grouped.map((a, idx) => {
+  for (let i = 0; i < grouped.length; i++) {
+    const a = grouped[i];
+    if (!a) continue;
+    const base = accountName(t, a);
+    baseNames[i] = base;
+    let stats = baseStats.get(base);
+    if (!stats) {
+      stats = { total: 0, byMachine: new Map() };
+      baseStats.set(base, stats);
+    }
+    stats.total += 1;
+    stats.byMachine.set(a.machineId, (stats.byMachine.get(a.machineId) ?? 0) + 1);
     seenKeys.add(a.key);
     if (a.accountId) seenAccountIds.add(a.accountId);
     else seenOwn.add(`${a.machineId}:${a.kind}`);
-    const base = baseNames[idx] as string;
-    const twins = grouped.filter((_, j) => baseNames[j] === base);
+    if (a.accountId !== null) {
+      let machineAccounts = groupedAccountIdsByMachine.get(a.machineId);
+      if (!machineAccounts) {
+        machineAccounts = new Set();
+        groupedAccountIdsByMachine.set(a.machineId, machineAccounts);
+      }
+      machineAccounts.add(a.accountId);
+    }
+  }
+
+  const planRows: RailAiRow[] = grouped.map((a, idx) => {
+    const base = baseNames[idx] ?? "";
+    const stats = baseStats.get(base);
     let name = base;
-    if (twins.length > 1) {
-      const sameComputer = twins.some((o) => o !== a && o.machineId === a.machineId);
+    if (stats && stats.total > 1) {
+      const sameComputer = (stats.byMachine.get(a.machineId) ?? 0) > 1;
       const detail = a.mine && a.email ? a.email : accountOwner(t, a);
       name =
         sameComputer && detail
@@ -172,30 +200,40 @@ export function buildRailUsageRows({
   });
 
   const personal = connectedPlanLines(t, mine, agents, meUserId);
-  const mineAccounts = mine?.accounts ?? [];
-  const planGroups = groupPlans(mineAccounts);
   const extraPlans: RailAiRow[] = [];
-  for (const p of personal) {
-    const ownMatched = seenOwn.has(p.key);
-    const matchedGroup = planGroups.find((g) => g.key === p.key);
-    const matchedAccount = matchedGroup?.logins[0] ?? mineAccounts.find((a) => a.id === p.key);
-    const accountMatched =
-      seenKeys.has(p.key) ||
-      seenAccountIds.has(p.key) ||
-      Boolean(matchedGroup?.logins.some((l) => seenAccountIds.has(l.id))) ||
-      (matchedAccount !== undefined &&
-        grouped.some((g) => g.machineId === matchedAccount.machineId && g.accountId === matchedAccount.id));
-    if (ownMatched || accountMatched) continue;
-    extraPlans.push({
-      key: p.key,
-      logo: p.logo,
-      provider: matchedAccount?.provider ?? null,
-      name: p.name,
-      plan: matchedAccount?.plan ?? null,
-      usage: p.usage,
-      apiKey: false,
-      ...(matchedAccount ? { accountId: matchedAccount.id, machineId: matchedAccount.machineId } : {}),
-    });
+  if (personal.length > 0) {
+    const mineAccounts = mine?.accounts ?? [];
+    const planGroups = groupPlans(mineAccounts);
+    const groupByKey = new Map<string, (typeof planGroups)[number]>();
+    for (const g of planGroups) {
+      if (!groupByKey.has(g.key)) groupByKey.set(g.key, g);
+    }
+    const mineById = new Map<string, (typeof mineAccounts)[number]>();
+    for (const a of mineAccounts) {
+      if (!mineById.has(a.id)) mineById.set(a.id, a);
+    }
+    for (const p of personal) {
+      const ownMatched = seenOwn.has(p.key);
+      const matchedGroup = groupByKey.get(p.key);
+      const matchedAccount = matchedGroup?.logins[0] ?? mineById.get(p.key);
+      const accountMatched =
+        seenKeys.has(p.key) ||
+        seenAccountIds.has(p.key) ||
+        Boolean(matchedGroup?.logins.some((l) => seenAccountIds.has(l.id))) ||
+        (matchedAccount !== undefined &&
+          (groupedAccountIdsByMachine.get(matchedAccount.machineId)?.has(matchedAccount.id) ?? false));
+      if (ownMatched || accountMatched) continue;
+      extraPlans.push({
+        key: p.key,
+        logo: p.logo,
+        provider: matchedAccount?.provider ?? null,
+        name: p.name,
+        plan: matchedAccount?.plan ?? null,
+        usage: p.usage,
+        apiKey: false,
+        ...(matchedAccount ? { accountId: matchedAccount.id, machineId: matchedAccount.machineId } : {}),
+      });
+    }
   }
 
   return [...planRows, ...extraPlans, ...keyRows(credentials)];
