@@ -1025,7 +1025,8 @@ function RoutineActivity({
       >
         {!canBrowse && strip}
         <small>
-          {caption} <Icon name="chevronRight" size={14} />
+          <span>{caption}</span>
+          <Icon name="chevronRight" size={14} />
         </small>
       </button>
       {canBrowse && (
