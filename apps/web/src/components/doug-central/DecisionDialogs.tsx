@@ -3,7 +3,7 @@ import { delegateItems, sendOutcome } from "@dougbot/client/lib/doug-central";
 import { delegateGroups, dougCentralClientId } from "@dougbot/client/lib/doug-central-view";
 import { errorText } from "@dougbot/client/lib/errors";
 import { Button, Dialog, DialogBody, DialogFooter, DougTileLogo, Field, Icon, Textarea } from "@dougbot/ui";
-import { useRef, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useToast } from "@/lib/toast";
 import type { CentralDecision, CentralWorkspace } from "./model";
@@ -35,6 +35,12 @@ export function DecisionDialogs({
   return <DecideSheet sheet={sheet} workspaces={workspaces} onClose={onClose} onDone={onDone} />;
 }
 
+function indexWorkspacesByOrg(workspaces: readonly CentralWorkspace[]): Map<string, CentralWorkspace> {
+  const map = new Map<string, CentralWorkspace>();
+  for (const w of workspaces) if (!map.has(w.orgId)) map.set(w.orgId, w);
+  return map;
+}
+
 function DecideSheet({
   sheet,
   workspaces,
@@ -52,7 +58,8 @@ function DecideSheet({
   const [reason, setReason] = useState("");
   const field = useRef<HTMLTextAreaElement>(null);
   const d = sheet.decision;
-  const w = workspaces.find((x) => x.orgId === d.orgId);
+  const workspaceByOrg = useMemo(() => indexWorkspacesByOrg(workspaces), [workspaces]);
+  const w = workspaceByOrg.get(d.orgId);
   const needsWords = sheet.kind === "adjust";
   const ready = !needsWords || reason.trim().length > 0;
   const submit = () => {
@@ -193,8 +200,9 @@ function DelegateSheet({
   const toast = useToast();
   const [words, setWords] = useState("");
   const [clientId] = useState(dougCentralClientId);
-  const groups = delegateGroups(decisions, workspaces);
-  const items = delegateItems(decisions);
+  const workspaceByOrg = useMemo(() => indexWorkspacesByOrg(workspaces), [workspaces]);
+  const groups = useMemo(() => delegateGroups(decisions, workspaces), [decisions, workspaces]);
+  const items = useMemo(() => delegateItems(decisions), [decisions]);
   const submit = () => {
     if (items.length === 0 || delegate.isPending) return;
     delegate.mutate(
@@ -204,7 +212,7 @@ function DelegateSheet({
           const { sent, failed } = sendOutcome(results);
           if (sent.length > 0) toast.show(t("dougCentral.triage.done.delegate"), "success");
           for (const f of failed) {
-            const name = workspaces.find((w) => w.orgId === f.orgId)?.name ?? "";
+            const name = workspaceByOrg.get(f.orgId)?.name ?? "";
             toast.show(`${name}: ${codeText(t, f.code, i18n.language)}`, "error");
           }
           onDone();
@@ -232,7 +240,7 @@ function DelegateSheet({
       >
         <DialogBody>
           {decisions.length === 1 && decisions[0] ? (
-            <SheetSubject decision={decisions[0]} workspace={workspaces.find((w) => w.orgId === decisions[0]?.orgId)} />
+            <SheetSubject decision={decisions[0]} workspace={workspaceByOrg.get(decisions[0].orgId)} />
           ) : (
             <ul className="dgc-sheet__groups">
               {groups.map((g) => (

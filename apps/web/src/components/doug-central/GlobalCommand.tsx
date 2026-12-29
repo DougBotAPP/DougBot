@@ -25,7 +25,7 @@ import {
   MenuItem,
   MenuSeparator,
 } from "@dougbot/ui";
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useToast } from "@/lib/toast";
 import { codeText } from "./DecisionDialogs";
@@ -45,6 +45,12 @@ interface Pending {
 export interface DispatchShown {
   body: string;
   results: DougCentralSendResult[];
+}
+
+function indexWorkspacesByOrg(workspaces: readonly CentralWorkspace[]): Map<string, CentralWorkspace> {
+  const map = new Map<string, CentralWorkspace>();
+  for (const w of workspaces) if (!map.has(w.orgId)) map.set(w.orgId, w);
+  return map;
 }
 
 /**
@@ -68,8 +74,9 @@ export function GlobalCommand({
   const route = useDougCentralRoute();
   const dispatch = useDispatchDougCentral();
   const toast = useToast();
-  const open = talkableWorkspaces(workspaces);
-  const one = target.mode === "one" ? workspaces.find((w) => w.orgId === target.orgId) : undefined;
+  const workspaceByOrg = useMemo(() => indexWorkspacesByOrg(workspaces), [workspaces]);
+  const open = useMemo(() => talkableWorkspaces(workspaces), [workspaces]);
+  const one = target.mode === "one" ? workspaceByOrg.get(target.orgId) : undefined;
 
   const send = (orgIds: string[], body: string, clientId: string) =>
     dispatch.mutate(
@@ -248,8 +255,11 @@ function ConfirmSend({
   onConfirm: () => void;
 }) {
   const { t } = useTranslation();
-  const picked = new Set(pending.picked);
-  const reasons = new Map(pending.route?.candidates.map((c) => [c.orgId, c.reasons]) ?? []);
+  const picked = useMemo(() => new Set(pending.picked), [pending.picked]);
+  const reasons = useMemo(
+    () => new Map(pending.route?.candidates.map((c) => [c.orgId, c.reasons]) ?? []),
+    [pending.route],
+  );
   const tooMany = picked.size > MAX_DISPATCH;
   const suggested = pending.route && pending.route.mode !== "none";
   const toggle = (orgId: string) =>
@@ -351,6 +361,7 @@ export function DispatchResults({
   onClose: () => void;
 }) {
   const { t, i18n } = useTranslation();
+  const workspaceByOrg = useMemo(() => indexWorkspacesByOrg(workspaces), [workspaces]);
   return (
     <section className="dgc-results vd-card" aria-label={t("dougCentral.composer.results.title")} aria-live="polite">
       <header className="dgc-results__head">
@@ -371,7 +382,7 @@ export function DispatchResults({
       </p>
       <ul className="dgc-results__list">
         {shown.results.map((r) => {
-          const w = workspaces.find((x) => x.orgId === r.orgId);
+          const w = workspaceByOrg.get(r.orgId);
           return (
             <li key={r.orgId} className="dgc-result" data-ok={r.ok || undefined}>
               <DougTileLogo color={w?.color ?? "green"} size={22} />

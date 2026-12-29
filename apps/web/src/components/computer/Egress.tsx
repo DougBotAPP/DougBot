@@ -36,7 +36,14 @@ export function Egress({ machine, compact = false }: { machine: Machine | null |
       title={t(via ? "machines.egress.viaHint" : "machines.egress.hint")}
     >
       {flag ? (
-        <img src={flag} alt="" width={20} height={14} style={{ borderRadius: 2, objectFit: "cover", flex: "none" }} />
+        <img
+          src={flag}
+          alt=""
+          width={20}
+          height={14}
+          decoding="async"
+          style={{ borderRadius: 2, objectFit: "cover", flex: "none" }}
+        />
       ) : (
         <Icon name="globe" size={14} />
       )}

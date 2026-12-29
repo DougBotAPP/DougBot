@@ -1,7 +1,7 @@
 import { type ConversationSession, type DirectMessage, type DmTab, keys } from "@dougbot/client";
 import { latestTab } from "@dougbot/client/lib/dm-tabs";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useEffect, useRef, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useRef, useSyncExternalStore } from "react";
 import { useApi } from "@/api/context";
 import { STORAGE_KEYS, sessionStore, storage } from "@/lib/storage";
 
@@ -58,20 +58,97 @@ const listedTabs = (dm: DirectMessage | undefined): Directory | undefined =>
     })),
   };
 
-/** The tab picked in this window where the browser keeps no storage, and who is told when a front tab changes. */
+/** The tab picked in this window where the browser keeps no storage, and per-key caches/listeners while mounted. */
 const picked = new Map<string, string>();
-const watchers = new Set<() => void>();
-const watchFront = (told: () => void) => {
-  watchers.add(told);
-  return () => void watchers.delete(told);
-};
+const sessionCache = new Map<string, string | null>();
+const localCache = new Map<string, string | null>();
+const watchers = new Map<string, Set<() => void>>();
+const ACTIVE_PREFIX = `${STORAGE_KEYS.sessionTabs}.active.`;
+let storageListenerInstalled = false;
+
+function notifyKey(key: string) {
+  const list = watchers.get(key);
+  if (!list) return;
+  for (const told of list) told();
+}
+
+function ensureStorageListener() {
+  if (storageListenerInstalled || typeof window === "undefined") return;
+  storageListenerInstalled = true;
+  window.addEventListener("storage", (event: StorageEvent) => {
+    if (event.key === null) {
+      localCache.clear();
+      for (const list of watchers.values()) for (const told of list) told();
+      return;
+    }
+    if (!event.key.startsWith(ACTIVE_PREFIX)) return;
+    if (watchers.has(event.key)) {
+      localCache.set(event.key, event.newValue);
+      notifyKey(event.key);
+    } else {
+      localCache.delete(event.key);
+    }
+  });
+}
+
+function readCachedSession(key: string): string | null {
+  if (sessionCache.has(key)) return sessionCache.get(key) ?? null;
+  return sessionStore.get(key);
+}
+
+function readCachedLocal(key: string): string | null {
+  if (localCache.has(key)) return localCache.get(key) ?? null;
+  return storage.get(key);
+}
+
+function watchFrontKey(
+  key: string,
+  told: () => void,
+  sessionSeed: { current: { key: string; value: string | null } | null },
+  localSeed: { current: { key: string; value: string | null } | null },
+) {
+  ensureStorageListener();
+  let list = watchers.get(key);
+  if (!list) {
+    list = new Set();
+    watchers.set(key, list);
+    if (!sessionCache.has(key)) {
+      const value = sessionSeed.current?.key === key ? sessionSeed.current.value : sessionStore.get(key);
+      sessionCache.set(key, value);
+    }
+    if (!localCache.has(key) && localSeed.current?.key === key) {
+      localCache.set(key, localSeed.current.value);
+    }
+  }
+  sessionSeed.current = null;
+  localSeed.current = null;
+  list.add(told);
+  return () => {
+    list.delete(told);
+    if (list.size === 0) {
+      watchers.delete(key);
+      sessionCache.delete(key);
+      localCache.delete(key);
+    }
+  };
+}
 
 function setFront(key: string, id: string) {
-  sessionStore.set(key, id);
-  storage.set(key, id);
-  if (sessionStore.get(key) === id) picked.delete(key);
-  else picked.set(key, id);
-  for (const told of watchers) told();
+  const prevSession = readCachedSession(key);
+  const prevLocal = readCachedLocal(key);
+  if (prevSession === id && prevLocal === id && !picked.has(key)) return;
+  if (prevSession !== id) sessionStore.set(key, id);
+  if (prevLocal !== id) storage.set(key, id);
+  const persisted = sessionStore.get(key) === id;
+  if (persisted) {
+    picked.delete(key);
+    if (watchers.has(key)) sessionCache.set(key, id);
+  } else {
+    picked.set(key, id);
+    if (watchers.has(key)) sessionCache.set(key, null);
+  }
+  if (watchers.has(key)) localCache.set(key, prevLocal === id ? id : storage.get(key));
+  notifyKey(key);
 }
 
 /**
@@ -93,6 +170,8 @@ export function useDmTabs(
   const key = keys.dmTabs(orgId, userId, base);
   const local = frontKey(userId, orgId, base);
   const initialPost = useRef<{ id: string; body: string } | null>(null);
+  const sessionSeed = useRef<{ key: string; value: string | null } | null>(null);
+  const localSeed = useRef<{ key: string; value: string | null } | null>(null);
   const directory = useQuery({
     queryKey: key,
     enabled: Boolean(base && agentId && api.dms.tabs),
@@ -102,9 +181,21 @@ export function useDmTabs(
     },
     retry: false,
   });
+  const subscribe = useCallback(
+    (told: () => void) => (base ? watchFrontKey(local, told, sessionSeed, localSeed) : () => {}),
+    [base, local],
+  );
+  const getSnapshot = useCallback(() => {
+    if (!base) return null;
+    if (sessionCache.has(local)) return sessionCache.get(local) ?? picked.get(local) ?? null;
+    if (sessionSeed.current?.key === local) return sessionSeed.current.value ?? picked.get(local) ?? null;
+    const saved = sessionStore.get(local);
+    sessionSeed.current = { key: local, value: saved };
+    return saved ?? picked.get(local) ?? null;
+  }, [base, local]);
   // This window's own choice; a window just opened goes to the conversation said to last, wherever that was (another
   // window, the desktop app, the phone), else, from a server that doesn't say when, to this browser's last choice.
-  const chosen = useSyncExternalStore(watchFront, () => sessionStore.get(local) ?? picked.get(local) ?? null);
+  const chosen = useSyncExternalStore(subscribe, getSnapshot);
   // Until the directory answers, a round trip later, the list of DMs says which conversation is in front: its messages
   // show at once. Never in the place of one picked here that the list doesn't have.
   const listed = directory.isPending
@@ -112,11 +203,26 @@ export function useDmTabs(
     : undefined;
   const partial = Boolean(listed && (!chosen || listed.tabs.some((t) => t.id === chosen)));
   const known = directory.data ?? (partial ? listed : undefined);
-  const wanted = chosen ?? latestTab(known?.tabs ?? [])?.id ?? storage.get(local);
+  let fallbackLocal: string | null = null;
+  const latestId = chosen ?? latestTab(known?.tabs ?? [])?.id;
+  if (!latestId && base) {
+    if (localCache.has(local)) {
+      fallbackLocal = localCache.get(local) ?? null;
+    } else {
+      fallbackLocal = storage.get(local);
+      if (watchers.has(local)) localCache.set(local, fallbackLocal);
+      else localSeed.current = { key: local, value: fallbackLocal };
+    }
+  }
+  const wanted = latestId ?? fallbackLocal;
   const ready = Boolean(base && agentId && directory.data);
   // Kept for this window, so a message in another conversation never takes the screen from under the person.
   useEffect(() => {
-    if (ready && base && !sessionStore.get(local)) sessionStore.set(local, wanted ?? base);
+    if (ready && base && !readCachedSession(local)) {
+      const next = wanted ?? base;
+      sessionStore.set(local, next);
+      if (watchers.has(local)) sessionCache.set(local, sessionStore.get(local));
+    }
   }, [ready, base, local, wanted]);
   const select = (id: string) => setFront(local, id);
   const create = useMutation({

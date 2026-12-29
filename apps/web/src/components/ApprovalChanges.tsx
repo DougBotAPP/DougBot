@@ -85,7 +85,11 @@ export function ChangeRows({
         {part.text && <Excerpt part={part} mark={out ? "old" : change.kind === "insert" ? "new" : "style"} t={t} />}
         {change.slide.picture && (
           <div className="rq-slide-picture">
-            <img src={`data:image/png;base64,${change.slide.picture.png}`} alt={slideWords(change, t) ?? ""} />
+            <img
+              src={`data:image/png;base64,${change.slide.picture.png}`}
+              alt={slideWords(change, t) ?? ""}
+              decoding="async"
+            />
             <svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
               <polygon
                 points={change.slide.picture.corners.map((corner) => corner.join(",")).join(" ")}
@@ -157,6 +161,7 @@ export function DocPicture({
           width={Math.round(image.width)}
           height={Math.round(image.height)}
           loading="lazy"
+          decoding="async"
           onError={() => setFailed(true)}
         />
       )}

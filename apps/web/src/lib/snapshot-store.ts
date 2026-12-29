@@ -49,8 +49,13 @@ const HAS_KEY = SNAPSHOT_MARK;
 function markSnapshot(present: boolean): void {
   try {
     if (typeof localStorage === "undefined") return;
-    if (present) localStorage.setItem(HAS_KEY, "1");
-    else localStorage.removeItem(HAS_KEY);
+    if (present) {
+      if (localStorage.length > 0 && localStorage.getItem(HAS_KEY) === "1") return;
+      localStorage.setItem(HAS_KEY, "1");
+    } else {
+      if (localStorage.length === 0 || localStorage.getItem(HAS_KEY) === null) return;
+      localStorage.removeItem(HAS_KEY);
+    }
   } catch {
     // Storage unavailable (private mode); fall back to IndexedDB directly.
   }
@@ -58,7 +63,9 @@ function markSnapshot(present: boolean): void {
 
 function skipColdRead(): boolean {
   try {
-    return typeof localStorage !== "undefined" && localStorage.getItem(HAS_KEY) !== "1";
+    if (typeof localStorage === "undefined") return false;
+    if (localStorage.length === 0) return true;
+    return localStorage.getItem(HAS_KEY) !== "1";
   } catch {
     return false;
   }

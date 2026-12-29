@@ -2,17 +2,27 @@ import { useJevKey } from "@dougbot/client";
 import { courtesyReminder, reminderDay } from "@dougbot/client/lib/jev-courtesy";
 import { Button, Icon } from "@dougbot/ui";
 import { Link } from "@tanstack/react-router";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useOrg } from "@/components/org-context";
 
 const HIDDEN_KEY = "dougbot.jevCourtesy.hiddenOn";
 
-function hiddenToday() {
+function readHiddenOn(): string | null {
   try {
-    return localStorage.getItem(HIDDEN_KEY) === reminderDay();
+    if (localStorage.length === 0) return null;
+    return localStorage.getItem(HIDDEN_KEY);
   } catch {
-    return false;
+    return null;
+  }
+}
+
+function writeHiddenOn(day: string): void {
+  try {
+    if (localStorage.length > 0 && localStorage.getItem(HIDDEN_KEY) === day) return;
+    localStorage.setItem(HIDDEN_KEY, day);
+  } catch {
+    // Without storage it hides until the page loads again.
   }
 }
 
@@ -25,16 +35,18 @@ export function JevCourtesyBanner() {
   const { t } = useTranslation();
   const { org } = useOrg();
   const jev = useJevKey().data;
-  const [hidden, setHidden] = useState(hiddenToday);
+  const [hiddenOn, setHiddenOn] = useState<string | null>(null);
+  const storedHiddenOn = useRef<string | null | undefined>(undefined);
   const reminder = courtesyReminder(jev);
-  if (!reminder || hidden) return null;
+  if (!reminder) return null;
+  const today = reminderDay();
+  if (hiddenOn === today) return null;
+  if (storedHiddenOn.current === undefined) storedHiddenOn.current = readHiddenOn();
+  if (storedHiddenOn.current === today) return null;
   const hide = () => {
-    try {
-      localStorage.setItem(HIDDEN_KEY, reminderDay());
-    } catch {
-      // Without storage it hides until the page loads again.
-    }
-    setHidden(true);
+    writeHiddenOn(today);
+    storedHiddenOn.current = today;
+    setHiddenOn(today);
   };
   const title =
     reminder.kind === "ended"

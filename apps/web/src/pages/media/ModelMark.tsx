@@ -27,5 +27,5 @@ export function ModelMark({ id, label, brand: named }: { id: string; label?: str
   const src = `/brands/models/${mark.file}`;
   if (mark.mono)
     return <span className="media-mark media-mark--mono" style={{ maskImage: `url(${JSON.stringify(src)})` }} />;
-  return <img className="media-mark" src={src} alt="" />;
+  return <img className="media-mark" src={src} alt="" decoding="async" />;
 }
