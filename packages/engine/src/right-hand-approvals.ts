@@ -692,7 +692,7 @@ export async function undoRightHandDecision(
           .where(
             and(
               eq(agentActions.orgId, orgId),
-              eq(agentActions.kind, "agent.settings_changed"),
+              sql`${agentActions.kind} = 'agent.settings_changed'`,
               inArray(sql<string>`${agentActions.params}->>'proposalId'`, ids),
             ),
           )

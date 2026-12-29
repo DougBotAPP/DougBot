@@ -55,9 +55,9 @@ export async function sweepProactiveRoutineEvents(
     .from(routines)
     .where(
       and(
-        eq(routines.active, true),
+        sql`${routines.active} = true`,
         isNull(routines.deletedAt),
-        eq(routines.triggerType, "event"),
+        sql`${routines.triggerType} = 'event'`,
         inArray(routines.event, [
           "calendar.event_starting_soon",
           "calendar.event_ended",
