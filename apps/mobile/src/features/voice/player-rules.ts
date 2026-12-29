@@ -22,20 +22,36 @@ export const barCount = (width: number) =>
 export function barsOf(levels: readonly number[] | null | undefined, seed: string, count: number): number[] {
   if (count <= 0) return [];
   if (levels && levels.length > 0) {
-    const peak = Math.max(...levels, 1e-6);
-    return Array.from({ length: count }, (_, i) => {
-      const from = Math.floor((i * levels.length) / count);
-      const to = Math.max(from + 1, Math.floor(((i + 1) * levels.length) / count));
-      const value = Math.max(...levels.slice(from, to)) / peak;
-      return Math.max(BAR_FLOOR, Math.min(1, value));
-    });
+    const len = levels.length;
+    let peak = 1e-6;
+    for (let i = 0; i < len; i++) {
+      const v = levels[i];
+      if (v > peak) peak = v;
+    }
+    const out = new Array<number>(count);
+    for (let i = 0; i < count; i++) {
+      const from = Math.floor((i * len) / count);
+      const rawTo = Math.floor(((i + 1) * len) / count);
+      const to = rawTo > from + 1 ? rawTo : from + 1;
+      const end = to < len ? to : len;
+      let max = Number.NEGATIVE_INFINITY;
+      for (let j = from; j < end; j++) {
+        const v = levels[j];
+        if (v > max) max = v;
+      }
+      const value = max / peak;
+      out[i] = Math.max(BAR_FLOOR, Math.min(1, value));
+    }
+    return out;
   }
   let hash = 0;
   for (let i = 0; i < seed.length; i++) hash = (hash * 31 + seed.charCodeAt(i)) >>> 0;
-  return Array.from({ length: count }, () => {
+  const out = new Array<number>(count);
+  for (let i = 0; i < count; i++) {
     hash = (hash * 1103515245 + 12345) >>> 0;
-    return BAR_FLOOR + ((hash % 1000) / 1000) * 0.6;
-  });
+    out[i] = BAR_FLOOR + ((hash % 1000) / 1000) * 0.6;
+  }
+  return out;
 }
 
 /** What the clock under the wave says: the whole length at rest, where it is once played or moved (seconds). */
@@ -54,6 +70,8 @@ export function fractionAt(x: number, width: number): number {
 
 /** How often the live wave reads the microphone's level: about 25 times a second. */
 export const METER_MS = 40;
+/** How often the answer sheet's live wave reads the microphone's level (~13.3 Hz): smooth on 40 bars with fewer bridge calls. */
+export const ANSWER_METER_MS = 75;
 /** The bars the live wave keeps: what fits the recording strip, the newest on the right. */
 export const LIVE_BARS = 40;
 /** The quietest level that still moves a bar (dBFS); below it is the room's hiss. */
@@ -74,9 +92,13 @@ export function pushLevel(levels: readonly number[], level: number, max?: number
   "worklet";
   const limit = max ?? LIVE_BARS;
   // A non-finite reading keeps the wave it had: one bad meter sample never blanks the strip while someone talks.
-  if (!Number.isFinite(level) || limit < 1) return levels.slice();
-  const next = levels.length >= limit ? levels.slice(levels.length - limit + 1) : levels.slice();
-  next.push(level);
+  if (!Number.isFinite(level) || limit < 1 || Number.isNaN(limit)) return levels.slice();
+  const cap = Number.isFinite(limit) ? Math.floor(limit) : levels.length + 1;
+  const start = levels.length >= cap ? levels.length - cap + 1 : 0;
+  const keep = levels.length - start;
+  const next = new Array<number>(keep + 1);
+  for (let i = 0; i < keep; i++) next[i] = levels[start + i];
+  next[keep] = level;
   return next;
 }
 

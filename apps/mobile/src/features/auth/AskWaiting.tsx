@@ -24,6 +24,15 @@ import { type Answer, type Asked, claimAnswer, claimFailedForNow } from "./invit
 const ENTER_MOMENT_MS = 1200;
 /** How long the one-time sign-in's session gets to arrive before the screen falls back to signing in by hand. */
 const SIGN_IN_WAIT_MS = 15_000;
+/** Upper bound on polling backoff after consecutive transient errors while waiting for an invite answer. */
+const ASK_POLL_MAX_MS = 60_000;
+
+/** Polling interval while waiting for an invite answer: `ANSWER_POLL_MS` when healthy, capped exponential backoff on consecutive errors. */
+export function askPollIntervalMs(consecutiveFailures: number): number {
+  if (!Number.isFinite(consecutiveFailures) || consecutiveFailures <= 0) return ANSWER_POLL_MS;
+  const step = Math.min(Math.floor(consecutiveFailures), 4);
+  return Math.min(ANSWER_POLL_MS * 2 ** step, ASK_POLL_MAX_MS);
+}
 
 const pause = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
 
@@ -45,6 +54,7 @@ export function AskWaiting({ asked }: { asked: Asked }) {
   const focused = useIsFocused();
   const started = useRef(false);
   const opened = useRef(false);
+  const consecutiveFailures = useRef(0);
   const [answer, setAnswer] = useState<Answer | null>(null);
   // The one-time sign-in went through: the session arrives a moment later.
   const [signedIn, setSignedIn] = useState(false);
@@ -63,14 +73,27 @@ export function AskWaiting({ asked }: { asked: Asked }) {
     // leaves the screen waiting for the next check, however long it lasts: ending would lose the key.
     queryFn: async () => {
       try {
-        return await api.invites.claim(token, asked.key);
+        const result = await api.invites.claim(token, asked.key);
+        consecutiveFailures.current = 0;
+        return result;
       } catch (error) {
-        if (claimFailedForNow(error)) throw error;
+        if (claimFailedForNow(error)) {
+          consecutiveFailures.current += 1;
+          throw error;
+        }
+        consecutiveFailures.current = 0;
         return null;
       }
     },
     enabled: answer === null && focused,
-    refetchInterval: ANSWER_POLL_MS,
+    refetchInterval: (query) => {
+      const failures = Math.max(
+        consecutiveFailures.current,
+        query.state.status === "error" ? query.state.fetchFailureCount : 0,
+      );
+      return askPollIntervalMs(failures);
+    },
+    refetchIntervalInBackground: false,
     staleTime: 0,
     gcTime: 0,
     retry: false,

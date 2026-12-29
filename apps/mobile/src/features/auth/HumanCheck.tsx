@@ -1,8 +1,8 @@
 import { useAuthConfig } from "@dougbot/client";
 import { createHumanCheck, type HumanAction, type HumanCheck } from "@dougbot/client/lib/human-check";
-import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
+import { type ReactNode, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { useTranslation } from "react-i18next";
-import { BackHandler, Keyboard, Pressable, StyleSheet, useWindowDimensions, View } from "react-native";
+import { BackHandler, Dimensions, Keyboard, Pressable, type ScaledSize, StyleSheet, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { WebView } from "react-native-webview";
 import { useServer } from "@/lib/server";
@@ -28,6 +28,25 @@ const WIDGET_MIN_WIDTH = 300;
 /** The open sheet's gap to the window's sides, and its padding. */
 const SHEET_INSET = 8;
 const SHEET_PADDING = 18;
+/** Window width below which the sheet's horizontal padding would clip the checkbox widget. */
+const NARROW_WIDTH = WIDGET_MIN_WIDTH + 2 * (SHEET_INSET + SHEET_PADDING);
+
+const isNarrowWindow = () => Dimensions.get("window").width < NARROW_WIDTH;
+
+function subscribeNarrowWindow(onStoreChange: () => void): () => void {
+  let last = isNarrowWindow();
+  const sub = Dimensions.addEventListener("change", ({ window }: { window: ScaledSize }) => {
+    const next = window.width < NARROW_WIDTH;
+    if (next === last) return;
+    last = next;
+    onStoreChange();
+  });
+  return () => sub.remove();
+}
+
+function useNarrowWindow(): boolean {
+  return useSyncExternalStore(subscribeNarrowWindow, isNarrowWindow, isNarrowWindow);
+}
 
 /**
  * The bot check of a public form (ADR 0075), when the server has a site key: Cloudflare Turnstile in a WebView on
@@ -40,7 +59,7 @@ export function useHumanCheck(action: HumanAction | null): { check: HumanCheck |
   const { t, i18n } = useTranslation();
   const { colors, shadows, scheme } = useTheme();
   const insets = useSafeAreaInsets();
-  const { width } = useWindowDimensions();
+  const narrow = useNarrowWindow();
   const server = useServer();
   const siteKey = useAuthConfig().data?.turnstileSiteKey ?? null;
   const url =
@@ -98,8 +117,6 @@ export function useHumanCheck(action: HumanAction | null): { check: HumanCheck |
 
   // Only while a call waits on Cloudflare's click: a page that asks before anyone presses stays out of the way.
   const open = asking && waiting > 0;
-  // A narrower phone would cut the checkbox at the sheet's padding: there it spans the sheet (304 px at 320 pt).
-  const narrow = width - 2 * (SHEET_INSET + SHEET_PADDING) < WIDGET_MIN_WIDTH;
   // biome-ignore lint/correctness/useExhaustiveDependencies: only while the sheet is open
   useEffect(() => {
     if (!open) return;

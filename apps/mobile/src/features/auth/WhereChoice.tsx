@@ -1,10 +1,33 @@
-import { useState } from "react";
+import { useState, useSyncExternalStore } from "react";
 import { useTranslation } from "react-i18next";
-import { Pressable, Text as RNText, StyleSheet, useWindowDimensions, View } from "react-native";
+import { Dimensions, Pressable, Text as RNText, type ScaledSize, StyleSheet, View } from "react-native";
 import { DB_FONTES } from "@/brand/tokens";
 import { Button, Icon, Text } from "@/ui";
 import { AuthLink } from "@/ui/auth/AuthLink";
 import { useTheme } from "@/ui/theme";
+
+/**
+ * The height under which the brand's name and line give their room to the answers: the logo above already says
+ * DougBot, and the question and every answer fit with no scroll (an iPhone SE's 667, a large text size on 844).
+ */
+const SHORT = 760;
+
+const isShortWindow = () => Dimensions.get("window").height < SHORT;
+
+function subscribeShortWindow(onStoreChange: () => void): () => void {
+  let last = isShortWindow();
+  const sub = Dimensions.addEventListener("change", ({ window }: { window: ScaledSize }) => {
+    const next = window.height < SHORT;
+    if (next === last) return;
+    last = next;
+    onStoreChange();
+  });
+  return () => sub.remove();
+}
+
+function useShortWindow(): boolean {
+  return useSyncExternalStore(subscribeShortWindow, isShortWindow, isShortWindow);
+}
 
 /**
  * The brand over the question: the name as the signature writes it (Doug in Manrope 800, Bot in 500, IDENTIDADE.md §3),
@@ -14,7 +37,7 @@ export function WhereBrand({ welcome }: { welcome: boolean }) {
   const { t } = useTranslation();
   const { colors } = useTheme();
   const title = t(welcome ? "mobile.auth.demo.welcome" : "mobile.auth.where.title");
-  const short = useWindowDimensions().height < SHORT;
+  const short = useShortWindow();
   if (short)
     return (
       <Text variant="title" tone="ink" style={styles.center} accessibilityRole="header">
@@ -38,12 +61,6 @@ export function WhereBrand({ welcome }: { welcome: boolean }) {
     </View>
   );
 }
-
-/**
- * The height under which the brand's name and line give their room to the answers: the logo above already says
- * DougBot, and the question and every answer fit with no scroll (an iPhone SE's 667, a large text size on 844).
- */
-const SHORT = 760;
 
 export function WhereChoice({
   signedIn,
@@ -74,7 +91,7 @@ export function WhereChoice({
   const { colors } = useTheme();
   const [found, setFound] = useState(false);
   // On a short screen the answers stand 12 apart, so they and the line under them fit with no scroll.
-  const short = useWindowDimensions().height < SHORT;
+  const short = useShortWindow();
   return (
     <View style={[styles.list, short && styles.listShort]}>
       <View style={styles.actions}>

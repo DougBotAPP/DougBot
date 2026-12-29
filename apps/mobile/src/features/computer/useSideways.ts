@@ -1,9 +1,28 @@
-import { useEffect, useState } from "react";
-import { useWindowDimensions } from "react-native";
+import { useEffect, useState, useSyncExternalStore } from "react";
+import { Dimensions, type ScaledSize } from "react-native";
 import { orientation } from "@/lib/orientation";
 
 /** How long the view stays upright after the button, before the phone may turn it again. */
 const SETTLE_MS = 700;
+
+const noopSubscribe = () => () => undefined;
+const alwaysFalse = () => false;
+
+function isLandscapeWindow(): boolean {
+  const { width, height } = Dimensions.get("window");
+  return width > height;
+}
+
+function subscribeLandscape(onStoreChange: () => void): () => void {
+  let last = isLandscapeWindow();
+  const sub = Dimensions.addEventListener("change", ({ window }: { window: ScaledSize }) => {
+    const next = window.width > window.height;
+    if (next === last) return;
+    last = next;
+    onStoreChange();
+  });
+  return () => sub.remove();
+}
 
 /**
  * A phone's app stands upright; only the agent's screen, in control, may lie down (ADR 0098), and it stands up again as soon
@@ -11,7 +30,11 @@ const SETTLE_MS = 700;
  * that, since then turning the phone back can't.
  */
 export function useSideways(allowed: boolean) {
-  const { width, height } = useWindowDimensions();
+  const landscape = useSyncExternalStore(
+    allowed ? subscribeLandscape : noopSubscribe,
+    allowed ? isLandscapeWindow : alwaysFalse,
+    alwaysFalse,
+  );
   const [turn, setTurn] = useState<"free" | "wide" | "tall">("free");
 
   useEffect(() => {
@@ -32,7 +55,7 @@ export function useSideways(allowed: boolean) {
   }, [allowed]);
 
   return {
-    wide: allowed && width > height,
+    wide: allowed && landscape,
     /** Lying down by the button, so only the button stands it up. */
     forced: turn === "wide",
     lieDown: () => setTurn("wide"),

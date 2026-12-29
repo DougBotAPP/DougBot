@@ -1,13 +1,15 @@
 import type { BottomTabBarProps } from "expo-router/tabs";
-import { useEffect, useState } from "react";
+import { useEffect, useState, useSyncExternalStore } from "react";
 import { useTranslation } from "react-i18next";
 import {
+  Dimensions,
   type LayoutChangeEvent,
+  PixelRatio,
   Platform,
   Pressable,
   Text as RNText,
+  type ScaledSize,
   StyleSheet,
-  useWindowDimensions,
   View,
 } from "react-native";
 import Animated, { useAnimatedStyle, useSharedValue, withSpring } from "react-native-reanimated";
@@ -35,6 +37,23 @@ const PILL_PAD_X = 5;
 const PILL_GAP = 2;
 const LENS_SPRING = { damping: 20, stiffness: 240, mass: 1 } as const;
 
+const readFontScale = () => PixelRatio.getFontScale();
+
+function subscribeFontScale(onStoreChange: () => void): () => void {
+  let last = readFontScale();
+  const sub = Dimensions.addEventListener("change", ({ window }: { window: ScaledSize }) => {
+    const next = window.fontScale || readFontScale();
+    if (next === last) return;
+    last = next;
+    onStoreChange();
+  });
+  return () => sub.remove();
+}
+
+function useSystemFontScale(): number {
+  return useSyncExternalStore(subscribeFontScale, readFontScale, readFontScale);
+}
+
 /**
  * Floating translucent bottom tab bar for the phone app's web build (react-native-web / screen harness).
  * Imitates iOS 26's floating glass tab pill with a spring-gliding Vidro Lima refractive active lens at the
@@ -43,7 +62,7 @@ const LENS_SPRING = { damping: 20, stiffness: 240, mass: 1 } as const;
 export function WebTabBar({ state, emitter, navigateToTab, insets, tabs }: WebTabBarProps) {
   const { scheme, colors } = useTheme();
   const { t } = useTranslation();
-  const { fontScale } = useWindowDimensions();
+  const fontScale = useSystemFontScale();
   const simple = useSimpleMode();
   const reduced = useReducedMotion() || simple;
   const lime = colors.accent ?? (simple ? colors.ink : TAB_LIME[scheme]);
