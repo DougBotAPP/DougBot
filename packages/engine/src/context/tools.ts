@@ -11,6 +11,7 @@ import {
   isNull,
   lt,
   lte,
+  ne,
   or,
   rowsOf,
   type SQL,
@@ -208,6 +209,63 @@ const approximateSearchNote = (limit: number, atLimit: boolean) =>
         : ` More matches may exist: narrow the query to see more (limit is already at its maximum of ${SEARCH_CONTEXT_MAX_RESULTS}).`
       : ""
   }`;
+
+/**
+ * Maximum prior runs of the same computer session to inspect when reopening a truncated tool call (`expandToolCall`).
+ * Computer sessions rotate well below this cap, so recent runs cover every carried-over cut while bounding JSONB
+ * transcript de-TOASTing on long-lived sessions.
+ */
+const EXPAND_SESSION_RUN_SCAN_LIMIT = 50;
+
+/**
+ * Reopens a truncated tool call (`cutOldToolSteps`) by its `tool_use` id: checks the current run first via a
+ * single-row primary-key lookup, and only scans recent prior runs of the same computer session if the current run
+ * didn't hold it.
+ */
+async function expandToolCall(ctx: ToolContext, id: string): Promise<string | null> {
+  if (!ctx.runId || !UUID.test(ctx.runId) || !/^[\w.:-]{1,128}$/.test(id)) return null;
+  const needle = JSON.stringify([{ content: [{ type: "tool_use", id }] }]);
+  const [current] = await ctx.db
+    .select({
+      brainSessionId: agentRuns.brainSessionId,
+      transcript: sql<Record<
+        string,
+        unknown
+      > | null>`case when ${agentRuns.transcript} -> 'messages' @> ${needle}::jsonb then ${agentRuns.transcript} else null end`,
+    })
+    .from(agentRuns)
+    .where(and(eq(agentRuns.orgId, ctx.orgId), eq(agentRuns.id, ctx.runId)))
+    .limit(1);
+  if (!current) return null;
+  const fromCurrent = toolCallText((current.transcript as { messages?: ModelMessage[] } | null)?.messages ?? [], id);
+  if (fromCurrent !== null) return fromCurrent;
+  if (!current.brainSessionId) return null;
+
+  const recent = ctx.db.$with("recent_session_runs").as(
+    ctx.db
+      .select({ id: agentRuns.id, createdAt: agentRuns.createdAt })
+      .from(agentRuns)
+      .where(
+        and(
+          eq(agentRuns.orgId, ctx.orgId),
+          eq(agentRuns.agentId, ctx.agentId),
+          eq(agentRuns.brainSessionId, current.brainSessionId),
+          ne(agentRuns.id, ctx.runId),
+        ),
+      )
+      .orderBy(desc(agentRuns.createdAt))
+      .limit(EXPAND_SESSION_RUN_SCAN_LIMIT),
+  );
+  const [prior] = await ctx.db
+    .with(recent)
+    .select({ transcript: agentRuns.transcript })
+    .from(recent)
+    .innerJoin(agentRuns, eq(agentRuns.id, recent.id))
+    .where(sql`${agentRuns.transcript} -> 'messages' @> ${needle}::jsonb`)
+    .orderBy(desc(recent.createdAt))
+    .limit(1);
+  return toolCallText((prior?.transcript as { messages?: ModelMessage[] } | null)?.messages ?? [], id);
+}
 
 /** A call of the run whole, as `expand` returns it: its name, arguments and result (null: no such call). */
 function toolCallText(messages: ModelMessage[], id: string): string | null {
@@ -586,94 +644,86 @@ export function createContextToolSource(deps: ContextDeps): ToolSource {
       async execute(input, ctx) {
         const id = str(input.item_id);
         if (id.startsWith("handoff:")) return expandHandOff(ctx, id);
-        // A call its history shows cut short (`cutOldToolSteps`): whole, from this run's transcript, or an earlier
-        // run's of the same computer session (a session started mid-run read the cut in its first message).
-        if (ctx.runId && /^[\w.:-]{1,128}$/.test(id)) {
-          const session = ctx.db
-            .select({ id: agentRuns.brainSessionId })
-            .from(agentRuns)
-            .where(and(eq(agentRuns.orgId, ctx.orgId), eq(agentRuns.id, ctx.runId)));
-          const [run] = await ctx.db
-            .select({ transcript: agentRuns.transcript })
-            .from(agentRuns)
-            .where(
-              and(
-                eq(agentRuns.orgId, ctx.orgId),
-                or(
-                  eq(agentRuns.id, ctx.runId),
-                  and(eq(agentRuns.agentId, ctx.agentId), eq(agentRuns.brainSessionId, sql`(${session})`)),
-                ),
-                sql`${agentRuns.transcript} -> 'messages' @> ${JSON.stringify([{ content: [{ type: "tool_use", id }] }])}::jsonb`,
-              ),
-            )
-            .orderBy(desc(agentRuns.createdAt))
-            .limit(1);
-          const text = toolCallText((run?.transcript as { messages?: ModelMessage[] } | null)?.messages ?? [], id);
+        // Non-UUID ids (`toolu_...`, `call_...`) can only be truncated tool calls in a run's transcript.
+        if (!UUID.test(id)) {
+          const text = await expandToolCall(ctx, id);
           if (text !== null) return { content: text };
+          return { content: "Not found.", isError: true };
         }
-        const { channels: allowed, asker } = await recallScope(ctx);
-        if (!/^[0-9a-f-]{36}$/i.test(id)) return { content: "Not found.", isError: true };
-        const from = (channelIds: string[]) =>
-          asker && channelIds.includes(asker.channelId) ? `From ${privateFrom(asker.name)}:\n` : "";
+        // Standard UUIDs are almost always context items (memories) or truncated messages (token-trim B9): check those
+        // fast primary-key lookups first so regular `expand(uuid)` calls never de-TOAST `agent_runs.transcript` rows.
         const [item] = await getContextItems(ctx.db, ctx.orgId, [id]);
-        const dm = await agentsDmReads(ctx.db, ctx.orgId, ctx.channelId, () => readerOfCall(ctx));
-        if (!item) {
-          // A long old message the history showed cut short (token-trim B9): whole, where the agent may read.
-          const [message] = await ctx.db
-            .select({ body: messages.body, channelId: messages.channelId, meta: messages.meta })
-            .from(messages)
-            .where(and(eq(messages.orgId, ctx.orgId), eq(messages.id, id), isNull(messages.deletedAt)));
+        if (item) {
+          const [{ channels: allowed, asker }, dm, person] = await Promise.all([
+            recallScope(ctx),
+            agentsDmReads(ctx.db, ctx.orgId, ctx.channelId, () => readerOfCall(ctx)),
+            personRequester(ctx),
+          ]);
           if (
-            !message ||
+            !item.channelIds.every((c) => allowed.includes(c)) ||
+            !personMayRead(item, person, ctx.agentId) ||
+            (isAgentsOwn(item) && !(await workingsOpenToCall(ctx))) ||
+            (dm && !(await dm.item(item)))
+          ) {
+            return { content: "Not found.", isError: true };
+          }
+          // Opened is used (ADR 0167): it counts, like an item that matched the request.
+          if (UUID.test(ctx.runId)) await recordContextUse(ctx.db, ctx.orgId, ctx.runId, [item.id]).catch(() => {});
+          const srcMessages = item.sourceIds.length
+            ? await ctx.db
+                .select({
+                  id: messages.id,
+                  body: messages.body,
+                  channelId: messages.channelId,
+                  createdAt: messages.createdAt,
+                })
+                .from(messages)
+                .where(and(eq(messages.orgId, ctx.orgId), inArray(messages.id, item.sourceIds)))
+            : [];
+          const srcOutcomes = item.sourceIds.length
+            ? await ctx.db
+                .select()
+                .from(outcomes)
+                .where(and(eq(outcomes.orgId, ctx.orgId), inArray(outcomes.id, item.sourceIds)))
+            : [];
+          const lines = [
+            `${itemLabel(item, (await speakersOf(ctx.db, [item])).get(item.id))} ${itemText(item)}`,
+            `status=${item.status}${item.supersededBy ? ` superseded_by=${item.supersededBy}` : ""} confidence=${item.confidence.toFixed(2)} seen=${item.recurrence}`,
+            ...srcMessages
+              .filter((m) => allowed.includes(m.channelId))
+              .map(
+                (m) =>
+                  `source message ${m.id} (${m.createdAt.toISOString().slice(0, 10)})${asker?.channelId === m.channelId ? ` from ${privateFrom(asker.name)}` : ""}: ${cutText(m.body, 500)}`,
+              ),
+            ...srcOutcomes.map((o) => `source outcome ${o.id}: ${o.polarity} ${o.kind} ${o.subject} ${o.summary}`),
+          ];
+          return { content: lines.join("\n") };
+        }
+        // A long old message the history showed cut short (token-trim B9): whole, where the agent may read.
+        const [message] = await ctx.db
+          .select({ body: messages.body, channelId: messages.channelId, meta: messages.meta })
+          .from(messages)
+          .where(and(eq(messages.orgId, ctx.orgId), eq(messages.id, id), isNull(messages.deletedAt)));
+        if (message) {
+          const [{ channels: allowed, asker }, dm] = await Promise.all([
+            recallScope(ctx),
+            agentsDmReads(ctx.db, ctx.orgId, ctx.channelId, () => readerOfCall(ctx)),
+          ]);
+          if (
             !allowed.includes(message.channelId) ||
             (dm && message.channelId === dm.channelId && !(await dm.ofMessages([id])))
           ) {
             return { content: "Not found.", isError: true };
           }
+          const from = asker && message.channelId === asker.channelId ? `From ${privateFrom(asker.name)}:\n` : "";
           return {
-            content: `${from([message.channelId])}${message.meta?.readOutside === true ? neutralizeUntrusted(message.body) : message.body}`,
+            content: `${from}${message.meta?.readOutside === true ? neutralizeUntrusted(message.body) : message.body}`,
           };
         }
-        const person = await personRequester(ctx);
-        if (
-          !item?.channelIds.every((c) => allowed.includes(c)) ||
-          !personMayRead(item, person, ctx.agentId) ||
-          (isAgentsOwn(item) && !(await workingsOpenToCall(ctx))) ||
-          (dm && !(await dm.item(item)))
-        ) {
-          return { content: "Not found.", isError: true };
-        }
-        // Opened is used (ADR 0167): it counts, like an item that matched the request.
-        if (UUID.test(ctx.runId)) await recordContextUse(ctx.db, ctx.orgId, ctx.runId, [item.id]).catch(() => {});
-        const srcMessages = item.sourceIds.length
-          ? await ctx.db
-              .select({
-                id: messages.id,
-                body: messages.body,
-                channelId: messages.channelId,
-                createdAt: messages.createdAt,
-              })
-              .from(messages)
-              .where(and(eq(messages.orgId, ctx.orgId), inArray(messages.id, item.sourceIds)))
-          : [];
-        const srcOutcomes = item.sourceIds.length
-          ? await ctx.db
-              .select()
-              .from(outcomes)
-              .where(and(eq(outcomes.orgId, ctx.orgId), inArray(outcomes.id, item.sourceIds)))
-          : [];
-        const lines = [
-          `${itemLabel(item, (await speakersOf(ctx.db, [item])).get(item.id))} ${itemText(item)}`,
-          `status=${item.status}${item.supersededBy ? ` superseded_by=${item.supersededBy}` : ""} confidence=${item.confidence.toFixed(2)} seen=${item.recurrence}`,
-          ...srcMessages
-            .filter((m) => allowed.includes(m.channelId))
-            .map(
-              (m) =>
-                `source message ${m.id} (${m.createdAt.toISOString().slice(0, 10)})${asker?.channelId === m.channelId ? ` from ${privateFrom(asker.name)}` : ""}: ${cutText(m.body, 500)}`,
-            ),
-          ...srcOutcomes.map((o) => `source outcome ${o.id}: ${o.polarity} ${o.kind} ${o.subject} ${o.summary}`),
-        ];
-        return { content: lines.join("\n") };
+        // Neither memory nor message matched: fall back to transcript lookup in case a provider emitted a UUID tool_use id.
+        const text = await expandToolCall(ctx, id);
+        if (text !== null) return { content: text };
+        return { content: "Not found.", isError: true };
       },
     },
     {

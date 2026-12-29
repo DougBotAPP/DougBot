@@ -14,6 +14,7 @@ import {
   sql,
 } from "@dougbot/db";
 import { UUID } from "./authority";
+import { cachesEnabled, hasOrgResource, markOrgResource } from "./cache";
 import { formatBytes } from "./format";
 
 const {
@@ -79,67 +80,115 @@ export function workspaceOpenTaskSql(alias: string): SQL {
 }
 
 /**
- * Every Drive file the team's own work carries in `orgId`, as a subquery of one text column, `id` (one pass over each
- * table, no outer row): a non-finance card of the embedded portal, live or kept after it was deleted
- * (`portal_card_archives`), a task the whole workspace sees (its attachments, and the files of the portal card it was
- * made from), and a review, which every member sees (doug-0014: versions, sources, slides, cover, notes' files).
- * Never a client's finance, nor a task limited to some people or tied to a private conversation.
+ * Which optional team-work tables to include in `teamWorkQueryParts`: when caches are enabled, tables with strict
+ * insert invalidation (`issues`, `portalCardArchives`) are skipped when empty for `orgId`.
  */
-function teamWorkFilesSql(orgId: string): SQL {
+async function teamWorkOptions(
+  db: Database,
+  orgId: string,
+): Promise<{ includeIssues: boolean; includeArchives: boolean }> {
+  if (!cachesEnabled()) return { includeIssues: true, includeArchives: true };
+  const [includeIssues, includeArchives] = await Promise.all([
+    hasOrgResource(orgId, "issues", async () => {
+      const [row] = await db.select({ id: issues.id }).from(issues).where(eq(issues.orgId, orgId)).limit(1);
+      return Boolean(row);
+    }),
+    hasOrgResource(orgId, "portalCardArchives", async () => {
+      const [row] = await db
+        .select({ id: portalCardArchives.id })
+        .from(portalCardArchives)
+        .where(eq(portalCardArchives.orgId, orgId))
+        .limit(1);
+      return Boolean(row);
+    }),
+  ]);
+  return { includeIssues, includeArchives };
+}
+
+/**
+ * Every Drive file (`kind = 'file'`) and open-task conversation (`kind = 'conversation'`) the team's own work carries
+ * in `orgId`, scanning each source table at most once: a non-finance card of the embedded portal (live or archived),
+ * an open workspace task (attachments, synced portal card files, and conversation channel from one `tw_issues` scan),
+ * and a team review (cover, versions' artifacts/sources/pages from one `tw_versions` scan, and notes' attachments,
+ * both joined through `video_reviews.id` so `video_review_versions` and `video_review_notes` use their
+ * `(review_id, version)` indexes). Never a client's finance, nor a task limited to some people or tied to a private
+ * conversation.
+ */
+function teamWorkQueryParts(
+  orgId: string,
+  opts: { includeIssues: boolean; includeArchives: boolean },
+): { ctes: SQL; entries: SQL } {
   const org = sql`${orgId}::uuid`;
   // A jsonb value that isn't a list holds nothing (`jsonb_array_elements` would refuse it).
   const items = (column: SQL) =>
     sql`jsonb_array_elements(case when jsonb_typeof(${column}) = 'array' then ${column} else '[]'::jsonb end)`;
-  return sql`(
-    select f.item->>'id' as id
+  const cteDefs: SQL[] = [];
+  const branches: SQL[] = [
+    sql`select 'file'::text as kind, f.item->>'id' as id
       from ${portalCards} tw_pc
       cross join lateral ${items(sql`tw_pc.files`)} as f(item)
      where tw_pc.org_id = ${org}
        and (tw_pc.list is null or not exists (
-         select 1 from ${portalLists} tw_pl where tw_pl.id = tw_pc.list and tw_pl.kind = 'finance'))
-    union all
-    select f.item->>'id'
+         select 1 from ${portalLists} tw_pl where tw_pl.id = tw_pc.list and tw_pl.kind = 'finance'))`,
+  ];
+  if (opts.includeArchives) {
+    branches.push(sql`select 'file'::text as kind, f.item->>'id' as id
       from ${portalCardArchives} tw_pa
       cross join lateral ${items(sql`tw_pa.files`)} as f(item)
-     where tw_pa.org_id = ${org} and coalesce(tw_pa.snapshot->>'finance', 'false') <> 'true'
-    union all
-    select a.id::text
-      from ${issues} tw_ia
-      cross join lateral unnest(tw_ia.artifact_ids) as a(id)
-     where tw_ia.org_id = ${org} and ${workspaceOpenTaskSql("tw_ia")}
-    union all
-    select f.item->>'id'
-      from ${issues} tw_ip
-      cross join lateral ${items(sql`tw_ip.source->'synced'->'card'->'files'`)} as f(item)
-     where tw_ip.org_id = ${org} and tw_ip.source->>'type' = 'portal' and ${workspaceOpenTaskSql("tw_ip")}
-    union all
-    select tw_rv.artifact_id::text from ${videoReviewVersions} tw_rv where tw_rv.org_id = ${org}
-    union all
-    select tw_rv.source_artifact_id::text from ${videoReviewVersions} tw_rv
-     where tw_rv.org_id = ${org} and tw_rv.source_artifact_id is not null
-    union all
-    select p.item->>'artifactId'
-      from ${videoReviewVersions} tw_rp
-      cross join lateral ${items(sql`tw_rp.pages`)} as p(item)
-     where tw_rp.org_id = ${org}
-    union all
-    select tw_r.post->>'cover' from ${videoReviews} tw_r where tw_r.org_id = ${org}
-    union all
-    select n.item->>'artifactId'
-      from ${videoReviewNotes} tw_rn
-      cross join lateral ${items(sql`tw_rn.attachments`)} as n(item)
-     where tw_rn.org_id = ${org}
-  )`;
-}
-
-/** The conversations of the tasks the whole workspace sees, as a subquery of one text column, `id`. */
-function teamWorkConversationsSql(orgId: string): SQL {
-  return sql`(
-    select tw_ic.conversation_channel_id::text as id
-      from ${issues} tw_ic
-     where tw_ic.org_id = ${orgId}::uuid and tw_ic.conversation_channel_id is not null
-       and ${workspaceOpenTaskSql("tw_ic")}
-  )`;
+     where tw_pa.org_id = ${org} and coalesce(tw_pa.snapshot->>'finance', 'false') <> 'true'`);
+  }
+  if (opts.includeIssues) {
+    cteDefs.push(sql`tw_issues as materialized (
+      select tw_i.artifact_ids, tw_i.source, tw_i.conversation_channel_id
+        from ${issues} tw_i
+       where tw_i.org_id = ${org} and ${workspaceOpenTaskSql("tw_i")}
+    )`);
+    branches.push(
+      sql`select 'file'::text as kind, a.id::text as id
+        from tw_issues tw_i
+        cross join lateral unnest(tw_i.artifact_ids) as a(id)`,
+      sql`select 'file'::text as kind, f.item->>'id' as id
+        from tw_issues tw_i
+        cross join lateral ${items(sql`tw_i.source->'synced'->'card'->'files'`)} as f(item)
+       where tw_i.source->>'type' = 'portal'`,
+      sql`select 'conversation'::text as kind, tw_i.conversation_channel_id::text as id
+        from tw_issues tw_i
+       where tw_i.conversation_channel_id is not null`,
+    );
+  }
+  cteDefs.push(
+    sql`tw_reviews as materialized (
+      select tw_r.id, tw_r.post->>'cover' as cover
+        from ${videoReviews} tw_r
+       where tw_r.org_id = ${org}
+    )`,
+    sql`tw_versions as materialized (
+      select tw_rv.artifact_id, tw_rv.source_artifact_id, tw_rv.pages
+        from tw_reviews tw_r
+        join ${videoReviewVersions} tw_rv on tw_rv.review_id = tw_r.id and tw_rv.org_id = ${org}
+    )`,
+  );
+  branches.push(
+    sql`select 'file'::text as kind, tw_r.cover as id
+      from tw_reviews tw_r
+     where tw_r.cover is not null`,
+    sql`select 'file'::text as kind, tw_rv.artifact_id::text as id
+      from tw_versions tw_rv`,
+    sql`select 'file'::text as kind, tw_rv.source_artifact_id::text as id
+      from tw_versions tw_rv
+     where tw_rv.source_artifact_id is not null`,
+    sql`select 'file'::text as kind, p.item->>'artifactId' as id
+      from tw_versions tw_rv
+      cross join lateral ${items(sql`tw_rv.pages`)} as p(item)`,
+    sql`select 'file'::text as kind, n.item->>'artifactId' as id
+      from tw_reviews tw_r
+      join ${videoReviewNotes} tw_rn on tw_rn.review_id = tw_r.id and tw_rn.org_id = ${org}
+      cross join lateral ${items(sql`tw_rn.attachments`)} as n(item)`,
+  );
+  return {
+    ctes: sql`with ${sql.join(cteDefs, sql`, `)}`,
+    entries: sql`(${sql.join(branches, sql` union all `)})`,
+  };
 }
 
 /** What the team's own work carries in a workspace (`teamWorkScope`): its files, and the conversations made for it. */
@@ -150,19 +199,42 @@ export interface TeamWorkScope {
   conversations: ReadonlySet<string>;
 }
 
+/** In-flight single-flight map per `Database` instance so concurrent Home+Drive reads share one query without TTL staleness. */
+const teamWorkInFlight = new WeakMap<object, Map<string, Promise<TeamWorkScope>>>();
+
+async function loadTeamWorkScope(db: Database, orgId: string): Promise<TeamWorkScope> {
+  const opts = await teamWorkOptions(db, orgId);
+  const { ctes, entries } = teamWorkQueryParts(orgId, opts);
+  const result = await db.execute(sql`${ctes}
+    select distinct t.kind, t.id from ${entries} t where t.id is not null`);
+  const files = new Set<string>();
+  const conversations = new Set<string>();
+  for (const r of rowsOf<{ kind: string; id: string | null }>(result)) {
+    if (!r.id || !UUID.test(r.id)) continue;
+    if (r.kind === "conversation") conversations.add(r.id);
+    else files.add(r.id);
+  }
+  return { files, conversations };
+}
+
 /**
- * What the team's own work carries in `orgId`, read once (two statements) so a listing of the Drive asks the database
- * for it a single time, never once per file (`teamWorkAttachmentSql`, `listArtifacts`). Ids only, and only well-formed
- * ones.
+ * What the team's own work carries in `orgId`, read in one statement (coalescing concurrent in-flight loads per org)
+ * so a listing of the Drive asks the database for it a single time, never once per file (`teamWorkAttachmentSql`,
+ * `listArtifacts`). Ids only, and only well-formed ones.
  */
-export async function teamWorkScope(db: Database, orgId: string): Promise<TeamWorkScope> {
-  const [files, conversations] = await Promise.all([
-    db.execute(sql`select distinct t.id from ${teamWorkFilesSql(orgId)} t where t.id is not null`),
-    db.execute(sql`select distinct t.id from ${teamWorkConversationsSql(orgId)} t`),
-  ]);
-  const ids = (result: unknown) =>
-    new Set(rowsOf<{ id: string | null }>(result).flatMap((r) => (r.id && UUID.test(r.id) ? [r.id] : [])));
-  return { files: ids(files), conversations: ids(conversations) };
+export function teamWorkScope(db: Database, orgId: string): Promise<TeamWorkScope> {
+  let byOrg = teamWorkInFlight.get(db);
+  if (!byOrg) {
+    byOrg = new Map();
+    teamWorkInFlight.set(db, byOrg);
+  }
+  const existing = byOrg.get(orgId);
+  if (existing) return existing;
+  const load = loadTeamWorkScope(db, orgId).finally(() => {
+    if (byOrg.get(orgId) === load) byOrg.delete(orgId);
+  });
+  byOrg.set(orgId, load);
+  return load;
 }
 
 /**
@@ -195,12 +267,16 @@ export async function isTeamWorkAttachment(
   artifactChannelId: string | null,
 ): Promise<boolean> {
   if (!UUID.test(artifactId)) return false;
+  const opts = await teamWorkOptions(db, orgId);
+  const { ctes, entries } = teamWorkQueryParts(orgId, opts);
   const [row] = rowsOf<{ yes: boolean | string }>(
-    await db.execute(sql`select (
-      exists (select 1 from ${teamWorkFilesSql(orgId)} t where t.id = ${artifactId}::text)
-      or (${artifactChannelId ?? null}::text is not null
-        and exists (select 1 from ${teamWorkConversationsSql(orgId)} t where t.id = ${artifactChannelId ?? null}::text))
-    ) as yes`),
+    await db.execute(sql`${ctes}
+      select exists (
+        select 1 from ${entries} t
+         where (t.kind = 'file' and t.id = ${artifactId}::text)
+            or (${artifactChannelId ?? null}::text is not null
+              and t.kind = 'conversation' and t.id = ${artifactChannelId ?? null}::text)
+      ) as yes`),
   );
   return row?.yes === true || row?.yes === "t";
 }
@@ -242,6 +318,7 @@ export async function archivePortalCard(
         archivedAt: new Date(),
       },
     });
+  markOrgResource(orgId, "portalCardArchives");
 }
 
 const VALID_TYPES = new Set<PortalCard["type"]>(["reel", "carousel", "image", "story"]);
