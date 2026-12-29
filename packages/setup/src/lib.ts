@@ -30,15 +30,7 @@ export const TESTFLIGHT_URL = "https://testflight.apple.com/join/AEMk4kub";
 export const ANDROID_APK_URL = "https://baixar.dougbot.app/doug-android.apk";
 /** DougBot's image, published by dougbot.app's update once it runs healthy there (ADR doug-0044). */
 export const IMAGE = "ghcr.io/dougbotapp/dougbot:latest";
-/**
- * DougBot: the setup's words name this product, not the project it comes from (SYNC-DOUG.md, "Marca"). The same rule
- * as `brandText` in @dougbot/i18n, copied because this MIT package bundles none of the AGPL workspace: "agentes.chat"
- * as a word, never inside an address (`https://agentes.chat/…`, `ping@agentes.chat`, `app.agentes.chat`).
- */
-export const BRAND_NAME = "DougBot";
-const UPSTREAM_WORD = /(^|[^\w@./:-])agentes\.chat(?![\w/-]|\.\w)/g;
-export const brandText = (text: string): string =>
-  text.replace(UPSTREAM_WORD, (_match, before: string) => `${before}${BRAND_NAME}`);
+export { BRAND_NAME, brandText } from "./brand-text";
 /** The compose file's Tailscale serve config is inline (`configs.content`), which Compose reads from 2.23.1 on. */
 export const MIN_COMPOSE = "2.23.1";
 export const DEFAULT_HOSTNAME = "dougbot";

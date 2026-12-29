@@ -251,18 +251,15 @@ export function runCommand(opts: ExecOptions): Promise<ExecReply> {
 
     const held = { stdout: "", stderr: "" };
     const hold = opts.redact ? Math.max(0, opts.redactHold ?? 0) : 0;
-    const flush = (final = false) => {
+    const redactOnce = Boolean(opts.redact);
+    // When the caller provided `redactHold`, the sliding-window pass at chunk ingestion already protects
+    // boundary-split secrets so we don't re-scan the accumulated 2 MB output in `finish()`.
+    const finalClean = opts.redact && opts.redactHold === undefined ? clean : (text: string) => text;
+    const flush = () => {
       if (!opts.onOutput) return;
       for (const stream of ["stdout", "stderr"] as const) {
-        // Redacted before cutting: the tail kept for next time can't split a value that was caught.
-        let chunk = pending[stream];
+        const chunk = pending[stream];
         pending[stream] = "";
-        if (opts.redact) {
-          const out = clean(held[stream] + chunk);
-          const cut = final ? out.length : Math.max(0, out.length - hold);
-          held[stream] = out.slice(cut);
-          chunk = out.slice(0, cut);
-        }
         if (chunk && streamed < MAX_STREAMED_BYTES) {
           const room = MAX_STREAMED_BYTES - streamed;
           const piece = chunk.length > room ? chunk.slice(0, room) : chunk;
@@ -293,20 +290,24 @@ export function runCommand(opts: ExecOptions): Promise<ExecReply> {
       return;
     }
 
-    // Redacted before it is kept (ADR 0144): the cut of a long output (its head and tail) can't split a value in
-    // two and leave each half readable. The last `hold` characters wait for the next chunk, as live output does.
-    const keptHeld = { stdout: "", stderr: "" };
-    const keepDecoders = { stdout: new StringDecoder("utf8"), stderr: new StringDecoder("utf8") };
-    const keep = (stream: "stdout" | "stderr", text: string, final = false) => {
-      const out = clean(keptHeld[stream] + text);
+    // Redacted once at ingestion (ADR 0144): the cut of a long output (head/tail) and live streaming both consume
+    // the already-redacted slices, holding back `hold` characters across chunks so a split secret never leaks.
+    const ingest = (stream: "stdout" | "stderr", text: string, final = false) => {
+      const out = clean(held[stream] + text);
       const cut = final ? out.length : Math.max(0, out.length - hold);
-      keptHeld[stream] = out.slice(cut);
-      if (cut > 0) (stream === "stdout" ? stdout : stderr).push(Buffer.from(out.slice(0, cut)));
+      held[stream] = out.slice(cut);
+      if (cut > 0) {
+        const piece = out.slice(0, cut);
+        (stream === "stdout" ? stdout : stderr).push(Buffer.from(piece));
+        if (opts.onOutput && streamed < MAX_STREAMED_BYTES) pending[stream] += piece;
+      }
     };
     const onData = (stream: "stdout" | "stderr") => (chunk: Buffer) => {
-      if (opts.redact) keep(stream, keepDecoders[stream].write(chunk));
-      else (stream === "stdout" ? stdout : stderr).push(chunk);
-      if (opts.onOutput && streamed < MAX_STREAMED_BYTES) pending[stream] += decoders[stream].write(chunk);
+      if (redactOnce) ingest(stream, decoders[stream].write(chunk));
+      else {
+        (stream === "stdout" ? stdout : stderr).push(chunk);
+        if (opts.onOutput && streamed < MAX_STREAMED_BYTES) pending[stream] += decoders[stream].write(chunk);
+      }
     };
     child.stdout?.on("data", onData("stdout"));
     child.stderr?.on("data", onData("stderr"));
@@ -322,25 +323,25 @@ export function runCommand(opts: ExecOptions): Promise<ExecReply> {
       for (const t of timers) clearTimeout(t);
       if (batch) clearInterval(batch);
       opts.signal?.removeEventListener("abort", onAbort);
-      if (opts.onOutput) {
+      if (redactOnce) {
+        for (const stream of ["stdout", "stderr"] as const) ingest(stream, decoders[stream].end(), true);
+        if (opts.onOutput) flush();
+      } else if (opts.onOutput) {
         for (const stream of ["stdout", "stderr"] as const) pending[stream] += decoders[stream].end();
-        flush(true);
-      }
-      if (opts.redact) {
-        for (const stream of ["stdout", "stderr"] as const) keep(stream, keepDecoders[stream].end(), true);
+        flush();
       }
       // A background process may hold the pipes open; don't wait for it.
       child.stdout?.destroy();
       child.stderr?.destroy();
       if (spawnError) {
-        resolve({ exitCode: 127, stdout: clean(stdout.text()), stderr: spawnError.message, timedOut: false });
+        resolve({ exitCode: 127, stdout: finalClean(stdout.text()), stderr: spawnError.message, timedOut: false });
         return;
       }
       if (canceled) {
         resolve({
           exitCode: 130,
-          stdout: clean(stdout.text()),
-          stderr: clean(stderr.text()),
+          stdout: finalClean(stdout.text()),
+          stderr: finalClean(stderr.text()),
           timedOut: false,
           canceled: { killed: true },
         });
@@ -348,8 +349,8 @@ export function runCommand(opts: ExecOptions): Promise<ExecReply> {
       }
       resolve({
         exitCode: timedOut ? 124 : exitCodeOf(code, signal),
-        stdout: clean(stdout.text()),
-        stderr: clean(stderr.text()),
+        stdout: finalClean(stdout.text()),
+        stderr: finalClean(stderr.text()),
         timedOut,
       });
     };

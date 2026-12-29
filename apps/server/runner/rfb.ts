@@ -45,12 +45,18 @@ export function vncAuthResponse(password: string, challenge: Uint8Array): Buffer
  * source failed, what it sent before is still read; a read past it fails.
  */
 export class ByteReader {
-  private buf = Buffer.alloc(0);
+  private chunks: Buffer[] = [];
+  private head = 0;
+  private offset = 0;
+  private buffered = 0;
   private waiting: { n: number; resolve(b: Buffer): void; reject(e: Error): void } | null = null;
   private error: Error | null = null;
 
   push(chunk: Uint8Array) {
-    this.buf = Buffer.concat([this.buf, chunk]);
+    if (chunk.length === 0) return;
+    const buf = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk.buffer, chunk.byteOffset, chunk.byteLength);
+    this.chunks.push(buf);
+    this.buffered += buf.length;
     this.pump();
   }
 
@@ -74,18 +80,57 @@ export class ByteReader {
 
   /** What came past the last read. */
   rest(): Buffer {
-    const rest = this.buf;
-    this.buf = Buffer.alloc(0);
-    return rest;
+    return this.buffered === 0 ? Buffer.alloc(0) : this.take(this.buffered);
+  }
+
+  private compact() {
+    if (this.head === this.chunks.length) {
+      this.chunks.length = 0;
+      this.head = 0;
+    } else if (this.head >= 32 && this.head * 2 >= this.chunks.length) {
+      this.chunks = this.chunks.slice(this.head);
+      this.head = 0;
+    }
+  }
+
+  private take(n: number): Buffer {
+    if (n === 0) return Buffer.alloc(0);
+    const first = this.chunks[this.head] as Buffer;
+    const avail = first.length - this.offset;
+    if (avail >= n) {
+      const out = first.subarray(this.offset, this.offset + n);
+      this.offset += n;
+      this.buffered -= n;
+      if (this.offset === first.length) {
+        this.head++;
+        this.offset = 0;
+        this.compact();
+      }
+      return out;
+    }
+    const out = Buffer.allocUnsafe(n);
+    let written = 0;
+    while (written < n) {
+      const cur = this.chunks[this.head] as Buffer;
+      const take = Math.min(cur.length - this.offset, n - written);
+      cur.copy(out, written, this.offset, this.offset + take);
+      written += take;
+      this.offset += take;
+      if (this.offset === cur.length) {
+        this.head++;
+        this.offset = 0;
+      }
+    }
+    this.buffered -= n;
+    this.compact();
+    return out;
   }
 
   private pump() {
     const w = this.waiting;
-    if (!w || this.buf.length < w.n) return;
+    if (!w || this.buffered < w.n) return;
     this.waiting = null;
-    const out = this.buf.subarray(0, w.n);
-    this.buf = this.buf.subarray(w.n);
-    w.resolve(out);
+    w.resolve(this.take(w.n));
   }
 }
 

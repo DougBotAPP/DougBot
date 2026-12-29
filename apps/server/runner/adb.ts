@@ -35,6 +35,20 @@ export function findAdb(env: NodeJS.ProcessEnv, platform: NodeJS.Platform, home:
   return null;
 }
 
+function readPrefix(chunks: Buffer[], len: number): Buffer {
+  const first = chunks[0];
+  if (first && first.length >= len) return first.subarray(0, len);
+  const out = Buffer.allocUnsafe(len);
+  let at = 0;
+  for (const c of chunks) {
+    const take = Math.min(c.length, len - at);
+    c.copy(out, at, 0, take);
+    at += take;
+    if (at >= len) break;
+  }
+  return out;
+}
+
 /**
  * The executable of the adb server listening on 5037, from its `host:server-status` answer (a protobuf whose field
  * 7 is `executable_absolute_path`). Null when none runs or it is too old to say.
@@ -42,7 +56,9 @@ export function findAdb(env: NodeJS.ProcessEnv, platform: NodeJS.Platform, home:
 export function runningAdbServer(port = 5037, timeoutMs = 1500): Promise<string | null> {
   return new Promise((resolve) => {
     const socket = net.connect(port, "127.0.0.1");
-    let data = Buffer.alloc(0);
+    const chunks: Buffer[] = [];
+    let total = 0;
+    let expected: number | null = null;
     const done = (value: string | null) => {
       socket.destroy();
       resolve(value);
@@ -54,11 +70,20 @@ export function runningAdbServer(port = 5037, timeoutMs = 1500): Promise<string 
       socket.write(req.length.toString(16).padStart(4, "0") + req);
     });
     socket.on("data", (chunk: Buffer) => {
-      data = Buffer.concat([data, chunk]);
-      if (data.length < 8) return;
-      if (data.subarray(0, 4).toString("latin1") !== "OKAY") return done(null);
-      const size = Number.parseInt(data.subarray(4, 8).toString("latin1"), 16);
-      if (data.length >= 8 + size) done(serverStatusPath(data.subarray(8, 8 + size)));
+      chunks.push(chunk);
+      total += chunk.length;
+      if (expected === null) {
+        if (total < 8) return;
+        const head = readPrefix(chunks, 8);
+        if (head.subarray(0, 4).toString("latin1") !== "OKAY") return done(null);
+        const size = Number.parseInt(head.subarray(4, 8).toString("latin1"), 16);
+        if (!Number.isFinite(size) || size < 0) return done(null);
+        expected = 8 + size;
+      }
+      if (total >= expected) {
+        const data = chunks.length === 1 ? (chunks[0] as Buffer) : Buffer.concat(chunks, total);
+        done(serverStatusPath(data.subarray(8, expected)));
+      }
     });
     socket.on("end", () => done(null));
   });

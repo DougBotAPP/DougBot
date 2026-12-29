@@ -19,6 +19,7 @@ import {
   writeFileSync,
   writeSync,
 } from "node:fs";
+import { appendFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import {
@@ -887,6 +888,19 @@ const addDenial = (w: Watch, denial: TaskDenial) => {
   w.denials.push(denial);
 };
 
+const HOSTED_FLUSH_MS = 25;
+const HOSTED_FLUSH_BYTES = 64 * 1024;
+
+interface HostedLogBuffer {
+  stdout: string[];
+  stderr: string[];
+  bytes: number;
+  timer: ReturnType<typeof setTimeout> | null;
+  inFlight: Promise<void> | null;
+  exiting: boolean;
+  pendingExit?: HostedExit & { endedAt: string };
+}
+
 export class TaskManager {
   private journal: Journal = { tasks: [] };
   private readonly watches = new Map<string, Watch>();
@@ -896,6 +910,8 @@ export class TaskManager {
   private readonly launches = new Map<string, { env: NodeJS.ProcessEnv; token?: string }>();
   /** Tasks whose CLI root runs for this very process: one it doesn't know began before a restart and has ended. */
   private readonly hostedRuns = new Set<string>();
+  /** Buffered per-task log writes for hosted CLIs (flushed asynchronously, and drained before `exit.json`). */
+  private readonly hostedBuffers = new Map<string, HostedLogBuffer>();
   private send: ((frame: RunnerFrame) => void) | null = null;
   private caffeinate: ChildProcess | null = null;
   private readonly log: (line: string) => void;
@@ -1476,15 +1492,95 @@ export class TaskManager {
     return this.journal.tasks.find((t) => t.taskId === taskId && t.hosted && t.status === "running");
   }
 
-  /** A line a hosted task's CLI printed, already through root's redaction. */
-  hostedOutput(taskId: string, stream: "stdout" | "stderr", line: string) {
-    if (this.hostedTask(taskId)) appendFileSync(path.join(this.dirOf(taskId), `${stream}.log`), `${line}\n`);
+  private flushHostedAsync(taskId: string): Promise<void> {
+    const buf = this.hostedBuffers.get(taskId);
+    if (!buf) return Promise.resolve();
+    if (buf.timer) {
+      clearTimeout(buf.timer);
+      buf.timer = null;
+    }
+    if (buf.inFlight) return buf.inFlight;
+    const dir = this.dirOf(taskId);
+    const run = (async () => {
+      try {
+        while (buf.stdout.length > 0 || buf.stderr.length > 0) {
+          const out = buf.stdout.splice(0).join("");
+          const err = buf.stderr.splice(0).join("");
+          buf.bytes = 0;
+          if (out) await appendFile(path.join(dir, "stdout.log"), out).catch(() => {});
+          if (err) await appendFile(path.join(dir, "stderr.log"), err).catch(() => {});
+        }
+      } finally {
+        buf.inFlight = null;
+        if (buf.pendingExit) {
+          const exit = buf.pendingExit;
+          buf.pendingExit = undefined;
+          writeJson(path.join(dir, "exit.json"), exit);
+          this.hostedBuffers.delete(taskId);
+          this.hostedRuns.delete(taskId);
+        } else if (buf.exiting && buf.stdout.length === 0 && buf.stderr.length === 0) {
+          this.hostedBuffers.delete(taskId);
+        } else if (buf.stdout.length > 0 || buf.stderr.length > 0) {
+          void this.flushHostedAsync(taskId);
+        }
+      }
+    })();
+    buf.inFlight = run;
+    return run;
   }
 
-  /** How a hosted task's CLI ended: the watcher takes it from here. */
+  /** A line a hosted task's CLI printed, already through root's redaction. */
+  hostedOutput(taskId: string, stream: "stdout" | "stderr", line: string) {
+    if (!this.hostedTask(taskId)) return;
+    let buf = this.hostedBuffers.get(taskId);
+    if (buf?.exiting) return;
+    if (!buf) {
+      buf = { stdout: [], stderr: [], bytes: 0, timer: null, inFlight: null, exiting: false };
+      this.hostedBuffers.set(taskId, buf);
+    }
+    const piece = `${line}\n`;
+    buf[stream].push(piece);
+    buf.bytes += piece.length;
+    if (buf.bytes >= HOSTED_FLUSH_BYTES) {
+      if (!buf.inFlight) void this.flushHostedAsync(taskId);
+      return;
+    }
+    if (!buf.timer && !buf.inFlight) {
+      buf.timer = setTimeout(() => {
+        if (buf) buf.timer = null;
+        void this.flushHostedAsync(taskId);
+      }, HOSTED_FLUSH_MS);
+      buf.timer.unref?.();
+    }
+  }
+
+  /** How a hosted task's CLI ended: flushes buffered output first so the watcher never misses trailing lines. */
   hostedExit(taskId: string, exit: HostedExit) {
     if (!this.hostedTask(taskId)) return;
-    writeJson(path.join(this.dirOf(taskId), "exit.json"), { ...exit, endedAt: new Date(this.now()).toISOString() });
+    const record = { ...exit, endedAt: new Date(this.now()).toISOString() };
+    const buf = this.hostedBuffers.get(taskId);
+    if (!buf) {
+      writeJson(path.join(this.dirOf(taskId), "exit.json"), record);
+      this.hostedRuns.delete(taskId);
+      return;
+    }
+    buf.exiting = true;
+    if (buf.timer) {
+      clearTimeout(buf.timer);
+      buf.timer = null;
+    }
+    if (buf.inFlight) {
+      buf.pendingExit = record;
+      return;
+    }
+    const dir = this.dirOf(taskId);
+    const out = buf.stdout.splice(0).join("");
+    const err = buf.stderr.splice(0).join("");
+    buf.bytes = 0;
+    if (out) appendFileSync(path.join(dir, "stdout.log"), out);
+    if (err) appendFileSync(path.join(dir, "stderr.log"), err);
+    this.hostedBuffers.delete(taskId);
+    writeJson(path.join(dir, "exit.json"), record);
     this.hostedRuns.delete(taskId);
   }
 
@@ -1525,6 +1621,7 @@ export class TaskManager {
   async output(agent: AgentScope | undefined, taskId: string, tail: number): Promise<MachineReplies["task.output"]> {
     const t = this.journal.tasks.find((x) => x.taskId === taskId && (!agent || x.agentId === agent.id));
     if (!t) throw new RunnerError("not_found", "No such task on this computer");
+    if (t.hosted) await this.flushHostedAsync(t.taskId);
     const n = clampInt(tail, 1, TASK_LIMITS.outputLines, 50);
     const dir = this.dirOf(t.taskId);
     const redact =
@@ -1597,6 +1694,11 @@ export class TaskManager {
     const w = this.watches.get(t.taskId);
     if (!w || t.status !== "running") return;
     const dir = this.dirOf(t.taskId);
+    if (t.hosted) {
+      const buf = this.hostedBuffers.get(t.taskId);
+      if (buf && !buf.inFlight && (buf.stdout.length > 0 || buf.stderr.length > 0))
+        void this.flushHostedAsync(t.taskId);
+    }
     this.readOutput(t, w, dir);
     const exit = readJson<ExitFile>(path.join(dir, "exit.json"));
     if (exit) return this.finish(t, w, exit);
@@ -1927,6 +2029,23 @@ export class TaskManager {
   /** The runner is exiting: stop watching; the tasks themselves go on. */
   close() {
     this.closed = true;
+    for (const [taskId, buf] of this.hostedBuffers) {
+      if (buf.timer) {
+        clearTimeout(buf.timer);
+        buf.timer = null;
+      }
+      if (!buf.inFlight && (buf.stdout.length > 0 || buf.stderr.length > 0)) {
+        const dir = this.dirOf(taskId);
+        const out = buf.stdout.splice(0).join("");
+        const err = buf.stderr.splice(0).join("");
+        buf.bytes = 0;
+        try {
+          if (out) appendFileSync(path.join(dir, "stdout.log"), out);
+          if (err) appendFileSync(path.join(dir, "stderr.log"), err);
+        } catch {}
+      }
+    }
+    this.hostedBuffers.clear();
     for (const w of this.watches.values()) clearInterval(w.timer);
     this.watches.clear();
     this.launches.clear();
