@@ -451,6 +451,47 @@ export function parseMentionHandles(body: string): string[] {
 
 /** Code and links, as the apps show them (a fence nobody closed runs to the end): what stands there stays as written. */
 const CODE_OR_LINK = /```[\s\S]*?(?:```|$)|`[^`\n]+`|\[[^\]]*\]\([^)\s]*\)|https?:\/\/\S+/;
+/** Valid `@` prefix boundary shared by `mentionsByName` and `withNamedMentions`. */
+const AT_ANCHOR = /(?:^|[^\p{L}\p{N}_@./])@/gu;
+const AT_ANCHOR_TEST = /(?:^|[^\p{L}\p{N}_@./])@/u;
+const WORD_START_Y = /[\p{L}\p{M}\p{N}]+/uy;
+const WORD_START = /^[\p{L}\p{M}\p{N}]+/u;
+const NON_WORD_START_Y = /[^\p{L}\p{M}\p{N}]\p{M}*/uy;
+const NON_WORD_START = /^[^\p{L}\p{M}\p{N}]\p{M}*/u;
+const COMBINING_MARK = /\p{M}/u;
+const REGEX_META = /[.*+?^${}()|[\]\\]/g;
+/**
+ * Code points where JS `/iu` simple case-folding can match a character whose `.toLowerCase()` differs from the
+ * pattern's NFC lowercase key (e.g. `ς`/`σ`, `ſ`/`s`, `µ`/`μ`).
+ */
+const SPECIAL_CASE_FOLD =
+  /\u0345|[\u00b5\u017f\u03c2\u03d0\u03d1\u03d5\u03d6\u03f0\u03f1\u03f5\u1c80-\u1c88\u1e9b\u1fbe]/;
+
+function isAscii(text: string): boolean {
+  for (let i = 0; i < text.length; i++) {
+    if (text.charCodeAt(i) > 0x7f) return false;
+  }
+  return true;
+}
+
+function asciiWordEnd(text: string): number {
+  let i = 0;
+  for (; i < text.length; i++) {
+    const c = text.charCodeAt(i);
+    if ((c >= 0x41 && c <= 0x5a) || (c >= 0x61 && c <= 0x7a) || (c >= 0x30 && c <= 0x39)) continue;
+    return c > 0x7f ? -1 : i;
+  }
+  return i;
+}
+
+const mentionKey = (name: string) => {
+  const trimmed = name.trim();
+  return isAscii(trimmed) ? trimmed.toLowerCase() : trimmed.normalize("NFC").toLowerCase();
+};
+
+/** Pre-filter fold preserving JS `/iu` equivalence so candidate filtering has zero false negatives. */
+const mentionFold = (lowerNfc: string) =>
+  SPECIAL_CASE_FOLD.test(lowerNfc) ? lowerNfc.toUpperCase().toLowerCase() : lowerNfc;
 
 /**
  * An agent's text with each `@Full Name` of a person among `members` as their `@handle`, its real mention: agents write
@@ -464,19 +505,118 @@ export function mentionsByName(
   members: { name: string | null; handle: string | null; person: boolean }[],
   outsiders: (string | null)[] = [],
 ): string {
-  const key = (name: string) => name.trim().normalize("NFC").toLowerCase();
+  if (!body.includes("@") || (members.length === 0 && outsiders.length === 0)) return body;
+
+  // Pre-filter candidates by the leading token immediately after each valid `@` anchor in `body` so we never compile
+  // an org-wide NFC+NFD alternation regex for candidates that cannot match.
+  const atWords = new Set<string>();
+  const atStarts = new Set<string>();
+  AT_ANCHOR.lastIndex = 0;
+  for (let anchor = AT_ANCHOR.exec(body); anchor !== null; anchor = AT_ANCHOR.exec(body)) {
+    const pos = anchor.index + anchor[0].length;
+    if (pos >= body.length) break;
+    WORD_START_Y.lastIndex = pos;
+    const word = WORD_START_Y.exec(body);
+    if (word) {
+      const raw = word[0];
+      atWords.add(mentionFold(mentionKey(raw)));
+      if (COMBINING_MARK.test(raw)) {
+        // The lookahead does not reject `\p{M}`, so a prefix ending right before a combining mark can still match.
+        let i = 0;
+        for (const ch of raw) {
+          if (i > 0 && COMBINING_MARK.test(ch)) {
+            atWords.add(mentionFold(mentionKey(raw.slice(0, i))));
+          }
+          i += ch.length;
+        }
+      }
+      continue;
+    }
+    NON_WORD_START_Y.lastIndex = pos;
+    const start = NON_WORD_START_Y.exec(body);
+    if (start) {
+      const raw = start[0];
+      const full = mentionKey(raw);
+      if (full) atStarts.add(mentionFold(full));
+      if (raw.length > 1 && COMBINING_MARK.test(raw)) {
+        let i = 0;
+        for (const ch of raw) {
+          if (i > 0 && COMBINING_MARK.test(ch)) {
+            const prefix = mentionKey(raw.slice(0, i));
+            if (prefix) atStarts.add(mentionFold(prefix));
+          }
+          i += ch.length;
+        }
+      }
+    }
+  }
+  if (atWords.size === 0 && atStarts.size === 0) return body;
+
+  const mayMatch = (raw: string): boolean => {
+    const c0 = raw.charCodeAt(0);
+    const trimmed = c0 > 0x20 && c0 <= 0x7f ? raw : raw.trimStart();
+    if (!trimmed) return false;
+    const asciiEnd = asciiWordEnd(trimmed);
+    if (asciiEnd > 0) return atWords.has(trimmed.slice(0, asciiEnd).toLowerCase());
+    const word = WORD_START.exec(trimmed);
+    if (word) return atWords.has(mentionFold(mentionKey(word[0])));
+    const start = NON_WORD_START.exec(trimmed);
+    return start !== null && atStarts.has(mentionFold(mentionKey(start[0])));
+  };
+
   const named = new Map<string, typeof members>();
   for (const m of members) {
-    const name = key(m.name ?? "");
-    if (name) named.set(name, [...(named.get(name) ?? []), m]);
+    if (!m.name || !mayMatch(m.name)) continue;
+    const name = mentionKey(m.name);
+    if (!name) continue;
+    const list = named.get(name);
+    if (list) list.push(m);
+    else named.set(name, [m]);
   }
   // One word is a handle's business, whoever holds it.
-  const elsewhere = outsiders.map((n) => key(n ?? "")).filter((n) => n.includes(" "));
+  const elsewhere: string[] = [];
+  for (const raw of outsiders) {
+    if (!raw || !mayMatch(raw)) continue;
+    const name = mentionKey(raw);
+    if (name.includes(" ")) elsewhere.push(name);
+  }
   if (named.size === 0 && elsewhere.length === 0) return body;
-  const handles = new Set(members.map((m) => m.handle));
-  const names = [...new Set([...named.keys(), ...elsewhere].flatMap((n) => [n, n.normalize("NFD")]))]
+
+  const hasSpecialFold = SPECIAL_CASE_FOLD.test(body);
+  const matched = new Set<string>(named.keys());
+  for (const n of elsewhere) matched.add(n);
+
+  const handles = new Set<string | null>();
+  if (hasSpecialFold) {
+    for (const m of members) handles.add(m.handle);
+  } else {
+    for (const m of members) {
+      if (m.handle !== null && matched.has(m.handle)) handles.add(m.handle);
+    }
+  }
+
+  // If every matched candidate leaves the text unchanged (handle or unique non-person/no-handle member), skip regex compilation.
+  if (!hasSpecialFold) {
+    let mayRewrite = false;
+    for (const n of matched) {
+      if (handles.has(n)) continue;
+      const group = named.get(n);
+      if (!group || group.length > 1 || (group[0]?.person && group[0].handle)) {
+        mayRewrite = true;
+        break;
+      }
+    }
+    if (!mayRewrite) return body;
+  }
+
+  const variants = new Set<string>();
+  for (const n of matched) {
+    variants.add(n);
+    if (!isAscii(n)) variants.add(n.normalize("NFD"));
+  }
+  const names = [...variants]
     .sort((a, b) => b.length - a.length)
-    .map((n) => n.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"))
+    .map((n) => n.replace(REGEX_META, "\\$&"))
     .join("|");
   const mention = new RegExp(
     `${CODE_OR_LINK.source}|(^|[^\\p{L}\\p{N}_@./])@(${names})(?![\\p{L}\\p{N}_@/-]|\\.[\\p{L}\\p{N}])`,
@@ -484,7 +624,7 @@ export function mentionsByName(
   );
   return body.replace(mention, (whole, before: string | undefined, written: string | undefined) => {
     if (written === undefined) return whole;
-    const name = key(written);
+    const name = mentionKey(written);
     if (handles.has(name)) return whole;
     const [one, other] = named.get(name) ?? [];
     if (!one || other) return `${before}${written}`;
@@ -494,31 +634,33 @@ export function mentionsByName(
 
 /** `mentionsByName` for a message going to `channelId`: its people and agents, an agent's message only. */
 async function withNamedMentions(tx: Executor, input: NewMessage, body: string) {
-  if (input.author.type !== "agent" || !/@\p{L}/u.test(body)) return body;
+  if (input.author.type !== "agent" || !/@\p{L}/u.test(body) || !AT_ANCHOR_TEST.test(body)) return body;
   const { organizationMembers, users } = schema;
   // ponytail: reads every member's name for such a message; filter by the text in SQL if a workspace's size calls for it.
-  const people = await tx
-    .select({ name: users.name, handle: organizationMembers.handle, here: channelMembers.userId })
-    .from(organizationMembers)
-    .innerJoin(users, eq(users.id, organizationMembers.userId))
-    .leftJoin(
-      channelMembers,
-      and(eq(channelMembers.channelId, input.channelId), eq(channelMembers.userId, organizationMembers.userId)),
-    )
-    .where(eq(organizationMembers.orgId, input.orgId));
-  const teammates = await tx
-    .select({ name: agents.name, handle: agents.handle })
-    .from(channelMembers)
-    .innerJoin(agents, eq(agents.id, channelMembers.agentId))
-    .where(and(eq(channelMembers.channelId, input.channelId), isNull(agents.archivedAt)));
-  return mentionsByName(
-    body,
-    [
-      ...people.filter((p) => p.here).map((p) => ({ ...p, person: true })),
-      ...teammates.map((a) => ({ ...a, person: false })),
-    ],
-    people.filter((p) => !p.here).map((p) => p.name),
-  );
+  const [people, teammates] = await Promise.all([
+    tx
+      .select({ name: users.name, handle: organizationMembers.handle, here: channelMembers.userId })
+      .from(organizationMembers)
+      .innerJoin(users, eq(users.id, organizationMembers.userId))
+      .leftJoin(
+        channelMembers,
+        and(eq(channelMembers.channelId, input.channelId), eq(channelMembers.userId, organizationMembers.userId)),
+      )
+      .where(eq(organizationMembers.orgId, input.orgId)),
+    tx
+      .select({ name: agents.name, handle: agents.handle })
+      .from(channelMembers)
+      .innerJoin(agents, eq(agents.id, channelMembers.agentId))
+      .where(and(eq(channelMembers.channelId, input.channelId), isNull(agents.archivedAt))),
+  ]);
+  const members: { name: string | null; handle: string | null; person: boolean }[] = [];
+  const outsiders: (string | null)[] = [];
+  for (const p of people) {
+    if (p.here) members.push({ name: p.name, handle: p.handle, person: true });
+    else outsiders.push(p.name);
+  }
+  for (const a of teammates) members.push({ name: a.name, handle: a.handle, person: false });
+  return mentionsByName(body, members, outsiders);
 }
 
 /**
@@ -565,8 +707,10 @@ export async function unreachedAgents(
   const handles = parseMentionHandles(input.body);
   if (handles.length === 0) return [];
   const current = await currentHandles(db, input.orgId, handles);
-  await admitTaskAgents(db, input.orgId, input.channelId, { handles: current });
-  await admitFileAgents(db, input.orgId, input.channelId, { handles: current });
+  await Promise.all([
+    admitTaskAgents(db, input.orgId, input.channelId, { handles: current }),
+    admitFileAgents(db, input.orgId, input.channelId, { handles: current }),
+  ]);
   const rows = await db
     .select({ handle: agents.handle })
     .from(agents)
@@ -837,8 +981,10 @@ export async function insertMessageWithRuns(
   // person's mention (`postPersonMessage`), so the mention wakes it (hop limits as anywhere); a live file's (ADR 0199)
   // when it may work on the file. Elsewhere it adds no one.
   if (input.author.type === "agent" && mentions.length > 0) {
-    await admitTaskAgents(tx, input.orgId, input.channelId, { handles: mentions });
-    await admitFileAgents(tx, input.orgId, input.channelId, { handles: mentions });
+    await Promise.all([
+      admitTaskAgents(tx, input.orgId, input.channelId, { handles: mentions }),
+      admitFileAgents(tx, input.orgId, input.channelId, { handles: mentions }),
+    ]);
   }
   // Handles match [a-z0-9_-]: safe as an array literal.
   const handles = `{${mentions.join(",")}}`;

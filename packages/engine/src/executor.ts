@@ -2543,23 +2543,25 @@ async function executeRunInner(
       // Out of the line, it works from now: "thinking for …" never counts the wait for room.
       .set({ waitingMachineId: null, workingSince: new Date(), ...(run.turns === 0 ? { startedAt: new Date() } : {}) })
       .where(and(eq(agentRuns.id, run.id), eq(agentRuns.status, "running")));
-    await publishChannelEvent(deps.pubsub, { type: "agent.thinking", ...where, ...bg });
-    await publishChannelEvent(deps.pubsub, {
-      type: "message.claimed",
-      channelId: run.channelId,
-      messageId: run.triggerMessageId,
-      agentId: run.agentId,
-      runId: run.id,
-    });
-    await beginWhatsAppTyping();
-    await publishChannelEvent(deps.pubsub, event("running"));
-    await announceAgentStatus(deps.pubsub, run.orgId, run.agentId).catch(() => {});
-    await publishQueueChanged(deps.pubsub, run.orgId, machineId);
-    await kickParkedWakes(db, run.orgId, run.agentId).catch(() => {});
     // A widget says it waits for room once that wait is `COMPUTER_QUEUE_NOTE_MS` old: it hears the turn started.
     const since = transcript?.roomWaitSince;
-    if (since !== undefined && Date.now() - since >= COMPUTER_QUEUE_NOTE_MS)
-      await widgetRunWaitChanged({ db, pubsub: deps.pubsub }, run).catch(() => {});
+    const notifyWidget = since !== undefined && Date.now() - since >= COMPUTER_QUEUE_NOTE_MS;
+    await Promise.all([
+      publishChannelEvent(deps.pubsub, { type: "agent.thinking", ...where, ...bg }),
+      publishChannelEvent(deps.pubsub, {
+        type: "message.claimed",
+        channelId: run.channelId,
+        messageId: run.triggerMessageId,
+        agentId: run.agentId,
+        runId: run.id,
+      }),
+      beginWhatsAppTyping(),
+      publishChannelEvent(deps.pubsub, event("running")),
+      announceAgentStatus(deps.pubsub, run.orgId, run.agentId).catch(() => {}),
+      publishQueueChanged(deps.pubsub, run.orgId, machineId),
+      kickParkedWakes(db, run.orgId, run.agentId).catch(() => {}),
+      ...(notifyWidget ? [widgetRunWaitChanged({ db, pubsub: deps.pubsub }, run).catch(() => {})] : []),
+    ]);
   };
   /** Writes that don't need to finish before the model call (steps, usage log); flushed after it. */
   let deferred: Promise<unknown> = Promise.resolve();
@@ -4980,17 +4982,15 @@ async function executeRunInner(
       if (waiting > 1) note = unansweredNote(waiting);
       if (note) appendUserText(t, note);
     }
-    await oweAnswer(
-      t,
-      rows.map((m) => m.id),
-    );
-    await saveTranscript(db, t);
-    // Awaited, not `later`: the Tool Gateway reads it to take a routine's own actions from the run (`readJoined`).
-    await addRunStep(db, run, "context", { steeredMessageIds: rows.map((m) => m.id) });
+    const messageIds = rows.map((m) => m.id);
+    await oweAnswer(t, messageIds);
+    // Awaited, not `later`: the Tool Gateway reads the step to take a routine's own actions from the run (`readJoined`),
+    // and both writes (`agent_runs`, `agent_run_steps`) must commit before `agent.run.read` is published.
+    await Promise.all([saveTranscript(db, t), addRunStep(db, run, "context", { steeredMessageIds: messageIds })]);
     await publishChannelEvent(deps.pubsub, {
       type: "agent.run.read",
       ...where,
-      messageIds: rows.map((m) => m.id),
+      messageIds,
     });
     // The text and note occupy two consecutive transcript blocks (flattenContent).
     return note ? `${text}\n${note}` : text;
