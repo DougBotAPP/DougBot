@@ -96,8 +96,7 @@ export function exactVoiceControl(refs: ReadonlyMap<string, Label>, spokenRole: 
   return match;
 }
 
-function namedControl(target: string, elements: ScreenElement[]) {
-  const words = normalizeWords(target);
+function namedControl(words: string, elements: ScreenElement[], normNames: readonly string[]) {
   const spoken = words.replace(
     /^(?:doug,? )?(?:(?:por favor|please),? )?(?:onde (?:fica|esta)|me (?:mostra|mostre)|apont[ae] para|where is|show me|point to) /,
     "",
@@ -112,17 +111,23 @@ function namedControl(target: string, elements: ScreenElement[]) {
     if (bare.endsWith(` ${role}`)) qualified.set(bare.slice(0, -role.length - 1), kinds);
   }
   let match: ScreenElement | undefined;
+  let hasQualifiedName = false;
   for (const element of elements) {
-    const name = normalizeWords(element.name);
+    const name = normNames[element.index] ?? "";
     if (!name) continue;
     if ((spoken !== words && name === words) || (qualified.size && names.has(name))) return null;
-    if (qualified.has(name) && !qualified.get(name)?.includes(element.role)) continue;
-    if (!names.has(name) && !qualified.has(name)) continue;
+    const isQualified = qualified.has(name);
+    if (isQualified) {
+      hasQualifiedName = true;
+      if (!qualified.get(name)?.includes(element.role)) continue;
+    } else if (!names.has(name)) {
+      continue;
+    }
     if (match) return null;
     match = element;
   }
   if (match) return match;
-  if (qualified.size && elements.some((element) => qualified.has(normalizeWords(element.name)))) return null;
+  if (hasQualifiedName) return null;
   if (spoken !== words && / (?:e|and|ou|or) /.test(bare)) return null;
   return undefined;
 }
@@ -144,12 +149,12 @@ const actionVerbs = new Map([
   ["adiciono", "adicionar"],
 ]);
 
-function spokenAction(words: string, elements: ScreenElement[]) {
+function spokenAction(words: string, elements: ScreenElement[], normNames: readonly string[]) {
   const match = /^(?:eu )?(\S+) (?:(?:o|a|os|as|em) )?(.+)$/u.exec(words);
   const verb = match?.[1] && actionVerbs.get(match[1]);
   if (!verb || !match?.[2]) return undefined;
   const label = `${verb} ${match[2]}`;
-  const found = elements.filter((element) => normalizeWords(element.name) === label);
+  const found = elements.filter((element) => normNames[element.index] === label);
   if (!found.length) return undefined;
   return found.length === 1 && found[0] && actionRoles.has(found[0].role) ? found[0] : null;
 }
@@ -191,6 +196,8 @@ export function createAppGuide(judge: Judge, navigate?: Navigate, now = () => pe
     ctx.signal?.throwIfAborted();
     if (!target.trim() || target.length > 200 || screenRef(target) || snapshotOf(target)) return null;
     const elements: ScreenElement[] = [];
+    const normNames: string[] = [];
+    const labelKeys: string[] = [];
     const original = new Map<string, string>();
     const labels = new Map<string, number>();
     let snapshot: string | null = null;
@@ -204,16 +211,18 @@ export function createAppGuide(judge: Judge, navigate?: Navigate, now = () => pe
       const index = elements.length;
       const ref = `e${index + 1}`;
       const line = `${role} ${JSON.stringify(name)}`;
-      const key = line.normalize("NFKC").toLowerCase();
-      labels.set(key, (labels.get(key) ?? 0) + 1);
+      const labelKey = line.normalize("NFKC").toLowerCase();
+      labels.set(labelKey, (labels.get(labelKey) ?? 0) + 1);
       original.set(ref, nativeRef);
       elements.push({ role, name, ref, index, line, context: [] });
+      normNames.push(normalizeWords(name));
+      labelKeys.push(labelKey);
     }
     if (!elements.length) return null;
     const words = normalizeWords(target);
     const action = actionPairs.find((pair) => pair.some((verb) => words === verb || words.startsWith(`${verb} `)));
     if (action?.includes(words)) {
-      const matches = elements.filter((element) => action.includes(normalizeWords(element.name)));
+      const matches = elements.filter((element) => action.includes(normNames[element.index] ?? ""));
       const [match] = matches;
       if (match) {
         if (matches.length !== 1 || !actionRoles.has(match.role)) return null;
@@ -221,8 +230,8 @@ export function createAppGuide(judge: Judge, navigate?: Navigate, now = () => pe
         return ref ? { ref, role: match.role, name: match.name } : null;
       }
     }
-    const named = namedControl(target, elements);
-    const local = named === undefined && ctx.directVoiceCommand ? spokenAction(words, elements) : named;
+    const named = namedControl(words, elements, normNames);
+    const local = named === undefined && ctx.directVoiceCommand ? spokenAction(words, elements, normNames) : named;
     if (local === null) return null;
     if (local) {
       if (action && !actionRoles.has(local.role)) return null;
@@ -230,14 +239,19 @@ export function createAppGuide(judge: Judge, navigate?: Navigate, now = () => pe
       return ref ? { ref, role: local.role, name: local.name } : null;
     }
     const lines = elements.map((entry) => entry.line);
-    const key =
+    const cacheable = Boolean(
       ctx.orgId &&
-      personId &&
-      ctx.agentId &&
-      ctx.channelId &&
-      machineId &&
-      app &&
-      judgeNameFor(judge, ctx.orgId) === "jev"
+        personId &&
+        ctx.agentId &&
+        ctx.channelId &&
+        machineId &&
+        app &&
+        judgeNameFor(judge, ctx.orgId) === "jev",
+    );
+    let cachedKey: string | null | undefined;
+    const getKey = () => {
+      if (cachedKey !== undefined) return cachedKey;
+      cachedKey = cacheable
         ? createHash("sha256")
             .update(
               JSON.stringify([
@@ -253,11 +267,13 @@ export function createAppGuide(judge: Judge, navigate?: Navigate, now = () => pe
             )
             .digest("hex")
         : null;
-    const uniqueName = (picked: ScreenElement) => {
-      const name = normalizeWords(picked.name);
-      return !!name && !elements.some((other) => other !== picked && normalizeWords(other.name) === name);
+      return cachedKey;
     };
-    const hit = key && recent.get(key);
+    const uniqueName = (picked: ScreenElement) => {
+      const name = normNames[picked.index] ?? "";
+      return !!name && !elements.some((other) => other !== picked && normNames[other.index] === name);
+    };
+    const hit = cacheable && recent.size > 0 ? recent.get(getKey() as string) : undefined;
     if (hit && hit.expires > now()) {
       const current = elements[hit.index];
       const ref = current && original.get(current.ref);
@@ -272,7 +288,7 @@ export function createAppGuide(judge: Judge, navigate?: Navigate, now = () => pe
         name: judge.name,
         async ask(request) {
           const answer = await judge.ask({ ...request, timeoutMs: 650 });
-          reusable = !!key && strongPick(answer);
+          reusable = cacheable && strongPick(answer);
           return answer;
         },
       },
@@ -285,7 +301,7 @@ export function createAppGuide(judge: Judge, navigate?: Navigate, now = () => pe
     let picked = result.found ? result.element : null;
     if (!result.found && result.reason !== "absent" && navigate) {
       const candidates = result.reason === "unjudged" ? elements : result.candidates;
-      const unique = candidates.filter((entry) => labels.get(entry.line.normalize("NFKC").toLowerCase()) === 1);
+      const unique = candidates.filter((entry) => labels.get(labelKeys[entry.index] ?? "") === 1);
       if (!unique.length || unique.length !== candidates.length) return null;
       const list = unique.map((entry) => `${entry.ref}: ${entry.line}`).join("\n");
       if (list.length > 6000) return null;
@@ -305,10 +321,11 @@ export function createAppGuide(judge: Judge, navigate?: Navigate, now = () => pe
         return null;
       }
     }
-    if (!picked || labels.get(picked.line.normalize("NFKC").toLowerCase()) !== 1) return null;
+    if (!picked || labels.get(labelKeys[picked.index] ?? "") !== 1) return null;
     if (action && !actionRoles.has(picked.role)) return null;
     const ref = original.get(picked.ref);
-    if (key && ref && reusable && result.found && result.via === "judge" && uniqueName(picked)) {
+    if (cacheable && ref && reusable && result.found && result.via === "judge" && uniqueName(picked)) {
+      const key = getKey() as string;
       recent.delete(key);
       recent.set(key, { index: picked.index, expires: now() + 30_000 });
       if (recent.size > 256) recent.delete(recent.keys().next().value as string);

@@ -134,14 +134,13 @@ export interface ConsentView {
 
 /** What the consent page shows (`GET /api/app/authorize/{req}`). */
 export async function consentView(deps: OauthDeps, userId: string, requestId: string): Promise<ConsentView> {
-  const { request, client } = await pendingRequest(deps.db, requestId);
-  const [account] = await deps.db
-    .select({ name: users.name, email: users.email })
-    .from(users)
-    .where(eq(users.id, userId));
+  const [{ request, client }, [account], memberships] = await Promise.all([
+    pendingRequest(deps.db, requestId),
+    deps.db.select({ name: users.name, email: users.email }).from(users).where(eq(users.id, userId)),
+    listMemberships(deps.db, userId),
+  ]);
   if (!account) throw new ForbiddenError("Sign in to continue");
   const { cursor: _cursor, ...identity } = appIdentity(client, request.redirectUri, new URL(deps.publicUrl).hostname);
-  const memberships = await listMemberships(deps.db, userId);
   return {
     request: {
       id: request.id,
@@ -177,7 +176,10 @@ export async function decideConsent(
 ): Promise<{ redirectTo: string; grantId?: string; created?: boolean }> {
   const { db, publicUrl } = deps;
   const { issuer } = appsUrls(publicUrl);
-  const { request, client } = await pendingRequest(db, requestId);
+  const [{ request, client }, prefetchedMembership] = await Promise.all([
+    pendingRequest(db, requestId),
+    input.decision === "allow" && input.orgId ? getMembership(db, userId, input.orgId) : Promise.resolve(null),
+  ]);
   const back = (params: Record<string, string>) =>
     withQuery(request.redirectUri, { ...params, state: request.state, iss: issuer });
   if (input.decision === "deny") {
@@ -190,7 +192,7 @@ export async function decideConsent(
     return { redirectTo: back({ error: "access_denied" }) };
   }
   if (!input.orgId) throw new ForbiddenError("Pick a workspace", "not_member");
-  const membership = await getMembership(db, userId, input.orgId);
+  const membership = prefetchedMembership;
   if (!membership) throw new ForbiddenError("You are not a member of this workspace", "not_member");
   if (workRefusal(membership.standing)) throw new ConflictError("This workspace is paused", "workspace_paused");
   const allowed = appScopesFor(input.access ?? "write");
@@ -278,10 +280,10 @@ export async function queueReceipt(
   appName: string,
   key: string,
 ) {
-  const [person] = await tx
-    .select({ email: users.email, locale: users.locale })
-    .from(users)
-    .where(eq(users.id, userId));
+  const [[person], stamp] = await Promise.all([
+    tx.select({ email: users.email, locale: users.locale }).from(users).where(eq(users.id, userId)),
+    modeStamp(tx, orgId),
+  ]);
   if (!person) return;
   await queueEmail(tx, {
     orgId,
@@ -293,7 +295,7 @@ export async function queueReceipt(
       appName,
       orgName,
       url: `${appsUrls(publicUrl).issuer}/org/${orgId}/settings/apps`,
-      ...(await modeStamp(tx, orgId)),
+      ...stamp,
     },
   });
 }
@@ -382,9 +384,14 @@ async function revokeFamily(db: Executor, familyIds: string[]) {
  * The grant behind a token can still be used: not revoked, its person still in its workspace. Null: not now, and
  * nothing ends: its account is blocked or waits for its deletion, and comes back with its apps.
  */
-async function grantUsable(db: Database, grant: schema.AppGrant) {
+async function grantUsable(
+  db: Database,
+  grant: schema.AppGrant,
+  prefetchedMembership?: Awaited<ReturnType<typeof getMembership>>,
+) {
   if (grant.revokedAt) return false;
-  const membership = await getMembership(db, grant.userId, grant.orgId);
+  const membership =
+    prefetchedMembership !== undefined ? prefetchedMembership : await getMembership(db, grant.userId, grant.orgId);
   if (membership) return true;
   if (await accountClosed(db, grant.userId)) return null;
   await db.transaction((tx) => revokeMemberApps(tx, grant.orgId, grant.userId));
@@ -438,28 +445,38 @@ export async function exchangeCode(deps: OauthDeps, form: Record<string, string 
   )
     return tokenError("invalid_target", "unknown resource");
   if (!request.orgId || !request.userId) return tokenError("invalid_grant");
-  const [grant] = await db
-    .select()
-    .from(appGrants)
-    .where(
-      and(
-        eq(appGrants.userId, request.userId),
-        eq(appGrants.orgId, request.orgId),
-        eq(appGrants.clientId, request.clientId),
-        eq(appGrants.kind, "oauth"),
+  const [[grant], [client], membership] = await Promise.all([
+    db
+      .select()
+      .from(appGrants)
+      .where(
+        and(
+          eq(appGrants.userId, request.userId),
+          eq(appGrants.orgId, request.orgId),
+          eq(appGrants.clientId, request.clientId),
+          eq(appGrants.kind, "oauth"),
+        ),
       ),
-    );
-  if (!grant || !(await grantUsable(db, grant))) return tokenError("invalid_grant", "Authorize the app again");
-  const [client] = await db.select().from(oauthAppClients).where(eq(oauthAppClients.id, request.clientId));
+    db
+      .select({ id: oauthAppClients.id, kind: oauthAppClients.kind, name: oauthAppClients.name })
+      .from(oauthAppClients)
+      .where(eq(oauthAppClients.id, request.clientId)),
+    getMembership(db, request.userId, request.orgId),
+  ]);
+  if (!grant || !(await grantUsable(db, grant, membership)))
+    return tokenError("invalid_grant", "Authorize the app again");
   const cursor = client ? appIdentity(client, request.redirectUri).cursor : false;
-  const body = await db.transaction((tx) =>
-    mintPair(tx, grant, {
-      requestId: request.id,
-      accessMs: cursor ? APP_LIMITS.cursorAccessMs : APP_LIMITS.accessMs,
-      scopes: request.scopes,
-    }),
-  );
-  await touchApp(db, request.clientId);
+  const body = await db.transaction(async (tx) => {
+    const [pair] = await Promise.all([
+      mintPair(tx, grant, {
+        requestId: request.id,
+        accessMs: cursor ? APP_LIMITS.cursorAccessMs : APP_LIMITS.accessMs,
+        scopes: request.scopes,
+      }),
+      touchApp(tx as unknown as Database, request.clientId),
+    ]);
+    return pair;
+  });
   return { ok: true, body };
 }
 

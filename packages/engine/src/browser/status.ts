@@ -1,4 +1,4 @@
-import { BROWSER_PROTOCOL } from "@dougbot/adapters";
+import { BROWSER_PROTOCOL } from "@dougbot/adapters/machine-protocol";
 import type { Database } from "@dougbot/db";
 import type * as AppApi from "@dougbot/ui/app-api";
 import { getAgentCached } from "../agents";

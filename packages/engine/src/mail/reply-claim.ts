@@ -1,4 +1,4 @@
-import { and, asc, type Executor, eq, gt, gte, isNull, ne, or, schema, sql } from "@dougbot/db";
+import { and, asc, type Executor, eq, gt, isNull, rowsOf, schema, sql } from "@dougbot/db";
 import { addRunStep } from "../runs";
 import type { ToolContext } from "../tools/types";
 
@@ -12,55 +12,58 @@ function replyKey(accountId: string, messageId: string) {
 }
 
 async function competingReply(db: Executor, ctx: ToolContext, key: string) {
-  const started = sql`(select created_at from ${agentRuns} where id = ${ctx.runId} and org_id = ${ctx.orgId})`;
-  const [competing] = await db
-    .select({ id: agentRunSteps.id })
-    .from(agentRuns)
-    .innerJoin(agentRunSteps, eq(agentRunSteps.runId, agentRuns.id))
-    .leftJoin(
-      mailSends,
-      and(eq(mailSends.orgId, ctx.orgId), sql`${mailSends.id} = (${agentRunSteps.data}->>'replySendId')::uuid`),
+  const res = await db.execute(sql`
+    with cur as (
+      select ${agentRuns.createdAt} as created_at
+      from ${agentRuns}
+      where ${agentRuns.id} = ${ctx.runId} and ${agentRuns.orgId} = ${ctx.orgId}
     )
-    .where(
-      and(
-        eq(agentRuns.orgId, ctx.orgId),
-        eq(agentRuns.agentId, ctx.agentId),
-        eq(agentRuns.channelId, ctx.channelId),
-        ne(agentRuns.id, ctx.runId),
-        or(isNull(agentRuns.finishedAt), gte(agentRuns.finishedAt, started)),
-        eq(agentRunSteps.orgId, ctx.orgId),
-        eq(agentRunSteps.kind, "context"),
-        sql`${agentRunSteps.data}->>'mailReplyKey' = ${key}`,
-        or(gte(mailSends.sentAt, started), and(isNull(mailSends.id), isNull(agentRuns.finishedAt))),
-      ),
-    )
-    .limit(1);
-  return Boolean(competing);
+    select ${agentRunSteps.id} as id
+    from ${agentRuns}
+    inner join ${agentRunSteps} on ${agentRunSteps.runId} = ${agentRuns.id}
+    left join ${mailSends}
+      on ${mailSends.orgId} = ${ctx.orgId}
+      and ${mailSends.id} = (${agentRunSteps.data}->>'replySendId')::uuid
+    left join cur on true
+    where ${agentRuns.orgId} = ${ctx.orgId}
+      and ${agentRuns.agentId} = ${ctx.agentId}
+      and ${agentRuns.channelId} = ${ctx.channelId}
+      and ${agentRuns.id} <> ${ctx.runId}
+      and (${agentRuns.finishedAt} is null or ${agentRuns.finishedAt} >= cur.created_at)
+      and ${agentRunSteps.orgId} = ${ctx.orgId}
+      and ${agentRunSteps.kind} = 'context'
+      and ${agentRunSteps.data}->>'mailReplyKey' = ${key}
+      and (${mailSends.sentAt} >= cur.created_at or (${mailSends.id} is null and ${agentRuns.finishedAt} is null))
+    limit 1
+  `);
+  return rowsOf<{ id: string }>(res).length > 0;
 }
 
 export async function replyInProgress(ctx: ToolContext, accountId: string, messageId: string) {
   if (!ctx.runId) return false;
-  const [approved] = await ctx.db
-    .select({ runId: approvals.runId })
-    .from(approvals)
-    .where(
-      and(
-        eq(approvals.orgId, ctx.orgId),
-        eq(approvals.agentId, ctx.agentId),
-        eq(approvals.channelId, ctx.channelId),
-        eq(approvals.connectionId, accountId),
-        sql`${approvals.tool} ~ '^mail_.+_reply$'`,
-        sql`${approvals.params}->>'message_id' = ${messageId}`,
-        eq(approvals.status, "approved"),
-        isNull(approvals.runAt),
-        isNull(approvals.result),
-        gt(approvals.expiresAt, new Date()),
-      ),
-    )
-    .orderBy(asc(approvals.decidedAt), asc(approvals.id))
-    .limit(1);
-  if (approved?.runId && approved.runId !== ctx.runId) return true;
-  return competingReply(ctx.db, ctx, replyKey(accountId, messageId));
+  const [[approved], competing] = await Promise.all([
+    ctx.db
+      .select({ runId: approvals.runId })
+      .from(approvals)
+      .where(
+        and(
+          eq(approvals.orgId, ctx.orgId),
+          eq(approvals.agentId, ctx.agentId),
+          eq(approvals.channelId, ctx.channelId),
+          eq(approvals.connectionId, accountId),
+          sql`${approvals.tool} ~ '^mail_.+_reply$'`,
+          sql`${approvals.params}->>'message_id' = ${messageId}`,
+          eq(approvals.status, "approved"),
+          isNull(approvals.runAt),
+          isNull(approvals.result),
+          gt(approvals.expiresAt, new Date()),
+        ),
+      )
+      .orderBy(asc(approvals.decidedAt), asc(approvals.id))
+      .limit(1),
+    competingReply(ctx.db, ctx, replyKey(accountId, messageId)),
+  ]);
+  return Boolean((approved?.runId && approved.runId !== ctx.runId) || competing);
 }
 
 export function claimReply(ctx: ToolContext, accountId: string, messageId: string, sendId: string) {

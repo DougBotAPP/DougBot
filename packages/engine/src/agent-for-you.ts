@@ -1,6 +1,6 @@
 import { and, type Database, desc, eq, isNull, schema, sql } from "@dougbot/db";
 import { type AgentActionView, actionView } from "./agent-actions";
-import { getAgent } from "./agents";
+import { getAgentCached } from "./agents";
 import { type ApprovalView, listApprovals } from "./approvals";
 import { type ArtifactKind, listArtifacts, requesterSharedChannels } from "./artifacts";
 import { NotFoundError } from "./errors";
@@ -56,14 +56,33 @@ export async function agentWorkForViewer(
   agentId: string,
   options: { limit?: number; now?: Date } = {},
 ): Promise<ForYou> {
-  await requirePermission(db, viewerId, orgId, "read");
-  if (!(await getAgent(db, orgId, agentId))) throw new NotFoundError("Agent not found");
+  const [, agent] = await Promise.all([
+    requirePermission(db, viewerId, orgId, "read"),
+    getAgentCached(db, orgId, agentId),
+  ]);
+  if (!agent) throw new NotFoundError("Agent not found");
   const now = options.now ?? new Date();
   const limit = Math.min(Math.max(options.limit ?? 20, 1), 50);
 
   const [actions, files, shared, approvals] = await Promise.all([
     db
-      .select()
+      .select({
+        id: agentActions.id,
+        agentId: agentActions.agentId,
+        channelId: agentActions.channelId,
+        messageId: agentActions.messageId,
+        requestedByUserId: agentActions.requestedByUserId,
+        kind: agentActions.kind,
+        targetType: agentActions.targetType,
+        targetId: agentActions.targetId,
+        target: agentActions.target,
+        params: agentActions.params,
+        undoableUntil: agentActions.undoableUntil,
+        undoneAt: agentActions.undoneAt,
+        undoneByUserId: agentActions.undoneByUserId,
+        redoneAt: agentActions.redoneAt,
+        createdAt: agentActions.createdAt,
+      })
       .from(agentActions)
       .where(
         and(
@@ -91,7 +110,7 @@ export async function agentWorkForViewer(
         type: "action",
         at: r.createdAt.toISOString(),
         channelId: r.channelId,
-        action: actionView(r),
+        action: actionView(r as Parameters<typeof actionView>[0]),
       }),
     ),
     ...files

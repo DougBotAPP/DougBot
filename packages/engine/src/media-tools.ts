@@ -49,10 +49,9 @@ const WEEK_MS = 7 * 24 * 3600_000;
 
 /** When to send one, as both descriptions say it. */
 const WHEN =
-  "when someone asks for one, or when the moment clearly invites a playful touch in a light conversation (a greeting, a celebration, thanks). Never in serious work (a problem, an error, a decision to make, a report). Usually one per turn, a GIF or a sticker and not both; more only when asked.";
+  "when asked or a light moment fits (greeting, thanks, win); never in serious work. Usually 1 per turn (GIF or sticker).";
 /** What happens, and what to write after it. */
-const AFTER =
-  "It is posted at once, as a message of its own: after it, write text only if there is something to add; otherwise end your turn with an empty reply.";
+const AFTER = "Posts immediately; add text only if needed, else end with empty reply.";
 /** The tool's answer once it is posted: its first line is what other runs read of it. */
 const SENT_NOTE = "If you have nothing to add, end your turn with an empty reply.";
 const TOO_MANY = `You already sent ${MEDIA_PER_RUN_MAX} GIFs or stickers in this turn: stop and finish your reply.`;
@@ -61,12 +60,12 @@ const NO_SEARCH = 'Say what the GIF shows in a few English words, e.g. "good mor
 
 /** What each sticker shows, for the model picking one. */
 const MOODS: Record<StickerMood, string> = {
-  celebrate: "a win, a launch, good news",
+  celebrate: "win, launch, good news",
   love: "thanks, warmth",
   deal: "agreed, done, on it",
-  thinking: "pondering, give me a moment",
+  thinking: "pondering, one moment",
   wow: "amazed, impressed",
-  dizzy: "confused or overwhelmed, in fun",
+  dizzy: "playfully overwhelmed",
   wave: "a hello or a goodbye",
 };
 /** The moods as the model reads them: "celebrate (a win, a launch, good news), love (…)". */
@@ -97,16 +96,25 @@ export interface MediaToolDeps {
  * own switch (`agents.media_replies`). Null: no GIF. Where it goes is the caller's check (`post_message` posts one in
  * another channel, ADR 0091 addendum 2026-11-05; a routine's `hand_off` where it reports, addendum 2026-11-09).
  */
-export async function agentGifSearch(
+async function agentGifContext(
   gifs: GifProvider | null | undefined,
   ctx: Pick<ToolContext, "db" | "orgId" | "agentId">,
-): Promise<GifProvider | null> {
+): Promise<{ provider: GifProvider; gifRating: GifRating } | null> {
   if (!gifs?.available()) return null;
   const [settings, agent] = await Promise.all([
     mediaSettings(ctx.db, ctx.orgId),
     getAgentCached(ctx.db, ctx.orgId, ctx.agentId),
   ]);
-  return settings.gifs && agent && !agent.archivedAt && agent.mediaReplies ? gifs : null;
+  return settings.gifs && agent && !agent.archivedAt && agent.mediaReplies
+    ? { provider: gifs, gifRating: settings.gifRating }
+    : null;
+}
+
+export async function agentGifSearch(
+  gifs: GifProvider | null | undefined,
+  ctx: Pick<ToolContext, "db" | "orgId" | "agentId">,
+): Promise<GifProvider | null> {
+  return (await agentGifContext(gifs, ctx))?.provider ?? null;
 }
 
 /** What `AgentGifPoster.find` found: the GIF, or why none goes (`query`: the search as the provider got it). */
@@ -135,18 +143,18 @@ export function createAgentGifPoster(gifs: GifProvider | null | undefined): Agen
   return {
     offered: async (ctx) => (await agentGifSearch(gifs, ctx)) !== null,
     async find(ctx, search, seed, where) {
-      const provider = await agentGifSearch(gifs, ctx);
-      if (!provider) return { none: "off" };
+      const allowed = await agentGifContext(gifs, ctx);
+      if (!allowed) return { none: "off" };
       const query = gifSearchOf(search);
       if (!query) return { none: "empty", query };
-      const [{ gifRating }, recent] = await Promise.all([
-        mediaSettings(ctx.db, ctx.orgId),
-        recentGifIds(ctx.db, ctx.orgId, where),
-      ]);
+      const recent = await recentGifIds(ctx.db, ctx.orgId, where);
       // Undefined: the provider didn't answer (an outage, a limit, too slow).
-      const gif = await findGif(provider, { query, rating: gifRating, seed: `${seed}:${query}`, recent }).catch(
-        () => undefined,
-      );
+      const gif = await findGif(allowed.provider, {
+        query,
+        rating: allowed.gifRating,
+        seed: `${seed}:${query}`,
+        recent,
+      }).catch(() => undefined);
       if (gif === undefined) return { none: "down", query };
       return gif ? { gif } : { none: "not_found", query };
     },
@@ -256,7 +264,7 @@ function gifTool(deps: MediaToolDeps, gifs: GifProvider, options: { sticker: boo
   const instead = options.sticker ? " Send your sticker with `send_sticker` instead, or just reply." : " Just reply.";
   return {
     name: SEND_GIF_TOOL,
-    description: `Send a GIF in this conversation ${WHEN} \`search\` says what the GIF shows, as a short search in English (1 to 6 words, e.g. "good morning coffee cat") whatever language the conversation is in: GIF search matches English best. ${AFTER} To send a GIF somewhere else, use post_message (another channel) or send_dm (a person's DM) with \`gif\`.`,
+    description: `Send a GIF here ${WHEN} ${AFTER} Elsewhere: use post_message/send_dm with \`gif\`.`,
     scope: "",
     inputSchema: {
       type: "object",
@@ -265,7 +273,7 @@ function gifTool(deps: MediaToolDeps, gifs: GifProvider, options: { sticker: boo
           type: "string",
           minLength: 1,
           maxLength: 100,
-          description: 'What the GIF shows, in English, 1 to 6 words (e.g. "good morning coffee cat").',
+          description: 'English query, 1-6 words (e.g. "good morning coffee cat").',
         },
       },
       required: ["search"],
@@ -310,7 +318,7 @@ function gifTool(deps: MediaToolDeps, gifs: GifProvider, options: { sticker: boo
 function stickerTool(deps: MediaToolDeps): ToolDefinition {
   return {
     name: SEND_STICKER_TOOL,
-    description: `Send one of your own animated stickers in this conversation (you, in a mood) ${WHEN} If someone asks for a GIF and you have no \`send_gif\` tool, GIFs are off here: send your sticker instead, and never say you can't send GIFs. ${AFTER}`,
+    description: `Send your animated sticker here ${WHEN} If someone asks for a GIF and you have no \`send_gif\` tool, GIFs are off here: send your sticker instead, and never say you can't send GIFs. ${AFTER}`,
     scope: "",
     inputSchema: {
       type: "object",

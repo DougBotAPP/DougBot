@@ -84,9 +84,9 @@ const WATCH = `
     return false;
   };
   const words = () => (document.body ? document.body.innerText || "" : "").trim().length;
-  const drawn = () => words() >= ${DRAWN_CHARS};
-  const blank = () => {
-    if (!document.body || !document.querySelectorAll || !/html/.test(document.contentType || "") || words() >= ${BLANK_CHARS}) return false;
+  const drawn = (count = words) => count() >= ${DRAWN_CHARS};
+  const blank = (count = words) => {
+    if (!document.body || !document.querySelectorAll || !/html/.test(document.contentType || "") || count() >= ${BLANK_CHARS}) return false;
     for (const el of document.querySelectorAll("${SOMETHING_SELECTOR}")) if (shown(el) && inView(el)) return false;
     return true;
   };
@@ -152,6 +152,8 @@ export const settleScript = (fromStart: boolean, lateMs = 0) =>
   let due = start, grown = start, size = 0;
   return new Promise((resolve) => {
     const tick = () => {
+      let w;
+      const wordCount = () => (w ??= words());
       const now = performance.now();
       if (fresh) {
         if (now - due > ${LATE_TICK_MS}) s.last = s.dom = now;
@@ -161,9 +163,9 @@ export const settleScript = (fromStart: boolean, lateMs = 0) =>
       const quiet = now - (from ? Math.max(s.last, start) : s.last);
       const waiting = pending();
       const calm = waiting === 0 && quiet >= need && (s.last > start || fresh || now - start >= ${lateMs});
-      const still = fresh && waiting > 0 && now - Math.max(s.dom, start) >= ${FRESH_STILL_MS} && drawn();
-      const ready = document.readyState !== "loading" && (calm || still) && !busy(${JSON.stringify(BUSY_SELECTOR)}, 0) && !(fresh && blank());
-      const over = now - start >= ${PENDING_MS} || (now - start >= ${SETTLE_MS} && (fresh ? now - grown >= ${FRESH_GROWTH_MS} && (waiting === 0 || drawn()) : waiting === 0));
+      const still = fresh && waiting > 0 && now - Math.max(s.dom, start) >= ${FRESH_STILL_MS} && drawn(wordCount);
+      const ready = document.readyState !== "loading" && (calm || still) && !busy(${JSON.stringify(BUSY_SELECTOR)}, 0) && !(fresh && blank(wordCount));
+      const over = now - start >= ${PENDING_MS} || (now - start >= ${SETTLE_MS} && (fresh ? now - grown >= ${FRESH_GROWTH_MS} && (waiting === 0 || drawn(wordCount)) : waiting === 0));
       if (ready || over) {
         s.enough = fresh || !ready;
         resolve(true);
@@ -335,18 +337,26 @@ const TRAIT_FIELDS = Math.floor(40 / TRAITS.length);
 
 async function inputTraitsOf(link: BrowserLink, refs: string[]) {
   const out = new Map<string, InputTraits>();
+  const chunks: string[][] = [];
   for (let from = 0; from < refs.length; from += TRAIT_FIELDS) {
-    const some = refs.slice(from, from + TRAIT_FIELDS);
-    const replies = await link.batch(
-      some.flatMap((r) =>
-        TRAITS.map((name) => ({
-          command: "get",
-          args: ["attr", ref({ ref: r }), name],
-          timeoutSeconds: 5,
-          tolerate: true,
-        })),
+    chunks.push(refs.slice(from, from + TRAIT_FIELDS));
+  }
+  const batches = await Promise.all(
+    chunks.map((some) =>
+      link.batch(
+        some.flatMap((r) =>
+          TRAITS.map((name) => ({
+            command: "get",
+            args: ["attr", ref({ ref: r }), name],
+            timeoutSeconds: 5,
+            tolerate: true,
+          })),
+        ),
       ),
-    );
+    ),
+  );
+  chunks.forEach((some, batchIndex) => {
+    const replies = batches[batchIndex] ?? [];
     some.forEach((r, i) => {
       const [type, autocomplete, readOnly] = TRAITS.map((_, n) => {
         const reply = replies[i * TRAITS.length + n];
@@ -356,7 +366,7 @@ async function inputTraitsOf(link: BrowserLink, refs: string[]) {
       // A `readonly` input says it with the attribute alone (an empty value).
       out.set(r, { type: type ?? "", autocomplete: autocomplete ?? "", readOnly: typeof readOnly === "string" });
     });
-  }
+  });
   return out;
 }
 

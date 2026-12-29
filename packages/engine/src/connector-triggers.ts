@@ -186,9 +186,12 @@ export async function checkConnectorTrigger(
   if (!connection || presetForServer(connection.serverUrl)?.id !== EVENTS[input.event].preset) {
     throw new ValidationError("Pick a connected service", "routine.connector_not_found");
   }
-  const notYours = await connectorNotYours(db, orgId, connection, creatorId);
+  const [notYours, allowed] = await Promise.all([
+    connectorNotYours(db, orgId, connection, creatorId),
+    hasScope(db, orgId, agentId, connection.id, customScope(connection.id, "read")),
+  ]);
   if (notYours) throw notYours;
-  if (!(await hasScope(db, orgId, agentId, connection.id, customScope(connection.id, "read")))) {
+  if (!allowed) {
     throw new ValidationError(
       "Let the agent read this connection before a routine can wait on it",
       "routine.connector_agent_cannot_read",
@@ -224,15 +227,34 @@ export async function connectorTriggerAllowed(
   routineId: string,
   source: ConnectorTriggerSource,
 ) {
-  const [routine] = await db
-    .select({ agentId: schema.routines.agentId, createdByUserId: schema.routines.createdByUserId })
-    .from(schema.routines)
-    .where(and(eq(schema.routines.id, routineId), eq(schema.routines.orgId, orgId)));
-  if (!routine?.agentId) return false;
-  return checkConnectorTrigger(db, orgId, routine.agentId, source, routine.createdByUserId).then(
-    () => true,
-    () => false,
-  );
+  const [[routine], [connection]] = await Promise.all([
+    db
+      .select({ agentId: schema.routines.agentId, createdByUserId: schema.routines.createdByUserId })
+      .from(schema.routines)
+      .where(and(eq(schema.routines.id, routineId), eq(schema.routines.orgId, orgId))),
+    db
+      .select({
+        id: connectorConnections.id,
+        serverUrl: connectorConnections.serverUrl,
+        ownerUserId: connectorConnections.ownerUserId,
+      })
+      .from(connectorConnections)
+      .where(
+        and(
+          eq(connectorConnections.id, source.connectionId),
+          eq(connectorConnections.orgId, orgId),
+          isNull(connectorConnections.revokedAt),
+        ),
+      ),
+  ]);
+  if (!routine?.agentId || !connection || presetForServer(connection.serverUrl)?.id !== EVENTS[source.event].preset) {
+    return false;
+  }
+  const [notYours, allowed] = await Promise.all([
+    connectorNotYours(db, orgId, connection, routine.createdByUserId),
+    hasScope(db, orgId, routine.agentId, connection.id, customScope(connection.id, "read")),
+  ]);
+  return !notYours && allowed;
 }
 
 export type ConnectorTriggerDeps = ConnectorDeps & { connect?: McpConnect };
@@ -285,26 +307,48 @@ export async function syncConnectorTrigger(
     JSON.stringify(current.filter) === JSON.stringify(wanted.filter);
   const keep = same && routine.active && Boolean(current?.externalId);
   if (!current && !wanted) return;
-  if (connectors && current?.externalId && !keep) {
-    const gone = current.externalId;
-    await withSession(connectors, current.connectionId, (s) => EVENTS[current.event].unregister(s, gone)).catch(
-      () => undefined,
-    );
-  }
   let stored: ConnectorTriggerSource | null = null;
-  if (wanted && keep && current) stored = { ...current, ...wanted };
-  else if (wanted && connectors && routine.active && url) {
+  if (
+    connectors &&
+    current?.externalId &&
+    !keep &&
+    wanted &&
+    routine.active &&
+    url &&
+    current.connectionId === wanted.connectionId
+  ) {
+    const gone = current.externalId;
     try {
-      const externalId = await withSession(connectors, wanted.connectionId, (s) =>
-        EVENTS[wanted.event].register(s, url, wanted),
-      );
+      const externalId = await withSession(connectors, wanted.connectionId, async (s) => {
+        await EVENTS[current.event].unregister(s, gone).catch(() => undefined);
+        return EVENTS[wanted.event].register(s, url, wanted);
+      });
       stored = { ...wanted, externalId, status: "active", lastError: null };
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
       stored = { ...wanted, externalId: null, status: "error", lastError: message.slice(0, 300) };
     }
-  } else if (wanted) {
-    stored = { ...wanted, externalId: connectors ? null : (current?.externalId ?? null) };
+  } else {
+    if (connectors && current?.externalId && !keep) {
+      const gone = current.externalId;
+      await withSession(connectors, current.connectionId, (s) => EVENTS[current.event].unregister(s, gone)).catch(
+        () => undefined,
+      );
+    }
+    if (wanted && keep && current) stored = { ...current, ...wanted };
+    else if (wanted && connectors && routine.active && url) {
+      try {
+        const externalId = await withSession(connectors, wanted.connectionId, (s) =>
+          EVENTS[wanted.event].register(s, url, wanted),
+        );
+        stored = { ...wanted, externalId, status: "active", lastError: null };
+      } catch (error) {
+        const message = error instanceof Error ? error.message : String(error);
+        stored = { ...wanted, externalId: null, status: "error", lastError: message.slice(0, 300) };
+      }
+    } else if (wanted) {
+      stored = { ...wanted, externalId: connectors ? null : (current?.externalId ?? null) };
+    }
   }
   await db
     .update(routineHooks)

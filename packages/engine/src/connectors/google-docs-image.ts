@@ -174,13 +174,26 @@ export function docsPictures(deps: {
   const saved = new Map<string, Promise<string>>();
   const files = new Map<string, Promise<NativeFile>>();
   const links = new Map<string, Promise<string>>();
+  const ownLinks = new Map<string, Promise<string>>();
   const read = (id: string, version?: number) => {
     const key = `${id}:${version ?? ""}`;
-    const file = files.get(key) ?? deps.file(id, version);
+    const existing = files.get(key);
+    if (existing) return existing;
+    const file = deps.file(id, version);
+    file.catch(() => files.delete(key));
     files.set(key, file);
     return file;
   };
   const own = (id: string, version: number) => (seconds: number) => deps.own(id, { seconds, version });
+  const ownLink = (id: string, version: number) => {
+    const key = `${id}:${version}`;
+    const existing = ownLinks.get(key);
+    if (existing) return existing;
+    const made = docsImageLink(own(id, version), null).then((res) => res.url);
+    made.catch(() => ownLinks.delete(key));
+    ownLinks.set(key, made);
+    return made;
+  };
   const { save } = deps;
   return {
     ...(save
@@ -198,18 +211,19 @@ export function docsPictures(deps: {
     async read(id, version) {
       const file = await read(id, version);
       const { width, height } = checkDocsImage(file);
-      if (!deps.fallback) await docsImageLink(own(id, file.version), null);
+      if (!deps.fallback) await ownLink(id, file.version);
       return { artifactId: id, version: file.version, name: file.name, pixels: { width, height } };
     },
     link(via, id, version) {
+      if (!deps.fallback) return ownLink(id, version);
       const key = `${via.connectionId}:${id}:${version}`;
+      const existing = links.get(key);
+      if (existing) return existing;
       const { fallback } = deps;
-      const link =
-        links.get(key) ??
-        docsImageLink(
-          own(id, version),
-          fallback ? async () => fallback(await read(id, version), via.connectionId) : null,
-        ).then((made) => made.url);
+      const link = docsImageLink(own(id, version), async () =>
+        fallback(await read(id, version), via.connectionId),
+      ).then((made) => made.url);
+      link.catch(() => links.delete(key));
       links.set(key, link);
       return link;
     },

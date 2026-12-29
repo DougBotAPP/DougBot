@@ -1,4 +1,4 @@
-import { APPS_WAYLAND_OPT_IN, DESKTOP_USE_PROTOCOL, MAC_DESKTOP_PROTOCOL } from "@dougbot/adapters";
+import { APPS_WAYLAND_OPT_IN, DESKTOP_USE_PROTOCOL, MAC_DESKTOP_PROTOCOL } from "@dougbot/adapters/machine-protocol";
 import type { Database } from "@dougbot/db";
 import { getAgentCached } from "../agents";
 import type { MachineCaller, MachineStatus } from "../machine-hub";

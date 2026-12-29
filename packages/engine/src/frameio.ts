@@ -137,13 +137,10 @@ export async function readFrameioDetails(session: McpSession, what: FrameioEvent
     });
     return res.isError ? null : res.content;
   };
-  const fileFields = (text: string | null) => {
-    const item = itemOf(parsed(text ?? ""));
-    return {
-      file: pick(item, [["name"], ["file", "name"]]),
-      link: pick(item, [["view_url"], ["links", "view"], ["url"], ["web_url"]]),
-    };
-  };
+  const fileFields = (item: unknown) => ({
+    file: pick(item, [["name"], ["file", "name"]]),
+    link: pick(item, [["view_url"], ["links", "view"], ["url"], ["web_url"]]),
+  });
   if (what.event === "frameio.comment_created") {
     const res = await session.callTool("read_comments", {
       account_id: accountId,
@@ -156,7 +153,7 @@ export async function readFrameioDetails(session: McpSession, what: FrameioEvent
     const timecode = pick(comment, [["timecode"], ["timestamp"], ["anchor", "timecode"], ["start"]]);
     const fileId = id(pick(comment, [["file_id"], ["file", "id"], ["asset_id"], ["parent_id"]]));
     const fileText = fileId ? await file(fileId).catch(() => null) : null;
-    const { file: name, link } = fileFields(fileText);
+    const { file: name, link } = fileFields(fileText ? itemOf(parsed(fileText)) : null);
     const where = name ? ` on ${name}` : "";
     const who = author ? `${author}: ` : "";
     return {
@@ -178,7 +175,7 @@ export async function readFrameioDetails(session: McpSession, what: FrameioEvent
   const fileText = await file(resourceId);
   if (!fileText) return null;
   const item = itemOf(parsed(fileText));
-  const { file: name, link } = fileFields(fileText);
+  const { file: name, link } = fileFields(item);
   const version = pick(item, [["version"], ["version_number"], ["head_version", "version"]]);
   return {
     summary: name ? `New file on Frame.io: ${name}${version ? ` (version ${version})` : ""}` : "New file on Frame.io",
@@ -235,18 +232,35 @@ export async function frameioPayloads(deps: FrameioDeps | undefined, db: Databas
   if (!deps || !(await listened(db, orgId, what.event))) return none;
   const connection = (await frameioConnections(db, orgId))[0];
   if (!connection) return none;
+  let timedOut = false;
+  let opened: McpSession | null = null;
   const read = async () => {
     const session = await (deps.connect ?? connectOverHttp)(connection, await connectionHeaders(deps, connection));
+    if (timedOut) {
+      await session.close().catch(() => undefined);
+      return null;
+    }
+    opened = session;
     try {
       return await readFrameioDetails(session, what);
     } finally {
+      opened = null;
       await session.close().catch(() => undefined);
     }
   };
+  let timer: ReturnType<typeof setTimeout> | undefined;
   const details = await Promise.race([
     read().catch(() => null),
-    new Promise<null>((done) => setTimeout(() => done(null), FRAMEIO_READ_MS)),
-  ]);
+    new Promise<null>((done) => {
+      timer = setTimeout(() => {
+        timedOut = true;
+        opened?.close().catch(() => undefined);
+        done(null);
+      }, FRAMEIO_READ_MS);
+    }),
+  ]).finally(() => {
+    if (timer !== undefined) clearTimeout(timer);
+  });
   const full = details ? { ...bare, summary: details.summary, ...details.details } : bare;
   return {
     connectionId: connection.id,

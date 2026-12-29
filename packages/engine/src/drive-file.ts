@@ -1,6 +1,11 @@
-import { type ArtifactDeps, artifactFileAs } from "./artifacts";
+import { and, eq, isNull, schema } from "@dougbot/db";
+import { type ArtifactDeps, type ArtifactKind, artifactFileAs } from "./artifacts";
+import { caches } from "./cache";
+import { ValidationError } from "./errors";
 import { replyThreadOf } from "./runs";
 import type { ToolContext } from "./tools/types";
+
+const NO_PDF_KINDS = new Set<string>(["file", "diff", "block", "poll", "choices", "canvas"]);
 
 const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 /** A name on one line, without what a path, a header or an approval card splits on. */
@@ -36,10 +41,30 @@ export async function driveFileFor(deps: ArtifactDeps, ctx: ToolContext, id: str
     runId: ctx.runId,
   };
   const read = (format?: "pdf") => artifactFileAs(artifacts, actor, ctx.orgId, id, format ? { format } : {});
-  const first = await read();
-  const file = /^(text\/markdown|application\/json)/.test(first.contentType)
-    ? await read("pdf").catch(() => first)
-    : first;
+  // Peek the artifact kind through `caches.artifacts` (shared with `artifactFileAs`) so tables export straight to PDF
+  // and non-PDF JSON/markdown kinds skip a doomed second DB auth + S3 download.
+  const cached = (await caches.artifacts.getOrLoad(`${ctx.orgId}:${id}`, async () => {
+    const [row] = await ctx.db
+      .select()
+      .from(schema.artifacts)
+      .where(
+        and(eq(schema.artifacts.id, id), eq(schema.artifacts.orgId, ctx.orgId), isNull(schema.artifacts.deletedAt)),
+      );
+    return row ?? null;
+  })) as { kind: ArtifactKind } | null;
+  let file: Awaited<ReturnType<typeof read>>;
+  if (cached?.kind === "table") {
+    file = await read("pdf").catch((error: unknown) => {
+      if (error instanceof ValidationError) return read();
+      throw error;
+    });
+  } else {
+    const first = await read();
+    file =
+      !NO_PDF_KINDS.has(cached?.kind ?? "") && /^(text\/markdown|application\/json)/.test(first.contentType)
+        ? await read("pdf").catch(() => first)
+        : first;
+  }
   return {
     filename: plainName(file.filename),
     contentType: file.contentType.split(";")[0]?.trim() || "application/octet-stream",
