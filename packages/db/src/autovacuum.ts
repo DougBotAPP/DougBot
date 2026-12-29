@@ -17,11 +17,28 @@ import { type Database, rowsOf } from "./client";
  * included, as autovacuum: never a temporary table, nor a partitioned table itself (its partitions are). While
  * autovacuum is off, or off for the table, only what its age forces. Regular tables first, then TOAST tables.
  */
-const DUE = sql`select format('%I.%I', n.nspname, c.relname) as name, d.vacuum, d.analyze
-  from pg_class c
+const DUE = sql`with guc as materialized (
+    select
+      current_setting('autovacuum')::boolean as av_on,
+      current_setting('autovacuum_vacuum_threshold')::float8 as vacuum_base,
+      current_setting('autovacuum_vacuum_scale_factor')::float8 as vacuum_scale,
+      current_setting('autovacuum_vacuum_max_threshold')::float8 as vacuum_max,
+      current_setting('autovacuum_vacuum_insert_threshold')::float8 as insert_base,
+      current_setting('autovacuum_vacuum_insert_scale_factor')::float8 as insert_scale,
+      current_setting('autovacuum_analyze_threshold')::float8 as analyze_base,
+      current_setting('autovacuum_analyze_scale_factor')::float8 as analyze_scale,
+      current_setting('autovacuum_freeze_max_age')::float8 as freeze_max_age,
+      current_setting('autovacuum_multixact_freeze_max_age')::float8 as multixact_max_age
+  ),
+  toasts as (
+    select reltoastrelid, reloptions from pg_class where reltoastrelid <> 0 and reloptions is not null
+  )
+  select format('%I.%I', n.nspname, c.relname) as name, d.vacuum, d.analyze
+  from guc g
+  cross join pg_class c
   join pg_namespace n on n.oid = c.relnamespace
-  left join pg_class m on c.relkind = 't' and m.reltoastrelid = c.oid
-  cross join lateral (
+  left join toasts m on c.relkind = 't' and m.reltoastrelid = c.oid
+  left join lateral (
     select
       max(o.option_value) filter (where o.option_name = 'autovacuum_enabled')::boolean as enabled,
       max(o.option_value) filter (where o.option_name = 'autovacuum_vacuum_threshold')::float8 as vacuum_base,
@@ -34,26 +51,24 @@ const DUE = sql`select format('%I.%I', n.nspname, c.relname) as name, d.vacuum, 
       max(o.option_value) filter (where o.option_name = 'autovacuum_freeze_max_age')::float8 as freeze_max_age,
       max(o.option_value) filter (where o.option_name = 'autovacuum_multixact_freeze_max_age')::float8 as multixact_max_age
     from pg_options_to_table(coalesce(c.reloptions, m.reloptions)) o
-  ) r
+  ) r on coalesce(c.reloptions, m.reloptions) is not null
   cross join lateral (
     select
-      coalesce(r.vacuum_base, current_setting('autovacuum_vacuum_threshold')::float8) as vacuum_base,
-      coalesce(r.vacuum_scale, current_setting('autovacuum_vacuum_scale_factor')::float8) as vacuum_scale,
-      coalesce(r.vacuum_max, current_setting('autovacuum_vacuum_max_threshold')::float8) as vacuum_max,
-      coalesce(r.insert_base, current_setting('autovacuum_vacuum_insert_threshold')::float8) as insert_base,
-      coalesce(r.insert_scale, current_setting('autovacuum_vacuum_insert_scale_factor')::float8) as insert_scale,
-      coalesce(r.analyze_base, current_setting('autovacuum_analyze_threshold')::float8) as analyze_base,
-      coalesce(r.analyze_scale, current_setting('autovacuum_analyze_scale_factor')::float8) as analyze_scale,
+      coalesce(r.vacuum_base, g.vacuum_base) as vacuum_base,
+      coalesce(r.vacuum_scale, g.vacuum_scale) as vacuum_scale,
+      coalesce(r.vacuum_max, g.vacuum_max) as vacuum_max,
+      coalesce(r.insert_base, g.insert_base) as insert_base,
+      coalesce(r.insert_scale, g.insert_scale) as insert_scale,
+      coalesce(r.analyze_base, g.analyze_base) as analyze_base,
+      coalesce(r.analyze_scale, g.analyze_scale) as analyze_scale,
       greatest(c.reltuples, 0) as tuples,
       case when c.relpages > 0 and c.relallfrozen > 0
         then 1 - least(c.relallfrozen, c.relpages)::float8 / c.relpages else 1 end as unfrozen,
       (c.relfrozenxid::text::bigint >= 3 and age(c.relfrozenxid) > least(
-        coalesce(r.freeze_max_age, current_setting('autovacuum_freeze_max_age')::float8),
-        current_setting('autovacuum_freeze_max_age')::float8))
+        coalesce(r.freeze_max_age, g.freeze_max_age), g.freeze_max_age))
       or (c.relminmxid::text::bigint <> 0 and mxid_age(c.relminmxid) > least(
-        coalesce(r.multixact_max_age, current_setting('autovacuum_multixact_freeze_max_age')::float8),
-        current_setting('autovacuum_multixact_freeze_max_age')::float8)) as forced,
-      coalesce(r.enabled, true) and current_setting('autovacuum')::boolean as automatic
+        coalesce(r.multixact_max_age, g.multixact_max_age), g.multixact_max_age)) as forced,
+      coalesce(r.enabled, true) and g.av_on as automatic
   ) s
   cross join lateral (
     select
@@ -65,7 +80,7 @@ const DUE = sql`select format('%I.%I', n.nspname, c.relname) as name, d.vacuum, 
           and pg_stat_get_ins_since_vacuum(c.oid) > s.insert_base + s.insert_scale * s.tuples * s.unfrozen)
       )) as vacuum,
       c.relkind <> 't' and c.oid <> 'pg_catalog.pg_statistic'::regclass
-        and (s.automatic or (s.forced and current_setting('autovacuum')::boolean))
+        and (s.automatic or (s.forced and g.av_on))
         and pg_stat_get_mod_since_analyze(c.oid) > s.analyze_base + s.analyze_scale * s.tuples as analyze
   ) d
   where c.relkind in ('r', 'm', 't') and c.relpersistence <> 't' and (d.vacuum or d.analyze)
@@ -76,13 +91,34 @@ const DUE = sql`select format('%I.%I', n.nspname, c.relname) as name, d.vacuum, 
  * (docs/adr/doug-0144-built-in-database-analyzes-its-tables.md, §4): `ANALYZE` reads a sample of 300 times the
  * largest target among a table's columns and its indexes' expressions, and computes every column's statistics from
  * it. At Postgres's default of 100, a busy conversation's partition of 20,000 messages was read whole and held the
- * loop 55 to 67 ms; at 10 (Postgres's own default before 8.4), a sample of 3,000 rows, 8 to 10 ms. Every column keeps
- * its statistics, from the smaller sample, and the plans of the server's statements keep their shape; the sample counts
- * fewer conversations in a partition, so two reads of a conversation's latest messages are planned on each call (their
- * generic plan looks costlier), about 0.1 s of a busy minute. Each table's partitions are included, whatever their
- * depth.
+ * loop 55 to 67 ms, and wide JSONB high-churn tables (`agent_runs`, `agent_run_steps`, `outbox`, `audit_log`,
+ * `whatsapp_messages`) held it 100 to 254 ms; at 10 (Postgres's own default before 8.4), a sample of 3,000 rows,
+ * 8 to 22 ms. Every column keeps its statistics, from the smaller sample, and the plans of the server's statements
+ * keep their shape; the sample counts fewer conversations in a partition, so two reads of a conversation's latest
+ * messages are planned on each call (their generic plan looks costlier), about 0.1 s of a busy minute. Each table's
+ * partitions are included, whatever their depth.
  */
-export const STATISTICS_TARGETS: Readonly<Record<string, number>> = { "public.messages": 10 };
+export const STATISTICS_TARGETS: Readonly<Record<string, number>> = {
+  "public.messages": 10,
+  "public.agent_runs": 10,
+  "public.agent_run_steps": 10,
+  "public.outbox": 10,
+  "public.audit_log": 10,
+  "public.whatsapp_messages": 10,
+};
+
+/**
+ * Fingerprint of `public.messages`'s partitions (`count:oid_sum`), or `null` when `public.messages` does not exist
+ * yet. Stored per `Database` so 60s ticks skip the `retargets()` catalog scan until a new partition is added.
+ */
+const MESSAGES_PARTITIONS = sql`select
+  case when m.oid is null then null
+    else (select count(*)::text || ':' || coalesce(sum(inhrelid::bigint)::text, '0')
+      from pg_inherits where inhparent = m.oid)
+  end as key
+  from (select to_regclass('public.messages') as oid) m`;
+
+const retargetedMessagesPartitions = new WeakMap<Database, string>();
 
 /**
  * The statements that give each table of `targets` its target where a column has another: the table's columns and
@@ -156,18 +192,27 @@ export async function autovacuum(
   targets: Readonly<Record<string, number>> = STATISTICS_TARGETS,
 ): Promise<AutovacuumRound> {
   const round: AutovacuumRound = { retargeted: [], vacuumed: [], analyzed: [] };
-  const retarget =
-    Object.keys(targets).length > 0
-      ? rowsOf<{ name: string; statement: string }>(await db.execute(retargets(targets)))
-      : [];
-  for (const { name, statement } of retarget) {
-    try {
-      // From the catalog, quoted by `format`.
-      await db.execute(sql.raw(statement));
-      round.retargeted.push(name);
-    } catch (error) {
-      if (!undefinedTable(error)) throw error;
+  const useCache = targets === STATISTICS_TARGETS;
+  let partitionKey: string | null = null;
+  let skipRetargets = false;
+  if (useCache) {
+    partitionKey = rowsOf<{ key: string | null }>(await db.execute(MESSAGES_PARTITIONS))[0]?.key ?? null;
+    skipRetargets = partitionKey !== null && retargetedMessagesPartitions.get(db) === partitionKey;
+  }
+  if (!skipRetargets && Object.keys(targets).length > 0) {
+    const retarget = rowsOf<{ name: string; statement: string }>(await db.execute(retargets(targets)));
+    let missed = false;
+    for (const { name, statement } of retarget) {
+      try {
+        // From the catalog, quoted by `format`.
+        await db.execute(sql.raw(statement));
+        round.retargeted.push(name);
+      } catch (error) {
+        if (!undefinedTable(error)) throw error;
+        missed = true;
+      }
     }
+    if (useCache && partitionKey !== null && !missed) retargetedMessagesPartitions.set(db, partitionKey);
   }
   const due = rowsOf<{ name: string; vacuum: boolean; analyze: boolean }>(await db.execute(DUE));
   for (const { name, vacuum, analyze } of due) {
