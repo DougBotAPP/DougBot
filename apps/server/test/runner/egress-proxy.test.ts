@@ -272,3 +272,45 @@ test("this server's own computer: each organization's agents reach only their ow
   expect(own).toBeLessThan(local.indexOf("@services accept"));
   expect(rules).not.toContain("tcp . 41234");
 });
+
+test("directDial prefers IPv4 when DNS puts IPv6 first (e.g. pbs.twimg.com) and falls back on error", async () => {
+  const target = await site();
+  const dialed: string[] = [];
+  const proxy = await startEgressProxy({
+    home: home(),
+    lent: () => false,
+    resolve: async (host) =>
+      host === "v6only-working.example"
+        ? ["2a04:4e42:f::159", "151.101.204.159"]
+        : ["2a04:4e42:f::159", "151.101.204.159"],
+    connect: (host, _port) => {
+      dialed.push(host);
+      // Simulate IPv6 blackhole on first host; for v6only-working.example simulate IPv4 refused so fallback hits IPv6.
+      if (host === "151.101.204.159" && dialed.length > 2) {
+        return connect(1, "127.0.0.1");
+      }
+      return connect(target.port, "127.0.0.1");
+    },
+    dial: async () => {
+      throw new Error("never");
+    },
+  });
+  cleanup.push(() => proxy.close());
+
+  // HTTP CONNECT (curl / downloads): gets 200 via IPv4 instead of timing out 504 on IPv6.
+  expect((await ask(proxy.port, CONNECT("pbs.twimg.com:443"))).got()).toStartWith("HTTP/1.1 200");
+  // SOCKS5 (Chrome): gets reply 0 via IPv4 instead of hostUnreachable.
+  const socks = connect(proxy.port, "127.0.0.1");
+  cleanup.push(() => socks.destroy());
+  const heard: Buffer[] = [];
+  socks.on("data", (d: Buffer) => heard.push(d));
+  socks.write(Buffer.from([5, 1, 0]));
+  socks.write(Buffer.from([5, 1, 0, 3, 13, ...Buffer.from("pbs.twimg.com"), 1, 187]));
+  await until(() => Buffer.concat(heard).length >= 12, "the SOCKS reply");
+  expect([...Buffer.concat(heard).subarray(0, 4)]).toEqual([5, 0, 5, 0]);
+  expect(dialed).toEqual(["151.101.204.159", "151.101.204.159"]);
+
+  // When IPv4 fails, falls back to IPv6 automatically.
+  expect((await ask(proxy.port, CONNECT("v6only-working.example:443"))).got()).toStartWith("HTTP/1.1 200");
+  expect(dialed.slice(2)).toEqual(["151.101.204.159", "2a04:4e42:f::159"]);
+});

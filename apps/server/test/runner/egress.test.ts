@@ -1,7 +1,16 @@
 import { expect, test } from "bun:test";
 import type { ExecFileOptions, execFile } from "node:child_process";
+import { EventEmitter } from "node:events";
+import type { Socket } from "node:net";
 import { parseRunnerFrame } from "@dougbot/adapters/machine-protocol";
-import { EgressObservation, parseEgress, probeEgress, publicAddress } from "../../runner/egress";
+import {
+  dialFirstReachable,
+  EgressObservation,
+  orderDialAddresses,
+  parseEgress,
+  probeEgress,
+  publicAddress,
+} from "../../runner/egress";
 
 test("egress accepts only public IPv4 and IPv6, including mapped forms", () => {
   for (const ip of ["8.8.8.8", "2606:4700:4700::1111", "::ffff:8.8.8.8"]) expect(publicAddress(ip)).toBe(true);
@@ -114,4 +123,44 @@ test("system probe ignores user curl settings and inherited proxy or loader vari
     "SHELL",
     "USER",
   ]);
+});
+
+test("orderDialAddresses prefers IPv4 ahead of IPv6 and deduplicates", () => {
+  expect(orderDialAddresses(["2a04:4e42:f::159", "151.101.204.159", "2a04:4e42:f::159", "151.101.140.159"])).toEqual([
+    "151.101.204.159",
+    "151.101.140.159",
+    "2a04:4e42:f::159",
+  ]);
+  expect(orderDialAddresses(["2606:4700::1"])).toEqual(["2606:4700::1"]);
+});
+
+test("dialFirstReachable tries IPv4 first and falls back across addresses on error", async () => {
+  const attempted: string[] = [];
+  const fakeSocket = (succeeds: boolean) => {
+    const s = Object.assign(new EventEmitter(), { destroy: () => {} }) as unknown as Socket;
+    queueMicrotask(() => s.emit(succeeds ? "connect" : "error", succeeds ? undefined : new Error("ECONNREFUSED")));
+    return s;
+  };
+  // Even when IPv6 is first in DNS (like pbs.twimg.com), IPv4 is tried first.
+  const first = await dialFirstReachable(["2a04:4e42:f::159", "151.101.204.159"], 443, {
+    timeoutMs: 2_000,
+    connect: (host) => {
+      attempted.push(host);
+      return fakeSocket(host === "151.101.204.159");
+    },
+  });
+  expect(first).toBeDefined();
+  expect(attempted).toEqual(["151.101.204.159"]);
+
+  // When IPv4 fails, falls back to IPv6 automatically.
+  attempted.length = 0;
+  const fallback = await dialFirstReachable(["2a04:4e42:f::159", "151.101.204.159"], 443, {
+    timeoutMs: 2_000,
+    connect: (host) => {
+      attempted.push(host);
+      return fakeSocket(host === "2a04:4e42:f::159");
+    },
+  });
+  expect(fallback).toBeDefined();
+  expect(attempted).toEqual(["151.101.204.159", "2a04:4e42:f::159"]);
 });

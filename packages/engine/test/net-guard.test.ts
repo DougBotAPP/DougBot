@@ -8,6 +8,7 @@ import {
   isBlockedAddress,
   outboundFetch,
   privateServerAllowed,
+  publicHostAddress,
   publicHttpsFetch,
 } from "../src/net-guard";
 
@@ -317,4 +318,18 @@ test("MCP_PRIVATE_SERVERS: outboundFetch reaches the listed origin itself, never
     if (before === undefined) delete process.env.MCP_PRIVATE_SERVERS;
     else process.env.MCP_PRIVATE_SERVERS = before;
   }
+});
+
+test("publicHostAddress prefers IPv4 ahead of IPv6 while still refusing mixed private results", async () => {
+  expect(await publicHostAddress("pbs.twimg.com", async () => ["2a04:4e42:f::159", "151.101.204.159"])).toEqual({
+    ok: true,
+    address: "151.101.204.159",
+  });
+  expect(await publicHostAddress("v6only.example", async () => ["2a04:4e42:f::159"])).toEqual({
+    ok: true,
+    address: "2a04:4e42:f::159",
+  });
+  expect(
+    await publicHostAddress("mixed.example", async () => ["2a04:4e42:f::159", "10.0.0.1", "151.101.204.159"]),
+  ).toEqual({ ok: false, reason: "blocked" });
 });

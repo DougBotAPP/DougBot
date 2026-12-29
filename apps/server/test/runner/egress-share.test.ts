@@ -228,3 +228,38 @@ test("the workspace's computer's socket: SOCKS5 CONNECT, mode 600, the server's 
     { host: "nobody.example", port: 443 },
   ]);
 });
+
+test("EgressShare prefers IPv4 ahead of IPv6 and falls back across public addresses", async () => {
+  const { port } = await echo();
+  const tried: string[] = [];
+  const share = new EgressShare({
+    resolve: async () => ["2a04:4e42:f::159", "151.101.204.159"],
+    connect: (address) => {
+      tried.push(address);
+      if (address === "151.101.204.159" && tried.length === 2) {
+        return connect({ host: "127.0.0.1", port: 1 });
+      }
+      return connect({ host: "127.0.0.1", port });
+    },
+  });
+  const first = fakeData();
+  expect(
+    await share.dial(
+      { op: "egress.dial", streamId: STREAM, host: "pbs.twimg.com", port: 443 },
+      async () => first.socket,
+    ),
+  ).toEqual({ connected: true });
+  expect(tried).toEqual(["151.101.204.159"]);
+  first.socket.close();
+
+  // Second call fails on IPv4 and falls back to IPv6.
+  const second = fakeData();
+  expect(
+    await share.dial(
+      { op: "egress.dial", streamId: STREAM, host: "pbs.twimg.com", port: 443 },
+      async () => second.socket,
+    ),
+  ).toEqual({ connected: true });
+  expect(tried).toEqual(["151.101.204.159", "151.101.204.159", "2a04:4e42:f::159"]);
+  second.socket.close();
+});

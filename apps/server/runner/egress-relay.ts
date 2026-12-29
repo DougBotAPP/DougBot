@@ -12,7 +12,7 @@ import {
   STREAM_CLOSE,
 } from "@dougbot/adapters/machine-protocol";
 import { dialUpstream, upstreamFailures } from "@dougbot/adapters/upstream-proxy";
-import { publicAddress } from "./egress";
+import { dialFirstReachable, publicAddress } from "./egress";
 import { pipeSocket } from "./egress-share";
 import type { NetworkConfig } from "./network-state";
 import type { DataSocket } from "./streams";
@@ -187,25 +187,15 @@ async function directDial(
   } catch {
     throw { closeCode: STREAM_CLOSE.notFound };
   }
-  const address = addresses[0];
-  if (!address) throw { closeCode: STREAM_CLOSE.notFound };
+  if (addresses.length === 0) throw { closeCode: STREAM_CLOSE.notFound };
   // Root's dial skips the agents' guard: never this computer, its networks or its containers.
   if (!addresses.every(publicAddress)) throw { closeCode: STREAM_CLOSE.refused };
-  return new Promise((resolve, reject) => {
-    const tcp = connect(address, target.port);
-    const timer = setTimeout(() => {
-      tcp.destroy();
-      reject({ closeCode: STREAM_CLOSE.notFound });
-    }, 10_000);
-    tcp.once("connect", () => {
-      clearTimeout(timer);
-      resolve({ tcp });
-    });
-    tcp.once("error", () => {
-      clearTimeout(timer);
-      reject({ closeCode: STREAM_CLOSE.notFound });
-    });
-  });
+  try {
+    const tcp = await dialFirstReachable(addresses, target.port, { connect, timeoutMs: 10_000 });
+    return { tcp };
+  } catch {
+    throw { closeCode: STREAM_CLOSE.notFound };
+  }
 }
 
 /**
