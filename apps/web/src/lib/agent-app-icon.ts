@@ -16,6 +16,35 @@ export interface AgentIcon {
 const STAGE = "#0A0A0A";
 const STAGE_TOP = "#1A1A1A";
 
+const ICON_CACHE_MAX = 64;
+const pictureCache = new Map<string, Promise<string>>();
+const faviconCache = new Map<string, string>();
+
+const iconKey = (size: number, look: AgentAppearance, name?: string) =>
+  `${size}\0${name ?? ""}\0${look.shape ?? ""}\0${look.figure ?? ""}\0${look.color ?? ""}\0${look.eyes ?? ""}\0${look.accessory ?? ""}\0${look.material ?? ""}`;
+
+function setBounded<T>(cache: Map<string, T>, key: string, value: T) {
+  if (cache.has(key)) cache.delete(key);
+  else if (cache.size >= ICON_CACHE_MAX) {
+    const oldest = cache.keys().next().value;
+    if (oldest !== undefined) cache.delete(oldest);
+  }
+  cache.set(key, value);
+}
+
+/** Unit superellipse points (361 pairs of ux, uy) precomputed once for macOS's icon shape. */
+const SQUIRCLE_UNIT = (() => {
+  const pts = new Float64Array(361 * 2);
+  for (let i = 0; i <= 360; i++) {
+    const t = (i / 360) * Math.PI * 2;
+    const cos = Math.cos(t);
+    const sin = Math.sin(t);
+    pts[i * 2] = Math.sign(cos) * Math.abs(cos) ** (2 / 5);
+    pts[i * 2 + 1] = Math.sign(sin) * Math.abs(sin) ** (2 / 5);
+  }
+  return pts;
+})();
+
 function canvas(px: number) {
   const c = document.createElement("canvas");
   c.width = c.height = px;
@@ -59,32 +88,50 @@ async function scene(px: number, look: AgentAppearance, name?: string) {
 }
 
 /** The picker's and the row's picture (a square; CSS rounds it like the others). */
-export async function agentIconPicture(look: AgentAppearance, px = 160, name?: string) {
-  return (await scene(px, look, name)).toDataURL("image/png");
+export function agentIconPicture(look: AgentAppearance, px = 160, name?: string): Promise<string> {
+  const key = iconKey(px, look, name);
+  const cached = pictureCache.get(key);
+  if (cached !== undefined) {
+    pictureCache.delete(key);
+    pictureCache.set(key, cached);
+    return cached;
+  }
+  const pending = scene(px, look, name)
+    .then((c) => c.toDataURL("image/png"))
+    .catch((err) => {
+      if (pictureCache.get(key) === pending) pictureCache.delete(key);
+      throw err;
+    });
+  setBounded(pictureCache, key, pending);
+  return pending;
 }
 
 /** The tab's icon: the agent's bot as SVG on the brand's black tile (a vector favicon, sharp at any size). */
 export function agentFavicon(look: AgentAppearance, N: 16 | 32 = 32, name?: string) {
+  const key = iconKey(N, look, name);
+  const cached = faviconCache.get(key);
+  if (cached !== undefined) {
+    faviconCache.delete(key);
+    faviconCache.set(key, cached);
+    return cached;
+  }
   const bot = botSvg(look, name, 26);
   const inner = encodeURIComponent(bot);
   const tile = `<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="${N}" height="${N}" viewBox="0 0 32 32"><rect width="32" height="32" rx="7" fill="${STAGE}"/><image x="3" y="3" width="26" height="26" href="data:image/svg+xml;charset=utf-8,${inner}"/></svg>`;
-  return svgUrl(tile);
+  const url = svgUrl(tile);
+  setBounded(faviconCache, key, url);
+  return url;
 }
 
 /** macOS's shape on Apple's grid (as the generator's `macLayers`): a superellipse of 824 at 100, a soft shadow under. */
 function squircle(g: CanvasRenderingContext2D, px: number) {
   const u = px / 1024;
-  const a = 412 * u;
+  const r = 412 * u;
   const c = 512 * u;
   g.beginPath();
-  for (let i = 0; i <= 360; i++) {
-    const t = (i / 360) * Math.PI * 2;
-    const cos = Math.cos(t);
-    const sin = Math.sin(t);
-    const x = c + a * Math.sign(cos) * Math.abs(cos) ** (2 / 5);
-    const y = c + a * Math.sign(sin) * Math.abs(sin) ** (2 / 5);
-    if (i === 0) g.moveTo(x, y);
-    else g.lineTo(x, y);
+  g.moveTo(c + r * (SQUIRCLE_UNIT[0] ?? 0), c + r * (SQUIRCLE_UNIT[1] ?? 0));
+  for (let i = 2; i < SQUIRCLE_UNIT.length; i += 2) {
+    g.lineTo(c + r * (SQUIRCLE_UNIT[i] ?? 0), c + r * (SQUIRCLE_UNIT[i + 1] ?? 0));
   }
   g.closePath();
 }

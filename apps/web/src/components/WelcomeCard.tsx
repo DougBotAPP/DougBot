@@ -36,7 +36,11 @@ export function WelcomeCard({
   const shut = useRef<HTMLButtonElement>(null);
   const Heading = level === 2 ? "h2" : "h1";
   return (
-    <section className={cx("welcome-card", className)} aria-labelledby={titleId}>
+    <section
+      className={cx("welcome-card", className)}
+      aria-labelledby={titleId}
+      data-closable={onClose ? "" : undefined}
+    >
       <WelcomeSky calm={() => [text.current]} clear={() => [faces.current, acts.current, shut.current]} />
       <div className="welcome-card__text" ref={text}>
         <Heading id={titleId} className="welcome-card__title">

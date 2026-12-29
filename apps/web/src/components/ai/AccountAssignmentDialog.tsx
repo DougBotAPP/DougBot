@@ -17,7 +17,7 @@ import {
   SettingNote,
   Spinner,
 } from "@dougbot/ui";
-import { useId } from "react";
+import { useId, useMemo } from "react";
 import { useTranslation } from "react-i18next";
 import { AgentAvatar } from "@/components/AgentAvatar";
 import { useOrg } from "@/components/org-context";
@@ -42,6 +42,7 @@ export function AccountAssignmentDialog({
     onClose();
   });
   const { account, canPick, many, ids, saving, limit, loading, unavailable } = assignment;
+  const selectedIds = useMemo(() => new Set(ids), [ids]);
   const title = t(many ? "aiCockpit.assignment.assignMany" : "aiCockpit.assignment.assignOne");
   const bulkAction = assignment.showAll && (
     <Button size="sm" variant="ghost" disabled={saving} onClick={assignment.toggleAll}>
@@ -53,7 +54,7 @@ export function AccountAssignmentDialog({
   const compact = !assignment.searchable && !assignment.reviewing;
   const rows = assignment.visible.map((agent) => {
     const id = `${group}-${agent.agentId}`;
-    const checked = ids.includes(agent.agentId);
+    const checked = selectedIds.has(agent.agentId);
     const disabled = saving || (!checked && many && ids.length === limit);
     return (
       <label key={agent.agentId} className="account-agent" htmlFor={id} data-selected={checked}>

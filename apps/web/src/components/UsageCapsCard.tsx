@@ -261,7 +261,7 @@ function UsageCapsCardBody({
               )}
             </Locked>
 
-            <div className="usage-caps__actions">
+            <div className="usage-caps__actions" data-single="">
               <Button type="submit" variant="primary" disabled={!dirty || !formValid || saving} loading={saving}>
                 {t("common.save")}
               </Button>
