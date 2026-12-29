@@ -13,9 +13,52 @@ export const byTime = (a: Timed, b: Timed) =>
   sending(a) - sending(b) ||
   (a.createdAt === b.createdAt ? a.id.localeCompare(b.id) : a.createdAt < b.createdAt ? -1 : 1);
 
+type MessageAppendLineage = { base: readonly Message[]; baseLen: number; added: Message };
+const MESSAGE_APPEND_LINEAGE = new WeakMap<readonly Message[], MessageAppendLineage>();
+type ChronoOrderedMeta = { len: number; firstAt: string; lastAt: string };
+const CHRONO_ORDERED = new WeakMap<readonly unknown[], ChronoOrderedMeta>();
+
+/** Marks `list` as known non-decreasing by `createdAt` (with no trailing `local: "pending"` messages). */
+export function recordChronoOrdered(list: readonly Pick<Message, "createdAt" | "local">[]): void {
+  const len = list.length;
+  if (len > 0 && list[len - 1]?.local === "pending") return;
+  CHRONO_ORDERED.set(list, {
+    len,
+    firstAt: len > 0 ? (list[0]?.createdAt ?? "") : "",
+    lastAt: len > 0 ? (list[len - 1]?.createdAt ?? "") : "",
+  });
+}
+
+/** True iff `list` was recorded as chronologically ordered by `createdAt` and its length/endpoints have not changed. */
+export function isChronoOrdered(list: readonly { createdAt: string }[]): boolean {
+  const meta = CHRONO_ORDERED.get(list);
+  if (!meta || meta.len !== list.length) return false;
+  if (meta.len === 0) return true;
+  return list[0]?.createdAt === meta.firstAt && list[meta.len - 1]?.createdAt === meta.lastAt;
+}
+
+/** Records that `next` is `base` (at its current length) with `added` appended at the tail. */
+export function recordMessageAppend(next: readonly Message[], base: readonly Message[], added: Message): void {
+  MESSAGE_APPEND_LINEAGE.set(next, { base, baseLen: base.length, added });
+}
+
+/** Returns `{ base, added }` when `list` was created by appending one message to `base` and neither changed length. */
+export function getMessageAppendLineage(list: readonly Message[]): { base: readonly Message[]; added: Message } | null {
+  const entry = MESSAGE_APPEND_LINEAGE.get(list);
+  if (!entry) return null;
+  if (entry.base.length !== entry.baseLen || list.length !== entry.baseLen + 1 || list[entry.baseLen] !== entry.added) {
+    return null;
+  }
+  return { base: entry.base, added: entry.added };
+}
+
 /** Adds (or replaces) a message in a list, keeping it ordered and without duplicates. */
 export function upsertMessage(list: Message[] | undefined, message: Message): Message[] {
-  if (!list || list.length === 0) return [message];
+  if (!list || list.length === 0) {
+    const out = [message];
+    recordChronoOrdered(out);
+    return out;
+  }
   const len = list.length;
   let existing = -1;
   let sorted = true;
@@ -26,7 +69,9 @@ export function upsertMessage(list: Message[] | undefined, message: Message): Me
   }
   if (!sorted) {
     const rest = existing === -1 ? list : list.filter((m) => m.id !== message.id);
-    return [...rest, message].sort(byTime);
+    const out = [...rest, message].sort(byTime);
+    recordChronoOrdered(out);
+    return out;
   }
   if (existing !== -1) {
     const prevOk = existing === 0 || byTime(list[existing - 1] as Message, message) <= 0;
@@ -34,18 +79,25 @@ export function upsertMessage(list: Message[] | undefined, message: Message): Me
     if (prevOk && nextOk) {
       const next = list.slice();
       next[existing] = message;
+      recordChronoOrdered(next);
       return next;
     }
     const next = list.slice(0, existing).concat(list.slice(existing + 1));
-    return insertSorted(next, message);
+    const out = insertSorted(next, message);
+    recordChronoOrdered(out);
+    return out;
   }
   // Fast path: 99% of incoming live messages append at the end in O(1) comparison.
   if (byTime(list[len - 1] as Message, message) <= 0) {
     const next = list.slice();
     next.push(message);
+    recordMessageAppend(next, list, message);
+    recordChronoOrdered(next);
     return next;
   }
-  return insertSorted(list.slice(), message);
+  const out = insertSorted(list.slice(), message);
+  recordChronoOrdered(out);
+  return out;
 }
 
 /** Inserts `message` into a mutable already-sorted list using binary search (O(log N) comparisons). */

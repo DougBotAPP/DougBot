@@ -22,18 +22,134 @@ test("the conversation's past: files and messages, newest first, each once", () 
       { id: "f2", version: 1, title: "contrato.pdf", kind: "file", createdAt: "2026-12-11T10:00:00Z" },
     ],
     messages: [
-      { id: "m1", body: "Faz a legenda", createdAt: "2026-12-10T11:00:00Z", author: "Ana" },
-      { id: "m2", body: "faz a   LEGENDA", createdAt: "2026-12-10T12:00:00Z" },
+      { id: "m1", body: "faz a   LEGENDA", createdAt: "2026-12-10T11:00:00Z" },
+      { id: "m2", body: "Faz a legenda", createdAt: "2026-12-10T12:00:00Z", author: "Ana" },
       { id: "m3", body: "   ", createdAt: "2026-12-13T10:00:00Z" },
       { id: "malformed", body: null as never, createdAt: "2026-12-14T11:00:00Z" },
       { id: "m4", body: "indo", createdAt: "2026-12-14T10:00:00Z", local: "pending" },
     ],
   });
-  expect(items.map((i) => i.key)).toEqual(["file:f2", "message:m1", "file:f1"]);
+  expect(items.map((i) => i.key)).toEqual(["file:f2", "message:m2", "file:f1"]);
   expect(items[0]?.file).toEqual({ id: "f2", version: 1, title: "contrato.pdf" });
   expect(items[1]).toMatchObject({ kind: "message", text: "Faz a legenda", author: "Ana" });
   expect(items[2]?.kind).toBe("photo");
   expect(recallItems({ messages: [{ id: "a", body: "x", createdAt: "1" }], limit: 0 })).toEqual([]);
+});
+
+test("recallItems matches reference newest-first sort+dedup across ascending, descending, shuffled and tied inputs", () => {
+  type Msg = { id: string; body: string; createdAt: string; local?: string; author?: string };
+  type FileSrc = { id: string; version: number; title: string; kind?: string; createdAt: string; contentType?: string };
+  const refRecall = (files: FileSrc[], messages: Msg[], limit: number) => {
+    const cap = Math.max(0, limit);
+    if (cap === 0) return [];
+    const seenFiles = new Set<string>();
+    const out: ReturnType<typeof recallItems> = [];
+    for (const f of files) {
+      if ((f.kind && f.kind !== "file") || seenFiles.has(f.id)) continue;
+      seenFiles.add(f.id);
+      out.push({
+        key: `file:${f.id}`,
+        kind: recallKindOfFile(f.title, f.contentType),
+        label: f.title,
+        at: f.createdAt,
+        file: { id: f.id, version: f.version, title: f.title },
+      });
+    }
+    const orderedMsgs = messages
+      .filter((m) => !m.local && typeof m.body === "string")
+      .sort((a, b) => (a.createdAt === b.createdAt ? a.id.localeCompare(b.id) : a.createdAt < b.createdAt ? 1 : -1));
+    const seenWords = new Set<string>();
+    for (const m of orderedMsgs) {
+      const text = m.body.trim();
+      if (!text) continue;
+      const words = text.replace(/\s+/g, " ").toLowerCase();
+      if (seenWords.has(words)) continue;
+      seenWords.add(words);
+      out.push({
+        key: `message:${m.id}`,
+        kind: "message",
+        label: recallLabel(text),
+        at: m.createdAt,
+        text,
+        ...(m.author ? { author: m.author } : {}),
+      });
+    }
+    return out.sort((a, b) => (a.at === b.at ? a.key.localeCompare(b.key) : a.at < b.at ? 1 : -1)).slice(0, cap);
+  };
+
+  // Seeded deterministic PRNG for reproducible fuzz trials.
+  let seed = 0x51a7c0de;
+  const rnd = () => {
+    seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+    return seed / 0x100000000;
+  };
+  const bodies = [
+    "Faz a legenda",
+    "faz a   LEGENDA",
+    "   ",
+    "Revisa o relatório\ncom   quebras",
+    "x".repeat(120),
+    "Pode mandar?",
+    "sim",
+    "ok",
+  ];
+  const baseMs = Date.parse("2026-12-01T00:00:00.000Z");
+
+  for (let trial = 0; trial < 120; trial++) {
+    const count = Math.floor(rnd() * 80);
+    const limit = trial % 7 === 0 ? 0 : 1 + Math.floor(rnd() * 35);
+    const msgs: Msg[] = [];
+    for (let i = 0; i < count; i++) {
+      // Deliberately create frequent timestamp ties (bucketed to 5-minute slots).
+      const bucket = Math.floor(rnd() * Math.max(1, Math.floor(count / 3)));
+      msgs.push({
+        id: `m-${String(i).padStart(3, "0")}`,
+        body: rnd() < 0.05 ? (null as never) : `${bodies[Math.floor(rnd() * bodies.length)]} ${i % 19}`,
+        createdAt: new Date(baseMs + bucket * 300_000).toISOString(),
+        ...(rnd() < 0.12 ? { local: "pending" } : {}),
+        ...(rnd() < 0.6 ? { author: i % 2 ? "Ada" : "João" } : {}),
+      });
+    }
+    const files: FileSrc[] = [];
+    const fileCount = Math.floor(rnd() * 12);
+    for (let i = 0; i < fileCount; i++) {
+      const bucket = Math.floor(rnd() * Math.max(1, Math.floor(count / 3) + 1));
+      files.push({
+        id: `f-${i % 9}`,
+        version: 1,
+        title: i % 2 ? `foto-${i}.jpg` : `doc-${i}.pdf`,
+        kind: i % 5 === 0 ? "document" : "file",
+        createdAt: new Date(baseMs + bucket * 300_000).toISOString(),
+      });
+    }
+    const expected = refRecall(files, msgs, limit);
+    const asc = msgs.slice().sort((a, b) => (a.createdAt < b.createdAt ? -1 : a.createdAt > b.createdAt ? 1 : 0));
+    const desc = asc.slice().reverse();
+    expect(recallItems({ files, messages: asc, limit })).toEqual(expected);
+    expect(recallItems({ files, messages: desc, limit })).toEqual(expected);
+    expect(recallItems({ files, messages: msgs, limit })).toEqual(expected);
+  }
+});
+
+test("recallItems with authorOf resolves authors only for the selected messages and keeps newest duplicate past limit", () => {
+  const baseMs = Date.parse("2026-12-01T00:00:00.000Z");
+  const messages = Array.from({ length: 200 }, (_, i) => ({
+    id: `m-${String(i).padStart(4, "0")}`,
+    body: i === 0 || i === 199 ? "Repetida" : `Unica ${i}`,
+    createdAt: new Date(baseMs + i * 60_000).toISOString(),
+  }));
+  let calls = 0;
+  const items = recallItems({
+    messages,
+    limit: 30,
+    authorOf: (m) => {
+      calls++;
+      return `author:${m.id}`;
+    },
+  });
+  expect(items).toHaveLength(30);
+  expect(items[0]).toMatchObject({ key: "message:m-0199", text: "Repetida", author: "author:m-0199" });
+  expect(calls).toBe(30);
 });
 
 test("a file's kind by its type, else by its name", () => {

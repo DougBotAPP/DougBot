@@ -1,3 +1,5 @@
+import { isChronoOrdered } from "./message-order";
+
 /**
  * The clip that goes back in time: a tap on the composer's "+" attaches as always; holding it opens what this
  * conversation already has (photos, videos, texts, documents and earlier messages), newest first, and sliding the
@@ -73,28 +75,43 @@ export interface RecallFileSource {
   contentType?: string | null;
 }
 
-export interface RecallMessageSource {
+export interface RecallMessageLike {
   id: string;
   body: string;
   createdAt: string;
   /** Still on its way (or failed): not something to bring back. */
   local?: unknown;
+}
+
+export interface RecallMessageSource extends RecallMessageLike {
   author?: string;
 }
 
+const compareRecall = (a: { at: string; key: string }, b: { at: string; key: string }) =>
+  a.at === b.at ? a.key.localeCompare(b.key) : a.at < b.at ? 1 : -1;
+
+const compareMessagesNewestFirst = (a: RecallMessageLike, b: RecallMessageLike) =>
+  a.createdAt === b.createdAt ? a.id.localeCompare(b.id) : a.createdAt < b.createdAt ? 1 : -1;
+
 /**
  * The conversation's past, newest first: its files (only `file` artifacts: pictures, clips, documents) and its
- * messages with words. A message that is only an attachment has nothing to add; the same words twice show once.
+ * messages with words. A message that is only an attachment has nothing to add; the same words twice keep the newest.
  */
-export function recallItems({
+export function recallItems<M extends RecallMessageLike = RecallMessageSource>({
   files = [],
   messages = [],
+  authorOf,
   limit = RECALL_MAX,
 }: {
   files?: readonly RecallFileSource[];
-  messages?: readonly RecallMessageSource[];
+  messages?: readonly M[];
+  /** Resolves a message's author name only for the messages selected into the result. */
+  authorOf?: (message: M) => string | undefined;
   limit?: number;
 }): RecallItem[] {
+  const cap = Math.max(0, limit);
+  if (cap === 0) return [];
+
   const items: RecallItem[] = [];
   const seenFiles = new Set<string>();
   for (const f of files) {
@@ -108,26 +125,114 @@ export function recallItems({
       file: { id: f.id, version: f.version, title: f.title },
     });
   }
-  const seenWords = new Set<string>();
-  for (const m of messages) {
-    if (m.local || typeof m.body !== "string") continue;
-    const text = m.body.trim();
-    if (!text) continue;
-    const words = text.replace(/\s+/g, " ").toLowerCase();
-    if (seenWords.has(words)) continue;
-    seenWords.add(words);
-    items.push({
-      key: `message:${m.id}`,
-      kind: "message",
-      label: recallLabel(text),
-      at: m.createdAt,
-      text,
-      ...(m.author ? { author: m.author } : {}),
-    });
+
+  if (messages.length > 0) {
+    // Verify whether non-local messages are ordered by `createdAt` (ascending or descending) so we can walk
+    // newest-first and stop after collecting `cap` unique messages instead of normalizing and sorting all N.
+    let isAsc = true;
+    let isDesc = false;
+    if (!isChronoOrdered(messages)) {
+      isDesc = true;
+      let prevAt = "";
+      let hasPrev = false;
+      for (let i = 0; i < messages.length; i++) {
+        const m = messages[i] as M;
+        if (m.local || typeof m.body !== "string") continue;
+        const at = m.createdAt;
+        if (hasPrev) {
+          if (isAsc && at < prevAt) isAsc = false;
+          if (isDesc && at > prevAt) isDesc = false;
+          if (!isAsc && !isDesc) break;
+        } else {
+          hasPrev = true;
+        }
+        prevAt = at;
+      }
+    }
+
+    const seenWords = new Set<string>();
+    let msgCount = 0;
+
+    const addMessage = (m: M) => {
+      const text = m.body.trim();
+      if (!text) return;
+      const singleLine = text.replace(/\s+/g, " ");
+      const words = singleLine.toLowerCase();
+      if (seenWords.has(words)) return;
+      seenWords.add(words);
+      const label =
+        singleLine.length > RECALL_LABEL_CHARS
+          ? `${singleLine.slice(0, RECALL_LABEL_CHARS - 1).trimEnd()}…`
+          : singleLine;
+      const author = authorOf ? authorOf(m) : (m as RecallMessageSource).author;
+      items.push({
+        key: `message:${m.id}`,
+        kind: "message",
+        label,
+        at: m.createdAt,
+        text,
+        ...(author ? { author } : {}),
+      });
+      msgCount++;
+    };
+
+    if (isAsc || isDesc) {
+      const step = isAsc ? -1 : 1;
+      let i = isAsc ? messages.length - 1 : 0;
+      const inBounds = (idx: number) => (isAsc ? idx >= 0 : idx < messages.length);
+      const tieGroup: M[] = [];
+      while (inBounds(i) && msgCount < cap) {
+        const m = messages[i] as M;
+        i += step;
+        if (m.local || typeof m.body !== "string") continue;
+        // Equal-timestamp ties are processed in ascending `id` order to match `compareRecall` deterministically.
+        let j = i;
+        let hasTie = false;
+        while (inBounds(j)) {
+          const next = messages[j] as M;
+          if (next.local || typeof next.body !== "string") {
+            j += step;
+            continue;
+          }
+          if (next.createdAt === m.createdAt) hasTie = true;
+          break;
+        }
+        if (!hasTie) {
+          addMessage(m);
+        } else {
+          tieGroup.length = 0;
+          tieGroup.push(m);
+          while (inBounds(i)) {
+            const next = messages[i] as M;
+            if (next.local || typeof next.body !== "string") {
+              i += step;
+              continue;
+            }
+            if (next.createdAt !== m.createdAt) break;
+            tieGroup.push(next);
+            i += step;
+          }
+          tieGroup.sort((a, b) => a.id.localeCompare(b.id));
+          for (let k = 0; k < tieGroup.length && msgCount < cap; k++) {
+            addMessage(tieGroup[k] as M);
+          }
+        }
+      }
+    } else {
+      // Unsorted fallback: sort references newest-first before running any regex or object allocations.
+      const valid: M[] = [];
+      for (let i = 0; i < messages.length; i++) {
+        const m = messages[i] as M;
+        if (!m.local && typeof m.body === "string") valid.push(m);
+      }
+      valid.sort(compareMessagesNewestFirst);
+      for (let i = 0; i < valid.length && msgCount < cap; i++) {
+        addMessage(valid[i] as M);
+      }
+    }
   }
-  return items
-    .sort((a, b) => (a.at === b.at ? a.key.localeCompare(b.key) : a.at < b.at ? 1 : -1))
-    .slice(0, Math.max(0, limit));
+
+  return items.sort(compareRecall).slice(0, cap);
 }
 
 /**

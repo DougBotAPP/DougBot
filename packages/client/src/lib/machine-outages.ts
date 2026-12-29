@@ -326,6 +326,58 @@ export function waitCardState(
   return { kind: "waiting", machineId: o.machineId, computer: o.name, waiting: agent };
 }
 
+const DAYS_IN_MONTH = [0, 31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31] as const;
+
+function parse2(s: string, i: number): number {
+  const a = s.charCodeAt(i) - 48;
+  const b = s.charCodeAt(i + 1) - 48;
+  return a >= 0 && a <= 9 && b >= 0 && b <= 9 ? a * 10 + b : -1;
+}
+
+/** True iff `s` is a valid calendar `YYYY-MM-DDTHH:mm:ss.sssZ` timestamp, where string order matches `Date.parse`. */
+function isValidIsoUtc24(s: string): boolean {
+  if (
+    s.length !== 24 ||
+    s.charCodeAt(4) !== 45 ||
+    s.charCodeAt(7) !== 45 ||
+    s.charCodeAt(10) !== 84 ||
+    s.charCodeAt(13) !== 58 ||
+    s.charCodeAt(16) !== 58 ||
+    s.charCodeAt(19) !== 46 ||
+    s.charCodeAt(23) !== 90
+  )
+    return false;
+  const yHi = parse2(s, 0);
+  const yLo = parse2(s, 2);
+  const month = parse2(s, 5);
+  const day = parse2(s, 8);
+  const hour = parse2(s, 11);
+  const min = parse2(s, 14);
+  const sec = parse2(s, 17);
+  const msHi = parse2(s, 20);
+  const msLo = s.charCodeAt(22) - 48;
+  if (
+    yHi < 0 ||
+    yLo < 0 ||
+    month < 1 ||
+    month > 12 ||
+    day < 1 ||
+    hour < 0 ||
+    hour > 23 ||
+    min < 0 ||
+    min > 59 ||
+    sec < 0 ||
+    sec > 59 ||
+    msHi < 0 ||
+    msLo < 0 ||
+    msLo > 9
+  )
+    return false;
+  const year = yHi * 100 + yLo;
+  const leap = month === 2 && year % 4 === 0 && (year % 100 !== 0 || year % 400 === 0);
+  return day <= (DAYS_IN_MONTH[month] ?? 0) + (leap ? 1 : 0);
+}
+
 /**
  * One card per agent and computer: of the `brain_unavailable` messages, the ones a newer message of the same
  * agent about the same computer (in the same conversation) replaces, and the ones the agent moved past (it wrote
@@ -340,28 +392,59 @@ export function supersededBrainNotices(
     createdAt: string;
   }[],
 ): Set<string> {
-  const newest = new Map<string, { id: string; at: number }>();
-  const hide = new Set<string>();
-  const lastSaid = new Map<string, number>();
-  for (const m of messages) {
-    if (m.author.type !== "agent" || !m.author.id) continue;
-    const key = `${m.threadId ?? ""}|${m.author.id}`;
-    lastSaid.set(key, Math.max(lastSaid.get(key) ?? 0, Date.parse(m.createdAt)));
-  }
-  for (const m of messages) {
+  // Pass 1: find `brain_unavailable` notices first so channels without outages skip `Date.parse` and map work.
+  let newest: Map<string, { id: string; at: number; threadId: string | null; agent: string }> | null = null;
+  let hide: Set<string> | null = null;
+  for (let i = 0; i < messages.length; i++) {
+    const m = messages[i] as (typeof messages)[number];
+    if (m.meta?.bodyCode !== "brain_unavailable") continue;
     const info = brainUnavailableOf(m.meta);
     if (!info) continue;
     const agent = info.agentId ?? (m.author.type === "agent" ? m.author.id : null);
     if (!agent) continue;
+    newest ??= new Map();
+    hide ??= new Set();
     const key = `${m.threadId ?? ""}|${agent}|${info.machineId ?? info.brain}`;
     const at = Date.parse(m.createdAt);
-    if ((lastSaid.get(`${m.threadId ?? ""}|${agent}`) ?? 0) > at) hide.add(m.id);
     const prev = newest.get(key);
-    if (!prev) newest.set(key, { id: m.id, at });
+    if (!prev) newest.set(key, { id: m.id, at, threadId: m.threadId, agent });
     else if (at >= prev.at) {
       hide.add(prev.id);
-      newest.set(key, { id: m.id, at });
-    } else hide.add(m.id);
+      newest.set(key, { id: m.id, at, threadId: m.threadId, agent });
+    } else {
+      hide.add(m.id);
+    }
+  }
+  if (!newest || !hide) return new Set();
+
+  // Pass 2: track latest agent message timestamp only for `(agent, threadId)` pairs that still have a surviving notice.
+  const watched = new Map<string, Map<string, { maxMs: number; maxIso: string }>>();
+  for (const entry of newest.values()) {
+    let byThread = watched.get(entry.agent);
+    if (!byThread) {
+      byThread = new Map();
+      watched.set(entry.agent, byThread);
+    }
+    const tid = entry.threadId ?? "";
+    if (!byThread.has(tid)) byThread.set(tid, { maxMs: 0, maxIso: "" });
+  }
+  for (let i = 0; i < messages.length; i++) {
+    const m = messages[i] as (typeof messages)[number];
+    if (m.author.type !== "agent" || !m.author.id) continue;
+    const byThread = watched.get(m.author.id);
+    if (!byThread) continue;
+    const slot = byThread.get(m.threadId ?? "");
+    if (!slot) continue;
+    if (isValidIsoUtc24(m.createdAt)) {
+      if (m.createdAt > slot.maxIso) slot.maxIso = m.createdAt;
+    } else {
+      slot.maxMs = Math.max(slot.maxMs, Date.parse(m.createdAt));
+    }
+  }
+  for (const entry of newest.values()) {
+    const slot = watched.get(entry.agent)?.get(entry.threadId ?? "");
+    const maxAt = slot ? Math.max(slot.maxMs, slot.maxIso ? Date.parse(slot.maxIso) : 0) : 0;
+    if (maxAt > entry.at) hide.add(entry.id);
   }
   return hide;
 }

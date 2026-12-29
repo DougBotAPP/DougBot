@@ -8,6 +8,7 @@ import {
   type Query,
   type QueryClient,
   queryOptions,
+  replaceEqualDeep,
   useInfiniteQuery,
   useIsMutating,
   useMutation,
@@ -33,6 +34,7 @@ import { houseAskAgainMs, houseAwayOf } from "../lib/house-texts";
 import { ISSUES_VIEW_DEFAULT, type IssuesViewChange, withIssuesView } from "../lib/issues-view";
 import { isSilentAutoWork, reconcileWorkWithEnd, workEndOf, workIsOver } from "../lib/long-work";
 import { isMediaAfterReply, messageMediaOf, postedMedia } from "../lib/media";
+import { getMessageAppendLineage } from "../lib/message-order";
 import {
   allItems,
   matchesFilter,
@@ -1664,6 +1666,10 @@ export const messagesQuery = (api: ApiClient, orgId: string, channelId: string) 
     staleTime: 30_000,
     gcTime: CHAT_KEPT_MS,
     retryDelay: 300,
+    structuralSharing: (oldData, newData) =>
+      Array.isArray(newData) && getMessageAppendLineage(newData as Message[])?.base === oldData
+        ? newData
+        : replaceEqualDeep(oldData, newData),
   });
 
 /**

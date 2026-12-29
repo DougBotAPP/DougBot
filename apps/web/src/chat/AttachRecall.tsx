@@ -4,13 +4,14 @@ import {
   RECALL_HOLD_MS,
   type RecallItem,
   type RecallKind,
+  type RecallMessageLike,
   type RecallMessageSource,
   recallIndexAt,
   recallItems,
   recallStep,
 } from "@dougbot/client/lib/attach-recall";
 import { type ComposerPlusHold, Icon, type IconName, MenuItem } from "@dougbot/ui";
-import { type KeyboardEvent, type ReactNode, useEffect, useMemo, useRef, useState } from "react";
+import { type KeyboardEvent, type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { useTranslation } from "react-i18next";
 import "./attach-recall.css";
@@ -26,12 +27,19 @@ const KIND_ICON: Record<RecallKind, IconName> = {
 
 /** Rows on screen at once; the list scrolls past them. */
 const ROWS_SHOWN = 7;
+const EMPTY_ITEMS: RecallItem[] = [];
 
-export interface AttachRecallInput {
+export interface AttachRecallInput<M extends RecallMessageLike = RecallMessageSource> {
   orgId: string;
   channelId: string;
   /** The conversation's messages as the page has them (newest last or first: they are sorted here). */
-  messages: readonly RecallMessageSource[];
+  messages: readonly M[];
+  /** Earlier loaded pages, joined only while the recall UI is open or active. */
+  olderMessages?: readonly M[];
+  /** Resolves a message's display author only for the messages selected into the recall list. */
+  authorOf?: (message: M) => string | undefined;
+  /** When provided, gates `items`/`files` computation to when the recall panel is open or `active` is true. */
+  active?: boolean;
   /** A file brought back: attached as it is, nothing uploaded. */
   onFile: (file: NonNullable<RecallItem["file"]>) => void;
   /** A message brought back: what the draft becomes (`draftWithRecalled`). */
@@ -46,28 +54,42 @@ export interface AttachRecallInput {
  * adds the item under it, sliding down calls it off. The "+" menu's "Desta conversa" opens the same list for keys.
  * Only this conversation's own files and messages: the server lists what this person already reads here.
  */
-export function useAttachRecall({ orgId, channelId, messages, onFile, onText, enabled = true }: AttachRecallInput) {
+export function useAttachRecall<M extends RecallMessageLike = RecallMessageSource>({
+  orgId,
+  channelId,
+  messages,
+  olderMessages,
+  authorOf,
+  active,
+  onFile,
+  onText,
+  enabled = true,
+}: AttachRecallInput<M>) {
   const { t } = useTranslation();
   // Asked for only once someone reaches for the past (or the forgotten-file question needs it).
   const [wanted, setWanted] = useState(false);
-  const files = useArtifacts(orgId, { channelId, kind: "file" }, enabled && wanted);
-  const items = useMemo(
-    () =>
-      recallItems({
-        files: (files.artifacts ?? []).map((a) => ({
-          id: a.id,
-          version: a.version,
-          title: a.title,
-          kind: a.kind,
-          createdAt: a.createdAt,
-        })),
-        messages,
-      }),
-    [files.artifacts, messages],
-  );
   const [open, setOpen] = useState<null | { mode: "hold" | "keys"; anchor: DOMRect; startY: number }>(null);
   const [index, setIndex] = useState<number | null>(null);
   const [cancelling, setCancelling] = useState(false);
+  const needItems = enabled && (open !== null || (active ?? wanted));
+  const files = useArtifacts(orgId, { channelId, kind: "file" }, enabled && wanted);
+  const items = useMemo(() => {
+    if (!needItems) return EMPTY_ITEMS;
+    const allMessages = olderMessages && olderMessages.length > 0 ? [...olderMessages, ...messages] : messages;
+    return recallItems({
+      files: (files.artifacts ?? []).map((a) => ({
+        id: a.id,
+        version: a.version,
+        title: a.title,
+        kind: a.kind,
+        createdAt: a.createdAt,
+      })),
+      messages: allMessages,
+      authorOf,
+    });
+  }, [needItems, files.artifacts, olderMessages, messages, authorOf]);
+  const fileItems = useMemo(() => (needItems ? items.filter((i) => i.file) : EMPTY_ITEMS), [needItems, items]);
+  const want = useCallback(() => setWanted(true), []);
   const live = useRef({ items, index, open });
   live.current = { items, index, open };
 
@@ -147,7 +169,7 @@ export function useAttachRecall({ orgId, channelId, messages, onFile, onText, en
     />
   ) : null;
 
-  return { plusHold, plusItem, panel, wanted, want: () => setWanted(true), files: items.filter((i) => i.file) };
+  return { plusHold, plusItem, panel, wanted, want, files: fileItems };
 }
 
 function RecallPanel({
