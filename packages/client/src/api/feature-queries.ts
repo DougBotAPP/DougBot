@@ -90,30 +90,59 @@ import type {
 // ── Approvals ───────────────────────────────────────────────────────────────
 
 /** Every approval you can see (pending and decided); `canDecide` says if you may act. */
-export const useApprovals = (orgId: string) =>
+export const useApprovals = (orgId: string, enabled = true) =>
   useApiQuery(keys.approvals(orgId), (api) => api.approvals.list(orgId), {
+    enabled,
     staleTime: 15_000,
     refetchOnMount: unlessBooting,
   });
 
 const cardApprovalsKey = (orgId: string, messageId: string) => [...keys.approvals(orgId), "card", messageId];
 
+/**
+ * Whether an approval has reached a terminal state that will no longer change on the server.
+ * Pending requests and approved actions without a final execution result stay reactive.
+ */
+export function isApprovalTerminal(approval: Pick<Approval, "status" | "result"> | undefined): boolean {
+  if (!approval || approval.status === "pending") return false;
+  if (approval.status === "approved") return Boolean(approval.result);
+  return true;
+}
+
+/** Settled single-approval queries never go stale on remount or focus; active ones stay reactive. */
+export const approvalStaleTime = (query: { state: { data?: Approval } }): number =>
+  isApprovalTerminal(query.state.data) ? Number.POSITIVE_INFINITY : 0;
+
+/** Settled approval-card queries never go stale once every request on the card is terminal. */
+export const cardApprovalsStaleTime = (query: { state: { data?: Approval[] } }): number => {
+  const items = query.state.data;
+  return items && items.length > 0 && items.every(isApprovalTerminal) ? Number.POSITIVE_INFINITY : 0;
+};
+
 /** One approval (inline card when it isn't in the list yet). */
 export const useApproval = (orgId: string, approvalId: string, enabled = true) =>
-  useApiQuery(keys.approval(orgId, approvalId), (api) => api.approvals.get(orgId, approvalId), { enabled });
+  useApiQuery(keys.approval(orgId, approvalId), (api) => api.approvals.get(orgId, approvalId), {
+    enabled,
+    staleTime: approvalStaleTime,
+  });
 
 /**
  * The requests on one approval card, by its message: for a card older than the org's list reaches. Under the
  * list's key, so whatever refreshes the list refreshes it.
  */
 export const useCardApprovals = (orgId: string, messageId: string, enabled = true) =>
-  useApiQuery(cardApprovalsKey(orgId, messageId), (api) => api.approvals.list(orgId, { messageId }), { enabled });
+  useApiQuery(cardApprovalsKey(orgId, messageId), (api) => api.approvals.list(orgId, { messageId }), {
+    enabled,
+    staleTime: cardApprovalsStaleTime,
+  });
 
 /** An approval's message the conversation doesn't draw. `reading`: its requests are still on their way. */
 export interface HiddenApproval {
   approvalId: string;
   reading: boolean;
 }
+
+const EMPTY_HIDDEN_APPROVALS: ReadonlyMap<string, HiddenApproval> = new Map();
 
 /** Stable, so `useQueries` keeps the same list while nothing in it changed. */
 const readsOf = <T>(results: { data?: T; isPending: boolean }[]) =>
@@ -131,7 +160,7 @@ export function useHiddenApprovals(
 ): ReadonlyMap<string, HiddenApproval> {
   const api = useApi();
   const calm = calmChat(org);
-  const approvals = useApprovals(orgId);
+  const approvals = useApprovals(orgId, calm);
   const cards = useMemo(
     () =>
       calm
@@ -144,12 +173,13 @@ export function useHiddenApprovals(
   const listed = useMemo(() => new Map((approvals.data ?? []).map((a) => [a.id, a])), [approvals.data]);
   // Older than the list reaches: its first request by id (a page of messages brings it), then, only when that one is
   // settled, the others on its card. The same reads its card makes (`useApproval`, `useCardApprovals`).
-  const older = cards.filter((c) => !listed.has(c.approvalId));
+  const older = useMemo(() => cards.filter((c) => !listed.has(c.approvalId)), [cards, listed]);
   const firsts = useQueries({
     queries: older.map((c) => ({
       queryKey: keys.approval(orgId, c.approvalId),
       queryFn: () => api.approvals.get(orgId, c.approvalId),
-      enabled: !approvals.isPending,
+      enabled: calm && !approvals.isPending,
+      staleTime: approvalStaleTime,
     })),
     combine: readsOf<Approval>,
   });
@@ -159,11 +189,17 @@ export function useHiddenApprovals(
       return {
         queryKey: cardApprovalsKey(orgId, c.messageId),
         queryFn: () => api.approvals.list(orgId, { messageId: c.messageId }),
-        enabled: !approvals.isPending && first !== undefined && approvalSettled(first),
+        enabled: calm && !approvals.isPending && first !== undefined && approvalSettled(first),
+        staleTime: cardApprovalsStaleTime,
       };
     }),
     combine: readsOf<Approval[]>,
   });
+  const prevRef = useRef<ReadonlyMap<string, HiddenApproval>>(EMPTY_HIDDEN_APPROVALS);
+  if (!calm || cards.length === 0) {
+    prevRef.current = EMPTY_HIDDEN_APPROVALS;
+    return EMPTY_HIDDEN_APPROVALS;
+  }
   const olderAt = new Map(older.map((c, i) => [c.messageId, i]));
   const found = cards.flatMap(({ messageId, approvalId }) => {
     const at = olderAt.get(messageId);
@@ -175,9 +211,24 @@ export function useHiddenApprovals(
     if (!approvalCardSettled(items)) return [];
     return [{ messageId, approvalId, reading: rest?.isPending ?? false }];
   });
-  const key = JSON.stringify(found);
-  // biome-ignore lint/correctness/useExhaustiveDependencies: `key` is what `found` holds
-  return useMemo(() => new Map(found.map(({ messageId, ...hidden }) => [messageId, hidden])), [key]);
+  const prev = prevRef.current;
+  let same = prev.size === found.length;
+  if (same) {
+    for (const entry of found) {
+      const existing = prev.get(entry.messageId);
+      if (!existing || existing.approvalId !== entry.approvalId || existing.reading !== entry.reading) {
+        same = false;
+        break;
+      }
+    }
+  }
+  if (!same) {
+    prevRef.current =
+      found.length === 0
+        ? EMPTY_HIDDEN_APPROVALS
+        : new Map(found.map(({ messageId, approvalId, reading }) => [messageId, { approvalId, reading }]));
+  }
+  return prevRef.current;
 }
 
 /** Puts a fresh approval in the caches (decision responses, WebSocket events). */
@@ -364,7 +415,44 @@ export function useUndoGoogleDoc(orgId: string, approvalId: string) {
 const googleDocRequestsKey = (orgId: string, documentId: string, channelId: string) =>
   ["org", orgId, "approvals", "google-doc-requests", documentId, channelId] as const;
 
-/** "Alterações" of a Google Doc beside a conversation, asked again while it shows: people write in it meanwhile. */
+/** Compact signature of a Google Doc requests payload for change detection without JSON.stringify. */
+export function googleDocRequestsSignature(
+  data: { unread: boolean; requests: readonly { id: string; actions: readonly { state: string }[] }[] } | undefined,
+): string {
+  if (!data) return "";
+  let sig = data.unread ? "1" : "0";
+  for (const r of data.requests) {
+    sig += `|${r.id}:`;
+    for (let i = 0; i < r.actions.length; i++) {
+      if (i > 0) sig += ",";
+      sig += r.actions[i]?.state ?? "";
+    }
+  }
+  return sig;
+}
+
+/** Whether any Google Doc request still has an active/pending action that needs polling. */
+export function googleDocRequestsHasPending(
+  data: { requests: readonly { actions: readonly { state: string }[] }[] } | undefined,
+): boolean {
+  if (!data || data.requests.length === 0) return false;
+  return data.requests.some((r) => r.actions.some((a) => a.state === "waiting"));
+}
+
+/**
+ * Adaptive polling interval for Google Doc requests: stops when no request is pending or when hidden,
+ * and backs off (15 s -> 30 s -> 60 s) while pending state stays unchanged.
+ */
+export function googleDocRequestsPollMs(
+  data: { requests: readonly { actions: readonly { state: string }[] }[] } | undefined,
+  stillMs: number,
+  hidden: boolean,
+): number | false {
+  if (hidden || !googleDocRequestsHasPending(data)) return false;
+  return stillMs < 60_000 ? 15_000 : stillMs < 5 * 60_000 ? 30_000 : 60_000;
+}
+
+/** "Alterações" of a Google Doc beside a conversation: polls adaptively while waiting and stops once settled. */
 export function useGoogleDocRequests(
   orgId: string,
   documentId: string,
@@ -373,6 +461,7 @@ export function useGoogleDocRequests(
   enabled = true,
 ) {
   const api = useApi();
+  const moved = useRef({ sig: "", at: 0 });
   return useQuery({
     enabled,
     queryKey: googleDocRequestsKey(orgId, documentId, channelId),
@@ -381,7 +470,15 @@ export function useGoogleDocRequests(
       if (!read) throw new Error("google-doc requests unavailable");
       return read(orgId, documentId, channelId, kind);
     },
-    refetchInterval: 15_000,
+    refetchInterval: (query) => {
+      const data = query.state.data;
+      const sig = googleDocRequestsSignature(data);
+      const now = Date.now();
+      if (moved.current.sig !== sig) moved.current = { sig, at: now };
+      const page = (globalThis as { document?: { visibilityState?: string } }).document;
+      const hidden = page?.visibilityState === "hidden";
+      return googleDocRequestsPollMs(data, now - moved.current.at, hidden);
+    },
     refetchOnWindowFocus: "always",
     retry: 1,
   });
@@ -411,6 +508,36 @@ export function useWithdrawGoogleDocActions(
     },
     // Someone changed it, or it was put back from another window: what the list says is old.
     onError: () => qc.invalidateQueries({ queryKey: googleDocRequestsKey(orgId, documentId, channelId) }),
+  });
+}
+
+/**
+ * Targeted invalidation after deciding or canceling approval(s): refreshes the org approvals list,
+ * the affected card query(ies), and any open Google Doc views/requests without invalidating unrelated settled approvals.
+ */
+export function invalidateApprovalMutation(
+  qc: QueryClient,
+  orgId: string,
+  approvals: readonly Pick<Approval, "id" | "messageId">[],
+) {
+  const approvalIds = new Set<string>();
+  const messageIds = new Set<string>();
+  for (const a of approvals) {
+    approvalIds.add(a.id);
+    if (a.messageId) messageIds.add(a.messageId);
+  }
+  notifyManager.batch(() => {
+    void qc.invalidateQueries({ queryKey: keys.approvals(orgId), exact: true });
+    for (const messageId of messageIds) {
+      void qc.invalidateQueries({ queryKey: cardApprovalsKey(orgId, messageId), exact: true });
+    }
+    void qc.invalidateQueries({
+      queryKey: keys.approvals(orgId),
+      predicate: ({ queryKey }) =>
+        queryKey[3] === "google-docs" ||
+        queryKey[3] === "google-doc-requests" ||
+        (typeof queryKey[3] === "string" && approvalIds.has(queryKey[3]) && queryKey[4] === "google-doc"),
+    });
   });
 }
 
@@ -446,14 +573,16 @@ export function useDecideApproval(orgId: string) {
     onSuccess: (approval, { decision, always }) => {
       playSound(decision === "approve" ? "approved" : "error");
       approvalDrafts.discard(approval.id);
-      cacheApproval(qc, orgId, approval);
-      invalidate(qc, keys.approvals(orgId));
-      // Its run moves on: the chips of the threads it held say so (a hand-off's run posts nothing where they are).
-      invalidate(qc, keys.threads(orgId));
-      if (always) void qc.invalidateQueries({ queryKey: keys.approvalRules(orgId, approval.agentId) });
-      if (always) void qc.invalidateQueries({ queryKey: keys.orgApprovalRules(orgId) });
-      if (always) void qc.invalidateQueries({ queryKey: ["google-file-rule", orgId] });
-      if (always && approval.approveAlways?.routineId) void qc.invalidateQueries({ queryKey: keys.routines(orgId) });
+      notifyManager.batch(() => {
+        cacheApproval(qc, orgId, approval);
+        invalidateApprovalMutation(qc, orgId, [approval]);
+        // Its run moves on: the chips of the threads it held say so (a hand-off's run posts nothing where they are).
+        invalidate(qc, keys.threads(orgId));
+        if (always) void qc.invalidateQueries({ queryKey: keys.approvalRules(orgId, approval.agentId) });
+        if (always) void qc.invalidateQueries({ queryKey: keys.orgApprovalRules(orgId) });
+        if (always) void qc.invalidateQueries({ queryKey: ["google-file-rule", orgId] });
+        if (always && approval.approveAlways?.routineId) void qc.invalidateQueries({ queryKey: keys.routines(orgId) });
+      });
     },
   });
 }
@@ -463,8 +592,10 @@ export function useCancelApproval(orgId: string) {
   return useApiMutation((api: ApiClient, qc: QueryClient) => ({
     mutationFn: (id: string) => api.approvals.cancel(orgId, id),
     onSuccess: (approval) => {
-      cacheApproval(qc, orgId, approval);
-      invalidate(qc, keys.approvals(orgId));
+      notifyManager.batch(() => {
+        cacheApproval(qc, orgId, approval);
+        invalidateApprovalMutation(qc, orgId, [approval]);
+      });
     },
   }));
 }
@@ -503,14 +634,24 @@ export function useDecideApprovals(orgId: string) {
       const out = await batch(rest);
       return { approvals: [...done, ...out.approvals], skipped: out.skipped };
     },
-    onError: () => void qc.invalidateQueries({ queryKey: keys.approvals(orgId) }),
+    onError: (_err, input) => {
+      notifyManager.batch(() => {
+        void qc.invalidateQueries({ queryKey: keys.approvals(orgId), exact: true });
+        for (const id of input.ids) {
+          void qc.invalidateQueries({ queryKey: keys.approval(orgId, id), exact: true });
+        }
+      });
+    },
     onSuccess: (result, { decision }) => {
       playSound(decision === "approve" ? "approved" : "error");
-      for (const approval of result.approvals) {
-        approvalDrafts.discard(approval.id);
-        cacheApproval(qc, orgId, approval);
-      }
-      invalidate(qc, keys.approvals(orgId), keys.threads(orgId));
+      notifyManager.batch(() => {
+        for (const approval of result.approvals) {
+          approvalDrafts.discard(approval.id);
+          cacheApproval(qc, orgId, approval);
+        }
+        invalidateApprovalMutation(qc, orgId, result.approvals);
+        invalidate(qc, keys.threads(orgId));
+      });
     },
   });
 }
@@ -958,7 +1099,9 @@ export function useDisconnect(orgId: string) {
       // GitHub through the app alone goes with its installations.
       invalidate(qc, keys.githubApp(orgId));
       // Agents lose the scopes of that connection.
-      void qc.invalidateQueries({ predicate: (q) => q.queryKey[0] === "org" && q.queryKey[4] === "scopes" });
+      void qc.invalidateQueries({
+        predicate: (q) => q.queryKey[0] === "org" && q.queryKey[1] === orgId && q.queryKey[4] === "scopes",
+      });
     },
   }));
 }
@@ -1411,8 +1554,9 @@ export const useNewAgentSetup = (orgId: string, enabled = true) =>
 /** "Usar em outros agentes": what the setup would do to each agent, nothing kept; asked again when either changes. */
 export const useSetupPreview = (orgId: string, setup: AgentSetup | null, agentIds: readonly string[]) => {
   const api = useApi();
+  const sig = useMemo(() => JSON.stringify([setup, agentIds]), [setup, agentIds]);
   return useQuery({
-    queryKey: keys.setupPreview(orgId, JSON.stringify([setup, agentIds])),
+    queryKey: keys.setupPreview(orgId, sig),
     queryFn: () => api.agents.applySetup(orgId, { setup: setup as AgentSetup, agentIds: [...agentIds], preview: true }),
     enabled: setup !== null && agentIds.length > 0,
     retry: false,
@@ -1514,23 +1658,66 @@ export const useComputer = (orgId: string, agentId: string, enabled = true) =>
     meta: { quiet: true },
   });
 
+/** Default concurrency limit when assigning a computer to a batch of agents. */
+export const ASSIGN_BATCH_CONCURRENCY = 4;
+
 async function refreshTargets(qc: QueryClient, orgId: string, agentIds: string[]) {
-  await Promise.all(
-    [
-      keys.machines(orgId),
-      keys.agents(orgId),
-      keys.aiStatus(orgId),
-      keys.aiAccounts(orgId),
-      keys.newAgentSetup(orgId),
-      ...agentIds.flatMap((agentId) => [
-        keys.computer(orgId, agentId),
-        keys.agentDetail(orgId, agentId),
-        keys.agentBrain(orgId, agentId),
-        keys.agentDesktop(orgId, agentId),
-        keys.agentBrowser(orgId, agentId),
-      ]),
-    ].map((queryKey) => qc.invalidateQueries({ queryKey })),
+  const queryKeys = [
+    keys.machines(orgId),
+    keys.agents(orgId),
+    keys.aiStatus(orgId),
+    keys.aiAccounts(orgId),
+    keys.newAgentSetup(orgId),
+    ...agentIds.flatMap((agentId) => [
+      keys.computer(orgId, agentId),
+      keys.agentDetail(orgId, agentId),
+      keys.agentBrain(orgId, agentId),
+      keys.agentDesktop(orgId, agentId),
+      keys.agentBrowser(orgId, agentId),
+    ]),
+  ];
+  let invalidations: Promise<void>[] = [];
+  notifyManager.batch(() => {
+    invalidations = queryKeys.map((queryKey) => qc.invalidateQueries({ queryKey }));
+  });
+  await Promise.all(invalidations);
+}
+
+/**
+ * Assigns a computer target to a batch of agents with bounded parallel concurrency and one batched
+ * cache invalidation burst at the end. Returns the ids of any agents whose assignment failed.
+ */
+export async function assignComputerBatch(
+  api: Pick<ApiClient, "sandbox">,
+  qc: QueryClient,
+  orgId: string,
+  { machine, agents }: ComputerBatch,
+  options: { concurrency?: number; onProgress?: (completed: number) => void } = {},
+): Promise<string[]> {
+  const failed: string[] = [];
+  let done = 0;
+  let next = 0;
+  const limit = Math.max(1, Math.min(options.concurrency ?? ASSIGN_BATCH_CONCURRENCY, agents.length));
+  const worker = async () => {
+    while (next < agents.length) {
+      const agent = agents[next++];
+      if (!agent) break;
+      try {
+        await api.sandbox.setTarget(orgId, agent.id, machine.id);
+      } catch {
+        failed.push(agent.id);
+      }
+      done += 1;
+      options.onProgress?.(done);
+    }
+  };
+  await Promise.all(Array.from({ length: limit }, worker));
+  await refreshTargets(
+    qc,
+    orgId,
+    agents.map((agent) => agent.id),
   );
+  return failed;
 }
 
 export function useAssignComputerBatch(orgId: string, batches: ComputerBatch[]) {
@@ -1540,23 +1727,9 @@ export function useAssignComputerBatch(orgId: string, batches: ComputerBatch[]) 
   const mutation = useMutation({
     meta: { silent: true },
     retry: false,
-    mutationFn: async ({ machine, agents }: ComputerBatch) => {
+    mutationFn: async (batch: ComputerBatch) => {
       setCompleted(0);
-      const failed: string[] = [];
-      for (const agent of agents) {
-        try {
-          await api.sandbox.setTarget(orgId, agent.id, machine.id);
-        } catch {
-          failed.push(agent.id);
-        }
-        setCompleted((count) => count + 1);
-      }
-      await refreshTargets(
-        qc,
-        orgId,
-        agents.map((agent) => agent.id),
-      );
-      return failed;
+      return assignComputerBatch(api, qc, orgId, batch, { onProgress: setCompleted });
     },
   });
   const last = batches.find((batch) => batch.machine.id === mutation.variables?.machine.id);
@@ -1586,11 +1759,13 @@ export function useSetComputerTargets(orgId: string) {
       api.sandbox.setTargets(orgId, machineId, agentIds),
     meta: { silent: true },
     onSuccess: ({ target, updated }) => {
-      for (const agentId of updated) {
-        qc.setQueryData<AgentComputer>(keys.computer(orgId, agentId), (old) => (old ? { ...old, target } : old));
-        invalidate(qc, keys.computer(orgId, agentId));
-      }
-      invalidate(qc, keys.machines(orgId));
+      notifyManager.batch(() => {
+        for (const agentId of updated) {
+          qc.setQueryData<AgentComputer>(keys.computer(orgId, agentId), (old) => (old ? { ...old, target } : old));
+          invalidate(qc, keys.computer(orgId, agentId));
+        }
+        invalidate(qc, keys.machines(orgId));
+      });
     },
   }));
 }
@@ -1921,27 +2096,53 @@ export const useWikiGraph = (orgId: string, enabled: boolean) =>
 export const useWikiReads = (orgId: string, enabled = true) =>
   useApiQuery(keys.wikiReads(orgId), (api) => api.wiki.reads(orgId), { enabled, staleTime: 60_000 });
 
+export type WikiAction =
+  | { type: "create"; input: WikiPageInput }
+  | { type: "update"; slug: string; input: WikiUpdateInput }
+  | { type: "rename"; slug: string; title: string }
+  | { type: "move"; slug: string; folder: string }
+  | { type: "lock"; slug: string; locked: boolean }
+  | { type: "pin"; slug: string; pinned: boolean }
+  | { type: "context"; slug: string; on: boolean }
+  | { type: "audience"; slug: string; access: WikiAccess }
+  | { type: "who"; slug: string; audience: WikiAccess["audience"] }
+  | {
+      type: "append";
+      slug: string;
+      text: string;
+      source: { kind: "message"; channelId: string; messageId: string };
+    };
+
+/**
+ * Targeted cache update after a single wiki page action: writes the saved page in place and invalidates
+ * only the wiki tree (plus this page's history and the graph when content/structure changed) instead of
+ * invalidating every cached page and history across the org.
+ */
+export function invalidateWikiAction(qc: QueryClient, orgId: string, action: WikiAction, page: WikiPage) {
+  const structural =
+    action.type === "create" ||
+    action.type === "update" ||
+    action.type === "rename" ||
+    action.type === "move" ||
+    action.type === "append";
+  notifyManager.batch(() => {
+    qc.setQueryData(keys.wikiPage(orgId, page.slug), page);
+    if ("slug" in action && action.slug !== page.slug) {
+      qc.removeQueries({ queryKey: keys.wikiPage(orgId, action.slug), exact: true });
+      qc.removeQueries({ queryKey: keys.wikiHistory(orgId, action.slug), exact: true });
+    }
+    void qc.invalidateQueries({ queryKey: keys.wikiTree(orgId), exact: true });
+    if (structural) {
+      void qc.invalidateQueries({ queryKey: keys.wikiHistory(orgId, page.slug), exact: true });
+      void qc.invalidateQueries({ queryKey: keys.wikiGraph(orgId), exact: true });
+    }
+  });
+}
+
 export function useWikiAction(orgId: string) {
   return useApiMutation((api: ApiClient, qc: QueryClient) => ({
     meta: { silent: true },
-    mutationFn: (
-      action:
-        | { type: "create"; input: WikiPageInput }
-        | { type: "update"; slug: string; input: WikiUpdateInput }
-        | { type: "rename"; slug: string; title: string }
-        | { type: "move"; slug: string; folder: string }
-        | { type: "lock"; slug: string; locked: boolean }
-        | { type: "pin"; slug: string; pinned: boolean }
-        | { type: "context"; slug: string; on: boolean }
-        | { type: "audience"; slug: string; access: WikiAccess }
-        | { type: "who"; slug: string; audience: WikiAccess["audience"] }
-        | {
-            type: "append";
-            slug: string;
-            text: string;
-            source: { kind: "message"; channelId: string; messageId: string };
-          },
-    ): Promise<WikiPage> => {
+    mutationFn: (action: WikiAction): Promise<WikiPage> => {
       switch (action.type) {
         case "create":
           return api.wiki.create(orgId, action.input);
@@ -1965,10 +2166,7 @@ export function useWikiAction(orgId: string) {
           return api.wiki.append(orgId, action.slug, { text: action.text, source: action.source });
       }
     },
-    onSuccess: (page) => {
-      qc.setQueryData(keys.wikiPage(orgId, page.slug), page);
-      invalidate(qc, keys.wiki(orgId));
-    },
+    onSuccess: (page, action) => invalidateWikiAction(qc, orgId, action, page),
   }));
 }
 

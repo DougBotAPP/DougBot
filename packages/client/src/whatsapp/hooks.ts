@@ -1,6 +1,7 @@
 import {
   type InfiniteData,
   mutationOptions,
+  notifyManager,
   type QueryClient,
   useInfiniteQuery,
   useMutation,
@@ -13,7 +14,7 @@ import type { ApiClient } from "../api/client";
 import { useApi } from "../api/context";
 import type { UploadOptions } from "../api/http";
 import { keys } from "../api/keys";
-import { invalidateWhatsAppChat } from "./events";
+import { invalidateWhatsAppChat, isWhatsAppChatsListKey } from "./events";
 import {
   applyLocalChatPreviews,
   clearServerWhatsAppEntry,
@@ -63,9 +64,123 @@ function whatsappMethod<K extends keyof WhatsAppApi>(api: ApiClient, name: K): N
   return fn as NonNullable<WhatsAppApi[K]>;
 }
 
+/** Full org-wide WhatsApp refresh, reserved for instance-level connect/reconnect/remove lifecycle changes. */
 function useWhatsAppRefresh(orgId: string) {
   const qc = useQueryClient();
   return useCallback(() => qc.invalidateQueries({ queryKey: keys.whatsapp(orgId) }), [qc, orgId]);
+}
+
+/** Narrow invalidation for account-level settings changes (never touches messages, media, quick replies, or other numbers). */
+export function invalidateWhatsAppAccountSettings(
+  qc: QueryClient,
+  orgId: string,
+  accountId: string,
+  options: { kanbanBoardChanged?: boolean } = {},
+) {
+  notifyManager.batch(() => {
+    void qc.invalidateQueries({ queryKey: keys.whatsappOverview(orgId), exact: true });
+    void qc.invalidateQueries({ queryKey: keys.whatsappBrain(orgId, accountId), exact: true });
+    void qc.invalidateQueries({
+      predicate: (query) => isWhatsAppChatsListKey(query.queryKey, orgId, accountId),
+    });
+    if (options.kanbanBoardChanged) {
+      void qc.invalidateQueries({
+        queryKey: ["org", orgId, "whatsapp", accountId, "chats"],
+        predicate: (query) => query.queryKey.length === 7 && query.queryKey[6] === "details",
+      });
+    }
+  });
+}
+
+/** Narrow invalidation for quick-reply CRUD (only touches quick-reply caches). */
+export function invalidateWhatsAppQuickReplies(qc: QueryClient, orgId: string) {
+  void qc.invalidateQueries({ queryKey: ["org", orgId, "whatsapp", "quick-replies"] });
+}
+
+/** Narrow invalidation for sharing/unsharing a number across workspaces. */
+export function invalidateWhatsAppShares(qc: QueryClient, orgId: string, accountId: string, targetOrgId: string) {
+  notifyManager.batch(() => {
+    void qc.invalidateQueries({ queryKey: keys.whatsappShares(orgId, accountId), exact: true });
+    void qc.invalidateQueries({ queryKey: keys.whatsappOverview(orgId), exact: true });
+    void qc.invalidateQueries({ queryKey: keys.whatsappOverview(targetOrgId), exact: true });
+  });
+}
+
+/** Narrow invalidation for forwarding a message into one or more destination chats. */
+export function invalidateWhatsAppForward(
+  qc: QueryClient,
+  orgId: string,
+  accountId: string,
+  chatIds: readonly string[],
+) {
+  notifyManager.batch(() => {
+    void qc.invalidateQueries({ queryKey: keys.whatsappFunnel(orgId, accountId) });
+    void qc.invalidateQueries({ queryKey: keys.whatsappOverview(orgId), exact: true });
+    void qc.invalidateQueries({
+      predicate: (query) => isWhatsAppChatsListKey(query.queryKey, orgId, accountId),
+    });
+    for (const chatId of chatIds) {
+      void qc.invalidateQueries({ queryKey: keys.whatsappMessages(orgId, accountId, chatId), exact: true });
+    }
+  });
+}
+
+/** Finds which cached chat holds `messageId` on `accountId`, and whether that message carried media. */
+function findWhatsAppMessageChat(
+  qc: QueryClient,
+  orgId: string,
+  accountId: string,
+  messageId: string,
+): { chatId: string; hasMedia: boolean } | null {
+  const entries = qc.getQueriesData<InfiniteData<WhatsAppMessagePage>>({
+    queryKey: ["org", orgId, "whatsapp", accountId, "chats"],
+    predicate: (query) => query.queryKey.length === 6 && typeof query.queryKey[5] === "string",
+  });
+  for (const [queryKey, data] of entries) {
+    if (!data?.pages) continue;
+    for (const page of data.pages) {
+      const found = page.messages.find((m) => m.id === messageId);
+      if (found) {
+        return {
+          chatId: found.chatId || (queryKey[5] as string),
+          hasMedia: Boolean(found.media || found.file),
+        };
+      }
+    }
+  }
+  return null;
+}
+
+/**
+ * Narrow invalidation for message-id-only mutations (react, transcribe, delete): resolves the owning chat from the
+ * cache so only that chat's messages (or chat scope for delete) invalidate, falling back to that number's chats only.
+ */
+export function invalidateWhatsAppMessageAction(
+  qc: QueryClient,
+  orgId: string,
+  accountId: string,
+  messageId: string,
+  kind: "react" | "transcribe" | "delete",
+) {
+  const located = findWhatsAppMessageChat(qc, orgId, accountId, messageId);
+  if (located) {
+    if (kind === "delete") {
+      notifyManager.batch(() => {
+        invalidateWhatsAppChat(qc, orgId, accountId, located.chatId, located.hasMedia ? "media" : "message");
+      });
+      return;
+    }
+    void qc.invalidateQueries({ queryKey: keys.whatsappMessages(orgId, accountId, located.chatId), exact: true });
+    return;
+  }
+  void qc.invalidateQueries({
+    queryKey: ["org", orgId, "whatsapp", accountId, "chats"],
+    predicate: (query) =>
+      query.queryKey.length === 5 ||
+      (query.queryKey.length === 6 &&
+        (typeof query.queryKey[5] === "string" ||
+          (typeof query.queryKey[5] === "object" && query.queryKey[5] !== null))),
+  });
 }
 
 /** The numbers this person may use (every number for someone who manages connectors), and whether the server has a gateway. */
@@ -186,12 +301,13 @@ export function useReconnectWhatsApp(orgId: string) {
 
 export function useUpdateWhatsApp(orgId: string) {
   const api = useApi();
-  const refresh = useWhatsAppRefresh(orgId);
+  const qc = useQueryClient();
   return useMutation({
     mutationFn: ({ accountId, ...patch }: WhatsAppAccountPatch & { accountId: string }) =>
       whatsappOf(api).update(orgId, accountId, patch),
     meta: { silent: true },
-    onSuccess: () => void refresh(),
+    onSuccess: (_account, { accountId, kanbanBoardId }) =>
+      invalidateWhatsAppAccountSettings(qc, orgId, accountId, { kanbanBoardChanged: kanbanBoardId !== undefined }),
   });
 }
 
@@ -259,7 +375,9 @@ export function sendWhatsAppMutation(
       // Starting a conversation by phone (`NewChatDialog` / `WhatsAppNewChatScreen`): unchanged non-optimistic path.
       const { quote: _quote, ...wire } = input;
       const res = await whatsappOf(api).send(orgId, accountId, wire);
-      void qc.invalidateQueries({ queryKey: keys.whatsapp(orgId) });
+      notifyManager.batch(() => {
+        invalidateWhatsAppChat(qc, orgId, accountId, res.chatId, "message");
+      });
       return res;
     },
   });
@@ -315,11 +433,15 @@ export function useReadWhatsAppChat(orgId: string, accountId: string) {
 /** Sends a file or a recording into a conversation. */
 export function useSendWhatsAppFile(orgId: string, accountId: string) {
   const api = useApi();
-  const refresh = useWhatsAppRefresh(orgId);
+  const qc = useQueryClient();
   return useMutation({
     mutationFn: (input: WhatsAppFileInput) => whatsappOf(api).sendFile(orgId, accountId, input),
     meta: { silent: true },
-    onSuccess: () => void refresh(),
+    onSuccess: (sent, input) => {
+      notifyManager.batch(() => {
+        invalidateWhatsAppChat(qc, orgId, accountId, sent.chatId || input.chatId, "media");
+      });
+    },
   });
 }
 
@@ -329,49 +451,52 @@ export function useSendWhatsAppFile(orgId: string, accountId: string) {
  */
 export function useWhatsAppUpload(orgId: string, accountId: string) {
   const api = useApi();
-  const refresh = useWhatsAppRefresh(orgId);
+  const qc = useQueryClient();
   return useCallback(
     async (input: WhatsAppFileInput, upload?: UploadOptions) => {
       const sent = await whatsappOf(api).sendFile(orgId, accountId, input, upload);
-      void refresh();
+      notifyManager.batch(() => {
+        invalidateWhatsAppChat(qc, orgId, accountId, sent.chatId || input.chatId, "media");
+      });
       return sent;
     },
-    [api, orgId, accountId, refresh],
+    [api, qc, orgId, accountId],
   );
 }
 
 /** Reacts to a message as the number; an empty emoji takes it back. */
 export function useReactWhatsApp(orgId: string, accountId: string) {
   const api = useApi();
-  const refresh = useWhatsAppRefresh(orgId);
+  const qc = useQueryClient();
   return useMutation({
     mutationFn: (input: { messageId: string; emoji: string }) =>
       whatsappOf(api).react(orgId, accountId, input.messageId, input.emoji),
     meta: { silent: true },
-    onSuccess: () => void refresh(),
+    onSuccess: (_res, input) => invalidateWhatsAppMessageAction(qc, orgId, accountId, input.messageId, "react"),
   });
 }
 
 /** Deletes one of the number's own messages for everyone. */
 export function useDeleteWhatsAppMessage(orgId: string, accountId: string) {
   const api = useApi();
-  const refresh = useWhatsAppRefresh(orgId);
+  const qc = useQueryClient();
   return useMutation({
     mutationFn: (messageId: string) => whatsappOf(api).deleteMessage(orgId, accountId, messageId),
     meta: { silent: true },
-    onSuccess: () => void refresh(),
+    onSuccess: (_res, messageId) => invalidateWhatsAppMessageAction(qc, orgId, accountId, messageId, "delete"),
   });
 }
 
 /** Forwards a message to some of the number's conversations. */
 export function useForwardWhatsApp(orgId: string, accountId: string) {
   const api = useApi();
-  const refresh = useWhatsAppRefresh(orgId);
+  const qc = useQueryClient();
   return useMutation({
     mutationFn: (input: { messageId: string; chatIds: string[] }) =>
       whatsappOf(api).forward(orgId, accountId, input.messageId, input.chatIds),
     meta: { silent: true },
-    onSuccess: () => void refresh(),
+    onSuccess: (res, input) =>
+      invalidateWhatsAppForward(qc, orgId, accountId, res.chatIds.length ? res.chatIds : input.chatIds),
   });
 }
 
@@ -385,11 +510,16 @@ export function useWhatsAppStickers(orgId: string, accountId: string, enabled: b
 /** Sends a sticker the number already has. */
 export function useSendWhatsAppSticker(orgId: string, accountId: string) {
   const api = useApi();
-  const refresh = useWhatsAppRefresh(orgId);
+  const qc = useQueryClient();
   return useMutation({
     mutationFn: (input: { chatId: string; messageId: string }) => whatsappOf(api).sendSticker(orgId, accountId, input),
     meta: { silent: true },
-    onSuccess: () => void refresh(),
+    onSuccess: (res, input) => {
+      notifyManager.batch(() => {
+        invalidateWhatsAppChat(qc, orgId, accountId, res.chatId || input.chatId, "message");
+        void qc.invalidateQueries({ queryKey: keys.whatsappStickers(orgId, accountId), exact: true });
+      });
+    },
   });
 }
 
@@ -405,23 +535,31 @@ export function useWhatsAppOlderHistory(orgId: string, accountId: string) {
 /** The number's agent on or off in one conversation (with an optional timed pause). */
 export function useWhatsAppChatAgent(orgId: string, accountId: string) {
   const api = useApi();
-  const refresh = useWhatsAppRefresh(orgId);
+  const qc = useQueryClient();
   return useMutation({
     mutationFn: (input: { chatId: string; on: boolean; pauseMinutes?: number | null }) =>
       whatsappOf(api).chatAgent(orgId, accountId, input.chatId, input.on, input.pauseMinutes),
     meta: { silent: true },
-    onSuccess: () => void refresh(),
+    onSuccess: (_res, input) => {
+      notifyManager.batch(() => {
+        invalidateWhatsAppChat(qc, orgId, accountId, input.chatId, "meta");
+      });
+    },
   });
 }
 
 /** Who a contact is: a member of the workspace, a portal client, or neither. */
 export function useWhatsAppChatContact(orgId: string, accountId: string) {
   const api = useApi();
-  const refresh = useWhatsAppRefresh(orgId);
+  const qc = useQueryClient();
   return useMutation({
     mutationFn: (input: { chatId: string; member: string | null; client: string | null }) =>
       whatsappOf(api).chatContact(orgId, accountId, input.chatId, { member: input.member, client: input.client }),
-    onSuccess: () => void refresh(),
+    onSuccess: (_res, input) => {
+      notifyManager.batch(() => {
+        invalidateWhatsAppChat(qc, orgId, accountId, input.chatId, "meta");
+      });
+    },
   });
 }
 
@@ -541,12 +679,17 @@ export function useWhatsAppBrain(orgId: string, accountId: string, enabled = tru
 /** Gives the number an AI of its own (`input`), or back its agent's (`null`). */
 export function useSetWhatsAppBrain(orgId: string, accountId: string) {
   const api = useApi();
-  const refresh = useWhatsAppRefresh(orgId);
+  const qc = useQueryClient();
   return useMutation({
     mutationFn: (input: WhatsAppBrainInput | null) =>
       input ? whatsappOf(api).setBrain(orgId, accountId, input) : whatsappOf(api).clearBrain(orgId, accountId),
     meta: { silent: true },
-    onSuccess: () => void refresh(),
+    onSuccess: (brain) => {
+      notifyManager.batch(() => {
+        qc.setQueryData(keys.whatsappBrain(orgId, accountId), brain);
+        void qc.invalidateQueries({ queryKey: keys.whatsappOverview(orgId), exact: true });
+      });
+    },
   });
 }
 
@@ -602,7 +745,6 @@ export function useWhatsAppChatDetails(
 export function useUpdateWhatsAppChatMeta(orgId: string, accountId: string) {
   const api = useApi();
   const qc = useQueryClient();
-  const refresh = useWhatsAppRefresh(orgId);
   return useMutation({
     mutationFn: ({
       chatId,
@@ -634,7 +776,11 @@ export function useUpdateWhatsAppChatMeta(orgId: string, accountId: string) {
     onError: (_error, _input, context) => {
       if (context?.before) qc.setQueryData(context.key, context.before);
     },
-    onSettled: () => void refresh(),
+    onSettled: (_data, _error, { chatId }) => {
+      notifyManager.batch(() => {
+        invalidateWhatsAppChat(qc, orgId, accountId, chatId, "meta");
+      });
+    },
   });
 }
 
@@ -658,7 +804,6 @@ export function useWhatsAppChatMedia(
 export function useCreateKanbanCardFromWhatsApp(orgId: string, accountId: string) {
   const api = useApi();
   const qc = useQueryClient();
-  const refresh = useWhatsAppRefresh(orgId);
   return useMutation({
     mutationFn: ({
       chatId,
@@ -671,9 +816,11 @@ export function useCreateKanbanCardFromWhatsApp(orgId: string, accountId: string
       description?: string;
     }) => whatsappMethod(api, "createKanbanCard")(orgId, accountId, chatId, input),
     meta: { silent: true },
-    onSuccess: () => {
-      void refresh();
-      void qc.invalidateQueries({ queryKey: ["org", orgId, "kanban"] });
+    onSuccess: (_res, { chatId }) => {
+      notifyManager.batch(() => {
+        invalidateWhatsAppChat(qc, orgId, accountId, chatId, "meta");
+        void qc.invalidateQueries({ queryKey: ["org", orgId, "kanban"] });
+      });
     },
   });
 }
@@ -681,7 +828,7 @@ export function useCreateKanbanCardFromWhatsApp(orgId: string, accountId: string
 /** Suggests a reply or follow-up message for a person to send (nothing is sent). */
 export function useSuggestWhatsAppReply(orgId: string, accountId: string) {
   const api = useApi();
-  const refresh = useWhatsAppRefresh(orgId);
+  const qc = useQueryClient();
   return useMutation({
     mutationFn: ({
       chatId,
@@ -694,8 +841,12 @@ export function useSuggestWhatsAppReply(orgId: string, accountId: string) {
       agentId?: string;
     }) => whatsappMethod(api, "suggestReply")(orgId, accountId, chatId, input),
     meta: { silent: true },
-    onSuccess: (res) => {
-      if (res.suggestion) void refresh();
+    onSuccess: (res, { chatId }) => {
+      if (res.suggestion) {
+        notifyManager.batch(() => {
+          invalidateWhatsAppChat(qc, orgId, accountId, chatId, "meta");
+        });
+      }
     },
   });
 }
@@ -703,7 +854,7 @@ export function useSuggestWhatsAppReply(orgId: string, accountId: string) {
 /** Sends the conversation's pending reply suggestion as the logged-in user and clears it. */
 export function useSendWhatsAppSuggestion(orgId: string, accountId: string) {
   const api = useApi();
-  const refresh = useWhatsAppRefresh(orgId);
+  const qc = useQueryClient();
   return useMutation({
     mutationFn: ({
       chatId,
@@ -717,36 +868,48 @@ export function useSendWhatsAppSuggestion(orgId: string, accountId: string) {
       keepFailed?: boolean;
     }) => whatsappMethod(api, "sendSuggestion")(orgId, accountId, chatId, input),
     meta: { silent: true },
-    onSuccess: () => void refresh(),
+    onSuccess: (res, { chatId }) => {
+      notifyManager.batch(() => {
+        invalidateWhatsAppChat(qc, orgId, accountId, res.chatId || chatId, "meta");
+      });
+    },
   });
 }
 
 /** Discards the conversation's pending reply suggestion without sending anything. */
 export function useDismissWhatsAppSuggestion(orgId: string, accountId: string) {
   const api = useApi();
-  const refresh = useWhatsAppRefresh(orgId);
+  const qc = useQueryClient();
   return useMutation({
     mutationFn: (chatId: string) => whatsappMethod(api, "dismissSuggestion")(orgId, accountId, chatId),
     meta: { silent: true },
-    onSuccess: () => void refresh(),
+    onSuccess: (_res, chatId) => {
+      notifyManager.batch(() => {
+        invalidateWhatsAppChat(qc, orgId, accountId, chatId, "meta");
+      });
+    },
   });
 }
 
 /** Generates and saves a contact's dossier from the conversation. */
 export function useGenerateWhatsAppDossier(orgId: string, accountId: string) {
   const api = useApi();
-  const refresh = useWhatsAppRefresh(orgId);
+  const qc = useQueryClient();
   return useMutation({
     mutationFn: (chatId: string) => whatsappMethod(api, "generateDossier")(orgId, accountId, chatId),
     meta: { silent: true },
-    onSuccess: () => void refresh(),
+    onSuccess: (_res, chatId) => {
+      notifyManager.batch(() => {
+        invalidateWhatsAppChat(qc, orgId, accountId, chatId, "meta");
+      });
+    },
   });
 }
 
 /** Sends a Pix charge ("copia e cola") into a conversation. */
 export function useSendWhatsAppPix(orgId: string, accountId: string) {
   const api = useApi();
-  const refresh = useWhatsAppRefresh(orgId);
+  const qc = useQueryClient();
   return useMutation({
     mutationFn: ({
       chatId,
@@ -760,14 +923,18 @@ export function useSendWhatsAppPix(orgId: string, accountId: string) {
       city?: string;
     }) => whatsappMethod(api, "sendPix")(orgId, accountId, chatId, input),
     meta: { silent: true },
-    onSuccess: () => void refresh(),
+    onSuccess: (res, { chatId }) => {
+      notifyManager.batch(() => {
+        invalidateWhatsAppChat(qc, orgId, accountId, res.chatId || chatId, "message");
+      });
+    },
   });
 }
 
 /** Sends an existing Drive file into a conversation. */
 export function useSendWhatsAppDriveFile(orgId: string, accountId: string) {
   const api = useApi();
-  const refresh = useWhatsAppRefresh(orgId);
+  const qc = useQueryClient();
   return useMutation({
     mutationFn: ({
       chatId,
@@ -780,14 +947,18 @@ export function useSendWhatsAppDriveFile(orgId: string, accountId: string) {
       mentions?: string[];
     }) => whatsappMethod(api, "sendDriveFile")(orgId, accountId, chatId, input),
     meta: { silent: true },
-    onSuccess: () => void refresh(),
+    onSuccess: (res, { chatId }) => {
+      notifyManager.batch(() => {
+        invalidateWhatsAppChat(qc, orgId, accountId, res.chatId || chatId, "media");
+      });
+    },
   });
 }
 
 /** Re-sends an attachment from another WhatsApp message on this number into the conversation. */
 export function useSendWhatsAppMessageFile(orgId: string, accountId: string) {
   const api = useApi();
-  const refresh = useWhatsAppRefresh(orgId);
+  const qc = useQueryClient();
   return useMutation({
     mutationFn: ({
       chatId,
@@ -800,31 +971,43 @@ export function useSendWhatsAppMessageFile(orgId: string, accountId: string) {
       mentions?: string[];
     }) => whatsappMethod(api, "sendMessageFile")(orgId, accountId, chatId, input),
     meta: { silent: true },
-    onSuccess: () => void refresh(),
+    onSuccess: (res, { chatId }) => {
+      notifyManager.batch(() => {
+        invalidateWhatsAppChat(qc, orgId, accountId, res.chatId || chatId, "media");
+      });
+    },
   });
 }
 
 /** Hands a WhatsApp conversation to a workspace colleague (sends nothing to WhatsApp). */
 export function useHandoffWhatsAppChat(orgId: string, accountId: string) {
   const api = useApi();
-  const refresh = useWhatsAppRefresh(orgId);
+  const qc = useQueryClient();
   return useMutation({
     mutationFn: ({ chatId, ...input }: { chatId: string; toUserId: string; note?: string }) =>
       whatsappMethod(api, "handoff")(orgId, accountId, chatId, input),
     meta: { silent: true },
-    onSuccess: () => void refresh(),
+    onSuccess: (res, { chatId }) => {
+      notifyManager.batch(() => {
+        invalidateWhatsAppChat(qc, orgId, accountId, res.chatId || chatId, "meta");
+      });
+    },
   });
 }
 
 /** Synthesizes text as a voice message and sends it into a conversation. */
 export function useSendWhatsAppVoiceText(orgId: string, accountId: string) {
   const api = useApi();
-  const refresh = useWhatsAppRefresh(orgId);
+  const qc = useQueryClient();
   return useMutation({
     mutationFn: ({ chatId, ...input }: { chatId: string; text: string; voice?: string | null }) =>
       whatsappMethod(api, "sendVoiceText")(orgId, accountId, chatId, input),
     meta: { silent: true },
-    onSuccess: () => void refresh(),
+    onSuccess: (res, { chatId }) => {
+      notifyManager.batch(() => {
+        invalidateWhatsAppChat(qc, orgId, accountId, res.chatId || chatId, "media");
+      });
+    },
   });
 }
 
@@ -832,13 +1015,14 @@ export function useSendWhatsAppVoiceText(orgId: string, accountId: string) {
 export function useRetryWhatsAppMessage(orgId: string, accountId: string) {
   const api = useApi();
   const qc = useQueryClient();
-  const refresh = useWhatsAppRefresh(orgId);
   return useMutation({
     mutationFn: (messageId: string) => whatsappMethod(api, "retryMessage")(orgId, accountId, messageId),
     meta: { silent: true },
     onSuccess: (res) => {
-      clearServerWhatsAppEntry(qc, orgId, accountId, res.chatId, res.id);
-      void refresh();
+      notifyManager.batch(() => {
+        clearServerWhatsAppEntry(qc, orgId, accountId, res.chatId, res.id);
+        invalidateWhatsAppChat(qc, orgId, accountId, res.chatId, "message");
+      });
     },
   });
 }
@@ -846,11 +1030,11 @@ export function useRetryWhatsAppMessage(orgId: string, accountId: string) {
 /** Transcribes a voice message and stores its text on the message. */
 export function useTranscribeWhatsAppMessage(orgId: string, accountId: string) {
   const api = useApi();
-  const refresh = useWhatsAppRefresh(orgId);
+  const qc = useQueryClient();
   return useMutation({
     mutationFn: (messageId: string) => whatsappMethod(api, "transcribeMessage")(orgId, accountId, messageId),
     meta: { silent: true },
-    onSuccess: () => void refresh(),
+    onSuccess: (_res, messageId) => invalidateWhatsAppMessageAction(qc, orgId, accountId, messageId, "transcribe"),
   });
 }
 
@@ -882,35 +1066,35 @@ export function useWhatsAppQuickReplies(orgId: string, accountId?: string | null
 /** Creates a quick reply for one number or the whole workspace. */
 export function useCreateWhatsAppQuickReply(orgId: string) {
   const api = useApi();
-  const refresh = useWhatsAppRefresh(orgId);
+  const qc = useQueryClient();
   return useMutation({
     mutationFn: (input: { accountId?: string | null; shortcut: string; title?: string; body: string }) =>
       whatsappMethod(api, "createQuickReply")(orgId, input),
     meta: { silent: true },
-    onSuccess: () => void refresh(),
+    onSuccess: () => invalidateWhatsAppQuickReplies(qc, orgId),
   });
 }
 
 /** Updates a quick reply. */
 export function useUpdateWhatsAppQuickReply(orgId: string) {
   const api = useApi();
-  const refresh = useWhatsAppRefresh(orgId);
+  const qc = useQueryClient();
   return useMutation({
     mutationFn: ({ replyId, ...patch }: { replyId: string; shortcut?: string; title?: string; body?: string }) =>
       whatsappMethod(api, "updateQuickReply")(orgId, replyId, patch),
     meta: { silent: true },
-    onSuccess: () => void refresh(),
+    onSuccess: () => invalidateWhatsAppQuickReplies(qc, orgId),
   });
 }
 
 /** Deletes a quick reply. */
 export function useDeleteWhatsAppQuickReply(orgId: string) {
   const api = useApi();
-  const refresh = useWhatsAppRefresh(orgId);
+  const qc = useQueryClient();
   return useMutation({
     mutationFn: (replyId: string) => whatsappMethod(api, "deleteQuickReply")(orgId, replyId),
     meta: { silent: true },
-    onSuccess: () => void refresh(),
+    onSuccess: () => invalidateWhatsAppQuickReplies(qc, orgId),
   });
 }
 
@@ -928,15 +1112,10 @@ export function useWhatsAppShares(orgId: string, accountId: string | null | unde
 export function useShareWhatsAppAccount(orgId: string, accountId: string) {
   const api = useApi();
   const qc = useQueryClient();
-  const refresh = useWhatsAppRefresh(orgId);
   return useMutation({
     mutationFn: (targetOrgId: string) => whatsappMethod(api, "shareAccount")(orgId, accountId, targetOrgId),
     meta: { silent: true },
-    onSuccess: (_, targetOrgId) => {
-      void qc.invalidateQueries({ queryKey: keys.whatsappShares(orgId, accountId) });
-      void qc.invalidateQueries({ queryKey: keys.whatsappOverview(targetOrgId) });
-      void refresh();
-    },
+    onSuccess: (_, targetOrgId) => invalidateWhatsAppShares(qc, orgId, accountId, targetOrgId),
   });
 }
 
@@ -944,27 +1123,26 @@ export function useShareWhatsAppAccount(orgId: string, accountId: string) {
 export function useUnshareWhatsAppAccount(orgId: string, accountId: string) {
   const api = useApi();
   const qc = useQueryClient();
-  const refresh = useWhatsAppRefresh(orgId);
   return useMutation({
     mutationFn: (targetOrgId: string) => whatsappMethod(api, "unshareAccount")(orgId, accountId, targetOrgId),
     meta: { silent: true },
-    onSuccess: (_, targetOrgId) => {
-      void qc.invalidateQueries({ queryKey: keys.whatsappShares(orgId, accountId) });
-      void qc.invalidateQueries({ queryKey: keys.whatsappOverview(targetOrgId) });
-      void refresh();
-    },
+    onSuccess: (_, targetOrgId) => invalidateWhatsAppShares(qc, orgId, accountId, targetOrgId),
   });
 }
 
 /** Binds a WhatsApp group on a shared number to a specific workspace. */
 export function useSetWhatsAppGroupWorkspace(orgId: string, accountId: string, chatId: string) {
   const api = useApi();
-  const refresh = useWhatsAppRefresh(orgId);
+  const qc = useQueryClient();
   return useMutation({
     mutationFn: (targetOrgId: string) =>
       whatsappMethod(api, "setGroupWorkspace")(orgId, accountId, chatId, targetOrgId),
     meta: { silent: true },
-    onSuccess: () => void refresh(),
+    onSuccess: () => {
+      notifyManager.batch(() => {
+        invalidateWhatsAppChat(qc, orgId, accountId, chatId, "group");
+      });
+    },
   });
 }
 
