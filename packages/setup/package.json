@@ -30,7 +30,7 @@
   "scripts": {
     "build": "bun build src/index.ts --target=node --external uqr --external nodemailer --outfile dist/index.js --banner '#!/usr/bin/env node'",
     "prepublishOnly": "bun run build",
-    "typecheck": "tsc -p tsconfig.json"
+    "typecheck": "tsc -p tsconfig.json --incremental --tsBuildInfoFile node_modules/.cache/tsc/tsconfig.tsbuildinfo"
   },
   "dependencies": {
     "nodemailer": "^10.1.7",
