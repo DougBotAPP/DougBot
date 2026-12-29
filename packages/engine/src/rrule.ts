@@ -1,5 +1,6 @@
 import { dayClock, parseCron, zonedParts } from "./cron";
 import { ValidationError } from "./errors";
+import { isValidTimeZone } from "./intl-cache";
 import { isScheduleDate } from "./schedule-reader";
 
 /**
@@ -67,9 +68,7 @@ export function normalizeRule(input: ScheduleRule, now = new Date()): ScheduleRu
   if (rule.count === null) delete rule.count;
   if (typeof rule.bySetPos === "number") rule.bySetPos = [rule.bySetPos];
   if (!FREQS.includes(rule.freq)) throw new ValidationError("Unknown frequency", "schedule.unknown_freq");
-  try {
-    new Intl.DateTimeFormat("en-US", { timeZone: rule.timezone });
-  } catch {
+  if (!isValidTimeZone(rule.timezone)) {
     throw new ValidationError("Unknown time zone", "schedule.unknown_timezone", { timezone: rule.timezone });
   }
   const interval = rule.interval ?? 1;

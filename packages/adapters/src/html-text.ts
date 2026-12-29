@@ -232,6 +232,7 @@ export function decodeEntities(text: string): string {
 
 const BLOCK_TAGS =
   "address|article|aside|blockquote|center|dd|div|dl|dt|fieldset|figcaption|figure|footer|form|h[1-6]|header|hr|main|nav|ol|p|pre|section|table|tbody|thead|tfoot|tr|ul";
+const BLOCK_TAG_OPEN = new RegExp(`</?(?:${BLOCK_TAGS})\\b`, "gi");
 
 const VOID_TAGS = new Set([
   "area",
@@ -430,6 +431,46 @@ function withoutComments(html: string): string {
   return out + html.slice(from);
 }
 
+export const MAX_CLOSE_TAG_REGEX_CACHE = 64;
+const closeTagRegexCache = new Map<string, RegExp>();
+
+/**
+ * Bounded LRU cache for closing-tag regexes (`</${name}\s*>`). Callers reset `lastIndex`
+ * before `.exec()` and read any needed `lastIndex` before invoking callbacks or yielding.
+ */
+export function closeTagRegex(name: string): RegExp {
+  let key = name;
+  let hit = closeTagRegexCache.get(key);
+  if (!hit) {
+    key = name.toLowerCase();
+    if (key !== name) hit = closeTagRegexCache.get(key);
+    if (!hit) {
+      const re = new RegExp(`</${key}\\s*>`, "gi");
+      if (closeTagRegexCache.size >= MAX_CLOSE_TAG_REGEX_CACHE) {
+        const oldest = closeTagRegexCache.keys().next().value;
+        if (oldest !== undefined) closeTagRegexCache.delete(oldest);
+      }
+      closeTagRegexCache.set(key, re);
+      return re;
+    }
+  }
+  if (closeTagRegexCache.size > MAX_CLOSE_TAG_REGEX_CACHE >> 1) {
+    closeTagRegexCache.delete(key);
+    closeTagRegexCache.set(key, hit);
+  }
+  return hit;
+}
+
+/** Current entry count of the closing-tag regex cache (for tests). */
+export function closeTagRegexCacheSize(): number {
+  return closeTagRegexCache.size;
+}
+
+/** Clears the closing-tag regex cache (for tests). */
+export function clearCloseTagRegexCache(): void {
+  closeTagRegexCache.clear();
+}
+
 /** A small, fixed list of names. A failed search for a closing tag rules out that
  * name for the rest of the page, including any openings before the same first >.
  * Successful searches advance past the close, so each name costs at most one pass. */
@@ -442,16 +483,18 @@ function rewriteElements(html: string, opening: RegExp, put?: (attrs: string, in
     if (missing.has(name)) continue;
     const gt = html.indexOf(">", opening.lastIndex);
     if (gt < 0) break;
-    const close = new RegExp(`</${name}\\s*>`, "gi");
+    const close = closeTagRegex(name);
     close.lastIndex = gt + 1;
     const end = close.exec(html);
     if (!end) {
       missing.add(name);
       continue;
     }
+    // Capture `after` before calling `put` so a re-entrant callback cannot clobber `close.lastIndex`.
+    const after = close.lastIndex;
     out += html.slice(from, m.index);
     if (put) out += put(html.slice(opening.lastIndex, gt), html.slice(gt + 1, end.index));
-    from = close.lastIndex;
+    from = after;
     opening.lastIndex = from;
   }
   return out + html.slice(from);
@@ -533,11 +576,13 @@ export interface ConcealedPart {
   words: string;
 }
 
+const STYLE_WIDTH = /(?:^|;)\s*width\s*:\s*([^;!]+)/i;
+const STYLE_HEIGHT = /(?:^|;)\s*height\s*:\s*([^;!]+)/i;
+
 /** Zero width and height together: nothing of it shows, also without `overflow: hidden`. */
 function styleCollapses(style: string): boolean {
-  const size = (name: string) => new RegExp(`(?:^|;)\\s*${name}\\s*:\\s*([^;!]+)`, "i").exec(style)?.[1]?.trim();
-  const width = size("width");
-  const height = size("height");
+  const width = STYLE_WIDTH.exec(style)?.[1]?.trim();
+  const height = STYLE_HEIGHT.exec(style)?.[1]?.trim();
   return width !== undefined && height !== undefined && isZero(width) && isZero(height);
 }
 
@@ -597,6 +642,12 @@ function* hiddenElements(html: string, masked: string, inspect: boolean): Genera
   }
 }
 
+const UNREAD_CLOSE: Record<string, RegExp> = {
+  script: /<\/script/gi,
+  style: /<\/style/gi,
+  noscript: /<\/noscript/gi,
+};
+
 /** Scan the original text so even a length-changing case fold before a close
  * (for example İ) cannot shift it or make an uppercase close disappear. */
 function* unreadRanges(html: string, codeOnly: boolean) {
@@ -618,7 +669,7 @@ function* unreadRanges(html: string, codeOnly: boolean) {
     }
     const gt = html.indexOf(">", opening.lastIndex);
     if (gt < 0) break;
-    const close = new RegExp(`</${name}`, "gi");
+    const close = UNREAD_CLOSE[name] ?? new RegExp(`</${name}`, "gi");
     close.lastIndex = gt + 1;
     const to = close.exec(html)?.index ?? html.length;
     const last = codeOnly ? to : html.indexOf(">", to);
@@ -696,7 +747,7 @@ export function htmlToText(html: string, headings?: HtmlHeading[]): string {
   // Record boundaries on the block breaks themselves. The same words can also be
   // in a menu or table of contents. decodeEntities never creates a NUL.
   const mark = Boolean(headings) && !text.includes("\0");
-  text = replaceTags(text, new RegExp(`</?(?:${BLOCK_TAGS})\\b`, "gi"), "\n", mark);
+  text = replaceTags(text, BLOCK_TAG_OPEN, "\n", mark);
   text = withoutTags(text.replace(/<\/li\s*>/gi, ""));
   text = decodeEntities(text).replace(/ /g, " ");
   const out: string[] = [];

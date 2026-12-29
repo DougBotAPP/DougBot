@@ -12,6 +12,7 @@ import { sha256 } from "./crypto";
 import { ForbiddenError, NotFoundError, ValidationError } from "./errors";
 import { publishListChanged, publishRoutineRuns } from "./events";
 import { cutText } from "./format";
+import { cachedDateTimeFormat, isValidTimeZone } from "./intl-cache";
 import { judgmentErrorOf } from "./jev-outcomes";
 import { type Judge, judgeWasTried } from "./judge";
 import type { MailDeps } from "./mail/accounts";
@@ -538,12 +539,7 @@ export async function ensureRightHandRondas(db: Database, now = new Date()): Pro
 /** A stored time zone the cron can use, or UTC. */
 function validZone(zone: string | null): string {
   if (!zone) return "UTC";
-  try {
-    new Intl.DateTimeFormat("en", { timeZone: zone });
-    return zone;
-  } catch {
-    return "UTC";
-  }
+  return isValidTimeZone(zone) ? zone : "UTC";
 }
 
 /**
@@ -744,7 +740,7 @@ export type RondaGate =
 /** The calendar day of `at` in `zone` (`2026-11-17`). */
 const dayIn = (at: Date, zone: string) => {
   try {
-    return new Intl.DateTimeFormat("en-CA", {
+    return cachedDateTimeFormat("en-CA", {
       timeZone: zone,
       year: "numeric",
       month: "2-digit",

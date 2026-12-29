@@ -6,6 +6,7 @@ import { portalColumnOf, portalToSchedule } from "../approval-portal";
 import { listApprovals } from "../approvals";
 import { listProposals } from "../context/proposals";
 import { cutText } from "../format";
+import { cachedDateTimeFormat } from "../intl-cache";
 import { assignedSql } from "../issue-assignees";
 import { taskSeenSql } from "../task-access";
 import { listVideoReviews } from "../video-reviews";
@@ -75,7 +76,7 @@ const actions = (buttons: Record<string, unknown>[]) => ({ type: "actions", alig
 /** The local calendar day of `at` (`2026-11-19`). */
 export function sectorDay(at: Date, zone: string) {
   try {
-    return new Intl.DateTimeFormat("en-CA", {
+    return cachedDateTimeFormat("en-CA", {
       timeZone: zone,
       year: "numeric",
       month: "2-digit",
@@ -172,7 +173,7 @@ const TONES: AgendaTone[] = ["blue", "green", "orange", "purple", "teal"];
 
 function hhmm(at: Date, zone: string) {
   try {
-    return new Intl.DateTimeFormat("en-GB", {
+    return cachedDateTimeFormat("en-GB", {
       timeZone: zone,
       hour: "2-digit",
       minute: "2-digit",
@@ -188,7 +189,7 @@ function dayLabel(at: Date, zone: string, locale: string) {
   const pt = locale.startsWith("pt");
   try {
     const f = (o: Intl.DateTimeFormatOptions) =>
-      new Intl.DateTimeFormat(pt ? "pt-BR" : "en-US", { timeZone: zone, ...o }).format(at);
+      cachedDateTimeFormat(pt ? "pt-BR" : "en-US", { timeZone: zone, ...o }).format(at);
     const weekday = f({ weekday: "long" }).replace(/-feira$/, "");
     return pt ? `${weekday}, ${f({ day: "numeric" })}` : `${weekday} ${f({ day: "numeric" })}`;
   } catch {

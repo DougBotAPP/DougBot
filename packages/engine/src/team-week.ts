@@ -31,6 +31,7 @@ import {
 import { personAgentDmKey } from "./dms";
 import { ConflictError, ForbiddenError, NotFoundError, ValidationError } from "./errors";
 import { cutText, stringsOf } from "./format";
+import { cachedDateTimeFormat } from "./intl-cache";
 import { commentIssue } from "./issues";
 import { getMessage, postPersonMessage } from "./messages";
 import { maySql } from "./permissions";
@@ -127,7 +128,7 @@ export function lastTeamWeekSlot(
 }
 
 const localHour = (at: Date, timezone: string) =>
-  Number(new Intl.DateTimeFormat("en-GB", { timeZone: timezone, hour: "2-digit", hourCycle: "h23" }).format(at));
+  Number(cachedDateTimeFormat("en-GB", { timeZone: timezone, hour: "2-digit", hourCycle: "h23" }).format(at));
 
 /** 0 = Sunday … 6 = Saturday, where `at` falls in that time zone. */
 const localWeekday = (at: Date, timezone: string) => new Date(`${localDate(at, timezone)}T00:00:00Z`).getUTCDay();

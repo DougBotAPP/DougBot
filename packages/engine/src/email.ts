@@ -44,6 +44,7 @@ import {
 import { wordsFor } from "./email/words";
 import { dayAndTime } from "./format";
 import { adminIds } from "./gateway";
+import { cachedListFormat } from "./intl-cache";
 import { publicHostAddress, type ResolveHost, resolveHostDns } from "./net-guard";
 import { enqueue, PermanentJobError } from "./outbox";
 import { billingHold } from "./standing";
@@ -614,7 +615,7 @@ function docOf(t: EmailTemplate, sender: string | null): EmailDoc {
       const org = inertText(t.orgName);
       // Past `INVITE_NAMES_SHOWN` names, the last place says how many more: a line, never a page of names. A channel
       // is held whole (`{ nobr }`): "#chamados-urgentes" would break at its hyphen.
-      const names = new Intl.ListFormat(lang, { type: "conjunction" });
+      const names = cachedListFormat(lang, { type: "conjunction" });
       const cut = (items: string[]) =>
         items.length > INVITE_NAMES_SHOWN
           ? [...items.slice(0, INVITE_NAMES_SHOWN - 1), c.more(items.length - INVITE_NAMES_SHOWN + 1)]
@@ -1181,7 +1182,7 @@ function docOf(t: EmailTemplate, sender: string | null): EmailDoc {
           ? c.everyone
           : a.mode === "owner" || a.names.length === 0
             ? c.onlyYou
-            : new Intl.ListFormat(lang, { type: "conjunction" }).format([c.you, ...a.names.map((n) => inertText(n))]);
+            : cachedListFormat(lang, { type: "conjunction" }).format([c.you, ...a.names.map((n) => inertText(n))]);
       return doc(
         c.subject(t.plan),
         c.preheader(t.plan),
@@ -1238,7 +1239,7 @@ function docOf(t: EmailTemplate, sender: string | null): EmailDoc {
     }
     case "account_deleting": {
       const c = w.accountDeleting;
-      const names = new Intl.ListFormat(lang, { type: "conjunction" })
+      const names = cachedListFormat(lang, { type: "conjunction" })
         .formatToParts(t.orgNames.map((name) => inertText(name)))
         .map((part): Inline => (part.type === "element" ? { b: part.value } : part.value));
       const { day, time } = dayAndTime(new Date(t.dueAt), t.timeZone, lang);
@@ -1258,7 +1259,7 @@ function docOf(t: EmailTemplate, sender: string | null): EmailDoc {
     }
     case "account_deleted": {
       const c = w.accountDeleted;
-      const names = new Intl.ListFormat(lang, { type: "conjunction" })
+      const names = cachedListFormat(lang, { type: "conjunction" })
         .formatToParts(t.orgNames.map((name) => inertText(name)))
         .map((part): Inline => (part.type === "element" ? { b: part.value } : part.value));
       return doc(
