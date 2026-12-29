@@ -97,14 +97,10 @@ async function workAnalytics(db: Database, query: { from: string; to: string }, 
   // Waits for room are steps (`brain_unavailable`, `busy`), written once per wait; it lasts until the run's next step
   // (`roomFound` when the computer takes the turn), its end or now.
   const busyStep = sql`s.kind = 'error' and s.data->>'reason' = 'brain_unavailable' and s.data->>'code' = 'busy'`;
-
-  // Each claim's stage profile and its computer turns' starts, kept in the run's transcript when it ends (`executeRun`).
-  const profiles = sql`select pr.value as p from agent_runs ar,
-    jsonb_array_elements(coalesce(ar.transcript->'profiles', '[]'::jsonb)) pr where ${runsIn}`;
   const pct = (q: number, column: string, filter = "") =>
     sql.raw(`percentile_cont(${q}) within group (order by ${column})${filter ? ` filter (where ${filter})` : ""}`);
 
-  const [turnRows, failureRows, peakRows, tokenRows, causeRows, startRows, stageRows] = await Promise.all([
+  const [turnRows, failureRows, waitRows, tokenRows, profileRows] = await Promise.all([
     db.execute(sql`
       with r as (
         select ${runKey} as key, ${bucket(sql`ar.created_at`)} as at, ar.status,
@@ -158,25 +154,47 @@ async function workAnalytics(db: Database, query: { from: string; to: string }, 
         from agent_runs ar where ${runsIn} and ar.status = 'failed'
       ) f group by grouping sets ((at, error), (key, error), (error))`),
     // ponytail: only waits of runs created in the dates, a peak only where a wait starts or ends.
+    // Single pass with LEAD() over wait-bearing runs replaces per-step correlated min(created_at) subqueries and
+    // serves both peak concurrency and wait-cause percentiles.
     db.execute(sql`
-      with w as (
-        select ${runKey} as key, s.created_at as since,
-          least(coalesce(
-            (select min(n.created_at) from agent_run_steps n where n.run_id = s.run_id and n.seq > s.seq),
-            ar.finished_at, now()), ${end}::timestamptz) as until
+      with wait_runs as materialized (
+        select distinct ar.id, ${runKey} as key, ar.finished_at
         from agent_runs ar join agent_run_steps s on s.run_id = ar.id
-        where ${runsIn} and ${busyStep}
-      ), e as (
-        select key, since as t, 1 as d from w union all select key, until, -1 from w
-      ), c as (
+        where ${runsIn} and s.kind = 'error' and s.data->>'reason' in ('brain_unavailable', 'provider_outage')
+      ), ordered_steps as (
+        select r.key, r.finished_at, s.kind, s.data, s.created_at,
+          lead(s.created_at) over (partition by s.run_id order by s.seq) as next_at
+        from wait_runs r join agent_run_steps s on s.run_id = r.id
+      ), waits as materialized (
+        select key, data->>'reason' as reason, data->>'code' as code, created_at as since,
+          coalesce(next_at, finished_at, now()) as until
+        from ordered_steps
+        where kind = 'error' and data->>'reason' in ('brain_unavailable', 'provider_outage')
+      ), busy_events as (
+        select key, since as t, 1 as d from waits where reason = 'brain_unavailable' and code = 'busy'
+        union all
+        select key, least(until, ${end}::timestamptz), -1 from waits
+        where reason = 'brain_unavailable' and code = 'busy'
+      ), busy_cum as (
         select key, t,
           sum(d) over (order by t, d rows unbounded preceding) as everyone,
           sum(d) over (partition by key order by t, d rows unbounded preceding) as own
-        from e
+        from busy_events
+      ), peaks as (
+        select ${GROUPS}, max(everyone)::int as everyone, max(own)::int as own
+        from (select key, ${bucket(sql`t`)} as at, everyone, own from busy_cum where t < ${end}::timestamptz) p
+        group by grouping sets ((at), (key), ())
+      ), causes as (
+        select case when reason = 'brain_unavailable'
+            then 'brain_unavailable:' || coalesce(code, 'other') else reason end as cause,
+          count(*)::int as waits,
+          ${pct(0.5, "extract(epoch from until - since)::float8")} as "medianSec",
+          ${pct(0.9, "extract(epoch from until - since)::float8")} as "p90Sec"
+        from waits group by 1
       )
-      select ${GROUPS}, max(everyone)::int as everyone, max(own)::int as own
-      from (select key, ${bucket(sql`t`)} as at, everyone, own from c where t < ${end}::timestamptz) p
-      group by grouping sets ((at), (key), ())`),
+      select
+        coalesce((select jsonb_agg(to_jsonb(p)) from peaks p), '[]'::jsonb) as peaks,
+        coalesce((select jsonb_agg(to_jsonb(c) order by c.waits desc, c.cause) from causes c), '[]'::jsonb) as causes`),
     db.execute(sql`
       select ${GROUPS}, payer, model,
         sum(input_tokens)::float8 as input, sum(output_tokens)::float8 as output,
@@ -196,35 +214,32 @@ async function workAnalytics(db: Database, query: { from: string; to: string }, 
           orgId ? sql` and org_id = ${orgId}` : sql``
         }
       ) u group by grouping sets ((at, payer, model), (key, payer, model), (payer, model), ())`),
-    // Each wait lasts until the run's next step, its end or now, like the peak above.
+    // Each claim's stage profile and computer turns' starts, kept in `transcript->'profiles'`. Materialized once so
+    // `agent_runs.transcript` TOAST values are scanned half as many times across up to 90 days.
     db.execute(sql`
-      with w as (
-        select case when s.data->>'reason' = 'brain_unavailable'
-            then 'brain_unavailable:' || coalesce(s.data->>'code', 'other') else s.data->>'reason' end as cause,
-          extract(epoch from least(coalesce(
-            (select min(n.created_at) from agent_run_steps n where n.run_id = s.run_id and n.seq > s.seq),
-            ar.finished_at, now()), ${end}::timestamptz) - s.created_at)::float8 as sec
-        from agent_runs ar join agent_run_steps s on s.run_id = ar.id
-        where ${runsIn} and s.kind = 'error' and s.data->>'reason' in ('brain_unavailable', 'provider_outage')
-      )
-      select cause, count(*)::int as waits, ${pct(0.5, "sec")} as "medianSec", ${pct(0.9, "sec")} as "p90Sec"
-      from w group by cause order by waits desc, cause`),
-    db.execute(sql`
-      with b as (
+      with profiles as materialized (
+        select pr.value as p
+        from agent_runs ar, jsonb_array_elements(ar.transcript->'profiles') pr
+        where ${runsIn} and jsonb_typeof(ar.transcript->'profiles') = 'array'
+      ), b as (
         select (t->>'warm')::boolean as warm, (t->>'initMs')::float8 as init, (t->>'firstEventMs')::float8 as first
-        from (${profiles}) p, jsonb_array_elements(coalesce(p.p->'brain', '[]'::jsonb)) t
+        from profiles p, jsonb_array_elements(coalesce(p.p->'brain', '[]'::jsonb)) t
+      ), starts as (
+        select count(*)::int as turns, count(*) filter (where warm)::int as warm,
+          ${pct(0.5, "init")} as "initMedianMs", ${pct(0.9, "init")} as "initP90Ms",
+          ${pct(0.5, "first", "warm")} as "warmFirstEventMedianMs", ${pct(0.9, "first", "warm")} as "warmFirstEventP90Ms",
+          ${pct(0.5, "first", "not warm")} as "coldFirstEventMedianMs",
+          ${pct(0.9, "first", "not warm")} as "coldFirstEventP90Ms"
+        from b
+      ), stages as (
+        select regexp_replace(st->>'stage', '#[0-9]+$', '') as stage, count(*)::int as n,
+          ${pct(0.5, "(st->>'ms')::float8")} as "medianMs", ${pct(0.9, "(st->>'ms')::float8")} as "p90Ms"
+        from profiles p, jsonb_array_elements(coalesce(p.p->'stages', '[]'::jsonb)) st
+        group by 1
       )
-      select count(*)::int as turns, count(*) filter (where warm)::int as warm,
-        ${pct(0.5, "init")} as "initMedianMs", ${pct(0.9, "init")} as "initP90Ms",
-        ${pct(0.5, "first", "warm")} as "warmFirstEventMedianMs", ${pct(0.9, "first", "warm")} as "warmFirstEventP90Ms",
-        ${pct(0.5, "first", "not warm")} as "coldFirstEventMedianMs",
-        ${pct(0.9, "first", "not warm")} as "coldFirstEventP90Ms"
-      from b`),
-    db.execute(sql`
-      select regexp_replace(st->>'stage', '#[0-9]+$', '') as stage, count(*)::int as n,
-        ${pct(0.5, "(st->>'ms')::float8")} as "medianMs", ${pct(0.9, "(st->>'ms')::float8")} as "p90Ms"
-      from (${profiles}) p, jsonb_array_elements(p.p->'stages') st
-      group by 1 order by "medianMs" desc nulls last, 1`),
+      select
+        (select to_jsonb(s) from starts s) as starts,
+        coalesce((select jsonb_agg(to_jsonb(t) order by t."medianMs" desc nulls last, t.stage) from stages t), '[]'::jsonb) as stages`),
   ]);
 
   const all = zeroRow();
@@ -257,9 +272,17 @@ async function workAnalytics(db: Database, query: { from: string; to: string }, 
     const row = rowOf(f);
     if (row) row.turns[failureOf(f.error)] += Number(f.n);
   }
-  for (const p of rowsOf<Grouped & { everyone: number; own: number }>(peakRows)) {
+  type PeakRow = Grouped & { everyone: number | null; own: number | null };
+  type Pct = Record<string, number | null>;
+  type CauseRow = { cause: string; waits: number } & Pct;
+  type StageRow = { stage: string; n: number } & Pct;
+  const parseJson = <T>(v: T | string | null | undefined, fallback: T): T =>
+    typeof v === "string" ? (JSON.parse(v) as T) : (v ?? fallback);
+  const waitBundle = rowsOf<{ peaks: PeakRow[] | string; causes: CauseRow[] | string }>(waitRows)[0];
+  const profileBundle = rowsOf<{ starts: Pct | string | null; stages: StageRow[] | string }>(profileRows)[0];
+  for (const p of parseJson<PeakRow[]>(waitBundle?.peaks, [])) {
     const row = rowOf(p);
-    if (row) row.waits.peakWaiting = Number(slot(p) === "key" ? p.own : p.everyone);
+    if (row) row.waits.peakWaiting = Number((slot(p) === "key" ? p.own : p.everyone) ?? 0);
   }
   let turnsWithUsage = 0;
   // Per turn: only usage made in a run (not the router, embeddings or this server's own services).
@@ -329,8 +352,9 @@ async function workAnalytics(db: Database, query: { from: string; to: string }, 
   });
   const perTurn = (n: number) => (turnsWithUsage > 0 ? Math.round(n / turnsWithUsage) : 0);
   const round = (v: unknown) => (v === null || v === undefined ? null : Math.round(Number(v)));
-  type Pct = Record<string, number | null>;
-  const starts = rowsOf<Pct>(startRows)[0] ?? {};
+  const starts = parseJson<Pct>(profileBundle?.starts, {});
+  const causes = parseJson<CauseRow[]>(waitBundle?.causes, []);
+  const stageList = parseJson<StageRow[]>(profileBundle?.stages, []);
   const ranked = [...keyed]
     .map(([id, row]) => ({ id, ...out(row) }))
     .sort((a, b) => tokensOf(b.tokens) - tokensOf(a.tokens) || b.turns.total - a.turns.total);
@@ -348,7 +372,7 @@ async function workAnalytics(db: Database, query: { from: string; to: string }, 
         cacheRead: perTurn(inRuns.cacheRead),
         cacheWrite: perTurn(inRuns.cacheWrite),
       },
-      waitsByCause: rowsOf<{ cause: string; waits: number } & Pct>(causeRows).map((c) => ({
+      waitsByCause: causes.map((c) => ({
         cause: c.cause,
         waits: Number(c.waits),
         medianSec: round(c.medianSec),
@@ -364,7 +388,7 @@ async function workAnalytics(db: Database, query: { from: string; to: string }, 
         coldFirstEventMedianMs: round(starts.coldFirstEventMedianMs),
         coldFirstEventP90Ms: round(starts.coldFirstEventP90Ms),
       },
-      stages: rowsOf<{ stage: string; n: number } & Pct>(stageRows).map((t) => ({
+      stages: stageList.map((t) => ({
         stage: t.stage,
         runs: Number(t.n),
         medianMs: round(t.medianMs),

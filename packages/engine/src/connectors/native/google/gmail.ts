@@ -19,6 +19,38 @@ import { GOOGLE_GMAIL_COMPOSE_SCOPE, GOOGLE_GMAIL_MODIFY_SCOPE, GOOGLE_GMAIL_SEN
 const { mailAccounts, mailAgentPolicies, mailSends } = schema;
 
 const GMAIL_API = "https://gmail.googleapis.com/gmail/v1/users/me";
+const GMAIL_FETCH_CONCURRENCY = 8;
+const GMAIL_REPLY_METADATA_PARAMS = [
+  "format=metadata",
+  "metadataHeaders=From",
+  "metadataHeaders=To",
+  "metadataHeaders=Cc",
+  "metadataHeaders=Reply-To",
+  "metadataHeaders=Subject",
+  "metadataHeaders=Date",
+  "metadataHeaders=Message-ID",
+  "metadataHeaders=References",
+].join("&");
+
+async function mapConcurrent<T, R>(
+  items: readonly T[],
+  concurrency: number,
+  fn: (item: T) => Promise<R>,
+): Promise<R[]> {
+  if (items.length === 0) return [];
+  const results = new Array<R>(items.length);
+  let next = 0;
+  const workers = Math.min(concurrency, items.length);
+  await Promise.all(
+    Array.from({ length: workers }, async () => {
+      while (next < items.length) {
+        const idx = next++;
+        results[idx] = await fn(items[idx] as T);
+      }
+    }),
+  );
+  return results;
+}
 const requiredReadModify = [GOOGLE_GMAIL_MODIFY_SCOPE] as const;
 const requiredCompose = [GOOGLE_GMAIL_COMPOSE_SCOPE, GOOGLE_GMAIL_MODIFY_SCOPE] as const;
 const requiredSend = [GOOGLE_GMAIL_SEND_SCOPE] as const;
@@ -464,13 +496,11 @@ export const gmailTools: Record<string, NativeTool> = {
       );
       const refs = list.messages ?? [];
       if (refs.length === 0) return { content: "No Gmail messages found.", data: { count: 0 } };
-      const detailed = await Promise.all(
-        refs.map((r) =>
-          googleCall<GmailRawMessage>(
-            call,
-            `${GMAIL_API}/messages/${encodeURIComponent(r.id)}?format=metadata&metadataHeaders=From&metadataHeaders=Subject&metadataHeaders=Date`,
-          ).catch(() => ({ id: r.id, threadId: r.threadId })),
-        ),
+      const detailed = await mapConcurrent(refs, GMAIL_FETCH_CONCURRENCY, (r) =>
+        googleCall<GmailRawMessage>(
+          call,
+          `${GMAIL_API}/messages/${encodeURIComponent(r.id)}?format=metadata&metadataHeaders=From&metadataHeaders=Subject&metadataHeaders=Date`,
+        ).catch(() => ({ id: r.id, threadId: r.threadId })),
       );
       const visible = detailed.filter((m) => !messageAllowedByPolicy(linked, m));
       if (visible.length === 0) return { content: "No Gmail messages found.", data: { count: 0 } };
@@ -834,7 +864,7 @@ export const gmailTools: Record<string, NativeTool> = {
       const linked = await linkedMailPolicy(call);
       const orig = await googleCall<GmailRawMessage>(
         call,
-        `${GMAIL_API}/messages/${encodeURIComponent(str(input.message_id))}?format=full`,
+        `${GMAIL_API}/messages/${encodeURIComponent(str(input.message_id))}?${GMAIL_REPLY_METADATA_PARAMS}`,
       );
       const refused = messageAllowedByPolicy(linked, orig);
       if (refused) throw new NativeError("connector.refused", refused);

@@ -28,7 +28,7 @@ import {
 } from "@dougbot/db";
 import { recordAudit } from "./audit";
 import { actingFor } from "./audit-chain";
-import { caches } from "./cache";
+import { caches, cachesEnabled } from "./cache";
 import { openSecret, randomToken, sealSecret, sha256 } from "./crypto";
 import { NotFoundError, ValidationError } from "./errors";
 import { lightKey, PICTURE_SIZES, pictureKey, postKey, transcriptKey } from "./file-reader";
@@ -192,6 +192,24 @@ async function activeConfig(db: Database, orgId: string) {
   })) as StorageConfigRow | null;
 }
 
+async function configById(db: Database, orgId: string, storageConfigId: string) {
+  if (cachesEnabled()) {
+    const active = caches.storageConfig.get(`${orgId}:active`) as StorageConfigRow | null | undefined;
+    if (active?.id === storageConfigId) return active;
+  }
+  return (await caches.storageConfig.getOrLoad(
+    `${orgId}:id:${storageConfigId}`,
+    async () => {
+      const [row] = await db
+        .select()
+        .from(storageConfigs)
+        .where(and(eq(storageConfigs.id, storageConfigId), eq(storageConfigs.orgId, orgId)));
+      return row ?? null;
+    },
+    (row) => row !== null,
+  )) as StorageConfigRow | null;
+}
+
 /** New files go to the workspace's own bucket. */
 export const usesOwnBucket = async (db: Database, orgId: string) => (await activeConfig(db, orgId)) !== null;
 
@@ -202,20 +220,34 @@ export const usesOwnBucket = async (db: Database, orgId: string) => (await activ
  * storage it was written to.
  */
 export function createBlobStoreResolver(deps: StorageDeps): BlobStoreResolver {
+  // Keyed weakly by the cached DB row object so lifetime, TTL, invalidations and cross-replica evictions follow
+  // `caches.storageConfig` automatically without storing decrypted secrets in the shared cache.
+  const storeCache = new WeakMap<StorageConfigRow, { endpoint: string; region: string; store: Promise<BlobStore> }>();
+  const resolvedStore = (row: StorageConfigRow): Promise<BlobStore> => {
+    if (!cachesEnabled()) return storeOf(deps, row);
+    const o = optionsOf(row);
+    const endpoint = o.provided && deps.provided ? deps.provided.endpoint : o.endpoint;
+    const region = o.provided && deps.provided ? deps.provided.region : o.region;
+    const hit = storeCache.get(row);
+    if (hit && hit.endpoint === endpoint && hit.region === region) return hit.store;
+    const store = storeOf(deps, row).catch((error) => {
+      if (storeCache.get(row)?.store === store) storeCache.delete(row);
+      throw error;
+    });
+    storeCache.set(row, { endpoint, region, store });
+    return store;
+  };
   return {
     async forOrg(orgId): Promise<BlobLocation> {
       const row = await activeConfig(deps.db, orgId);
       if (!row) return { storageConfigId: null, store: deps.platform, prefix: `orgs/${orgId}/` };
-      return { storageConfigId: row.id, store: await storeOf(deps, row), prefix: keyPrefix(optionsOf(row).prefix) };
+      return { storageConfigId: row.id, store: await resolvedStore(row), prefix: keyPrefix(optionsOf(row).prefix) };
     },
     async forConfig(orgId, storageConfigId) {
       if (!storageConfigId) return deps.platform;
-      const [row] = await deps.db
-        .select()
-        .from(storageConfigs)
-        .where(and(eq(storageConfigs.id, storageConfigId), eq(storageConfigs.orgId, orgId)));
+      const row = await configById(deps.db, orgId, storageConfigId);
       if (!row) throw new NotFoundError("Storage settings not found");
-      return storeOf(deps, row);
+      return resolvedStore(row);
     },
   };
 }
@@ -373,6 +405,7 @@ export async function testStorage(
       details: { endpoint: settings.endpoint, bucket: settings.bucket, region: settings.region },
     });
   });
+  caches.storageConfig.delete(`${orgId}:id:${id}`);
   return result;
 }
 
@@ -405,7 +438,7 @@ export async function saveStorage(
         });
       }
     });
-    caches.storageConfig.delete(`${orgId}:active`);
+    caches.storageConfig.deletePrefix(`${orgId}:`);
     return getStorage(deps.db, actorId, orgId);
   }
   const { fingerprint } = await resolveInput(deps, orgId, input.s3);
@@ -443,7 +476,7 @@ export async function saveStorage(
       details: { endpoint: optionsOf(tested).endpoint, bucket: optionsOf(tested).bucket },
     });
   });
-  caches.storageConfig.delete(`${orgId}:active`);
+  caches.storageConfig.deletePrefix(`${orgId}:`);
   return getStorage(deps.db, actorId, orgId);
 }
 
@@ -577,7 +610,7 @@ async function switchOnProvided(deps: StorageDeps, provided: ProvidedStorage, ac
       details: { name: provided.name, bucket },
     });
   });
-  caches.storageConfig.delete(`${orgId}:active`);
+  caches.storageConfig.deletePrefix(`${orgId}:`);
 }
 
 function migrationView(m: MigrationRow | undefined | null): StorageMigrationView | null {

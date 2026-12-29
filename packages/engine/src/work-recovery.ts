@@ -109,12 +109,41 @@ export interface RevisitOpenWorkResult {
   staggered: number;
 }
 
+type RecoveryTranscriptSlice = {
+  waitingForBrain?: { waitId?: string; machineId?: string; code?: string };
+  workRecovery?: { attempts?: number; machineId?: string; since?: number };
+  lastBrainError?: { code?: string; reason?: string };
+  interruptedTurn?: unknown;
+  recoveredByRunId?: string;
+} | null;
+
+/** Compact JSONB projections over `agent_runs.transcript` so sweeps never stream multi-hundred-KB TOAST payloads. */
+const waitingTranscriptProjection = () =>
+  sql<RecoveryTranscriptSlice>`case when ${agentRuns.transcript} is null then null else jsonb_build_object(
+    'waitingForBrain', ${agentRuns.transcript}->'waitingForBrain',
+    'workRecovery', ${agentRuns.transcript}->'workRecovery'
+  ) end`;
+
+const dropTranscriptProjection = () =>
+  sql<RecoveryTranscriptSlice>`case when ${agentRuns.transcript} is null then null else jsonb_build_object(
+    'waitingForBrain', ${agentRuns.transcript}->'waitingForBrain',
+    'workRecovery', ${agentRuns.transcript}->'workRecovery',
+    'lastBrainError', ${agentRuns.transcript}->'lastBrainError',
+    'interruptedTurn', case when ${agentRuns.transcript} ? 'interruptedTurn' then true end
+  ) end`;
+
+const continueGuardTranscriptProjection = () =>
+  sql<RecoveryTranscriptSlice>`case when ${agentRuns.transcript} is null then null else jsonb_build_object(
+    'recoveredByRunId', ${agentRuns.transcript}->'recoveredByRunId',
+    'workRecovery', ${agentRuns.transcript}->'workRecovery'
+  ) end`;
+
 /**
  * Checks whether a run's error or recent steps indicate a recoverable computer-drop / restart interruption
  * (never a person cancel, budget/plan limit, archived agent, or missing AI).
  */
 export function isRecoverableDropFailure(
-  run: Pick<AgentRun, "status" | "error" | "transcript">,
+  run: Pick<AgentRun, "status" | "error"> & { transcript: unknown },
   steps: readonly RunStepSummary[],
 ): { recoverable: boolean; reason: string } {
   if (run.status === "canceled" || personStopOf(run.error)) return { recoverable: false, reason: "canceled" };
@@ -460,7 +489,7 @@ export async function revisitOpenWork(
   const scopedAgentIds = [...agentById.keys()];
 
   /** Helper: effective computer for rate-limiting a resume. */
-  const machineOfAgent = (agentId: string, run?: Pick<AgentRun, "waitingMachineId" | "transcript">) => {
+  const machineOfAgent = (agentId: string, run?: { waitingMachineId: string | null; transcript: unknown }) => {
     const tr = run?.transcript as {
       waitingForBrain?: { machineId?: string };
       workRecovery?: { machineId?: string };
@@ -476,7 +505,7 @@ export async function revisitOpenWork(
   };
 
   /** Helper: checks whether a computer brain agent's computer is currently online (always true when scoped to reconnect). */
-  const machineAvailable = (agentId: string, run?: Pick<AgentRun, "waitingMachineId" | "transcript">) => {
+  const machineAvailable = (agentId: string, run?: { waitingMachineId: string | null; transcript: unknown }) => {
     if (options.machineId) return true;
     const agent = agentById.get(agentId);
     if (!agent || agent.brain === "model") return true;
@@ -492,7 +521,17 @@ export async function revisitOpenWork(
   // Category (4): Parked runs waiting on this machine (or online machines on boot)
   // ---------------------------------------------------------------------------
   const waitingRuns = await db
-    .select()
+    .select({
+      id: agentRuns.id,
+      orgId: agentRuns.orgId,
+      agentId: agentRuns.agentId,
+      workId: agentRuns.workId,
+      background: agentRuns.background,
+      waitingMachineId: agentRuns.waitingMachineId,
+      updatedAt: agentRuns.updatedAt,
+      createdAt: agentRuns.createdAt,
+      transcript: waitingTranscriptProjection(),
+    })
     .from(agentRuns)
     .where(
       and(
@@ -522,7 +561,7 @@ export async function revisitOpenWork(
       if (await missStaleRoutineRun({ db, pubsub: deps.pubsub }, run.id, now)) continue;
     }
     const targetKey = run.workId ? `work:${run.workId}` : `run:${run.id}`;
-    const tr = run.transcript as unknown as Transcript | null;
+    const tr = run.transcript;
     const waitId = tr?.waitingForBrain?.waitId ?? String(run.updatedAt.getTime());
     const machineId = run.waitingMachineId ?? options.machineId ?? null;
     const attempts = tr?.workRecovery?.attempts ?? 0;
@@ -530,11 +569,23 @@ export async function revisitOpenWork(
 
     const resumed = await db.transaction(async (tx) => {
       await lockRecoveryTarget(tx, targetKey);
-      const [fresh] = await tx.select().from(agentRuns).where(eq(agentRuns.id, run.id)).for("update");
+      const [fresh] = await tx
+        .select({
+          id: agentRuns.id,
+          orgId: agentRuns.orgId,
+          agentId: agentRuns.agentId,
+          workId: agentRuns.workId,
+          status: agentRuns.status,
+          waitingMachineId: agentRuns.waitingMachineId,
+          transcript: waitingTranscriptProjection(),
+        })
+        .from(agentRuns)
+        .where(eq(agentRuns.id, run.id))
+        .for("update");
       if (fresh?.status !== "waiting_input" || !fresh.waitingMachineId) return null;
       if (await standingRefusal(tx, fresh.orgId, fresh.agentId)) return null;
       if (await hasLiveExecuteJob(tx, fresh.id, now, { computerBack: true })) return null;
-      const freshTr = (fresh.transcript ?? {}) as unknown as Transcript;
+      const freshTr = fresh.transcript ?? {};
       const currentWaitId = freshTr.waitingForBrain?.waitId ?? waitId;
       const { runAt, delayMs } = limiter.schedule(fresh.agentId, machineId);
       const dedupeKey = `agent_run.execute:${fresh.id}:brain_back:${currentWaitId}`;
@@ -602,7 +653,14 @@ export async function revisitOpenWork(
     for (const work of candidateWorks) {
       if (handledWorkIds.has(work.id)) continue;
       const [latestRun] = await db
-        .select()
+        .select({
+          id: agentRuns.id,
+          agentId: agentRuns.agentId,
+          status: agentRuns.status,
+          error: agentRuns.error,
+          waitingMachineId: agentRuns.waitingMachineId,
+          transcript: dropTranscriptProjection(),
+        })
         .from(agentRuns)
         .where(and(eq(agentRuns.orgId, work.orgId), eq(agentRuns.workId, work.id)))
         .orderBy(desc(agentRuns.createdAt))
@@ -664,7 +722,13 @@ export async function revisitOpenWork(
     for (const work of overdueWorks) {
       if (handledWorkIds.has(work.id)) continue;
       const [latestRun] = await db
-        .select()
+        .select({
+          id: agentRuns.id,
+          status: agentRuns.status,
+          error: agentRuns.error,
+          waitingMachineId: agentRuns.waitingMachineId,
+          transcript: waitingTranscriptProjection(),
+        })
         .from(agentRuns)
         .where(and(eq(agentRuns.orgId, work.orgId), eq(agentRuns.workId, work.id)))
         .orderBy(desc(agentRuns.createdAt))
@@ -673,7 +737,7 @@ export async function revisitOpenWork(
       if (latestRun.status === "canceled" || personStopOf(latestRun.error)) continue;
       // Waiting on a person's approval/question or plan usage pause: legitimately paused.
       if (latestRun.status === "waiting_approval") continue;
-      const tr = latestRun.transcript as unknown as Transcript | null;
+      const tr = latestRun.transcript;
       if (
         latestRun.status === "waiting_input" &&
         !latestRun.waitingMachineId &&
@@ -688,7 +752,18 @@ export async function revisitOpenWork(
         const [freshWork] = await tx.select().from(agentWorks).where(eq(agentWorks.id, work.id)).for("update");
         if (freshWork?.status !== "live" || !freshWork.nextUpdateAt || freshWork.nextUpdateAt > overdueCutoff)
           return false;
-        const [freshRun] = await tx.select().from(agentRuns).where(eq(agentRuns.id, latestRun.id)).for("update");
+        const [freshRun] = await tx
+          .select({
+            id: agentRuns.id,
+            orgId: agentRuns.orgId,
+            status: agentRuns.status,
+            heartbeatAt: agentRuns.heartbeatAt,
+            startedAt: agentRuns.startedAt,
+            updatedAt: agentRuns.updatedAt,
+          })
+          .from(agentRuns)
+          .where(eq(agentRuns.id, latestRun.id))
+          .for("update");
         if (!freshRun || isTerminal(freshRun.status)) return false;
         if (await standingRefusal(tx, freshWork.orgId, freshWork.agentId)) return false;
         // If actively heartbeating with a live job, leave it alone.
@@ -761,7 +836,14 @@ export async function revisitOpenWork(
     // Category (1): Non-work runs that failed/ended with drop/restart and NO result
     // ---------------------------------------------------------------------------
     const interruptedRuns = await db
-      .select()
+      .select({
+        id: agentRuns.id,
+        agentId: agentRuns.agentId,
+        status: agentRuns.status,
+        error: agentRuns.error,
+        waitingMachineId: agentRuns.waitingMachineId,
+        transcript: dropTranscriptProjection(),
+      })
       .from(agentRuns)
       .where(
         and(
@@ -814,7 +896,7 @@ async function continueInterruptedTarget(
   deps: { db: Database; pubsub?: PubSub },
   input: {
     work: WorkRow | null;
-    stoppedRun: AgentRun;
+    stoppedRun: Pick<AgentRun, "id" | "agentId">;
     trigger: "reconnect" | "boot" | "sweep";
     reason: string;
     now: Date;
@@ -829,13 +911,35 @@ async function continueInterruptedTarget(
 
   const created = await db.transaction(async (tx) => {
     await lockRecoveryTarget(tx, targetKey);
-    const [freshRun] = await tx.select().from(agentRuns).where(eq(agentRuns.id, stoppedRun.id)).for("update");
+    const [freshRun] = await tx
+      .select({
+        id: agentRuns.id,
+        orgId: agentRuns.orgId,
+        agentId: agentRuns.agentId,
+        channelId: agentRuns.channelId,
+        threadRootId: agentRuns.threadRootId,
+        triggerMessageId: agentRuns.triggerMessageId,
+        replyInThread: agentRuns.replyInThread,
+        trigger: agentRuns.trigger,
+        hop: agentRuns.hop,
+        stretchId: agentRuns.stretchId,
+        issueId: agentRuns.issueId,
+        brainSessionId: agentRuns.brainSessionId,
+        workId: agentRuns.workId,
+        status: agentRuns.status,
+        error: agentRuns.error,
+        createdAt: agentRuns.createdAt,
+        transcript: continueGuardTranscriptProjection(),
+      })
+      .from(agentRuns)
+      .where(eq(agentRuns.id, stoppedRun.id))
+      .for("update");
     if (!freshRun || !isTerminal(freshRun.status) || freshRun.status === "canceled" || personStopOf(freshRun.error)) {
       return null;
     }
-    const freshTr = (freshRun.transcript ?? null) as (Transcript & { recoveredByRunId?: string }) | null;
+    const guardTr = freshRun.transcript;
     // Already recovered by an earlier sweep or another replica: idempotent no-op!
-    if (freshTr?.recoveredByRunId) return null;
+    if (guardTr?.recoveredByRunId) return null;
 
     let freshWork: WorkRow | null = null;
     if (work) {
@@ -882,8 +986,15 @@ async function continueInterruptedTarget(
           (r) => r.id,
         )
       : [freshRun.id];
-    const priorRecoveries = Math.max(await countRecoveries(tx, lineageIds), freshTr?.workRecovery?.attempts ?? 0);
+    const priorRecoveries = Math.max(await countRecoveries(tx, lineageIds), guardTr?.workRecovery?.attempts ?? 0);
     if (priorRecoveries >= maxRetries) return null;
+
+    // Only load the full TOAST transcript once every guard has passed and we are creating the continuation run.
+    const [fullTranscriptRow] = await tx
+      .select({ transcript: agentRuns.transcript })
+      .from(agentRuns)
+      .where(eq(agentRuns.id, freshRun.id));
+    const freshTr = (fullTranscriptRow?.transcript ?? null) as (Transcript & { recoveredByRunId?: string }) | null;
 
     const triggerMsg = await getMessage(tx, freshRun.orgId, freshRun.triggerMessageId);
     const requestText = freshTr?.request ?? triggerMsg?.body ?? "";
@@ -977,7 +1088,7 @@ async function continueInterruptedTarget(
         workId: freshWork?.id ?? null,
       })
       .onConflictDoNothing()
-      .returning();
+      .returning({ id: agentRuns.id, orgId: agentRuns.orgId });
     if (!inserted) return null;
 
     // Mark the stopped run as already recovered so no concurrent or subsequent sweep can double-start it.

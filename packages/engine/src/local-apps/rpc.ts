@@ -1,5 +1,5 @@
 import { createMemoryRateLimiter, type KeyWrapper, type RateLimiter, redactCommon } from "@dougbot/adapters";
-import { and, type Database, eq, schema } from "@dougbot/db";
+import { and, type Database, eq, ne, schema, sql } from "@dougbot/db";
 import { type ArtifactDeps, fileBytesOf } from "../artifacts";
 import { recordAudit } from "../audit";
 import { actingFor } from "../audit-chain";
@@ -86,6 +86,8 @@ function cleanText(text: string, secrets: readonly string[]): string {
   return maskValues(redactCredentials(redactCommon(text)), secrets);
 }
 
+const ARRAY_ENVELOPE_BYTES = Buffer.byteLength('{"items":[],"truncated":true}', "utf8");
+
 /** Strips credential shapes/values and caps serialized result payloads to `maxBytes`. */
 export function fitResult(value: unknown, secrets: readonly string[] = [], maxBytes = RPC_RESULT_MAX_BYTES): unknown {
   const sanitize = (v: unknown): unknown => {
@@ -109,12 +111,13 @@ export function fitResult(value: unknown, secrets: readonly string[] = [], maxBy
   }
   if (Array.isArray(sanitized)) {
     const kept: unknown[] = [];
+    let bytes = ARRAY_ENVELOPE_BYTES;
     for (const item of sanitized) {
+      const itemBytes = Buffer.byteLength(JSON.stringify(item) ?? "null", "utf8");
+      const nextBytes = bytes + (kept.length > 0 ? 1 : 0) + itemBytes;
+      if (nextBytes > maxBytes) break;
       kept.push(item);
-      if (Buffer.byteLength(JSON.stringify({ items: kept, truncated: true }), "utf8") > maxBytes) {
-        kept.pop();
-        break;
-      }
+      bytes = nextBytes;
     }
     return { items: kept, truncated: true, total: sanitized.length };
   }
@@ -354,18 +357,27 @@ export async function runLocalAppRpc(
       if (appValueHoldsSecret(key, value)) {
         return err("secret_refused", "Mini-app state cannot store passwords, API keys, or tokens");
       }
-      const existing = await deps.db
-        .select({ key: localAppStates.key, value: localAppStates.value })
+      const [stats] = await deps.db
+        .select({
+          otherKeys: sql<number>`count(*)::int`,
+          otherBytes: sql<number>`coalesce(sum(
+            octet_length(${localAppStates.key}) + octet_length(${localAppStates.value}::text) + 4
+          ), 0)::int`,
+        })
         .from(localAppStates)
         .where(
-          and(eq(localAppStates.orgId, orgId), eq(localAppStates.appId, appId), eq(localAppStates.userId, userId)),
+          and(
+            eq(localAppStates.orgId, orgId),
+            eq(localAppStates.appId, appId),
+            eq(localAppStates.userId, userId),
+            ne(localAppStates.key, key),
+          ),
         );
-      const nextMap: Record<string, unknown> = Object.fromEntries(existing.map((r) => [r.key, r.value]));
-      nextMap[key] = value;
-      if (Object.keys(nextMap).length > LOCAL_APP_STATE_KEYS_MAX) {
+      if ((stats?.otherKeys ?? 0) + 1 > LOCAL_APP_STATE_KEYS_MAX) {
         return err("invalid_request", `Mini-app state is limited to ${LOCAL_APP_STATE_KEYS_MAX} keys`);
       }
-      if (Buffer.byteLength(JSON.stringify(nextMap), "utf8") > LOCAL_APP_STATE_BYTES) {
+      const nextEntryBytes = Buffer.byteLength(key, "utf8") + Buffer.byteLength(JSON.stringify(value), "utf8") + 5;
+      if ((stats?.otherBytes ?? 0) + nextEntryBytes > LOCAL_APP_STATE_BYTES) {
         return err("invalid_request", "Mini-app state storage limit exceeded");
       }
       await deps.db

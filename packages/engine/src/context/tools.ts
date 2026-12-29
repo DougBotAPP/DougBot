@@ -116,7 +116,7 @@ import {
   memoryReferences,
   recallRank,
   recallWarning,
-  referenceOrder,
+  referenceFilter,
 } from "./second-brain";
 import { createStrategyTools } from "./strategy-tools";
 import { type ContextDeps, ensureThreadSummary, judgeOf, memoryJudging, schedulesOf } from "./summaries";
@@ -2289,12 +2289,71 @@ export async function retrieveForRun(
   const relevant = (i: ContextItem) => (humanLesson(i) || isHowTo(i) || !focus.otherCase(i)) && safeMemory(i);
   const hasQuery = Boolean(query.trim());
   const eligible = and(base, sql`${contextItems.kind} <> 'thread_summary'`);
+  const recentWhere = and(
+    eligible,
+    eq(contextItems.disputed, false),
+    eq(contextItems.trust, "high"),
+    sql`not ${accessSql()}`,
+  );
+  const refQuery = hasQuery ? referenceFilter(query, { compare: true }) : null;
   const cols = getTableColumns(contextItems);
-  type MemoryBucket = "pinned" | "holders" | "said" | "personal" | "often" | "team" | "own" | "essential" | "recent";
+  type MemoryBucket =
+    | "pinned"
+    | "holders"
+    | "said"
+    | "personal"
+    | "often"
+    | "team"
+    | "own"
+    | "essential"
+    | "recent"
+    | "recent_ref";
   const bucketSelect = (name: MemoryBucket) => ({
     bucket: sql<MemoryBucket>`${sql.raw(`'${name}'`)}`.as("bucket"),
     ...cols,
   });
+  const recentRefQueries = (() => {
+    if (!refQuery) return [];
+    if (refQuery.refs.length === 1) {
+      return [
+        db
+          .select(bucketSelect("recent_ref"))
+          .from(contextItems)
+          .where(and(recentWhere, refQuery.anyCandidate, sql`${refQuery.matchedRef} is not null`))
+          .orderBy(desc(contextItems.updatedAt))
+          .limit(96),
+      ];
+    }
+    const matched = db
+      .select({
+        id: contextItems.id,
+        updatedAt: contextItems.updatedAt,
+        matchedRef: refQuery.normalizedRef.as("matched_ref"),
+      })
+      .from(contextItems)
+      .where(and(recentWhere, refQuery.anyCandidate))
+      .as("ref_matched");
+    const rankedRefs = db
+      .select({
+        id: matched.id,
+        updatedAt: matched.updatedAt,
+        refRank:
+          sql<number>`row_number() over (partition by ${matched.matchedRef} order by ${matched.updatedAt} desc)`.as(
+            "ref_rank",
+          ),
+      })
+      .from(matched)
+      .where(sql`${matched.matchedRef} is not null`)
+      .as("ref_ranked");
+    return [
+      db
+        .select(bucketSelect("recent_ref"))
+        .from(contextItems)
+        .innerJoin(rankedRefs, eq(contextItems.id, rankedRefs.id))
+        .orderBy(asc(rankedRefs.refRank), desc(rankedRefs.updatedAt))
+        .limit(96),
+    ];
+  })();
   const pinnedQuery = db
     .select(bucketSelect("pinned"))
     .from(contextItems)
@@ -2379,16 +2438,17 @@ export async function retrieveForRun(
         ]
       : []),
     // The local branch sees recent writes before search.index runs.
+    // Keep the recency leg purely ordered by `updated_at DESC LIMIT 96` so it never defeats indexes with regex/window
+    // sorts across the org; when the query names letter+digit references, a dedicated leg pulls matches only.
     ...(hasQuery
       ? [
           db
             .select(bucketSelect("recent"))
             .from(contextItems)
-            .where(
-              and(eligible, eq(contextItems.disputed, false), eq(contextItems.trust, "high"), sql`not ${accessSql()}`),
-            )
-            .orderBy(...referenceOrder(query, { compare: true }), desc(contextItems.updatedAt))
+            .where(recentWhere)
+            .orderBy(desc(contextItems.updatedAt))
             .limit(96),
+          ...recentRefQueries,
         ]
       : []),
   ];
@@ -2419,6 +2479,7 @@ export async function retrieveForRun(
   const own: ContextItem[] = [];
   const essential: ContextItem[] = [];
   const recent: ContextItem[] = [];
+  const recentRef: ContextItem[] = [];
   for (const row of bucketRows) {
     const { bucket, ...item } = row;
     switch (bucket) {
@@ -2449,6 +2510,9 @@ export async function retrieveForRun(
       case "recent":
         recent.push(item);
         break;
+      case "recent_ref":
+        recentRef.push(item);
+        break;
     }
   }
   let searched: ContextItem[] = [];
@@ -2460,7 +2524,11 @@ export async function retrieveForRun(
           .from(contextItems)
           .where(and(eligible, inArray(contextItems.id, ids)))
       : [];
-    const candidates = [...new Map([...recent, ...indexed].map((i) => [i.id, i])).values()];
+    const recentMerged =
+      recentRef.length > 0
+        ? [...new Map([...recentRef, ...recent].map((i) => [i.id, i])).values()].slice(0, 96)
+        : recent;
+    const candidates = [...new Map([...recentMerged, ...indexed].map((i) => [i.id, i])).values()];
     const authorized = dm ? await filterAsync(candidates, (i) => dm.item(i)) : candidates;
     const readable = authorized.filter(relevant);
     const live = new Map(readable.map((i) => [i.id, i]));
