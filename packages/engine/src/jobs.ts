@@ -64,6 +64,7 @@ import {
   type RunTrigger,
   reportMentionReplies,
   requesterOf,
+  wakeOutboxWorkers,
 } from "./dispatch";
 import { isAgentOnlyDm } from "./dms";
 import { COUNCIL_JOB } from "./doug-council";
@@ -937,6 +938,8 @@ export function createJobHandlers(deps: JobDeps): JobHandlers {
         // A waiting run whose ask may have just been handled here checks early (`parked-asks.ts`). After routing,
         // not before it: ahead of routing it delays the walk to the message's root (`messageRoot`).
         await scheduleParkedChecks(deps.db, message).catch(() => {});
+        // Wake local and peer outbox workers so newly dispatched `agent_run.execute` / parked checks start immediately.
+        wakeOutboxWorkers(deps.pubsub);
       }
     },
     // A message that went into an agent's task but was for someone else (`steerHandling` `elsewhere`, ADR 0112
@@ -949,6 +952,7 @@ export function createJobHandlers(deps: JobDeps): JobHandlers {
       // Never back to the agent whose task it left, and no agent by a rule: only one the router's step picks.
       const except = typeof job.payload.agentId === "string" ? [job.payload.agentId] : [];
       await routePersonMessage(message, await getChannelCached(deps.db, message.orgId, message.channelId), { except });
+      wakeOutboxWorkers(deps.pubsub);
     },
     "agent_run.execute": async (job, ctx) => {
       // Counted per run (statements per stage go into the run profile).
@@ -979,11 +983,13 @@ export function createJobHandlers(deps: JobDeps): JobHandlers {
         since?: number;
       };
       await deliverParked(deps.db, orgOf(job), p);
+      wakeOutboxWorkers(deps.pubsub);
     },
     // Replies to an agent's message that woke several agents, reported to it once (ADR 0032 "Calm wakes").
     [MENTION_REPORT_JOB]: async (job) => {
       const p = job.payload as { replyId: string; triggerId: string; agentId: string; look: number };
-      await reportMentionReplies(deps.db, orgOf(job), p, { maxHops: deps.maxHops });
+      const reported = await reportMentionReplies(deps.db, orgOf(job), p, { maxHops: deps.maxHops });
+      if (reported) wakeOutboxWorkers(deps.pubsub);
     },
     // A stretch's limit held a wake-up: its pause card, with Continuar (ADR 0089).
     [STRETCH_JOB]: async (job) => {

@@ -1,5 +1,5 @@
 import { bareJid, type WhatsAppMessage } from "@dougbot/adapters";
-import { and, desc, eq, gt, inArray, isNotNull, isNull, lte, ne, schema, sql } from "@dougbot/db";
+import { and, desc, eq, gt, gte, inArray, isNotNull, isNull, lte, ne, schema, sql } from "@dougbot/db";
 import { type AnswerCard, answerCardsAsText } from "@dougbot/ui/answer/cards";
 import { getAgent } from "../agents";
 import type { ArtifactDeps } from "../artifacts";
@@ -417,6 +417,17 @@ function filesOf(meta: unknown): string[] {
   });
 }
 
+const UUIDV7_PARTITION_PAD_MS = 86_400_000;
+
+/** Extracts UTC epoch ms from a UUIDv7 string for `messages.created_at` partition pruning; null for non-v7 UUIDs. */
+function uuidv7TimeMs(id: string): number | null {
+  if (id.length !== 36 || id[14] !== "7") return null;
+  const hex = id.slice(0, 8) + id.slice(9, 13);
+  if (!/^[0-9a-f]{12}$/i.test(hex)) return null;
+  const ms = Number.parseInt(hex, 16);
+  return Number.isFinite(ms) && ms > 1_577_836_800_000 ? ms : null;
+}
+
 /**
  * An agent spoke in a group's channel: when the run's own trigger came from the group (`meta.whatsappGroup`), its
  * words go back there as the number, through the DLP, with an @ to whoever asked. The line it says before slow work
@@ -440,10 +451,26 @@ export async function mirrorGroupAgentReply(
     .from(schema.agentRuns)
     .where(and(eq(schema.agentRuns.orgId, message.orgId), eq(schema.agentRuns.id, message.agentRunId)));
   if (!run) return 0;
-  const [asked] = await deps.db
+  const triggerMs = uuidv7TimeMs(run.triggerMessageId);
+  let [asked] = await deps.db
     .select({ meta: schema.messages.meta })
     .from(schema.messages)
-    .where(and(eq(schema.messages.orgId, message.orgId), eq(schema.messages.id, run.triggerMessageId)));
+    .where(
+      triggerMs !== null
+        ? and(
+            eq(schema.messages.orgId, message.orgId),
+            eq(schema.messages.id, run.triggerMessageId),
+            gte(schema.messages.createdAt, new Date(triggerMs - UUIDV7_PARTITION_PAD_MS)),
+            lte(schema.messages.createdAt, new Date(triggerMs + UUIDV7_PARTITION_PAD_MS)),
+          )
+        : and(eq(schema.messages.orgId, message.orgId), eq(schema.messages.id, run.triggerMessageId)),
+    );
+  if (!asked && triggerMs !== null) {
+    [asked] = await deps.db
+      .select({ meta: schema.messages.meta })
+      .from(schema.messages)
+      .where(and(eq(schema.messages.orgId, message.orgId), eq(schema.messages.id, run.triggerMessageId)));
+  }
   const turn = whatsappGroupMetaOf(asked?.meta as Record<string, unknown> | undefined);
   if (!turn || turn.configId !== config.id || turn.chatId !== config.chatId) return 0;
   const card = groupCardLine(meta);
