@@ -11,6 +11,7 @@ import {
   type KanbanList,
   type KanbanTemplate,
 } from "@dougbot/client";
+import { dateTimeFormat } from "@/lib/intl-cache";
 
 /**
  * Pure rules of the phone's boards (Quadros, docs/adr/doug-0050-boards.md): label colors, what a template sends, where
@@ -208,11 +209,11 @@ export function dayDate(day: string | null | undefined): Date | null {
 export function dueText(day: string | null, language: string, now = new Date()): string | null {
   const date = dayDate(day);
   if (!date) return null;
-  return new Intl.DateTimeFormat(language, {
-    day: "numeric",
-    month: "short",
-    ...(date.getFullYear() === now.getFullYear() ? {} : { year: "numeric" }),
-  }).format(date);
+  const fmt =
+    date.getFullYear() === now.getFullYear()
+      ? dateTimeFormat(language, { day: "numeric", month: "short" })
+      : dateTimeFormat(language, { day: "numeric", month: "short", year: "numeric" });
+  return fmt.format(date);
 }
 
 /** Comments newest first. */

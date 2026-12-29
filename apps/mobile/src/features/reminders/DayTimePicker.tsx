@@ -1,5 +1,7 @@
+import { useMemo } from "react";
 import { useTranslation } from "react-i18next";
 import { StyleSheet, View } from "react-native";
+import { dateTimeFormat } from "@/lib/intl-cache";
 import { Card, Filters, IconButton, Text } from "@/ui";
 import { useWhen } from "../shared/hooks";
 import { type ClockTime, MINUTE_STEP, stepTime } from "./logic";
@@ -28,18 +30,17 @@ export function DayTimePicker({
   const { t } = useTranslation();
   const { locale } = useWhen();
   const moveTime = (minutes: number) => onChange({ ...value, time: stepTime(value.time, minutes) });
+  const dayItems = useMemo(() => {
+    const fmt = dateTimeFormat(locale, { weekday: "short", day: "numeric" });
+    return days.map((d, i) => ({
+      key: String(i),
+      label: i === 0 ? t("mobile.time.today") : i === 1 ? t("mobile.remind.tomorrow") : fmt.format(d).replace(".", ""),
+    }));
+  }, [days, locale, t]);
   return (
     <>
       <Filters
-        items={days.map((d, i) => ({
-          key: String(i),
-          label:
-            i === 0
-              ? t("mobile.time.today")
-              : i === 1
-                ? t("mobile.remind.tomorrow")
-                : new Intl.DateTimeFormat(locale, { weekday: "short", day: "numeric" }).format(d).replace(".", ""),
-        }))}
+        items={dayItems}
         value={String(value.dayOffset)}
         onChange={(key) => onChange({ ...value, dayOffset: Number(key) })}
       />

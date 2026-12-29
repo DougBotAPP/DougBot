@@ -491,7 +491,8 @@ describe("a JSON block", () => {
   test("a JSON file opens formatted too", () => {
     const viewer = files("DocumentViewer.tsx");
     expect(viewer).toContain("json={isJsonFile(info.name, info.mime)}");
-    expect(viewer).toContain('<CodeText lines={highlightCode(raw ? text.data : formatted, "json")} wrap />');
+    expect(viewer).toContain('highlightCode(raw ? text.data : formatted, "json")');
+    expect(viewer).toContain("<CodeText lines={highlighted ?? []} wrap />");
   });
 });
 

@@ -27,6 +27,7 @@ import {
   sizeToLayout,
   type WidgetSize,
 } from "@dougbot/ui/widgets/spec";
+import { numberFormat } from "@/lib/intl-cache";
 
 /**
  * Dashboards and widgets on the phone (ADR 0135), without React: the agent's tones and the dither the widgets are
@@ -193,7 +194,7 @@ export function thumbRects<T extends { agentId: string; w: number }>(
 export function formatWidgetNumber(value: number, locale: string): string {
   const abs = Math.abs(value);
   const digits = abs < 10 ? 2 : abs < 1000 ? 1 : 0;
-  return new Intl.NumberFormat(locale, { maximumFractionDigits: digits }).format(value);
+  return numberFormat(locale, { maximumFractionDigits: digits }).format(value);
 }
 
 /** A value with its unit, as a chat chart writes it ("$9,200", "42%", "6 min"). */
@@ -589,7 +590,7 @@ export function barValueText(value: number, locale: string, slot: number): strin
   const full = formatWidgetNumber(value, locale);
   // About 7 points per character at the caption size, weight 700.
   if (full.length * 7 <= slot) return full;
-  return new Intl.NumberFormat(locale, { notation: "compact", maximumFractionDigits: 1 }).format(value);
+  return numberFormat(locale, { notation: "compact", maximumFractionDigits: 1 }).format(value);
 }
 
 // ── New widget: the card is the form ─────────────────────────────────────────

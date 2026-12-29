@@ -51,6 +51,40 @@ let foreground = AppState.currentState === "active";
 const reading = new Set<string>();
 /** A read the socket's changes asked for, soon (a burst of them is one read). */
 let soon: ReturnType<typeof setTimeout> | null = null;
+/** Active foreground polling and presence heartbeat timers, running only while at least one activity is followed. */
+let poll: ReturnType<typeof setInterval> | null = null;
+let heartbeat: ReturnType<typeof setInterval> | null = null;
+
+function hasActiveFollowed(): boolean {
+  for (const f of followed.values()) {
+    if (!f.ended) return true;
+  }
+  return false;
+}
+
+function stopTimers() {
+  if (poll) clearInterval(poll);
+  if (heartbeat) clearInterval(heartbeat);
+  poll = null;
+  heartbeat = null;
+}
+
+function syncTimers() {
+  if (!deps || followed.size === 0 || !hasActiveFollowed()) {
+    stopTimers();
+    return;
+  }
+  if (!poll) {
+    poll = setInterval(() => {
+      if (foreground) readAll();
+    }, LIVE_POLL_MS);
+  }
+  if (!heartbeat) {
+    heartbeat = setInterval(() => {
+      if (foreground) presence(true);
+    }, LIVE_PRESENCE_MS);
+  }
+}
 
 /** An agent of a workspace the app has listed, as the kit draws it; null when the app hasn't read the list. */
 function agentOf(orgId: string, agentId: string) {
@@ -77,6 +111,7 @@ async function read(id: string, force = false): Promise<void> {
     f.pushes = answer.pushes;
     if (!answer.state) {
       f.ended = true;
+      syncTimers();
       await liveActivities.end(id, null, 0);
       return;
     }
@@ -84,6 +119,7 @@ async function read(id: string, force = false): Promise<void> {
     await facesFor(f.orgId, state);
     if (answer.ended) {
       f.ended = true;
+      syncTimers();
       await liveActivities.end(id, state, answer.dismissInMs > 0 ? Date.now() + answer.dismissInMs : 0);
       return;
     }
@@ -119,6 +155,7 @@ function adopt() {
         ended: false,
       });
   }
+  syncTimers();
 }
 
 /**
@@ -164,6 +201,7 @@ export async function startLiveActivity(input: {
       sentAt: Date.now(),
       ended: false,
     });
+    syncTimers();
   } catch {
     // No activity: the conversation still shows the work.
   }
@@ -216,12 +254,6 @@ export function followLiveActivities(input: LiveDeps): () => void {
     awayEnds = null;
     liveActivities.releaseBackground();
   };
-  const poll = setInterval(() => {
-    if (foreground) readAll();
-  }, LIVE_POLL_MS);
-  const heartbeat = setInterval(() => {
-    if (foreground) presence(true);
-  }, LIVE_PRESENCE_MS);
   const appState = AppState.addEventListener("change", (s) => {
     const now = s === "active";
     if (now === foreground) return;
@@ -252,6 +284,7 @@ export function followLiveActivities(input: LiveDeps): () => void {
       ended: false,
     };
     followed.set(e.id, { ...f, token: e.token });
+    syncTimers();
     void (async () => {
       const target = await appPushTarget();
       await input
@@ -274,6 +307,7 @@ export function followLiveActivities(input: LiveDeps): () => void {
     const f = followed.get(e.id);
     if (f) f.ended = true;
     followed.delete(e.id);
+    syncTimers();
     const token = e.token || f?.token;
     if (token)
       void input
@@ -284,15 +318,14 @@ export function followLiveActivities(input: LiveDeps): () => void {
   const presses = liveActivities.onPress(() => void answerPresses());
   return () => {
     stopAway();
-    clearInterval(poll);
-    clearInterval(heartbeat);
+    deps = null;
+    stopTimers();
     if (soon) clearTimeout(soon);
     soon = null;
     appState.remove();
     tokens?.remove();
     ends?.remove();
     presses?.remove();
-    deps = null;
   };
 }
 

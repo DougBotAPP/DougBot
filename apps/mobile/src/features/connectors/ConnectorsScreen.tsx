@@ -138,7 +138,10 @@ function Gallery() {
   const cats = CATEGORIES.filter((k) => list.some((d) => d.category === k));
   // What is already connected is in the row above; the list shows it only to a search. What can't be connected
   // yet isn't listed: a dead row teaches nothing.
-  const rows = galleryTiles(rest, items).filter((x) => x.opens && (searching || !x.connected));
+  const rows = useMemo(
+    () => galleryTiles(rest, items).filter((x) => x.opens && (searching || !x.connected)),
+    [rest, items, searching],
+  );
   // What waits on the person among the connected: a sign-in that stopped, tools that couldn't be read, tools to
   // decide (admins).
   const decides = (i: ConnectedItem) => !frozen && connectionActs(i, me, admin).change;

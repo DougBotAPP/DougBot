@@ -3,6 +3,7 @@ import { documentPreview, parsePatch } from "@dougbot/client/lib/artifacts";
 import { foldersIn } from "@dougbot/client/lib/drive-folders";
 import { fileIcon, previewKind } from "@dougbot/client/lib/files";
 import { daysBetween } from "@dougbot/client/lib/format";
+import { collator } from "@/lib/intl-cache";
 
 /**
  * The Drive on the phone: the type chips, the sections by day
@@ -341,12 +342,28 @@ export function orderFiles<T extends { title?: string; name?: string | null; upd
 ): T[] {
   const out = [...list];
   if (order === "recent") return out.sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
-  const cmp = new Intl.Collator(locale, { sensitivity: "base", numeric: true });
+  const cmp = collator(locale, { sensitivity: "base", numeric: true });
   out.sort((a, b) => cmp.compare(nameOf(a), nameOf(b)));
   return order === "nameDesc" ? out.reverse() : out;
 }
 
 /** "Sugeridos": the two files changed last, with a picture to show. */
 export function suggestedFiles(list: readonly Artifact[], count = 2): Artifact[] {
-  return [...list].sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)).slice(0, count);
+  if (count <= 0 || list.length === 0) return [];
+  if (count >= list.length || count > 8) {
+    return [...list]
+      .sort((a, b) => (b.updatedAt > a.updatedAt ? 1 : b.updatedAt < a.updatedAt ? -1 : 0))
+      .slice(0, count);
+  }
+  const top: Artifact[] = [];
+  for (let i = 0; i < list.length; i++) {
+    const item = list[i] as Artifact;
+    const len = top.length;
+    if (len === count && item.updatedAt <= (top[len - 1] as Artifact).updatedAt) continue;
+    let pos = len;
+    while (pos > 0 && item.updatedAt > (top[pos - 1] as Artifact).updatedAt) pos--;
+    top.splice(pos, 0, item);
+    if (top.length > count) top.pop();
+  }
+  return top;
 }

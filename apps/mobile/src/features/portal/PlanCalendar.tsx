@@ -10,6 +10,7 @@ import { useTranslation } from "react-i18next";
 import { Pressable, Text as RNText, ScrollView, StyleSheet, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { DB_FONTES } from "@/brand/tokens";
+import { dateTimeFormat } from "@/lib/intl-cache";
 import { haptics, Icon, useTheme } from "@/ui";
 import { GlassCard } from "@/ui/GlassCard";
 import { glassInk } from "@/ui/glass-look";
@@ -50,9 +51,15 @@ export function PlanCalendar({
   const days = useMemo(() => portalCalendar(plan, by), [plan, by]);
   const cells = useMemo(() => monthCells(month.y, month.m), [month]);
   const name = portalMonthName(i18n.language, `${month.y}-${String(month.m + 1).padStart(2, "0")}`);
-  const weekdays = cells
-    .slice(0, 7)
-    .map((c) => new Intl.DateTimeFormat(i18n.language, { weekday: "narrow" }).format(new Date(`${c.ymd}T12:00:00`)));
+  const weekdays = useMemo(() => {
+    const fmt = dateTimeFormat(i18n.language, { weekday: "narrow" });
+    return cells.slice(0, 7).map((c) => fmt.format(new Date(`${c.ymd}T12:00:00`)).toLocaleUpperCase(i18n.language));
+  }, [cells, i18n.language]);
+  const longDayFmt = dateTimeFormat(i18n.language, { weekday: "long", day: "numeric", month: "long" });
+  const cellDateWords = useMemo(
+    () => cells.map((c) => longDayFmt.format(new Date(`${c.ymd}T12:00:00`))),
+    [cells, longDayFmt],
+  );
   const step = (by: number) => {
     haptics.selection();
     setMonth(({ y, m }) => {
@@ -61,9 +68,7 @@ export function PlanCalendar({
     });
   };
   const shown = days.get(day) ?? [];
-  const dayName = new Intl.DateTimeFormat(i18n.language, { weekday: "long", day: "numeric", month: "long" }).format(
-    new Date(`${day}T12:00:00`),
-  );
+  const dayName = useMemo(() => longDayFmt.format(new Date(`${day}T12:00:00`)), [longDayFmt, day]);
   return (
     <ScrollView contentContainerStyle={[styles.page, { paddingBottom: insets.bottom + 24 }]}>
       <GlassCard lit radius={24} style={styles.cal}>
@@ -108,15 +113,11 @@ export function PlanCalendar({
           {weekdays.map((d, i) => (
             // biome-ignore lint/suspicious/noArrayIndexKey: the seven weekdays never move
             <RNText key={i} style={[styles.weekday, { color: ink.ink3 }]}>
-              {d.toLocaleUpperCase(i18n.language)}
+              {d}
             </RNText>
           ))}
-          {cells.map((c) => {
-            const dateWords = new Intl.DateTimeFormat(i18n.language, {
-              weekday: "long",
-              day: "numeric",
-              month: "long",
-            }).format(new Date(`${c.ymd}T12:00:00`));
+          {cells.map((c, idx) => {
+            const dateWords = cellDateWords[idx] ?? "";
             const dayEntries = days.get(c.ymd);
             const count = dayEntries?.length ?? 0;
             const dateWithToday =

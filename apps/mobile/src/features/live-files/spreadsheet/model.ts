@@ -91,6 +91,51 @@ export interface GridSheetTab {
 
 /** How far text may run over empty cells to its right, in columns. */
 const SPILL_COLS = 8;
+/** Safe numeric packing stride for cell coordinates (`r * COL_STRIDE + c`); cells beyond fall back to string keys. */
+const COL_STRIDE = 1_048_576;
+const MAX_FAST_ROW = 8_589_934_591;
+const MAX_INDEXED_MERGE_CELLS = 1024;
+
+interface MergeIndex {
+  byCell: Map<number, GridBox>;
+  overflow: GridBox[] | null;
+}
+
+const mergeIndexes = new WeakMap<readonly GridBox[], MergeIndex>();
+
+function mergeIndexOf(merges: readonly GridBox[]): MergeIndex {
+  let index = mergeIndexes.get(merges);
+  if (index) return index;
+  const byCell = new Map<number, GridBox>();
+  let overflow: GridBox[] | null = null;
+  for (const m of merges) {
+    const area = (m.r2 - m.r1 + 1) * (m.c2 - m.c1 + 1);
+    if (m.r1 >= 0 && m.c1 >= 0 && m.c2 < COL_STRIDE && m.r2 < MAX_FAST_ROW && area <= MAX_INDEXED_MERGE_CELLS) {
+      for (let r = m.r1; r <= m.r2; r++) {
+        const rowBase = r * COL_STRIDE;
+        for (let c = m.c1; c <= m.c2; c++) {
+          const k = rowBase + c;
+          if (!byCell.has(k)) byCell.set(k, m);
+        }
+      }
+    } else {
+      overflow ??= [];
+      overflow.push(m);
+    }
+  }
+  index = { byCell, overflow };
+  mergeIndexes.set(merges, index);
+  return index;
+}
+
+function lookupMerge(r: number, c: number, index: MergeIndex | null): GridBox | null {
+  if (!index) return null;
+  if (r >= 0 && c >= 0 && c < COL_STRIDE && r < MAX_FAST_ROW) {
+    const hit = index.byCell.get(r * COL_STRIDE + c);
+    if (hit) return hit;
+  }
+  return index.overflow ? mergeAt(r, c, index.overflow) : null;
+}
 
 const pxOf = (pt: number | undefined) => ((pt ?? DEFAULT_FONT_PT) * DEFAULT_FONT_PX) / DEFAULT_FONT_PT;
 
@@ -122,13 +167,31 @@ function lookOf(
  * doesn't wrap, until the next cell holding anything or a merge.
  */
 function spill(views: GridCellView[], box: GridBox, merges: readonly GridBox[], colStarts: readonly number[]) {
-  const taken = new Set<string>();
-  for (const v of views) taken.add(`${v.r}:${v.c}`);
+  const taken = new Set<number>();
+  let takenOverflow: Set<string> | null = null;
+  for (const v of views) {
+    if (v.r >= 0 && v.c >= 0 && v.c < COL_STRIDE && v.r < MAX_FAST_ROW) {
+      taken.add(v.r * COL_STRIDE + v.c);
+    } else {
+      takenOverflow ??= new Set();
+      takenOverflow.add(`${v.r}:${v.c}`);
+    }
+  }
+  const index = merges.length > 0 ? mergeIndexOf(merges) : null;
+  const last = Math.min(box.c2 + SPILL_COLS, colStarts.length - 2);
   for (const v of views) {
     if (v.wrap || v.align !== "l" || !v.text || v.cols > 1 || v.rows > 1 || v.error) continue;
     let end = v.c + 1;
-    const last = Math.min(box.c2 + SPILL_COLS, colStarts.length - 2);
-    while (end <= last && !taken.has(`${v.r}:${end}`) && !mergeAt(v.r, end, merges)) end++;
+    const fastRow = v.r >= 0 && v.r < MAX_FAST_ROW;
+    const rowBase = fastRow ? v.r * COL_STRIDE : 0;
+    while (end <= last) {
+      const hasCell =
+        fastRow && end >= 0 && end < COL_STRIDE
+          ? taken.has(rowBase + end)
+          : Boolean(takenOverflow?.has(`${v.r}:${end}`));
+      if (hasCell || lookupMerge(v.r, end, index)) break;
+      end++;
+    }
     v.spill = (colStarts[end] ?? 0) - (colStarts[v.c + 1] ?? 0);
   }
   return views;
@@ -147,20 +210,25 @@ function emptyMerge(r: number, c: number, merge: GridBox): GridCellView {
   };
 }
 
-/** The cells to read for `box`: its own, and the top-left cells of merges that reach into it from outside. */
-function cellsToRead(box: GridBox, merges: readonly GridBox[]): { r: number; c: number; merge: GridBox | null }[] {
-  const out: { r: number; c: number; merge: GridBox | null }[] = [];
-  for (const m of merges) {
-    if (m.r1 > box.r2 || m.r2 < box.r1 || m.c1 > box.c2 || m.c2 < box.c1) continue;
-    if (m.r1 < box.r1 || m.c1 < box.c1) out.push({ r: m.r1, c: m.c1, merge: m });
+/** Visits the cells to read for `box`: its own, and the top-left cells of merges that reach into it from outside. */
+function forEachCellToRead(
+  box: GridBox,
+  merges: readonly GridBox[],
+  visit: (r: number, c: number, merge: GridBox | null) => void,
+): void {
+  const index = merges.length > 0 ? mergeIndexOf(merges) : null;
+  if (index) {
+    for (const m of merges) {
+      if (m.r1 > box.r2 || m.r2 < box.r1 || m.c1 > box.c2 || m.c2 < box.c1) continue;
+      if (m.r1 < box.r1 || m.c1 < box.c1) visit(m.r1, m.c1, m);
+    }
   }
   for (let r = box.r1; r <= box.r2; r++)
     for (let c = box.c1; c <= box.c2; c++) {
-      const m = mergeAt(r, c, merges);
+      const m = lookupMerge(r, c, index);
       if (m && (m.r1 !== r || m.c1 !== c)) continue;
-      out.push({ r, c, merge: m });
+      visit(r, c, m);
     }
-  return out;
 }
 
 // ── A live spreadsheet ──────────────────────────────────────────────────────────────────────────────────────────
@@ -216,13 +284,13 @@ export function liveGridSource(
     cells(box) {
       const views: GridCellView[] = [];
       if (!map) return views;
-      for (const { r, c, merge } of cellsToRead(box, layout.merges)) {
+      forEachCellToRead(box, layout.merges, (r, c, merge) => {
         const ids = idsAt(r, c);
-        if (!ids) continue;
+        if (!ids) return;
         const raw = readCell(map.get(cellKey(ids.rowId, ids.colId)));
         if (!raw) {
           if (merge) views.push(emptyMerge(r, c, merge));
-          continue;
+          return;
         }
         const filled = raw.v !== undefined || raw.f !== undefined;
         let text = "";
@@ -240,7 +308,7 @@ export function liveGridSource(
             error = info ? { code: info.code, ...(info.circular ? { circular: true } : {}) } : { code: value.error };
           }
         }
-        if (!text && !raw.s?.bg && !raw.s?.bd && !merge) continue;
+        if (!text && !raw.s?.bg && !raw.s?.bd && !merge) return;
         views.push({
           r,
           c,
@@ -251,7 +319,7 @@ export function liveGridSource(
           ...lookOf(raw.s, align, color),
           ...(error ? { error } : {}),
         });
-      }
+      });
       return spill(views, box, layout.merges, layout.colStarts);
     },
     input(row, col) {
@@ -284,8 +352,20 @@ export function dataGridSource(sheet: SheetData, locale: SheetLocale, key: strin
       const v = record?.[i];
       return typeof v === "number" && Number.isFinite(v) && v > 0 ? v : fallback;
     });
-  const byKey = new Map<string, SheetData["cells"][number]>();
-  for (const cell of sheet.cells) byKey.set(`${cell.r}:${cell.c}`, cell);
+  const byKey = new Map<number, SheetData["cells"][number]>();
+  let byKeyOverflow: Map<string, SheetData["cells"][number]> | null = null;
+  for (const cell of sheet.cells) {
+    if (cell.r >= 0 && cell.c >= 0 && cell.c < COL_STRIDE && cell.r < MAX_FAST_ROW) {
+      byKey.set(cell.r * COL_STRIDE + cell.c, cell);
+    } else {
+      byKeyOverflow ??= new Map();
+      byKeyOverflow.set(`${cell.r}:${cell.c}`, cell);
+    }
+  }
+  const getCell = (r: number, c: number) =>
+    r >= 0 && c >= 0 && c < COL_STRIDE && r < MAX_FAST_ROW
+      ? byKey.get(r * COL_STRIDE + c)
+      : byKeyOverflow?.get(`${r}:${c}`);
   const merges = (sheet.merges ?? []).map(({ r1, c1, r2, c2 }) => ({ r1, c1, r2, c2 }));
   const layout: GridLayout = {
     key,
@@ -306,17 +386,17 @@ export function dataGridSource(sheet: SheetData, locale: SheetLocale, key: strin
     layout,
     cells(box) {
       const views: GridCellView[] = [];
-      for (const { r, c, merge } of cellsToRead(box, merges)) {
-        const cell = byKey.get(`${r}:${c}`);
+      forEachCellToRead(box, merges, (r, c, merge) => {
+        const cell = getCell(r, c);
         if (!cell) {
           if (merge) views.push(emptyMerge(r, c, merge));
-          continue;
+          return;
         }
         const value = cellValue(cell);
         // The value in the reader's language; what the file showed only when it kept no value (a formula's text).
         const shown = value !== null ? formatValue(value, cell.s?.nf, locale) : null;
         const text = cell.e ? errorText(cell.e, locale) : (shown?.text ?? cell.t ?? "");
-        if (!text && !cell.s?.bg && !cell.s?.bd && !merge) continue;
+        if (!text && !cell.s?.bg && !cell.s?.bd && !merge) return;
         views.push({
           r,
           c,
@@ -327,17 +407,17 @@ export function dataGridSource(sheet: SheetData, locale: SheetLocale, key: strin
           ...lookOf(cell.s, shown?.align ?? "l", shown?.color),
           ...(cell.e ? { error: { code: cell.e } } : {}),
         });
-      }
+      });
       return spill(views, box, merges, layout.colStarts);
     },
     input(row, col) {
-      const cell = byKey.get(`${row}:${col}`);
+      const cell = getCell(row, col);
       if (!cell) return "";
       if (cell.f) return `=${cell.f}`;
       const value = cellValue(cell);
       return value === null ? (cell.t ?? "") : formatValue(value, cell.s?.nf, locale).text;
     },
-    value: (row, col) => cellValue(byKey.get(`${row}:${col}`)),
+    value: (row, col) => cellValue(getCell(row, col)),
   };
 }
 

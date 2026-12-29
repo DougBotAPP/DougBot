@@ -12,6 +12,7 @@ import { useTranslation } from "react-i18next";
 import { StyleSheet, View } from "react-native";
 import { Gesture, GestureDetector } from "react-native-gesture-handler";
 import { scheduleOnRN } from "react-native-worklets";
+import { dateTimeFormat } from "@/lib/intl-cache";
 import { openLink } from "@/lib/open-link";
 import {
   Button,
@@ -584,7 +585,7 @@ function ActivityList({ tab, workspaces }: { tab: "inProgress" | "done"; workspa
           : t("dougCentral.triage.activity.emptyDone")}
       </Text>
     );
-  const time = new Intl.DateTimeFormat(i18n.language, { hour: "numeric", minute: "2-digit" });
+  const time = dateTimeFormat(i18n.language, { hour: "numeric", minute: "2-digit" });
   const label = (task: DougCentralTask) =>
     task.label?.trim() || task.routine || t("dougCentral.triage.activity.unnamed");
   return (

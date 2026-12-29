@@ -20,6 +20,7 @@ import { FlatList, type NativeGesture, RefreshControl, ScrollView } from "react-
 import Animated, { useAnimatedRef, useAnimatedStyle, useReducedMotion, withTiming } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { DB_FONTES } from "@/brand/tokens";
+import { dateTimeFormat } from "@/lib/intl-cache";
 import {
   Button,
   EmptyState,
@@ -1380,14 +1381,13 @@ function useMoveCard(client: string, plan: PortalPlan) {
   const toDate = async (card: PlanCard) => {
     const now = new Date();
     const days = scheduleDays(now, 21, portalDayOf(card.date));
+    const fmt = dateTimeFormat(i18n.language, { weekday: "long", day: "numeric", month: "short" });
     const dayName = (d: string, i: number) =>
       i === 0
         ? w.today
         : i === 1
           ? w.tomorrow
-          : new Intl.DateTimeFormat(i18n.language, { weekday: "long", day: "numeric", month: "short" }).format(
-              new Date(Number(d.slice(0, 4)), Number(d.slice(5, 7)) - 1, Number(d.slice(8, 10))),
-            );
+          : fmt.format(new Date(Number(d.slice(0, 4)), Number(d.slice(5, 7)) - 1, Number(d.slice(8, 10))));
     const key = await pickOne({
       title: w.postOn,
       options: [{ key: NO_LIST, label: w.noDate }, ...days.map((d, i) => ({ key: d, label: dayName(d, i) }))],
@@ -1742,7 +1742,7 @@ function useSayWeekMove() {
     if (!outcome) return false;
     const date = outcome.kind === "moved" ? outcome.date : outcome.day;
     const [, m = "1", d = "1"] = date.slice(0, 10).split("-");
-    const day = new Intl.DateTimeFormat(i18n.language, { day: "2-digit", month: "2-digit" }).format(
+    const day = dateTimeFormat(i18n.language, { day: "2-digit", month: "2-digit" }).format(
       new Date(2000, Number(m) - 1, Number(d)),
     );
     toast({

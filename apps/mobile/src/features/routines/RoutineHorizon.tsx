@@ -4,6 +4,7 @@ import { futureRunsByRoutine, runPixels } from "@dougbot/client/lib/routine-view
 import { useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, StyleSheet, View } from "react-native";
+import { dateTimeFormat } from "@/lib/intl-cache";
 import { Text, useTheme } from "@/ui";
 import { router } from "@/ui/navigation";
 import { CellCanvas } from "../browser/TrailPixels";
@@ -62,10 +63,10 @@ export function RoutineHorizon({ routines, now }: { routines: readonly Routine[]
   const nowX = track * horizonPos(at, from, to);
   const futureOf = futureRunsByRoutine(slots.data?.routines ?? [], at, to);
   const later = lanes.filter((r) => futureOf(r).length === 0).length;
-  const time = (iso: string | Date) =>
-    new Intl.DateTimeFormat(i18n.language, { hour: clockHour(i18n.language), minute: "2-digit" }).format(new Date(iso));
-  const weekday = (d: Date) =>
-    new Intl.DateTimeFormat(i18n.language, { weekday: "short" }).format(d).replace(/\./g, "");
+  const timeFmt = dateTimeFormat(i18n.language, { hour: clockHour(i18n.language), minute: "2-digit" });
+  const weekdayFmt = dateTimeFormat(i18n.language, { weekday: "short" });
+  const time = (iso: string | Date) => timeFmt.format(iso instanceof Date ? iso : new Date(iso));
+  const weekday = (d: Date) => weekdayFmt.format(d).replace(/\./g, "");
   const sub = [
     t("routines.horizon.lanes", { count: lanes.length }),
     later > 0 ? t("routines.horizon.later", { count: later }) : null,

@@ -7,6 +7,7 @@ import {
 import type { DougPulse } from "@dougbot/client/lib/doug-central-view";
 import { errorText } from "@dougbot/client/lib/errors";
 import type { TFunction } from "i18next";
+import { dateTimeFormat } from "@/lib/intl-cache";
 
 /**
  * Doug Central's words on the phone (docs/adr/doug-0212-doug-central.md, addendum of the phone): every one of them is
@@ -45,10 +46,10 @@ export function dueText(
   if (urgency === "overdue") return { urgency, text: t("dougCentral.triage.due.overdue") };
   const at = new Date(dueAt);
   if (urgency === "later") {
-    const date = new Intl.DateTimeFormat(locale, { day: "numeric", month: "short" }).format(at);
+    const date = dateTimeFormat(locale, { day: "numeric", month: "short" }).format(at);
     return { urgency, text: t("dougCentral.triage.due.byDate", { date }) };
   }
-  const time = new Intl.DateTimeFormat(locale, { hour: "numeric", minute: "2-digit" }).format(at);
+  const time = dateTimeFormat(locale, { hour: "numeric", minute: "2-digit" }).format(at);
   return { urgency, text: t("dougCentral.triage.due.byTime", { time }) };
 }
 

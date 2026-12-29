@@ -471,13 +471,16 @@ export function CanvasPlane({
   useEffect(() => {
     arrowsSv.value = movingArrows;
   }, [movingArrows, arrowsSv]);
-  const labels = visible.flatMap((s) => {
-    if (s.type !== "arrow" || !s.label) return [];
-    const a = arrows.find((d) => d.id === s.id);
-    if (!a) return [];
-    const l = arrowLineW(a.from, a.to);
-    return [{ id: s.id, label: s.label, at: { x: (l.x1 + l.x2) / 2, y: (l.y1 + l.y2) / 2 } }];
-  });
+  const labels = useMemo(() => {
+    const out: { id: string; label: string; at: Pt }[] = [];
+    for (const a of arrows) {
+      const s = byId.get(a.id);
+      if (s?.type !== "arrow" || !s.label) continue;
+      const l = arrowLineW(a.from, a.to);
+      out.push({ id: a.id, label: s.label, at: { x: (l.x1 + l.x2) / 2, y: (l.y1 + l.y2) / 2 } });
+    }
+    return out;
+  }, [arrows, byId]);
 
   // ── Drawing: the pen's stroke and the arrow being dragged, on the UI thread until the finger lifts ──────────────
   const toolSv = useSharedValue<PlaneTool>(tool);
