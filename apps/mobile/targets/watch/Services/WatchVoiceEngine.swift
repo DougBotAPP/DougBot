@@ -1,5 +1,7 @@
 import AVFoundation
+import Accelerate
 import Foundation
+import os
 
 /// What the voice engine tells the app, in order, on the main actor.
 enum WatchVoiceEvent: Sendable, Equatable {
@@ -38,6 +40,9 @@ final class WatchVoiceEngine: @unchecked Sendable {
   typealias Handler = @MainActor @Sendable (WatchVoiceEvent) -> Void
 
   private let lock = NSLock()
+  /// Dedicated serial queue that drains the real-time audio tap ring off CoreAudio's render thread.
+  private let captureQueue = DispatchQueue(label: "app.dougbot.watch.voice.capture", qos: .userInteractive)
+  private let captureDrainSource: DispatchSourceUserDataAdd
 
   // Everything below is read and written under `lock`.
   private var handler: Handler?
@@ -46,6 +51,7 @@ final class WatchVoiceEngine: @unchecked Sendable {
   private var playFormat: AVAudioFormat?
   private var converter: AVAudioConverter?
   private var captureFormat: AVAudioFormat?
+  private var captureRing: CaptureSlotRing?
   private var socket: URLSessionWebSocketTask?
   private var started = false
   private var muted = false
@@ -53,7 +59,6 @@ final class WatchVoiceEngine: @unchecked Sendable {
   private var interrupted = false
   private var ending = false
   private var queue: [String] = []
-  private var pending: Data = Data()
   private var chunkBytes = 1920
   private var playGeneration = 0
   private var openGeneration = 0
@@ -63,10 +68,30 @@ final class WatchVoiceEngine: @unchecked Sendable {
   private var observers: [NSObjectProtocol] = []
   private var watchdog: DispatchWorkItem?
 
+  // Accessed exclusively on `captureQueue` (no lock contention with CoreAudio or network threads).
+  private var captureScratch: AVAudioPCMBuffer?
+  private var conversionBuffer: AVAudioPCMBuffer?
+  private let converterInputProvided = Given()
+  private var rmsScratch: [Float] = []
+  private var pendingRing: [UInt8] = []
+  private var pendingHead = 0
+  private var pendingCount = 0
+
   private var recorder: AVAudioRecorder?
   private var meterTimer: Timer?
 
-  init() {}
+  init() {
+    let source = DispatchSource.makeUserDataAddSource(queue: captureQueue)
+    captureDrainSource = source
+    source.setEventHandler { [weak self] in
+      self?.drainCaptureRing()
+    }
+    source.resume()
+  }
+
+  deinit {
+    captureDrainSource.cancel()
+  }
 
   /// Where the events go; the app sets it once.
   func setHandler(_ handler: Handler?) {
@@ -156,6 +181,8 @@ final class WatchVoiceEngine: @unchecked Sendable {
 
     var converter: AVAudioConverter?
     var captureFormat: AVAudioFormat?
+    var captureRing: CaptureSlotRing?
+    var captureScratch: AVAudioPCMBuffer?
     if !listenOnly {
       let input = engine.inputNode
       let hardware = input.outputFormat(forBus: 0)
@@ -166,12 +193,25 @@ final class WatchVoiceEngine: @unchecked Sendable {
         deactivateIfIdle()
         throw VoiceError.audio("microphone")
       }
+      let frames = AVAudioFrameCount(max(256, hardware.sampleRate * 0.04))
+      let slotCapacity = max(frames * 4, 4096)
+      guard let ring = CaptureSlotRing(format: hardware, slotFrames: slotCapacity, slotCount: 8),
+        let scratch = AVAudioPCMBuffer(pcmFormat: hardware, frameCapacity: slotCapacity)
+      else {
+        deactivateIfIdle()
+        throw VoiceError.audio("microphone")
+      }
       converter = made
       captureFormat = target
-      let frames = AVAudioFrameCount(max(256, hardware.sampleRate * 0.04))
-      // The tap runs on the audio thread: it touches only `capture`, which reads what it needs under the lock.
-      input.installTap(onBus: 0, bufferSize: frames, format: hardware) { [weak self] buffer, _ in
-        self?.capture(buffer)
+      captureRing = ring
+      captureScratch = scratch
+      let drainSource = captureDrainSource
+      // CoreAudio real-time thread: non-blocking trylock copy into pre-allocated ring + atomic dispatch signal
+      // (zero NSLock, zero heap allocation, zero socket I/O on the audio render thread).
+      input.installTap(onBus: 0, bufferSize: frames, format: hardware) { buffer, _ in
+        if ring.enqueueFromAudioThread(buffer) {
+          drainSource.add(data: 1)
+        }
       }
     }
 
@@ -204,6 +244,13 @@ final class WatchVoiceEngine: @unchecked Sendable {
     request.setValue("mobile", forHTTPHeaderField: "X-Agentes-Client")
     let socket = URLSession.shared.webSocketTask(with: request)
 
+    let targetChunkBytes = max(320, Int(micRate * 0.04) * 2)
+    nonisolated(unsafe) let initialScratch = captureScratch
+    captureQueue.sync {
+      self.captureScratch = initialScratch
+      self.conversionBuffer = nil
+      self.resetPendingRing(chunkBytes: targetChunkBytes)
+    }
     let activated: Bool = locked {
       guard openGeneration == generation else { return false }
       self.engine = engine
@@ -211,6 +258,7 @@ final class WatchVoiceEngine: @unchecked Sendable {
       self.playFormat = playFormat
       self.converter = converter
       self.captureFormat = captureFormat
+      self.captureRing = captureRing
       self.socket = socket
       self.started = false
       self.muted = false
@@ -218,9 +266,8 @@ final class WatchVoiceEngine: @unchecked Sendable {
       self.interrupted = false
       self.ending = false
       self.queue = []
-      self.pending = Data()
       // 40 ms of 16-bit mono at the microphone's rate.
-      self.chunkBytes = max(320, Int(micRate * 0.04) * 2)
+      self.chunkBytes = targetChunkBytes
       self.scheduled = 0
       self.playGeneration += 1
       return true
@@ -372,19 +419,27 @@ final class WatchVoiceEngine: @unchecked Sendable {
     }
     guard shouldPlay else { return }
     buffer.frameLength = AVAudioFrameCount(count)
-    var sum: Float = 0
+    let n = vDSP_Length(count)
+    var scale: Float = 1.0 / 32_768.0
+    var rms: Float = 0
     data.withUnsafeBytes { raw in
+      #if _endian(little)
+      if let base = raw.baseAddress, UInt(bitPattern: base) & 1 == 0 {
+        let int16Ptr = base.assumingMemoryBound(to: Int16.self)
+        vDSP_vflt16(int16Ptr, 1, channel, 1, n)
+        return
+      }
+      #endif
       for i in 0..<count {
-        let sample = Float(Int16(littleEndian: raw.loadUnaligned(fromByteOffset: i * 2, as: Int16.self))) / 32_768
-        channel[i] = sample
-        sum += sample * sample
+        channel[i] = Float(Int16(littleEndian: raw.loadUnaligned(fromByteOffset: i * 2, as: Int16.self)))
       }
     }
+    vDSP_vsmul(channel, 1, &scale, channel, 1, n)
+    vDSP_rmsqv(channel, 1, &rms, n)
     player.scheduleBuffer(buffer) { [weak self] in
       self?.played(generation: generation)
     }
     if !player.isPlaying { player.play() }
-    let rms = sqrt(sum / Float(count))
     level(min(1, Double(rms) * 3.2))
   }
 
@@ -420,23 +475,40 @@ final class WatchVoiceEngine: @unchecked Sendable {
     if due { emit(.level(value)) }
   }
 
-  // MARK: - Microphone (audio thread)
+  // MARK: - Microphone (serial captureQueue off CoreAudio RT thread)
 
-  private func capture(_ buffer: AVAudioPCMBuffer) {
-    let state: (AVAudioConverter, AVAudioFormat, URLSessionWebSocketTask)? = locked {
+  private func drainCaptureRing() {
+    guard let ring = locked({ self.captureRing }), let scratch = captureScratch else { return }
+    while ring.dequeue(into: scratch) {
+      processCaptured(scratch)
+    }
+  }
+
+  private func processCaptured(_ buffer: AVAudioPCMBuffer) {
+    let state: (AVAudioConverter, AVAudioFormat, URLSessionWebSocketTask, Int, Bool)? = locked {
       guard started, !muted, !listenOnly, !interrupted, !ending, let converter, let captureFormat, let socket else {
         return nil
       }
-      return (converter, captureFormat, socket)
+      return (converter, captureFormat, socket, chunkBytes, scheduled == 0)
     }
-    guard let (converter, format, socket) = state, buffer.frameLength > 0 else { return }
+    guard let (converter, format, socket, chunkSize, shouldMeter) = state, buffer.frameLength > 0 else { return }
     let ratio = format.sampleRate / buffer.format.sampleRate
     let capacity = AVAudioFrameCount((Double(buffer.frameLength) * ratio).rounded(.up)) + 64
-    guard let out = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: capacity) else { return }
+    let out: AVAudioPCMBuffer
+    if let existing = conversionBuffer, existing.format == format, existing.frameCapacity >= capacity {
+      existing.frameLength = 0
+      out = existing
+    } else if let created = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: capacity) {
+      conversionBuffer = created
+      out = created
+    } else {
+      return
+    }
     // The tap's buffer goes in once; after that the converter is told there is nothing now (not the end), so its
     // resampler keeps its state from one chunk to the next.
     nonisolated(unsafe) let source = buffer
-    let given = Given()
+    let given = converterInputProvided
+    given.value = false
     var error: NSError?
     let status = converter.convert(to: out, error: &error) { _, inputStatus in
       if given.value {
@@ -451,31 +523,183 @@ final class WatchVoiceEngine: @unchecked Sendable {
       let samples = out.int16ChannelData?[0]
     else { return }
     let frameCount = Int(out.frameLength)
-    var sum: Float = 0
-    for i in 0..<frameCount {
-      let sample = Float(samples[i]) / 32_768
-      sum += sample * sample
-    }
-    let rms = sqrt(sum / Float(frameCount))
-    if locked({ scheduled == 0 }) {
+    if shouldMeter {
+      if rmsScratch.count < frameCount {
+        rmsScratch = [Float](repeating: 0, count: frameCount)
+      }
+      var rms: Float = 0
+      var scale: Float = 1.0 / 32_768.0
+      let n = vDSP_Length(frameCount)
+      rmsScratch.withUnsafeMutableBufferPointer { dst in
+        guard let base = dst.baseAddress else { return }
+        vDSP_vflt16(samples, 1, base, 1, n)
+        vDSP_vsmul(base, 1, &scale, base, 1, n)
+        vDSP_rmsqv(base, 1, &rms, n)
+      }
       level(min(1, Double(rms) * 3.8))
     }
-    let bytes = Data(bytes: samples, count: frameCount * 2)
-    let chunks: [Data] = locked {
-      pending.append(bytes)
-      var ready: [Data] = []
-      while pending.count >= chunkBytes {
-        ready.append(Data(pending.prefix(chunkBytes)))
-        pending.removeFirst(chunkBytes)
-      }
-      return ready
+    let byteCount = frameCount * 2
+    appendToPendingRing(UnsafeRawPointer(samples), count: byteCount, minChunkBytes: chunkSize)
+    while pendingCount >= chunkSize {
+      let chunk = popPendingChunk(size: chunkSize)
+      socket.send(.data(chunk)) { _ in }
     }
-    for chunk in chunks { socket.send(.data(chunk)) { _ in } }
+  }
+
+  private func resetPendingRing(chunkBytes: Int) {
+    let capacity = max(chunkBytes * 8, 16_384)
+    if pendingRing.count < capacity {
+      pendingRing = [UInt8](repeating: 0, count: capacity)
+    }
+    pendingHead = 0
+    pendingCount = 0
+  }
+
+  private func appendToPendingRing(_ src: UnsafeRawPointer, count: Int, minChunkBytes: Int) {
+    guard count > 0 else { return }
+    let needed = pendingCount + count
+    if needed > pendingRing.count {
+      let nextCapacity = max(needed * 2, max(minChunkBytes * 8, 16_384))
+      var grown = [UInt8](repeating: 0, count: nextCapacity)
+      if pendingCount > 0 {
+        let cap = pendingRing.count
+        let first = min(pendingCount, cap - pendingHead)
+        grown.withUnsafeMutableBytes { dst in
+          pendingRing.withUnsafeBytes { old in
+            guard let d = dst.baseAddress, let s = old.baseAddress else { return }
+            memcpy(d, s.advanced(by: pendingHead), first)
+            let second = pendingCount - first
+            if second > 0 {
+              memcpy(d.advanced(by: first), s, second)
+            }
+          }
+        }
+      }
+      pendingRing = grown
+      pendingHead = 0
+    }
+    let cap = pendingRing.count
+    let tail = (pendingHead + pendingCount) % cap
+    let first = min(count, cap - tail)
+    pendingRing.withUnsafeMutableBytes { dst in
+      guard let d = dst.baseAddress else { return }
+      memcpy(d.advanced(by: tail), src, first)
+      let second = count - first
+      if second > 0 {
+        memcpy(d, src.advanced(by: first), second)
+      }
+    }
+    pendingCount += count
+  }
+
+  private func popPendingChunk(size: Int) -> Data {
+    let cap = pendingRing.count
+    let first = min(size, cap - pendingHead)
+    var chunk = Data(count: size)
+    chunk.withUnsafeMutableBytes { dst in
+      pendingRing.withUnsafeBytes { src in
+        guard let d = dst.baseAddress, let s = src.baseAddress else { return }
+        memcpy(d, s.advanced(by: pendingHead), first)
+        let second = size - first
+        if second > 0 {
+          memcpy(d.advanced(by: first), s, second)
+        }
+      }
+    }
+    pendingHead = (pendingHead + size) % cap
+    pendingCount -= size
+    return chunk
   }
 
   /// Whether the converter already took the tap's buffer.
   private final class Given: @unchecked Sendable {
     var value = false
+  }
+
+  /// Fixed-size pre-allocated PCM buffer ring bridging CoreAudio's RT tap thread to `captureQueue`.
+  /// Producer uses non-blocking `os_unfair_lock_trylock` so the audio render thread never blocks or allocates.
+  private final class CaptureSlotRing: @unchecked Sendable {
+    private let lock: UnsafeMutablePointer<os_unfair_lock>
+    private let slots: [AVAudioPCMBuffer]
+    private var readIndex = 0
+    private var writeIndex = 0
+    private var count = 0
+
+    init?(format: AVAudioFormat, slotFrames: AVAudioFrameCount, slotCount: Int) {
+      var built: [AVAudioPCMBuffer] = []
+      built.reserveCapacity(slotCount)
+      for _ in 0..<slotCount {
+        guard let buf = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: slotFrames) else { return nil }
+        built.append(buf)
+      }
+      let lockPtr = UnsafeMutablePointer<os_unfair_lock>.allocate(capacity: 1)
+      lockPtr.initialize(to: os_unfair_lock())
+      self.lock = lockPtr
+      self.slots = built
+    }
+
+    deinit {
+      lock.deinitialize(count: 1)
+      lock.deallocate()
+    }
+
+    func enqueueFromAudioThread(_ source: AVAudioPCMBuffer) -> Bool {
+      guard source.frameLength > 0 else { return false }
+      guard os_unfair_lock_trylock(lock) else { return false }
+      defer { os_unfair_lock_unlock(lock) }
+      guard count < slots.count else { return false }
+      let dst = slots[writeIndex]
+      guard Self.copyPCM(from: source, to: dst) else { return false }
+      writeIndex = (writeIndex + 1) % slots.count
+      count += 1
+      return true
+    }
+
+    func dequeue(into destination: AVAudioPCMBuffer) -> Bool {
+      os_unfair_lock_lock(lock)
+      defer { os_unfair_lock_unlock(lock) }
+      guard count > 0 else { return false }
+      let src = slots[readIndex]
+      let copied = Self.copyPCM(from: src, to: destination)
+      readIndex = (readIndex + 1) % slots.count
+      count -= 1
+      return copied
+    }
+
+    func reset() {
+      os_unfair_lock_lock(lock)
+      readIndex = 0
+      writeIndex = 0
+      count = 0
+      os_unfair_lock_unlock(lock)
+    }
+
+    private static func copyPCM(from source: AVAudioPCMBuffer, to destination: AVAudioPCMBuffer) -> Bool {
+      let frames = min(source.frameLength, destination.frameCapacity)
+      guard frames > 0 else { return false }
+      destination.frameLength = frames
+      let srcList = UnsafeMutableAudioBufferListPointer(UnsafeMutablePointer(mutating: source.audioBufferList))
+      let dstList = UnsafeMutableAudioBufferListPointer(destination.mutableAudioBufferList)
+      guard srcList.count == dstList.count else {
+        destination.frameLength = 0
+        return false
+      }
+      let bytesPerFrame = Int(source.format.streamDescription.pointee.mBytesPerFrame)
+      let bytesToCopy = Int(frames) * bytesPerFrame
+      guard bytesToCopy > 0 else {
+        destination.frameLength = 0
+        return false
+      }
+      for i in 0..<srcList.count {
+        guard let srcData = srcList[i].mData, let dstData = dstList[i].mData else {
+          destination.frameLength = 0
+          return false
+        }
+        let limit = min(bytesToCopy, min(Int(srcList[i].mDataByteSize), Int(dstList[i].mDataByteSize)))
+        memcpy(dstData, srcData, limit)
+      }
+      return true
+    }
   }
 
   // MARK: - Interruptions
@@ -526,8 +750,8 @@ final class WatchVoiceEngine: @unchecked Sendable {
   // MARK: - Teardown
 
   private func teardown(sendClose: Bool, cancelPendingOpen: Bool = true) {
-    let parts: (AVAudioEngine?, URLSessionWebSocketTask?, Bool, Bool, [NSObjectProtocol]) = locked {
-      let taken = (engine, socket, started, listenOnly, observers)
+    let parts: (AVAudioEngine?, URLSessionWebSocketTask?, CaptureSlotRing?, Bool, Bool, [NSObjectProtocol]) = locked {
+      let taken = (engine, socket, captureRing, started, listenOnly, observers)
       if cancelPendingOpen { openGeneration += 1 }
       watchdog?.cancel()
       watchdog = nil
@@ -536,21 +760,29 @@ final class WatchVoiceEngine: @unchecked Sendable {
       playFormat = nil
       converter = nil
       captureFormat = nil
+      captureRing = nil
       socket = nil
       started = false
       ending = true
       queue = []
-      pending = Data()
       observers = []
       playGeneration += 1
       scheduled = 0
       return taken
     }
-    let (engine, socket, wasStarted, wasListenOnly, observers) = parts
+    let (engine, socket, ring, wasStarted, wasListenOnly, observers) = parts
     for observer in observers { NotificationCenter.default.removeObserver(observer) }
     if let engine {
       if !wasListenOnly { engine.inputNode.removeTap(onBus: 0) }
       engine.stop()
+    }
+    ring?.reset()
+    captureQueue.async { [weak self] in
+      guard let self else { return }
+      self.captureScratch = nil
+      self.conversionBuffer = nil
+      self.pendingHead = 0
+      self.pendingCount = 0
     }
     if let socket {
       if sendClose && wasStarted {

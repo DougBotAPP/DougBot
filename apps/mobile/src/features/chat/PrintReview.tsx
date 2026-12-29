@@ -5,7 +5,7 @@ import { requireOptionalNativeModule } from "expo";
 import { randomUUID } from "expo-crypto";
 import { File, Paths } from "expo-file-system";
 import { Image } from "expo-image";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ActivityIndicator, Modal, Pressable, ScrollView, StyleSheet, useWindowDimensions, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -39,25 +39,40 @@ async function scanPrint(file: PendingFile, signal: AbortSignal): Promise<PrintS
 async function blurPrint(file: PendingFile, areas: PrintMask[]) {
   const image = await decode(file);
   try {
-    const scale = Math.min(1, 4096 / Math.max(image.width(), image.height()));
-    const width = Math.max(1, Math.round(image.width() * scale));
-    const height = Math.max(1, Math.round(image.height() * scale));
+    const srcWidth = image.width();
+    const srcHeight = image.height();
+    const scale = Math.min(1, 4096 / Math.max(srcWidth, srcHeight));
+    const width = Math.max(1, Math.round(srcWidth * scale));
+    const height = Math.max(1, Math.round(srcHeight * scale));
+    const invScaleX = srcWidth / width;
+    const invScaleY = srcHeight / height;
     const surface = Skia.Surface.Make(width, height);
     if (!surface) throw new Error();
     try {
       const canvas = surface.getCanvas();
       const bounds = Skia.XYWHRect(0, 0, width, height);
-      const full = Skia.XYWHRect(0, 0, image.width(), image.height());
+      const full = Skia.XYWHRect(0, 0, srcWidth, srcHeight);
       const paint = Skia.Paint();
       paint.setBlendMode(BlendMode.Src);
       canvas.drawImageRect(image, full, bounds, paint);
       for (const area of areas) {
         const { left, top, wide, tall, sigma } = pixels(area, width, height);
+        const pad = Math.ceil(sigma * 3);
+        const roiLeft = Math.max(0, left - pad);
+        const roiTop = Math.max(0, top - pad);
+        const roiRight = Math.min(width, left + wide + pad);
+        const roiBottom = Math.min(height, top + tall + pad);
+        const roiWide = roiRight - roiLeft;
+        const roiTall = roiBottom - roiTop;
+        if (roiWide <= 0 || roiTall <= 0) continue;
         canvas.save();
         canvas.clipRect(Skia.XYWHRect(left, top, wide, tall), ClipOp.Intersect, false);
         const filter = Skia.ImageFilter.MakeBlur(sigma, sigma, TileMode.Clamp, null);
         paint.setImageFilter(filter);
-        canvas.drawImageRect(image, full, bounds, paint);
+        const srcRoi = Skia.XYWHRect(roiLeft * invScaleX, roiTop * invScaleY, roiWide * invScaleX, roiTall * invScaleY);
+        const dstRoi = Skia.XYWHRect(roiLeft, roiTop, roiWide, roiTall);
+        canvas.drawImageRect(image, srcRoi, dstRoi, paint);
+        paint.setImageFilter(null);
         filter.dispose();
         canvas.restore();
       }
@@ -65,9 +80,11 @@ async function blurPrint(file: PendingFile, areas: PrintMask[]) {
       surface.flush();
       const output = surface.makeImageSnapshot();
       try {
-        const encoded = output.encodeToBase64(ImageFormat.PNG, 100);
-        if (!encoded) throw new Error();
-        return encoded;
+        const bytes = output.encodeToBytes(ImageFormat.PNG, 100);
+        if (!bytes || bytes.length === 0) throw new Error();
+        const fileOut = new File(Paths.cache, `print-${randomUUID()}.png`);
+        await fileOut.write(bytes);
+        return fileOut.uri;
       } finally {
         output.dispose();
       }
@@ -79,6 +96,15 @@ async function blurPrint(file: PendingFile, areas: PrintMask[]) {
   }
 }
 
+function removeTempFile(uri: string) {
+  try {
+    const file = new File(uri);
+    if (file.exists) file.delete();
+  } catch {
+    // Best-effort cache cleanup.
+  }
+}
+
 export function PrintReview({ request }: { request: PrintRequest<PendingFile> }) {
   const { t } = useTranslation();
   const colors = useColors();
@@ -87,19 +113,40 @@ export function PrintReview({ request }: { request: PrintRequest<PendingFile> })
   const { source, finish } = request;
   const review = usePrintReview(source, scanPrint, blurPrint);
   const [failed, setFailed] = useState(false);
+  const generatedUrisRef = useRef<Set<string>>(new Set());
+  const confirmedUriRef = useRef<string | null>(null);
+  useEffect(() => {
+    const next = review.image;
+    if (!next) return;
+    generatedUrisRef.current.add(next);
+    for (const prev of generatedUrisRef.current) {
+      if (prev !== next && prev !== confirmedUriRef.current) {
+        removeTempFile(prev);
+        generatedUrisRef.current.delete(prev);
+      }
+    }
+  }, [review.image]);
+  useEffect(() => {
+    const tracked = generatedUrisRef.current;
+    return () => {
+      for (const stale of tracked) {
+        if (stale !== confirmedUriRef.current) removeTempFile(stale);
+      }
+      tracked.clear();
+    };
+  }, []);
   const aspect = review.aspect || 1;
   const wide = Math.min(width - safe.left - safe.right - 32, height * 0.42 * aspect);
   const tall = wide / aspect;
-  const uri = review.original || !review.image ? source.uri : `data:image/png;base64,${review.image}`;
+  const uri = review.original || !review.image ? source.uri : review.image;
   const cancel = () => finish(null);
   function confirm() {
     if (!review.ready) return;
     if (!review.changed) return finish(source);
     if (!review.image) return;
     try {
-      const output = new File(Paths.cache, `${randomUUID()}.png`);
-      output.write(review.image, { encoding: "base64" });
-      finish({ ...source, uri: output.uri, name: "print.png", type: "image/png" });
+      confirmedUriRef.current = review.image;
+      finish({ ...source, uri: review.image, name: "print.png", type: "image/png" });
     } catch {
       setFailed(true);
     }

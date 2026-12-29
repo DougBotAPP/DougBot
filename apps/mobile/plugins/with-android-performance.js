@@ -19,6 +19,17 @@ const PROPERTIES = {
   "android.enableShrinkResourcesInReleaseBuilds": "true",
 };
 
+/**
+ * Additional Gradle build & packaging flags kept separate from `PROPERTIES` so `withPerfGradleProperties` preserves
+ * its existing contract while release prebuilds skip redundant AAPT2 PNG re-crunching of pre-compressed icons,
+ * enable Gradle's build cache, and keep uncompressed page-aligned native `.so` packaging (`expo.useLegacyPackaging`).
+ */
+const BUILD_PROPERTIES = {
+  "android.enablePngCrunchInReleaseBuilds": "false",
+  "org.gradle.caching": "true",
+  "expo.useLegacyPackaging": "false",
+};
+
 const MARK = "# dougbot: android-performance";
 const RULES = `
 ${MARK}
@@ -28,10 +39,9 @@ ${MARK}
 -dontwarn eightbitlab.com.blurview.**
 `;
 
-/** gradle.properties' items (Expo's `{ type, key, value }` list) with the release's shrinking on, each key once. */
-function withPerfGradleProperties(items) {
+function applyGradleProperties(items, entries) {
   const out = [...items];
-  for (const [key, value] of Object.entries(PROPERTIES)) {
+  for (const [key, value] of Object.entries(entries)) {
     const at = out.findIndex((item) => item.type === "property" && item.key === key);
     if (at === -1) out.push({ type: "property", key, value });
     else out[at] = { ...out[at], value };
@@ -39,11 +49,29 @@ function withPerfGradleProperties(items) {
   return out;
 }
 
+/** gradle.properties' items (Expo's `{ type, key, value }` list) with the release's shrinking on, each key once. */
+function withPerfGradleProperties(items) {
+  return applyGradleProperties(items, PROPERTIES);
+}
+
+/** gradle.properties' items with PNG crunching disabled, Gradle caching on, and non-legacy `.so` packaging. */
+function withBuildPerfGradleProperties(items) {
+  return applyGradleProperties(items, BUILD_PROPERTIES);
+}
+
 /** The manifest (Expo's parsed XML) with `android:hardwareAccelerated="true"` on its `<application>`. */
 function withHardwareAcceleratedManifest(manifest) {
   const app = manifest?.manifest?.application?.[0];
   if (!app) throw new Error("with-android-performance: no <application> in AndroidManifest.xml");
   app.$ = { ...(app.$ ?? {}), "android:hardwareAccelerated": "true" };
+  return manifest;
+}
+
+/** The manifest with `android:extractNativeLibs="false"` so uncompressed `.so` files are mmap'd directly from APK. */
+function withNativePackagingManifest(manifest) {
+  const app = manifest?.manifest?.application?.[0];
+  if (!app) throw new Error("with-android-performance: no <application> in AndroidManifest.xml");
+  app.$ = { ...(app.$ ?? {}), "android:extractNativeLibs": "false" };
   return manifest;
 }
 
@@ -55,11 +83,11 @@ function withPerfProguardRules(text) {
 
 function withAndroidPerformance(config) {
   let out = withGradleProperties(config, (c) => {
-    c.modResults = withPerfGradleProperties(c.modResults);
+    c.modResults = withBuildPerfGradleProperties(withPerfGradleProperties(c.modResults));
     return c;
   });
   out = withAndroidManifest(out, (c) => {
-    c.modResults = withHardwareAcceleratedManifest(c.modResults);
+    c.modResults = withNativePackagingManifest(withHardwareAcceleratedManifest(c.modResults));
     return c;
   });
   return withDangerousMod(out, [
@@ -76,6 +104,8 @@ function withAndroidPerformance(config) {
 
 module.exports = withAndroidPerformance;
 module.exports.withPerfGradleProperties = withPerfGradleProperties;
+module.exports.withBuildPerfGradleProperties = withBuildPerfGradleProperties;
 module.exports.withHardwareAcceleratedManifest = withHardwareAcceleratedManifest;
+module.exports.withNativePackagingManifest = withNativePackagingManifest;
 module.exports.withPerfProguardRules = withPerfProguardRules;
 module.exports.PERF_PROGUARD_MARK = MARK;

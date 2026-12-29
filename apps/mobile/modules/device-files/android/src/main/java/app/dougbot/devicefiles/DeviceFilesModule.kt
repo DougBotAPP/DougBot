@@ -3,8 +3,10 @@ package app.dougbot.devicefiles
 import android.content.ContentValues
 import android.content.Context
 import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.graphics.Color
 import android.graphics.pdf.PdfRenderer
+import android.media.ExifInterface
 import android.net.Uri
 import android.os.Build
 import android.os.Environment
@@ -12,6 +14,7 @@ import android.os.ParcelFileDescriptor
 import android.provider.MediaStore
 import com.google.mlkit.vision.common.InputImage
 import com.google.mlkit.vision.text.TextRecognition
+import com.google.mlkit.vision.text.TextRecognizer
 import com.google.mlkit.vision.text.latin.TextRecognizerOptions
 import expo.modules.kotlin.Promise
 import expo.modules.kotlin.exception.Exceptions
@@ -29,32 +32,154 @@ class DeviceFilesModule : Module() {
   private val context: Context
     get() = appContext.reactContext ?: throw Exceptions.ReactContextLost()
 
+  private val pdfLock = Any()
+  private var cachedPdfKey: String? = null
+  private var cachedPdfDescriptor: ParcelFileDescriptor? = null
+  private var cachedPdfRenderer: PdfRenderer? = null
+
+  private val recognizerLock = Any()
+  private var cachedRecognizer: TextRecognizer? = null
+
   private fun fileOf(uri: String): File =
     File(requireNotNull(Uri.parse(uri).path) { "not a file" })
 
-  private fun <T> withPdf(uri: String, use: (PdfRenderer) -> T): T =
-    ParcelFileDescriptor.open(fileOf(uri), ParcelFileDescriptor.MODE_READ_ONLY).use { descriptor ->
-      PdfRenderer(descriptor).use(use)
+  private fun closeCachedPdfLocked() {
+    try {
+      cachedPdfRenderer?.close()
+    } catch (_: Exception) {
     }
+    try {
+      cachedPdfDescriptor?.close()
+    } catch (_: Exception) {
+    }
+    cachedPdfRenderer = null
+    cachedPdfDescriptor = null
+    cachedPdfKey = null
+  }
+
+  private fun getRecognizer(): TextRecognizer = synchronized(recognizerLock) {
+    cachedRecognizer ?: TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS).also {
+      cachedRecognizer = it
+    }
+  }
+
+  private fun closeRecognizer() = synchronized(recognizerLock) {
+    try {
+      cachedRecognizer?.close()
+    } catch (_: Exception) {
+    }
+    cachedRecognizer = null
+  }
+
+  private fun <T> withPdf(uri: String, use: (PdfRenderer) -> T): T = synchronized(pdfLock) {
+    val file = fileOf(uri)
+    val key = "${file.absolutePath}:${file.lastModified()}:${file.length()}"
+    val renderer = if (cachedPdfKey == key && cachedPdfRenderer != null) {
+      cachedPdfRenderer!!
+    } else {
+      closeCachedPdfLocked()
+      val descriptor = ParcelFileDescriptor.open(file, ParcelFileDescriptor.MODE_READ_ONLY)
+      try {
+        val opened = PdfRenderer(descriptor)
+        cachedPdfDescriptor = descriptor
+        cachedPdfRenderer = opened
+        cachedPdfKey = key
+        opened
+      } catch (e: Exception) {
+        try {
+          descriptor.close()
+        } catch (_: Exception) {
+        }
+        throw e
+      }
+    }
+    try {
+      use(renderer)
+    } catch (e: Exception) {
+      closeCachedPdfLocked()
+      throw e
+    }
+  }
+
+  private fun readExifRotation(ctx: Context, source: Uri): Int {
+    val orientation = try {
+      when (source.scheme) {
+        "file" -> source.path?.let { ExifInterface(it).getAttributeInt(ExifInterface.TAG_ORIENTATION, ExifInterface.ORIENTATION_NORMAL) }
+        "content" -> if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
+          ctx.contentResolver.openInputStream(source)?.use {
+            ExifInterface(it).getAttributeInt(ExifInterface.TAG_ORIENTATION, ExifInterface.ORIENTATION_NORMAL)
+          }
+        } else {
+          null
+        }
+        else -> null
+      }
+    } catch (_: Exception) {
+      null
+    } ?: ExifInterface.ORIENTATION_NORMAL
+    return when (orientation) {
+      ExifInterface.ORIENTATION_ROTATE_90 -> 90
+      ExifInterface.ORIENTATION_ROTATE_180 -> 180
+      ExifInterface.ORIENTATION_ROTATE_270 -> 270
+      else -> 0
+    }
+  }
+
+  private fun openImageStream(ctx: Context, source: Uri) =
+    if (source.scheme == "file") fileOf(source.toString()).inputStream()
+    else ctx.contentResolver.openInputStream(source)
+
+  private fun decodeDownsampledForOcr(ctx: Context, source: Uri): Pair<InputImage, Bitmap?> {
+    try {
+      val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+      openImageStream(ctx, source)?.use { BitmapFactory.decodeStream(it, null, bounds) }
+      val maxDim = maxOf(bounds.outWidth, bounds.outHeight)
+      if (maxDim > OCR_MAX_SIDE) {
+        var sampleSize = 1
+        while (maxDim / (sampleSize * 2) >= OCR_MAX_SIDE) {
+          sampleSize *= 2
+        }
+        val opts = BitmapFactory.Options().apply { inSampleSize = sampleSize }
+        val bitmap = openImageStream(ctx, source)?.use { BitmapFactory.decodeStream(it, null, opts) }
+        if (bitmap != null) {
+          val rotation = readExifRotation(ctx, source)
+          return Pair(InputImage.fromBitmap(bitmap, rotation), bitmap)
+        }
+      }
+    } catch (_: Exception) {
+      // Fall back to ML Kit's built-in file loader on formats BitmapFactory cannot probe directly.
+    }
+    return Pair(InputImage.fromFilePath(ctx, source), null)
+  }
 
   override fun definition() = ModuleDefinition {
     Name("DeviceFiles")
 
+    OnDestroy {
+      synchronized(pdfLock) { closeCachedPdfLocked() }
+      closeRecognizer()
+    }
+
     AsyncFunction("printLines") { uri: String, promise: Promise ->
       val source = Uri.parse(uri)
       require(source.scheme == "file" || source.scheme == "content")
-      val image = InputImage.fromFilePath(context, source)
-      val recognizer = TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS)
+      val (image, ownedBitmap) = decodeDownsampledForOcr(context, source)
+      val rotated = image.rotationDegrees == 90 || image.rotationDegrees == 270
+      val uprightWidth = (if (rotated) image.height else image.width).toDouble().coerceAtLeast(1.0)
+      val uprightHeight = (if (rotated) image.width else image.height).toDouble().coerceAtLeast(1.0)
+      val recognizer = getRecognizer()
       recognizer.process(image).addOnSuccessListener { result ->
         promise.resolve(result.textBlocks.flatMap { it.lines }.mapNotNull { line ->
           val box = line.boundingBox ?: return@mapNotNull null
-          mapOf("text" to line.text, "left" to box.left.toDouble() / image.width,
-            "right" to box.right.toDouble() / image.width, "top" to box.top.toDouble() / image.height,
-            "bottom" to box.bottom.toDouble() / image.height)
+          mapOf("text" to line.text, "left" to box.left.toDouble() / uprightWidth,
+            "right" to box.right.toDouble() / uprightWidth, "top" to box.top.toDouble() / uprightHeight,
+            "bottom" to box.bottom.toDouble() / uprightHeight)
         })
       }.addOnFailureListener { error ->
         promise.reject("ERR_PRINT_LINES", "Could not read the image", error)
-      }.addOnCompleteListener { recognizer.close() }
+      }.addOnCompleteListener {
+        ownedBitmap?.recycle()
+      }
     }
 
     Function("canSave") { Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q }
@@ -126,5 +251,6 @@ class DeviceFilesModule : Module() {
 
   private companion object {
     const val MAX_SIDE = 6000
+    const val OCR_MAX_SIDE = 1600
   }
 }

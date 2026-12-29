@@ -4,6 +4,13 @@ import Foundation
 import WatchKit
 import WidgetKit
 
+/// High-frequency (20 Hz) voice and walkie-talkie amplitude meter isolated from `WatchStore` so live level ticks
+/// invalidate only the orb and waveform leaf views rather than re-evaluating the entire Watch UI tree.
+@MainActor
+final class WatchAudioMeter: ObservableObject {
+  @Published var level: Double = 0
+}
+
 /// Everything the watch app shows and does (docs/adr/doug-0170-apple-watch.md): the session the phone handed over,
 /// the workspace's agents, their work, approvals and questions, the conversation with the chosen agent, and the call.
 /// It wakes on what it cached (never a cookie: that is the keychain's), reads the server, follows the socket, and
@@ -11,6 +18,8 @@ import WidgetKit
 @MainActor
 final class WatchStore: ObservableObject {
   static let shared = WatchStore()
+
+  let audioMeter = WatchAudioMeter()
 
   @Published var signedIn = false
   @Published var serverUrl = ""
@@ -34,7 +43,6 @@ final class WatchStore: ObservableObject {
   @Published var isWorking = false
   @Published var activeDelegationText: String?
   @Published var transcript: [WatchTranscriptLine] = []
-  @Published var audioLevel: Double = 0
   @Published var isRefreshing = false
   @Published var isPhoneReachable = false
   @Published var lastError: String?
@@ -69,10 +77,21 @@ final class WatchStore: ObservableObject {
   /// The runs a call handed work to: the call's "working" ends when they do.
   private var callRunIds: Set<String> = []
   private var lastSnapshot: WatchWidgetSnapshot?
+  private var lastRefreshedAt: Date?
+  private var lastSyncRequestedAt: Date?
 
   private static let selectedAgentKey = "doug.watch.selectedAgent"
+  static let foregroundRefreshCooldown: TimeInterval = 20
+  static let foregroundSyncCooldown: TimeInterval = 300
+  static let signedOutSyncCooldown: TimeInterval = 30
 
   init() {}
+
+  private func setAudioLevel(_ value: Double) {
+    if audioMeter.level != value {
+      audioMeter.level = value
+    }
+  }
 
   // MARK: - Derived
 
@@ -148,7 +167,39 @@ final class WatchStore: ObservableObject {
   }
 
   func requestSync() {
+    lastSyncRequestedAt = Date()
     bridge.requestSync()
+  }
+
+  /// Called when the watch app returns to `.active`: reconnects the realtime socket if needed and throttles wrist-raise
+  /// HTTPS refreshes and iPhone BLE syncs so quick glances do not wake the radio or phone repeatedly.
+  func handleForeground() {
+    let now = Date()
+    guard signedIn else {
+      if lastSyncRequestedAt.map({ now.timeIntervalSince($0) >= Self.signedOutSyncCooldown }) ?? true {
+        requestSync()
+      }
+      return
+    }
+    if !socket.isConnected {
+      connectSocket()
+    }
+    if lastSyncRequestedAt.map({ now.timeIntervalSince($0) >= Self.foregroundSyncCooldown }) ?? true {
+      requestSync()
+    }
+    if lastRefreshedAt.map({ now.timeIntervalSince($0) >= Self.foregroundRefreshCooldown }) ?? true {
+      Task { await refresh() }
+    }
+  }
+
+  /// Called when the watch app enters `.background`: disconnects the idle realtime socket so its ping/reconnect loop
+  /// does not drain battery while the screen is lowered.
+  func enterBackground() {
+    refreshSoon?.cancel()
+    refreshSoon = nil
+    if !callState.isLive && !callState.isWalkie {
+      socket.disconnect()
+    }
   }
 
   // MARK: - What the phone sends
@@ -198,6 +249,7 @@ final class WatchStore: ObservableObject {
     applyMetadata(meta)
     meta.write()
     signedIn = credentials != nil && !orgId.isEmpty
+    lastSyncRequestedAt = Date()
     writeSnapshot()
     guard signedIn else { return }
     if before.0 != credentials || before.1 != orgId {
@@ -257,6 +309,9 @@ final class WatchStore: ObservableObject {
     socket.disconnect()
     refreshing?.cancel()
     refreshSoon?.cancel()
+    lastRefreshedAt = nil
+    lastSyncRequestedAt = nil
+    setAudioLevel(0)
     signedIn = false
     orgId = ""
     orgName = ""
@@ -341,6 +396,7 @@ final class WatchStore: ObservableObject {
     var meta = currentMetadata()
     meta.agents = agents
     meta.write()
+    lastRefreshedAt = Date()
     subscribeVisible()
     writeSnapshot()
   }
@@ -563,7 +619,7 @@ final class WatchStore: ObservableObject {
   func hushAgent() {
     guard callState.isLive, callState != .connecting else { return }
     voice.hush()
-    audioLevel = 0
+    setAudioLevel(0)
     callState = isMuted ? .muted : .listening
     haptic(.click)
   }
@@ -653,9 +709,9 @@ final class WatchStore: ObservableObject {
         callState = isMuted ? .muted : (isWorking ? .working : .listening)
       }
     case .level(let value):
-      audioLevel = value
+      setAudioLevel(value)
     case .clipLevel(let value):
-      if callState == .walkieRecording { audioLevel = value }
+      if callState == .walkieRecording { setAudioLevel(value) }
     case .closed:
       guard callState.isLive else { return }
       let sessionId = callSessionId
@@ -733,7 +789,7 @@ final class WatchStore: ObservableObject {
     transcript = []
     openLines = []
     callRunIds = []
-    audioLevel = 0
+    setAudioLevel(0)
     walkieQuestion = nil
   }
 
@@ -778,13 +834,13 @@ final class WatchStore: ObservableObject {
     guard let clip = voice.stopClipRecording(), let channelId = callChannelId, let client else {
       // Too short to say anything.
       callState = .idle
-      audioLevel = 0
+      setAudioLevel(0)
       walkieQuestion = nil
       haptic(.retry)
       return
     }
     callState = .walkieSending
-    audioLevel = 0
+    setAudioLevel(0)
     haptic(.stop)
     defer { try? FileManager.default.removeItem(at: clip.url) }
     if let question = walkieQuestion {
@@ -817,7 +873,7 @@ final class WatchStore: ObservableObject {
     voice.cancelClipRecording()
     callState = .idle
     callStartedAt = nil
-    audioLevel = 0
+    setAudioLevel(0)
     walkieQuestion = nil
     haptic(.click)
   }
@@ -909,7 +965,7 @@ final class WatchStore: ObservableObject {
     walkieQuestion = nil
     callState = .idle
     callStartedAt = nil
-    audioLevel = 0
+    setAudioLevel(0)
   }
 
   // MARK: - Approvals and questions

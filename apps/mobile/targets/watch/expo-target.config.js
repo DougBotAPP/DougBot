@@ -12,7 +12,7 @@ module.exports = (config) => ({
   bundleIdentifier: ".watchkitapp",
   deploymentTarget: "10.0",
   icon: "./watch-icon.png",
-  frameworks: ["SwiftUI", "WatchKit", "WatchConnectivity", "AVFoundation", "WidgetKit", "AppIntents"],
+  frameworks: ["SwiftUI", "WatchKit", "WatchConnectivity", "AVFoundation", "Accelerate", "WidgetKit", "AppIntents"],
   entitlements: {
     "com.apple.security.application-groups": [`group.${config.ios.bundleIdentifier}`],
   },

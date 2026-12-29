@@ -245,6 +245,51 @@ export function iconParts(icon) {
   return { ground: svg(ground(i)), figure: svg(figure(i, "icon", undefined, false)) };
 }
 
+/**
+ * Eyeless base SVG for build-time made-icon caching (`scripts/made-icons.mjs`): renders the ground + blurred head
+ * shadow/glow once per `(ground, color, pose)` so all 10 faces share a single Resvg blur pass.
+ */
+export function iconBaseSvg(icon, layer = "whole") {
+  const i = { ...SHIPPED_ICON, ...icon };
+  if (layer === "front") return svg(figure(i, "adaptive", undefined, false));
+  return svg(ground(i) + figure(i, "icon", undefined, false));
+}
+
+/**
+ * Unblurred eye-only overlay SVG for `(ground, face, pose)` at the exact transform used by `iconSvg`, extracted
+ * directly from `DougBot.avatar` so coordinates and colors stay identical with zero duplication.
+ */
+export function iconEyesSvg(icon, layer = "whole") {
+  const i = { ...SHIPPED_ICON, ...icon };
+  const frame = layer === "front" ? "adaptive" : "icon";
+  const p = placeOf(i.pose, frame);
+  const olhar = ICON_LOOKS[i.face] ?? "normal";
+  const c = hexOf(i.color);
+  const baseOpts =
+    i.ground === "night"
+      ? { bot: "doug", tamanho: 120, perto: false, brilho: false, id: "e", peca: false, cor: c }
+      : {
+          bot: "doug",
+          tamanho: 120,
+          perto: false,
+          brilho: false,
+          id: "e",
+          peca: false,
+          material: "preto",
+          cor: c,
+        };
+  const tail = "</g></svg>";
+  const eyeless = DougBot.avatar({ ...baseOpts, olhar: "sem-olhos" });
+  const withEyes = DougBot.avatar({ ...baseOpts, olhar });
+  const prefix = eyeless.slice(0, -tail.length);
+  const eyesMarkup = withEyes.startsWith(prefix) ? withEyes.slice(prefix.length, -tail.length) : "";
+  const solta = /<g transform="(translate\([^"]+\) scale\([^"]+\))">/.exec(eyeless)?.[1] ?? "";
+  const k = (SIDE * p.scale) / 120;
+  const turn = p.degrees ? ` rotate(${p.degrees})` : "";
+  const inner = solta ? `<g transform="${solta}">${eyesMarkup}</g>` : eyesMarkup;
+  return svg(`<g transform="translate(${r(p.cx)} ${r(p.cy)})${turn} scale(${r(k)}) translate(-60 -60)">${inner}</g>`);
+}
+
 /** A made icon's id, as the build names its files: `made-night-pink-wink`, and `…-peek` leaning. */
 export const madeIconId = (icon) =>
   `made-${icon.ground}-${icon.color}-${icon.face}${icon.pose === "peek" ? "-peek" : ""}`;

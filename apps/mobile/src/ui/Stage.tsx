@@ -1,6 +1,7 @@
 import { memo, useId, useMemo } from "react";
 import { Platform, StyleSheet, View } from "react-native";
 import Svg, { Defs, RadialGradient, Rect, Stop } from "react-native-svg";
+import { IOSStageView } from "../../modules/android-stage/src";
 import { NativeStageView } from "./android/NativeStageView";
 import { stageLook } from "./glass-look";
 import { stageRadialStops } from "./motion/vidro-lima";
@@ -14,9 +15,9 @@ import { useTheme } from "./theme";
  * behind header/decisions glass and bottom-right cool silver behind the floating tab bar/composer) feathering to
  * exact zero alpha so no rectangular box boundary ever clips across the screen.
  *
- * On Android no SVG is drawn: a full-screen gradient there cost an offscreen layer and its overdraw on every frame, so
- * the canvas draws the same lights natively (`NativeStageView`, modules/android-stage), or the base color alone in a
- * build without that module.
+ * On Android and iOS no SVG is drawn when the native stage module (`modules/android-stage`) is linked: a full-screen
+ * SVG gradient allocated an offscreen backing store per mounted screen, so both platforms draw the same radial lights
+ * once into a tiny reusable 128x256 texture (`NativeStageView` / `IOSStageView`), falling back cleanly when absent.
  */
 export const Stage = memo(function Stage() {
   const { scheme, colors } = useTheme();
@@ -86,6 +87,28 @@ export const Stage = memo(function Stage() {
       >
         <View pointerEvents="none" style={[StyleSheet.absoluteFill, { backgroundImage: webBackground } as object]} />
       </View>
+    );
+  }
+
+  if (Platform.OS === "ios" && IOSStageView) {
+    const tl = look.topLeftGreen;
+    const br = look.bottomRightSilver;
+    return (
+      <IOSStageView
+        pointerEvents="none"
+        accessibilityElementsHidden
+        importantForAccessibility="no"
+        style={fixed}
+        baseColor={look.base}
+        topLeftColor={rgbHex(tl.rgba)}
+        topLeftAlpha={tl.rgba[3]}
+        topLeftRx={tl.radii[0]}
+        topLeftRy={tl.radii[1]}
+        bottomRightColor={rgbHex(br.rgba)}
+        bottomRightAlpha={br.rgba[3]}
+        bottomRightRx={br.radii[0]}
+        bottomRightRy={br.radii[1]}
+      />
     );
   }
 

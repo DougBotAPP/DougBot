@@ -51,12 +51,14 @@ struct WatchRootView: View {
       sheetContent(sheet)
         .overlay(alignment: .top) { WatchErrorPill() }
         .environmentObject(store)
+        .environmentObject(store.audioMeter)
         .tint(WatchTheme.clear)
     }
     .fullScreenCover(isPresented: callCover) {
       LiveCallView()
         .overlay(alignment: .top) { WatchErrorPill() }
         .environmentObject(store)
+        .environmentObject(store.audioMeter)
         .tint(WatchTheme.clear)
     }
     .onAppear {

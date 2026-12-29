@@ -20,6 +20,7 @@ struct DougWatchApp: App {
     WindowGroup {
       WatchRootView()
         .environmentObject(store)
+        .environmentObject(store.audioMeter)
         // Dark charcoal glass, not ink or green: the system's close and back buttons keep dark glass discs with
         // white marks, while explicit ink labels inside rows stay readable.
         .tint(WatchTheme.clear)
@@ -28,9 +29,16 @@ struct DougWatchApp: App {
           store.handleDeepLink(url)
         }
         .onChange(of: scenePhase) { _, phase in
-          guard phase == .active, store.signedIn else { return }
-          store.requestSync()
-          Task { await store.refresh() }
+          switch phase {
+          case .active:
+            store.handleForeground()
+          case .background:
+            store.enterBackground()
+          case .inactive:
+            break
+          @unknown default:
+            break
+          }
         }
     }
   }

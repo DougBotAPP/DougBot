@@ -179,6 +179,7 @@ struct WatchDougFace: View {
   let isDoug: Bool
 
   @Environment(\.isLuminanceReduced) private var isLuminanceReduced
+  @Environment(\.scenePhase) private var scenePhase
   @State private var breathe = false
   @State private var blink = false
 
@@ -211,14 +212,14 @@ struct WatchDougFace: View {
   }
 
   private var color: Color { WatchTheme.color(hex: hex) }
-  private var alive: Bool { animated && !isLuminanceReduced }
+  private var alive: Bool { animated && !isLuminanceReduced && scenePhase == .active }
   private var voice: CGFloat { CGFloat(min(max(level, 0), 1)) }
   /// One unit of the kit's 120 frame, in points.
   private var s: CGFloat { size / 120 }
 
   var body: some View {
     ZStack {
-      if ripples && !isLuminanceReduced {
+      if ripples && !isLuminanceReduced && scenePhase == .active {
         WatchRippleRings(color: isDoug ? WatchTheme.lime : color, size: size)
       }
       face
@@ -227,7 +228,8 @@ struct WatchDougFace: View {
         .animation(alive ? .easeInOut(duration: 2.8).repeatForever(autoreverses: true) : .default, value: breathe)
     }
     .frame(width: size, height: size)
-    .onAppear { breathe = true }
+    .onAppear { breathe = alive }
+    .onChange(of: alive) { _, value in breathe = value }
     .task(id: "\(alive)-\(mood.rawValue)") { await live() }
     .accessibilityHidden(true)
   }
@@ -252,6 +254,31 @@ struct WatchDougFace: View {
   private var doug: some View {
     let piece = WatchQuadroShape()
     let place = WatchPlace.inPiece
+    return ZStack {
+      // Static glass piece + shadows + glossy head composited once into a single cached Metal texture.
+      dougShell(piece: piece, place: place)
+        .frame(width: size, height: size)
+        .drawingGroup()
+
+      dougEyes(place: place)
+
+      // The piece's fine rim passes over the head, so the piece stays whole.
+      piece
+        .stroke(
+          LinearGradient(
+            stops: [
+              .init(color: Color.white.opacity(0.9), location: 0), .init(color: Color.white.opacity(0.22), location: 0.35),
+              .init(color: Color.white.opacity(0.06), location: 0.7), .init(color: Color.white.opacity(0.4), location: 1),
+            ], startPoint: .topLeading, endPoint: .bottomTrailing),
+          lineWidth: 3.4 * s
+        )
+        .clipShape(piece)
+    }
+    .frame(width: size, height: size)
+    .shadow(color: Color.black.opacity(0.5), radius: size * 0.06, y: size * 0.03)
+  }
+
+  private func dougShell(piece: WatchQuadroShape, place: WatchPlace) -> some View {
     let head = WatchDougHeadShape(place: place)
     let light = WatchTheme.rgb(0xD7FD9B)
     return ZStack {
@@ -337,23 +364,7 @@ struct WatchDougFace: View {
           .blur(radius: 1.3 * place.k * s)
           .clipShape(head)
       }
-
-      dougEyes(place: place)
-
-      // The piece's fine rim passes over the head, so the piece stays whole.
-      piece
-        .stroke(
-          LinearGradient(
-            stops: [
-              .init(color: Color.white.opacity(0.9), location: 0), .init(color: Color.white.opacity(0.22), location: 0.35),
-              .init(color: Color.white.opacity(0.06), location: 0.7), .init(color: Color.white.opacity(0.4), location: 1),
-            ], startPoint: .topLeading, endPoint: .bottomTrailing),
-          lineWidth: 3.4 * s
-        )
-        .clipShape(piece)
     }
-    .frame(width: size, height: size)
-    .shadow(color: Color.black.opacity(0.5), radius: size * 0.06, y: size * 0.03)
   }
 
   /// `olhosDoDoug`: two white pills, and only their shape tells the mood. Never a mouth.
@@ -414,9 +425,23 @@ struct WatchDougFace: View {
   /// The kit's bot in the agent's color: a glass shell lit from the top left, a frosted screen and dark ink eyes,
   /// never a mouth (`vidro`, `visor`, `olho`).
   private var bot: some View {
+    let ink = WatchTheme.limeInk
+    return ZStack {
+      botShell
+        .frame(width: size, height: size)
+        .drawingGroup()
+
+      ForEach(Array([CGFloat(45.5), CGFloat(74.5)].enumerated()), id: \.offset) { _, x in
+        botEye(x: x, y: 66, ink: ink)
+      }
+    }
+    .frame(width: size, height: size)
+    .shadow(color: Color.black.opacity(0.5), radius: size * 0.06, y: size * 0.03)
+  }
+
+  private var botShell: some View {
     let shell = WatchVectorShape(segs: WatchDougPaths.squircle)
     let screen = WatchVectorShape(segs: WatchDougPaths.squircleVisor)
-    let ink = WatchTheme.limeInk
     return ZStack {
       shell.fill(
         LinearGradient(
@@ -468,13 +493,7 @@ struct WatchDougFace: View {
           lineWidth: 2.8 * s
         )
         .clipShape(screen)
-
-      ForEach(Array([CGFloat(45.5), CGFloat(74.5)].enumerated()), id: \.offset) { _, x in
-        botEye(x: x, y: 66, ink: ink)
-      }
     }
-    .frame(width: size, height: size)
-    .shadow(color: Color.black.opacity(0.5), radius: size * 0.06, y: size * 0.03)
   }
 
   @ViewBuilder private func botEye(x: CGFloat, y: CGFloat, ink: Color) -> some View {
@@ -540,6 +559,7 @@ struct WatchVoiceOrb<Content: View>: View {
   let content: Content
 
   @Environment(\.isLuminanceReduced) private var isLuminanceReduced
+  @Environment(\.scenePhase) private var scenePhase
   @State private var breathe = false
 
   init(
@@ -553,7 +573,7 @@ struct WatchVoiceOrb<Content: View>: View {
     self.content = content()
   }
 
-  private var dim: Bool { isDimmed || isLuminanceReduced }
+  private var dim: Bool { isDimmed || isLuminanceReduced || scenePhase != .active }
   private var voice: CGFloat { CGFloat(min(max(level, 0), 1)) }
 
   var body: some View {
@@ -623,6 +643,8 @@ struct WatchRippleRings: View {
   let color: Color
   let size: CGFloat
 
+  @Environment(\.isLuminanceReduced) private var isLuminanceReduced
+  @Environment(\.scenePhase) private var scenePhase
   @State private var spread = false
 
   init(color: Color, size: CGFloat) {
@@ -630,20 +652,24 @@ struct WatchRippleRings: View {
     self.size = size
   }
 
+  private var active: Bool { !isLuminanceReduced && scenePhase == .active }
+
   var body: some View {
     ZStack {
       ForEach(0..<3, id: \.self) { index in
         Circle()
           .stroke(color.opacity(0.55), lineWidth: 1)
           .frame(width: size, height: size)
-          .scaleEffect(spread ? 1.9 : 0.98)
-          .opacity(spread ? 0 : 0.7)
+          .scaleEffect(active && spread ? 1.9 : 0.98)
+          .opacity(active && spread ? 0 : 0.7)
           .animation(
-            .easeOut(duration: 2.6).repeatForever(autoreverses: false).delay(Double(index) * 0.85), value: spread)
+            active ? .easeOut(duration: 2.6).repeatForever(autoreverses: false).delay(Double(index) * 0.85) : .default,
+            value: spread)
       }
     }
     .allowsHitTesting(false)
-    .onAppear { spread = true }
+    .onAppear { spread = active }
+    .onChange(of: active) { _, value in spread = value }
   }
 }
 
@@ -655,6 +681,7 @@ struct WatchAuroraGlow: View {
   let height: CGFloat
 
   @Environment(\.isLuminanceReduced) private var isLuminanceReduced
+  @Environment(\.scenePhase) private var scenePhase
   @State private var pulse = false
 
   init(color: Color, level: Double = 0, height: CGFloat = 92) {
@@ -663,6 +690,7 @@ struct WatchAuroraGlow: View {
     self.height = height
   }
 
+  private var active: Bool { !isLuminanceReduced && scenePhase == .active }
   private var voice: Double { min(max(level, 0), 1) }
 
   var body: some View {
@@ -677,7 +705,7 @@ struct WatchAuroraGlow: View {
           )
           .frame(width: width * 1.2, height: height * 0.9)
           .offset(y: height * 0.45)
-        WatchBottomGlow(color: color, intensity: 0.55 + voice * 0.45 + (pulse ? 0.1 : 0))
+        WatchBottomGlow(color: color, intensity: 0.55 + voice * 0.45 + (active && pulse ? 0.1 : 0))
           .frame(width: width * (0.55 + voice * 0.2))
           .padding(.bottom, 1)
       }
@@ -685,12 +713,13 @@ struct WatchAuroraGlow: View {
     }
     .animation(.easeOut(duration: 0.15), value: level)
     .animation(
-      isLuminanceReduced ? .default : .easeInOut(duration: 2.2).repeatForever(autoreverses: true), value: pulse
+      active ? .easeInOut(duration: 2.2).repeatForever(autoreverses: true) : .default, value: pulse
     )
     .opacity(isLuminanceReduced ? 0.2 : 1)
     .allowsHitTesting(false)
     .ignoresSafeArea()
-    .onAppear { pulse = true }
+    .onAppear { pulse = active }
+    .onChange(of: active) { _, value in pulse = value }
     .accessibilityHidden(true)
   }
 }
@@ -705,6 +734,7 @@ struct WatchWaveformView: View {
   let height: CGFloat
 
   @Environment(\.isLuminanceReduced) private var isLuminanceReduced
+  @Environment(\.scenePhase) private var scenePhase
 
   /// The phone's profile, its first fourteen.
   static let shape: [CGFloat] = [10, 18, 30, 22, 40, 28, 14, 34, 44, 26, 16, 30, 20, 12]
@@ -721,7 +751,7 @@ struct WatchWaveformView: View {
   }
 
   var body: some View {
-    TimelineView(.animation(minimumInterval: 1.0 / 15.0, paused: isLuminanceReduced)) { context in
+    TimelineView(.animation(minimumInterval: 1.0 / 15.0, paused: isLuminanceReduced || scenePhase != .active)) { context in
       let time = context.date.timeIntervalSinceReferenceDate
       HStack(alignment: .center, spacing: 2.5) {
         ForEach(0..<max(1, bars), id: \.self) { index in
