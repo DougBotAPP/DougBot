@@ -59,35 +59,40 @@ export function createWorkspaceToolSource(deps: { pubsub?: PubSub }): ToolSource
         try {
           const requester = await requesterOf(ctx);
           if (!requester) return noRequester;
-          const [handle = ""] = await currentHandles(ctx.db, ctx.orgId, [
-            str(input.agent).trim().replace(/^@/, "").toLowerCase(),
-          ]);
-          const [agent] = await ctx.db
-            .select({ id: schema.agents.id, name: schema.agents.name, handle: schema.agents.handle })
-            .from(schema.agents)
-            .where(
-              and(
-                eq(schema.agents.orgId, ctx.orgId),
-                isNull(schema.agents.archivedAt),
-                sql`lower(${schema.agents.handle}) = ${handle}`,
-              ),
-            );
-          if (!agent) return { content: await noAgentText(ctx, [handle]), isError: true };
+          const rawHandle = str(input.agent).trim().replace(/^@/, "").toLowerCase();
           const name = str(input.channel).trim().replace(/^#/, "").toLowerCase();
           const { channels, channelMembers } = schema;
-          const [channel] = name
-            ? await ctx.db
-                .select({ id: channels.id, name: channels.name, kind: channels.kind })
-                .from(channels)
+          const [{ handle, agent }, channel] = await Promise.all([
+            (async () => {
+              const [resolved = ""] = await currentHandles(ctx.db, ctx.orgId, [rawHandle]);
+              const [found] = await ctx.db
+                .select({ id: schema.agents.id, name: schema.agents.name, handle: schema.agents.handle })
+                .from(schema.agents)
                 .where(
                   and(
-                    eq(channels.orgId, ctx.orgId),
-                    eq(channels.name, name),
-                    eq(channels.kind, "channel"),
-                    isNull(channels.archivedAt),
+                    eq(schema.agents.orgId, ctx.orgId),
+                    isNull(schema.agents.archivedAt),
+                    sql`lower(${schema.agents.handle}) = ${resolved}`,
                   ),
-                )
-            : [await getChannelCached(ctx.db, ctx.orgId, ctx.channelId)];
+                );
+              return { handle: resolved, agent: found };
+            })(),
+            name
+              ? ctx.db
+                  .select({ id: channels.id, name: channels.name, kind: channels.kind })
+                  .from(channels)
+                  .where(
+                    and(
+                      eq(channels.orgId, ctx.orgId),
+                      eq(channels.name, name),
+                      eq(channels.kind, "channel"),
+                      isNull(channels.archivedAt),
+                    ),
+                  )
+                  .then((r) => r[0])
+              : getChannelCached(ctx.db, ctx.orgId, ctx.channelId),
+          ]);
+          if (!agent) return { content: await noAgentText(ctx, [handle]), isError: true };
           if (channel?.kind !== "channel") {
             return {
               content: name ? `No channel #${name}.` : "Agents join channels, not this conversation.",
@@ -97,7 +102,13 @@ export function createWorkspaceToolSource(deps: { pubsub?: PubSub }): ToolSource
           const [present] = await ctx.db
             .select({ id: channelMembers.id })
             .from(channelMembers)
-            .where(and(eq(channelMembers.channelId, channel.id), eq(channelMembers.agentId, agent.id)));
+            .where(
+              and(
+                eq(channelMembers.orgId, ctx.orgId),
+                eq(channelMembers.channelId, channel.id),
+                eq(channelMembers.agentId, agent.id),
+              ),
+            );
           if (present) return { content: `@${agent.handle} is already in #${channel.name}.` };
           const autoReply = input.auto_reply !== false;
           const events = holdEvents(deps.pubsub);

@@ -1,4 +1,4 @@
-import { and, eq, isNull, schema } from "@dougbot/db";
+import { and, eq, isNull, or, schema } from "@dougbot/db";
 import { type AgentDeletionDeps, deleteAgent } from "./agent-deletion";
 import { invalidateOrg } from "./cache";
 import { NotFoundError } from "./errors";
@@ -18,20 +18,33 @@ export async function makeRightHand(deps: AgentDeletionDeps, actorId: string, or
   const { db } = deps;
   await requirePermission(db, actorId, orgId, "configure");
   const old = await db.transaction(async (tx) => {
-    const [next] = await tx
-      .select({ id: agents.id, builtin: agents.builtin })
+    const rows = await tx
+      .select({ id: agents.id, builtin: agents.builtin, archivedAt: agents.archivedAt, deletedAt: agents.deletedAt })
       .from(agents)
-      .where(and(eq(agents.id, agentId), eq(agents.orgId, orgId), isNull(agents.archivedAt), isNull(agents.deletedAt)));
+      .where(
+        and(
+          eq(agents.orgId, orgId),
+          or(
+            and(eq(agents.id, agentId), isNull(agents.archivedAt), isNull(agents.deletedAt)),
+            eq(agents.builtin, RIGHT_HAND),
+          ),
+        ),
+      );
+    const next = rows.find((r) => r.id === agentId && r.archivedAt === null && r.deletedAt === null);
     if (!next) throw new NotFoundError("Agent not found");
     if (next.builtin === RIGHT_HAND) return null;
     // Another built-in agent never takes the mark (only the team's own agents do).
     if (next.builtin) throw rightHandPermanent("given to another built-in agent");
-    const [current] = await tx
-      .select({ id: agents.id })
-      .from(agents)
-      .where(and(eq(agents.orgId, orgId), eq(agents.builtin, RIGHT_HAND)));
-    if (current) await tx.update(agents).set({ builtin: null, updatedAt: new Date() }).where(eq(agents.id, current.id));
-    await tx.update(agents).set({ builtin: RIGHT_HAND, updatedAt: new Date() }).where(eq(agents.id, agentId));
+    const current = rows.find((r) => r.builtin === RIGHT_HAND);
+    if (current)
+      await tx
+        .update(agents)
+        .set({ builtin: null, updatedAt: new Date() })
+        .where(and(eq(agents.orgId, orgId), eq(agents.id, current.id)));
+    await tx
+      .update(agents)
+      .set({ builtin: RIGHT_HAND, updatedAt: new Date() })
+      .where(and(eq(agents.orgId, orgId), eq(agents.id, agentId)));
     if (current)
       await tx
         .update(agents)

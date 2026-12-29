@@ -39,20 +39,31 @@ export interface LodiLane {
   promptBlock?: (db: Database, ctx: LodiPromptContext) => Promise<string>;
 }
 
+const ORDER = new Map<LodiSwitch, number>(LODI_SWITCHES.map((s, i) => [s, i]));
 const lanes: LodiLane[] = [];
+let sortedCache: LodiLane[] | null = null;
+let liveCache: LodiSwitch[] | null = null;
 
 /** Adds a lane to the list, once, when its file loads. */
 export function defineLodiLane(lane: LodiLane): LodiLane {
   lanes.push(lane);
+  sortedCache = null;
+  liveCache = null;
   return lane;
 }
 
 /** Every lane, in the order of `LODI_SWITCHES`. */
-export const lodiLanes = (): LodiLane[] =>
-  [...lanes].sort((a, b) => LODI_SWITCHES.indexOf(a.switch) - LODI_SWITCHES.indexOf(b.switch));
+export const lodiLanes = (): LodiLane[] => {
+  sortedCache ??= [...lanes].sort((a, b) => (ORDER.get(a.switch) ?? 0) - (ORDER.get(b.switch) ?? 0));
+  return [...sortedCache];
+};
 
 /** The switches whose feature is built: the ones the right hand's page shows and its tools offer. */
-export const liveLodiSwitches = (among = lodiLanes()): LodiSwitch[] => among.filter((l) => l.live).map((l) => l.switch);
+export const liveLodiSwitches = (among?: readonly LodiLane[]): LodiSwitch[] => {
+  if (among) return among.filter((l) => l.live).map((l) => l.switch);
+  liveCache ??= (sortedCache ?? lodiLanes()).filter((l) => l.live).map((l) => l.switch);
+  return [...liveCache];
+};
 
 /** Where a lane's failure is told. The server points it at its log and error reports when it starts. */
 let report: (lane: LodiSwitch, error: unknown) => void = () => {};

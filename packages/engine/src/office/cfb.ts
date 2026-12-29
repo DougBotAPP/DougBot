@@ -36,6 +36,8 @@ export class CompoundFile {
   private readonly miniCutoff: number;
   private readonly fat: Uint32Array;
   private readonly entries: DirEntry[];
+  private rootAll: Set<string> | null = null;
+  private rootStreams: Map<string, DirEntry> | null = null;
   private miniFat: Uint32Array | null = null;
   private miniStream: Uint8Array | null = null;
 
@@ -153,9 +155,11 @@ export class CompoundFile {
     return out;
   }
 
-  /** The root storage's direct children (its tree of siblings, each visited once). */
-  private rootChildren(): DirEntry[] {
-    const out: DirEntry[] = [];
+  /** Indexes the root storage's direct children once (its tree of siblings, each visited once, first match wins). */
+  private indexRoot(): { all: Set<string>; streams: Map<string, DirEntry> } {
+    if (this.rootAll && this.rootStreams) return { all: this.rootAll, streams: this.rootStreams };
+    const all = new Set<string>();
+    const streams = new Map<string, DirEntry>();
     const seen = new Set<number>();
     const stack = [this.entries[0]?.child ?? NO_STREAM];
     while (stack.length > 0) {
@@ -163,24 +167,26 @@ export class CompoundFile {
       if (id === NO_STREAM || id >= this.entries.length || seen.has(id)) continue;
       seen.add(id);
       const entry = this.entries[id] as DirEntry;
-      out.push(entry);
+      if (entry.type === STREAM || entry.type === STORAGE) {
+        const key = entry.name.toUpperCase();
+        all.add(key);
+        if (entry.type === STREAM && !streams.has(key)) streams.set(key, entry);
+      }
       stack.push(entry.left, entry.right);
     }
-    return out;
+    this.rootAll = all;
+    this.rootStreams = streams;
+    return { all, streams };
   }
 
   /** Whether the root holds a stream or storage of this name (any case, as the format compares names). */
   has(name: string): boolean {
-    const wanted = name.toUpperCase();
-    return this.rootChildren().some(
-      (e) => (e.type === STREAM || e.type === STORAGE) && e.name.toUpperCase() === wanted,
-    );
+    return this.indexRoot().all.has(name.toUpperCase());
   }
 
   /** A root-level stream's bytes, or null when there is none of that name. */
   stream(name: string): Uint8Array | null {
-    const wanted = name.toUpperCase();
-    const entry = this.rootChildren().find((e) => e.type === STREAM && e.name.toUpperCase() === wanted);
+    const entry = this.indexRoot().streams.get(name.toUpperCase());
     if (!entry) return null;
     if (entry.size > this.bytes.byteLength) throw officeUnreadable("it is damaged");
     if (entry.size < this.miniCutoff) return this.readMini(entry.start, entry.size);

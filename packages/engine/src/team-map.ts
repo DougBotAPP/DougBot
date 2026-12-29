@@ -27,26 +27,38 @@ export async function proposeChannelMove(
   const { db } = deps;
   await requirePermission(db, userId, orgId, "read");
   if (input.fromChannelId === input.toChannelId) throw new ValidationError("It is already there");
-  const [rightHand] = await db
-    .select({ id: schema.agents.id })
-    .from(schema.agents)
-    .where(and(eq(schema.agents.orgId, orgId), eq(schema.agents.builtin, RIGHT_HAND)));
+  const ids = [input.toChannelId, ...(input.fromChannelId ? [input.fromChannelId] : [])];
+  const [[rightHand], named, [seat], [agent]] = await Promise.all([
+    db
+      .select({ id: schema.agents.id })
+      .from(schema.agents)
+      .where(and(eq(schema.agents.orgId, orgId), eq(schema.agents.builtin, RIGHT_HAND))),
+    db
+      .select({ id: channels.id, name: channels.name })
+      .from(channels)
+      .where(and(eq(channels.orgId, orgId), inArray(channels.id, ids), isNull(channels.deletedAt))),
+    input.fromChannelId
+      ? db
+          .select({ autoReply: channelMembers.autoReply })
+          .from(channelMembers)
+          .where(
+            and(
+              eq(channelMembers.orgId, orgId),
+              eq(channelMembers.channelId, input.fromChannelId),
+              eq(channelMembers.agentId, input.agentId),
+            ),
+          )
+      : Promise.resolve([]),
+    db
+      .select({ name: schema.agents.name })
+      .from(schema.agents)
+      .where(and(eq(schema.agents.orgId, orgId), eq(schema.agents.id, input.agentId))),
+  ]);
   const rightHandId = rightHand?.id ?? (await ensureRightHand(db, orgId));
   if (!rightHandId) throw new NotFoundError("The team's right hand isn't here");
-  const ids = [input.toChannelId, ...(input.fromChannelId ? [input.fromChannelId] : [])];
-  const named = await db
-    .select({ id: channels.id, name: channels.name })
-    .from(channels)
-    .where(and(eq(channels.orgId, orgId), inArray(channels.id, ids), isNull(channels.deletedAt)));
   const nameOf = (id: string) => named.find((c) => c.id === id)?.name;
   const toName = nameOf(input.toChannelId);
   if (!toName || (input.fromChannelId && !nameOf(input.fromChannelId))) throw new NotFoundError("Channel not found");
-  const [seat] = input.fromChannelId
-    ? await db
-        .select({ autoReply: channelMembers.autoReply })
-        .from(channelMembers)
-        .where(and(eq(channelMembers.channelId, input.fromChannelId), eq(channelMembers.agentId, input.agentId)))
-    : [];
   const lines: WantedLine[] = [
     { field: "channel_add", channelId: input.toChannelId, to: seat?.autoReply ?? true, label: { to: `#${toName}` } },
   ];
@@ -85,10 +97,6 @@ export async function proposeChannelMove(
     forUserId: userId,
     proposalIds: proposals.map((p) => p.id),
   };
-  const [agent] = await db
-    .select({ name: schema.agents.name })
-    .from(schema.agents)
-    .where(eq(schema.agents.id, input.agentId));
   const who = agent?.name ?? "";
   const message = await insertMessage(db, {
     orgId,

@@ -67,11 +67,15 @@ export async function noteWalletLevel(
           .returning({ orgId: walletAlerts.orgId });
   if (!claimed) return null;
   // "Ran out" stands for "running low": one notice open about the wallet at a time.
-  if (level === "empty")
-    await resolveNotifications(deps, orgId, { groupKeyPrefix: `${WALLET_CREDITS_GROUP}low:`, kind: "wallet_credits" });
+  const [, userIds] = await Promise.all([
+    level === "empty"
+      ? resolveNotifications(deps, orgId, { groupKeyPrefix: `${WALLET_CREDITS_GROUP}low:`, kind: "wallet_credits" })
+      : Promise.resolve(),
+    adminsOf(deps, orgId, "manage_billing"),
+  ]);
   await notify(deps, {
     orgId,
-    userIds: await adminsOf(deps, orgId, "manage_billing"),
+    userIds,
     kind: "wallet_credits",
     waiting: true,
     groupKey: groupOf(level, now),

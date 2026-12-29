@@ -2,8 +2,9 @@ import { type AppLocale, localeInfo } from "@dougbot/i18n/locale";
 import { frameJpegSize } from "@dougbot/tokens/images";
 import { TEACH_FRAMES } from "@dougbot/tokens/skills";
 import { z } from "zod";
-import { getAgent } from "./agents";
+import { getAgentCached } from "./agents";
 import { canTalkTo, editsAgent, speakerOf, talkError } from "./audience";
+import { UUID } from "./authority";
 import { looksLikeSecret } from "./context/items";
 import { slugifySkillName } from "./context/learned-skills";
 import { type ContextDeps, resolveSummaryModel } from "./context/summaries";
@@ -46,22 +47,29 @@ Before an external, destructive or financial action, stop and request explicit h
 
 type TeachingText = { name: string; description: string; body: string };
 
+const SENSITIVE_URL = /https?:\/\/\S+[?#]\S+/i;
+const sensitiveError = () =>
+  new ValidationError("Remove sensitive details from the demonstration", "skill.teach_sensitive");
+
+const isSensitiveSync = (text: string) =>
+  cleanOutside(text) !== text ||
+  looksLikeSecret(text) ||
+  redactCredentials(text) !== text ||
+  scrubSignIns(text, "").found ||
+  SENSITIVE_URL.test(text);
+
+const isSensitiveDlp = (text: string, dlp: Awaited<ReturnType<typeof getGuardrailsConfig>>["dlp"]) =>
+  scanDlpText(text, {
+    ...dlp,
+    mode: "block",
+    detectors: { email: true, phoneBr: true, pixKey: true, cpf: true, cnpj: true, creditCard: true },
+  }).matched;
+
 async function checkText(deps: Pick<SkillDeps, "db">, orgId: string, draft: TeachingText) {
   const text = [draft.name, draft.description, draft.body].join("\n");
+  if (isSensitiveSync(text)) throw sensitiveError();
   const { dlp } = await getGuardrailsConfig(deps.db, orgId);
-  if (
-    cleanOutside(text) !== text ||
-    looksLikeSecret(text) ||
-    redactCredentials(text) !== text ||
-    scrubSignIns(text, "").found ||
-    /https?:\/\/\S+[?#]\S+/i.test(text) ||
-    scanDlpText(text, {
-      ...dlp,
-      mode: "block",
-      detectors: { email: true, phoneBr: true, pixKey: true, cpf: true, cnpj: true, creditCard: true },
-    }).matched
-  )
-    throw new ValidationError("Remove sensitive details from the demonstration", "skill.teach_sensitive");
+  if (isSensitiveDlp(text, dlp)) throw sensitiveError();
 }
 
 /** The gateway sees only the approved stills. No files, chat, agent run, tools or draft cache (doug-0244). */
@@ -72,9 +80,10 @@ export async function draftTaughtSkill(
   input: { frames: string[]; language: AppLocale },
   signal: AbortSignal,
 ) {
-  const membership = await requirePermission(deps.db, actorId, orgId, "read");
-  const id = await rightHandId(deps.db, orgId);
-  const agent = id && (await getAgent(deps.db, orgId, id));
+  const [membership, id] = UUID.test(orgId)
+    ? await Promise.all([requirePermission(deps.db, actorId, orgId, "read"), rightHandId(deps.db, orgId)])
+    : [await requirePermission(deps.db, actorId, orgId, "read"), await rightHandId(deps.db, orgId)];
+  const agent = id && (await getAgentCached(deps.db, orgId, id));
   if (!agent) throw new NotFoundError("Right hand not found");
   if (!canTalkTo(agent, actorId, speakerOf(membership))) throw talkError(agent);
   const images = input.frames.map((data) => {
@@ -134,9 +143,16 @@ export async function saveTaughtSkill(
   orgId: string,
   input: TeachingText & { reviewed: true; enable: boolean },
 ) {
-  await requirePermission(deps.db, actorId, orgId, "read");
   const { name, description, body } = input;
-  await checkText(deps, orgId, { name, description, body });
+  const text = [name, description, body].join("\n");
+  if (isSensitiveSync(text)) {
+    await requirePermission(deps.db, actorId, orgId, "read");
+    throw sensitiveError();
+  }
+  const [, { dlp }] = UUID.test(orgId)
+    ? await Promise.all([requirePermission(deps.db, actorId, orgId, "read"), getGuardrailsConfig(deps.db, orgId)])
+    : [await requirePermission(deps.db, actorId, orgId, "read"), await getGuardrailsConfig(deps.db, orgId)];
+  if (isSensitiveDlp(text, dlp)) throw sensitiveError();
   const saved = await deps.db.transaction(async (db) => {
     const skill = await saveSkill({ ...deps, db }, actorId, orgId, {
       name,

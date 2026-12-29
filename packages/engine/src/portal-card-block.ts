@@ -1,7 +1,9 @@
-import { and, type Database, eq, schema } from "@dougbot/db";
+import { and, type Database, eq, isNull, schema } from "@dougbot/db";
 import { afterSheetTag, sheetTag } from "@dougbot/ui/blocks/card-sheet";
 import { classifyContentBlock, compileBlockForPortalCard, parseBlockSpec } from "@dougbot/ui/blocks/spec";
 import { type ArtifactActor, type ArtifactDeps, getArtifact } from "./artifacts";
+import { UUID } from "./authority";
+import { caches, cachesEnabled } from "./cache";
 import { ValidationError } from "./errors";
 
 /**
@@ -30,6 +32,21 @@ export async function cardBlockOf(
   id: string,
   locale: string,
 ): Promise<CardBlock | null> {
+  if (!UUID.test(id) || !UUID.test(orgId)) return null;
+  // Non-block attachments (files, documents, HTML) need no blob read, Yjs decode or access check:
+  // missing, unreadable and non-block all return null, and an artifact's kind never changes.
+  const cached = cachesEnabled()
+    ? (caches.artifacts.get(`${orgId}:${id}`) as { kind?: string; deletedAt?: Date | null } | null | undefined)
+    : undefined;
+  if (cached !== undefined) {
+    if (!cached || cached.deletedAt != null || cached.kind !== "block") return null;
+  } else {
+    const [meta] = await db
+      .select({ kind: schema.artifacts.kind })
+      .from(schema.artifacts)
+      .where(and(eq(schema.artifacts.id, id), eq(schema.artifacts.orgId, orgId), isNull(schema.artifacts.deletedAt)));
+    if (meta?.kind !== "block") return null;
+  }
   const a = await getArtifact(deps, actor, orgId, id).catch(() => null);
   if (a?.kind !== "block" || a.content.kind !== "block" || !a.content.spec || a.content.app !== undefined) return null;
   try {
@@ -50,13 +67,15 @@ export async function cardBlockOf(
 
 /** The blocks a conversation's messages show (`meta.artifacts`), latest first, each once. */
 export function shownArtifacts(rows: { meta: Record<string, unknown> | null }[]): string[] {
-  const ids = rows.flatMap((row) => {
+  const seen = new Set<string>();
+  for (const row of rows) {
     const files = row.meta?.artifacts;
-    return Array.isArray(files)
-      ? files.flatMap((f: { id?: unknown }) => (typeof f?.id === "string" ? [f.id] : []))
-      : [];
-  });
-  return [...new Set(ids)];
+    if (!Array.isArray(files)) continue;
+    for (const f of files as { id?: unknown }[]) {
+      if (typeof f?.id === "string") seen.add(f.id);
+    }
+  }
+  return [...seen];
 }
 
 /**

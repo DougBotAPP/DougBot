@@ -45,16 +45,36 @@ export function promptCacheBy<R extends PromptTokens>(
   rows: Iterable<R>,
   keyOf: (row: R) => string | null,
 ): { key: string; cache: PromptCacheStats }[] {
-  const groups = new Map<string, R[]>();
+  const groups = new Map<string, PromptTokens>();
   for (const r of rows) {
     const key = keyOf(r);
     if (key === null) continue;
-    const list = groups.get(key);
-    if (list) list.push(r);
-    else groups.set(key, [r]);
+    const input = count(r.input);
+    const cacheRead = count(r.cacheRead);
+    const cacheWrite = count(r.cacheWrite);
+    const acc = groups.get(key);
+    if (acc) {
+      acc.input += input;
+      acc.cacheRead += cacheRead;
+      acc.cacheWrite += cacheWrite;
+    } else {
+      groups.set(key, { input, cacheRead, cacheWrite });
+    }
   }
-  return [...groups]
-    .map(([key, list]) => ({ key, cache: promptCacheOf(list) }))
-    .filter((g) => g.cache.totalPromptTokens > 0)
-    .sort((a, b) => b.cache.totalPromptTokens - a.cache.totalPromptTokens || a.key.localeCompare(b.key));
+  const out: { key: string; cache: PromptCacheStats }[] = [];
+  for (const [key, acc] of groups) {
+    const total = acc.input + acc.cacheRead + acc.cacheWrite;
+    if (total <= 0) continue;
+    out.push({
+      key,
+      cache: {
+        inputTokens: acc.input,
+        cacheReadTokens: acc.cacheRead,
+        cacheWriteTokens: acc.cacheWrite,
+        totalPromptTokens: total,
+        cacheHitRate: acc.cacheRead / total,
+      },
+    });
+  }
+  return out.sort((a, b) => b.cache.totalPromptTokens - a.cache.totalPromptTokens || a.key.localeCompare(b.key));
 }

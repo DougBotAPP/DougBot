@@ -1,7 +1,7 @@
 import { and, type Executor, eq, isNull, schema } from "@dougbot/db";
 import { decidesAgentApprovals, MAX_OWN_ACTIONS } from "./approval-rules";
 import { UUID } from "./authority";
-import { approvalsLevelOf } from "./tools/run-policy";
+import { approvalsLevelOf, cliApprovalsLevel } from "./tools/run-policy";
 
 const { agents, routines } = schema;
 
@@ -38,22 +38,33 @@ export async function routineKeysAllowed(
   at: { orgId: string; agentId: string; routineId: string },
   names: readonly string[],
 ): Promise<boolean> {
-  const level = await approvalsLevelOf(db, at.orgId, at.agentId);
-  if (level === "never") return true;
-  if (level === "always" || names.length === 0) return false;
+  if (names.length === 0 || !UUID.test(at.routineId)) {
+    return (await approvalsLevelOf(db, at.orgId, at.agentId)) === "never";
+  }
   const [row] = await db
-    .select({ ownActions: routines.ownActions, creator: routines.createdByUserId, owner: agents.ownerUserId })
-    .from(routines)
-    .innerJoin(agents, and(eq(agents.id, routines.agentId), eq(agents.orgId, routines.orgId)))
-    .where(
+    .select({
+      level: agents.approvalsLevel,
+      cliSession: agents.cliSession,
+      cliAccess: agents.cliAccess,
+      owner: agents.ownerUserId,
+      ownActions: routines.ownActions,
+      creator: routines.createdByUserId,
+    })
+    .from(agents)
+    .leftJoin(
+      routines,
       and(
         eq(routines.id, at.routineId),
-        eq(routines.orgId, at.orgId),
-        eq(routines.agentId, at.agentId),
+        eq(routines.orgId, agents.orgId),
+        eq(routines.agentId, agents.id),
         isNull(routines.deletedAt),
       ),
-    );
-  if (!row?.creator) return false;
+    )
+    .where(and(eq(agents.orgId, at.orgId), eq(agents.id, at.agentId)));
+  if (!row) return false;
+  const level = cliApprovalsLevel(row.level, row.cliSession, row.cliAccess);
+  if (level === "never") return true;
+  if (level === "always" || !row.creator || !row.ownActions) return false;
   const own = new Set(row.ownActions);
   if (!names.every((n) => own.has(vaultAction(n)))) return false;
   return decidesAgentApprovals(db, at.orgId, row.creator, row.owner);

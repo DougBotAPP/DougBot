@@ -168,22 +168,31 @@ export async function settlePlansOfOwners(
     .set({ brain: "model", brainAccountId: null, brainAccountLentBy: null, updatedAt: new Date() })
     .where(and(these, not(planStaysSql(owner))))
     .returning({ id: agents.id });
-  const theirs = owner === undefined ? sql`${agents.ownerUserId}` : sql`${owner}::text`;
-  // The heir may be the person who lent the account. Preserve the existing
-  // lender on a third party's plan, just as on a single handover.
-  const lender = sql`case when ${machineAccounts.createdBy} is distinct from ${theirs}
-    then coalesce(${agents.brainAccountLentBy}, ${actorId}) end`;
-  await tx
-    .update(agents)
-    .set({ brainAccountLentBy: lender, updatedAt: new Date() })
-    .from(machineAccounts)
-    .where(
-      and(
-        these,
-        eq(machineAccounts.orgId, agents.orgId),
-        eq(machineAccounts.id, agents.brainAccountId),
-        sql`${agents.brainAccountLentBy} is distinct from ${lender}`,
-      ),
-    );
-  return off.map((a) => a.id);
+  const offIds = off.map((a) => a.id);
+  if (offIds.length < ids.length) {
+    const offSet = new Set(offIds);
+    const staying = ids.filter((id) => !offSet.has(id));
+    if (staying.length > 0) {
+      const theirs = owner === undefined ? sql`${agents.ownerUserId}` : sql`${owner}::text`;
+      // The heir may be the person who lent the account. Preserve the existing
+      // lender on a third party's plan, just as on a single handover.
+      const lender = sql`case when ${machineAccounts.createdBy} is distinct from ${theirs}
+        then coalesce(${agents.brainAccountLentBy}, ${actorId}) end`;
+      await tx
+        .update(agents)
+        .set({ brainAccountLentBy: lender, updatedAt: new Date() })
+        .from(machineAccounts)
+        .where(
+          and(
+            eq(agents.orgId, orgId),
+            inArray(agents.id, staying),
+            ne(agents.brain, "model"),
+            eq(machineAccounts.orgId, agents.orgId),
+            eq(machineAccounts.id, agents.brainAccountId),
+            sql`${agents.brainAccountLentBy} is distinct from ${lender}`,
+          ),
+        );
+    }
+  }
+  return offIds;
 }
