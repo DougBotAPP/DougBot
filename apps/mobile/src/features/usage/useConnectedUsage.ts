@@ -21,6 +21,8 @@ import { useDirectory, useMeId, useNow } from "../shared/hooks";
 import { useWalletOn } from "../wallet/hooks";
 
 const CLOCK_MS = 30_000;
+const EMPTY_CREDENTIALS: never[] = [];
+const EMPTY_ACCOUNTS: never[] = [];
 
 /**
  * Connected AIs' usage summary on the phone (same data model as the web's `RailUsage`): every connected plan account,
@@ -47,7 +49,7 @@ export function useConnectedUsage(orgId: string, org: OrgSummary | null) {
         mine: mine.data,
         agents: dir.agents,
         meUserId: meId,
-        credentials: keys ?? [],
+        credentials: keys ?? EMPTY_CREDENTIALS,
       }),
     [t, planUsage.data, mine.data, dir.agents, meId, keys],
   );
@@ -62,22 +64,28 @@ export function useConnectedUsage(orgId: string, org: OrgSummary | null) {
       ? media.balance
       : null;
   const creditsName = walletOn ? t("wallet.title") : t("shell.media");
+  const levelNow = rows.length > 0 ? now : 0;
   const level = useMemo(
-    () => worseLevel(worstRowLevel(rows, now), apiBudgetLevel(apiSummary)),
-    [rows, apiSummary, now],
+    () => worseLevel(rows.length > 0 ? worstRowLevel(rows, levelNow) : "ok", apiBudgetLevel(apiSummary)),
+    [rows, apiSummary, levelNow],
   );
   const hasAny = rows.length > 0 || apiSummary !== null || credits !== null;
+  const isLoading = planUsage.isLoading || mine.isLoading;
+  const mineAccounts = mine.data?.accounts ?? EMPTY_ACCOUNTS;
 
-  return {
-    rows,
-    apiSummary,
-    credits,
-    creditsName,
-    walletOn,
-    level,
-    hasAny,
-    isLoading: planUsage.isLoading || mine.isLoading,
-    mineAccounts: mine.data?.accounts ?? [],
-    now,
-  };
+  return useMemo(
+    () => ({
+      rows,
+      apiSummary,
+      credits,
+      creditsName,
+      walletOn,
+      level,
+      hasAny,
+      isLoading,
+      mineAccounts,
+      now,
+    }),
+    [rows, apiSummary, credits, creditsName, walletOn, level, hasAny, isLoading, mineAccounts, now],
+  );
 }

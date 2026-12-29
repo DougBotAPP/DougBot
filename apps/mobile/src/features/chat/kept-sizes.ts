@@ -18,10 +18,29 @@ type Kept = number | Readonly<Record<number, number>> | true;
 
 const kept = new Map<string, Kept>();
 
+/** Keys longer than this (e.g. full folded message bodies) are compacted with a 64-bit dual FNV-1a digest so `kept` never pins megabytes of message strings. */
+const MAX_RAW_KEY = 160;
+const KEY_PREFIX = 48;
+
+/** Short deterministic key for `kept`: short keys pass through unchanged; long keys fold to ~76 chars in one pass. */
+export function compactKeptKey(key: string): string {
+  const len = key.length;
+  if (len <= MAX_RAW_KEY) return key;
+  let h1 = 0x811c9dc5;
+  let h2 = 0x9e3779b9;
+  for (let i = 0; i < len; i++) {
+    const ch = key.charCodeAt(i);
+    h1 = Math.imul(h1 ^ ch, 0x01000193);
+    h2 = Math.imul(h2 ^ ch, 0x010001b3);
+  }
+  return `${key.slice(0, KEY_PREFIX)}#${len}:${(h1 >>> 0).toString(16).padStart(8, "0")}${(h2 >>> 0).toString(16).padStart(8, "0")}`;
+}
+
 function keep(key: string, value: Kept) {
+  const k = compactKeptKey(key);
   // Kept again, it becomes the newest: the oldest are the ones not seen for longest.
-  kept.delete(key);
-  kept.set(key, value);
+  kept.delete(k);
+  kept.set(k, value);
   if (kept.size > MAX_KEPT) {
     const oldest = kept.keys().next();
     if (!oldest.done) kept.delete(oldest.value);
@@ -29,7 +48,7 @@ function keep(key: string, value: Kept) {
 }
 
 export function keptSize(key: string): number | undefined {
-  const value = kept.get(key);
+  const value = kept.get(compactKeptKey(key));
   return typeof value === "number" ? value : undefined;
 }
 
@@ -38,7 +57,7 @@ export function keepSize(key: string, size: number) {
 }
 
 export function keptColumns(key: string): Readonly<Record<number, number>> | undefined {
-  const value = kept.get(key);
+  const value = kept.get(compactKeptKey(key));
   return typeof value === "object" ? value : undefined;
 }
 
@@ -51,13 +70,13 @@ export function keepColumns(key: string, columns: Readonly<Record<number, number
  * came back closed, another size than the one the list kept for its row. No key: nothing kept.
  */
 export function keptOpen(key: string | undefined): boolean {
-  return key !== undefined && kept.get(key) === true;
+  return key !== undefined && kept.get(compactKeptKey(key)) === true;
 }
 
 export function keepOpen(key: string | undefined, open: boolean) {
   if (key === undefined) return;
   if (open) keep(key, true);
-  else kept.delete(key);
+  else kept.delete(compactKeptKey(key));
 }
 
 /** Everything kept, gone (tests). */

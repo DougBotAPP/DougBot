@@ -11,7 +11,7 @@ import {
 } from "@dougbot/client/lib/access-levels";
 import { managesAgent } from "@dougbot/client/lib/audience";
 import { addsConnectors, can } from "@dougbot/client/lib/permissions";
-import { useState } from "react";
+import { useCallback, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ActivityIndicator, StyleSheet, View } from "react-native";
 import { useOrg } from "@/providers/org";
@@ -43,40 +43,69 @@ export function AccessScreen({ agentId }: { agentId?: string } = {}) {
   const admin = can(org, "manage_agents");
   const agents = useAgents(orgId);
   // The agents whose access this person changes (the server's `canManage`, ADR 0085 addendum of 2026-11-17).
-  const all = (agents.data ?? []).filter((a) => managesAgent(a));
-  const list = agentId ? all.filter((a) => a.id === agentId) : all;
-  const access = useAgentsAccess(list, admin);
+  const all = useMemo(() => (agents.data ?? []).filter((a) => managesAgent(a)), [agents.data]);
+  const visible = useMemo(() => {
+    const list = agentId ? all.filter((a) => a.id === agentId) : all;
+    return list;
+  }, [all, agentId]);
+  const access = useAgentsAccess(visible, admin);
   const items = useConnectedById();
   const set = useSetLevels();
   const [kind, setKind] = useState<AccessKind>("connector");
   const [pending, setPending] = useState<Record<string, Level>>({});
-  const first = list.map((a) => access.byAgent.get(a.id)).find((x) => x !== undefined);
-  const columns = accessColumns(first, kind);
+  const first = useMemo(() => {
+    for (const a of visible) {
+      const tree = access.byAgent.get(a.id);
+      if (tree !== undefined) return tree;
+    }
+    return undefined;
+  }, [visible, access.byAgent]);
+  const columns = useMemo(() => accessColumns(first, kind), [first, kind]);
   const table = first !== undefined && columns.length > 0 && !access.loading;
-  const busyAgents = new Set(Object.keys(pending).map((k) => k.split("|")[0]));
+  const busyAgents = useMemo(() => {
+    const out = new Set<string>();
+    for (const k of Object.keys(pending)) {
+      const sep = k.indexOf("|");
+      out.add(sep === -1 ? k : k.slice(0, sep));
+    }
+    return out;
+  }, [pending]);
+  const busyRef = useRef(busyAgents);
+  busyRef.current = busyAgents;
+  const segmentedItems = useMemo(
+    () => [
+      { key: "connector", label: t("access.kind.connectors") },
+      { key: "builtin", label: t("access.kind.builtin") },
+    ],
+    [t],
+  );
+  const hasGmailNote = useMemo(() => columns.some(leavesGmailOut), [columns]);
 
-  const cycle = (agent: Agent, r: AccessResource, current: LevelState) => {
-    if (busyAgents.has(agent.id)) return;
-    tapHaptic();
-    const level = nextLevel(r, current);
-    const k = `${agent.id}|${r.id}`;
-    setPending((p) => ({ ...p, [k]: level }));
-    set.mutate(
-      { agentId: agent.id, changes: { [r.id]: level } },
-      {
-        onError: (e) => {
-          errorHaptic();
-          failed(e);
+  const cycle = useCallback(
+    (agent: Agent, r: AccessResource, current: LevelState) => {
+      if (busyRef.current.has(agent.id)) return;
+      tapHaptic();
+      const level = nextLevel(r, current);
+      const k = `${agent.id}|${r.id}`;
+      setPending((p) => ({ ...p, [k]: level }));
+      set.mutate(
+        { agentId: agent.id, changes: { [r.id]: level } },
+        {
+          onError: (e) => {
+            errorHaptic();
+            failed(e);
+          },
+          onSettled: () =>
+            setPending((p) => {
+              const next = { ...p };
+              delete next[k];
+              return next;
+            }),
         },
-        onSettled: () =>
-          setPending((p) => {
-            const next = { ...p };
-            delete next[k];
-            return next;
-          }),
-      },
-    );
-  };
+      );
+    },
+    [set, failed],
+  );
 
   if (!admin) {
     return (
@@ -100,17 +129,10 @@ export function AccessScreen({ agentId }: { agentId?: string } = {}) {
             {t("access.matrixTitle")}
           </Text>
         </InfoHint>
-        <Segmented
-          items={[
-            { key: "connector", label: t("access.kind.connectors") },
-            { key: "builtin", label: t("access.kind.builtin") },
-          ]}
-          value={kind}
-          onChange={(k) => setKind(k as AccessKind)}
-        />
+        <Segmented items={segmentedItems} value={kind} onChange={(k) => setKind(k as AccessKind)} />
       </View>
       {access.unavailable ? <GroupedFooter>{t("access.unavailable")}</GroupedFooter> : null}
-      {agents.isLoading || (list.length > 0 && access.loading) ? (
+      {agents.isLoading || (visible.length > 0 && access.loading) ? (
         <ActivityIndicator color={c.muted} style={styles.loading} />
       ) : null}
       {agents.isSuccess && all.length === 0 ? (
@@ -132,9 +154,13 @@ export function AccessScreen({ agentId }: { agentId?: string } = {}) {
         />
       ) : null}
       {table
-        ? list.map((a) => {
+        ? visible.map((a) => {
             const tree = access.byAgent.get(a.id);
-            const mine = tree ? resourcesOf(tree) : [];
+            const mineById = new Map<string, AccessResource>();
+            if (tree) {
+              for (const x of resourcesOf(tree)) mineById.set(x.id, x);
+            }
+            const agentBusy = busyAgents.has(a.id);
             return (
               <View key={a.id}>
                 <GroupedHeader>{a.role ? `${a.name} · ${a.role}` : a.name}</GroupedHeader>
@@ -147,7 +173,7 @@ export function AccessScreen({ agentId }: { agentId?: string } = {}) {
                           leading: <ConnectorIcon def={item?.def ?? null} image={item?.image} label={name} size={30} />,
                         }
                       : { icon: AREA_ICON[col.area ?? ""] ?? "circle" };
-                    const r = mine.find((x) => x.id === col.id);
+                    const r = mineById.get(col.id);
                     if (!r) return <GroupedRow key={col.id} {...lead} label={name} value={t("access.level.none")} />;
                     const level = pending[`${a.id}|${r.id}`] ?? levelOf(r);
                     const asks = asksAt(r, level).length > 0;
@@ -158,7 +184,7 @@ export function AccessScreen({ agentId }: { agentId?: string } = {}) {
                         label={name}
                         {...(asks ? { sub: t("access.asksLegend") } : {})}
                         value={t(`access.level.${level}`)}
-                        disabled={busyAgents.has(a.id)}
+                        disabled={agentBusy}
                         onPress={() => cycle(a, r, level)}
                       />
                     );
@@ -169,9 +195,7 @@ export function AccessScreen({ agentId }: { agentId?: string } = {}) {
           })
         : null}
       {table ? <GroupedFooter>{t("mobile.settings.access.how")}</GroupedFooter> : null}
-      {table && columns.some(leavesGmailOut) ? (
-        <GroupedFooter>{t("connectors.googleGmailAccess.hint")}</GroupedFooter>
-      ) : null}
+      {table && hasGmailNote ? <GroupedFooter>{t("connectors.googleGmailAccess.hint")}</GroupedFooter> : null}
     </SettingsPage>
   );
 }

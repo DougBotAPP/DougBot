@@ -13,6 +13,15 @@ import { talkEntry } from "./native";
 import { dropTalk, onTalkPress, pressTalk, type TalkPress, talkHref, waitingTalk } from "./pending";
 import { forgetTalk, rememberTalkAgents, setTalkSettings, talkSettings } from "./store";
 
+/** Zero-allocation structural equality for a kept TalkAgent choice (replaces double `JSON.stringify`). */
+function sameTalkAgent(a: TalkAgent | null | undefined, b: TalkAgent | null | undefined): boolean {
+  if (a === b) return true;
+  if (!a || !b) return false;
+  return (
+    a.place === b.place && a.orgId === b.orgId && a.id === b.id && a.name === b.name && a.workspace === b.workspace
+  );
+}
+
 /** Takes what an App Intent left (iOS), as a press the system vouches for. */
 function takeNative() {
   const left = talkEntry.take();
@@ -44,14 +53,16 @@ export function TalkInbox() {
     rememberTalkAgents({ place, orgId }, now, lead ? entry(lead) : null);
     const { agent } = talkSettings();
     const kept = keptAgent(agent, { place, orgId }, now, signedInServers());
-    if (agent && JSON.stringify(kept) !== JSON.stringify(agent)) setTalkSettings({ agent: kept });
+    if (agent && !sameTalkAgent(kept, agent)) setTalkSettings({ agent: kept });
   }, [dir.loading, dir.agents, org, orgId, place]);
 
   // One of several screens may be up: the press opens on top, once. A dictation press while a message is being
   // recorded sends it instead (the Action Button pressed again, docs/adr/doug-0155-iphone-action-button-dictation.md).
   useEffect(() => {
     let opened = 0;
+    let pendingTimer: ReturnType<typeof setTimeout> | null = null;
     const open = () => {
+      pendingTimer = null;
       const p = waitingTalk();
       if (!p || p.id === opened) return;
       opened = p.id;
@@ -70,13 +81,18 @@ export function TalkInbox() {
         if (waitingTalk()?.id === p.id) router.navigate(talkHref(p));
       });
     };
+    const scheduleOpen = () => {
+      if (pendingTimer !== null) clearTimeout(pendingTimer);
+      pendingTimer = setTimeout(open, 0);
+    };
     takeNative();
     // The tree just mounted: the first navigation waits for the stack.
-    const first = setTimeout(open, 0);
-    const off = onTalkPress(() => setTimeout(open, 0));
+    scheduleOpen();
+    const off = onTalkPress(scheduleOpen);
     const heard = talkEntry.onTalk(takeNative);
     return () => {
-      clearTimeout(first);
+      if (pendingTimer !== null) clearTimeout(pendingTimer);
+      pendingTimer = null;
       off();
       heard?.remove();
     };

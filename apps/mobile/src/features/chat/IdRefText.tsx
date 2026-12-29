@@ -1,5 +1,5 @@
 import { useIdRef } from "@dougbot/client";
-import type { ReactElement } from "react";
+import { memo, type ReactElement, useMemo } from "react";
 import { Text as RNText, StyleSheet } from "react-native";
 import { useOrg } from "@/providers/org";
 import { Icon } from "@/ui";
@@ -14,11 +14,17 @@ import { MessageRefText } from "./MessageRefText";
  * loads, a quiet pill, so the id never shows on its way to its name; one that names nothing the reader sees stays as
  * written (`shown`, a code span's when it was one).
  */
-export function IdRefText({ id, shown }: { id: string; shown: ReactElement }) {
+export const IdRefText = memo(function IdRefText({ id, shown }: { id: string; shown: ReactElement }) {
   const c = useColors();
   const { orgId } = useOrg();
   const query = useIdRef(orgId, id);
   const ref = query.data;
+  const msg = ref?.kind === "message" ? ref.message : null;
+  const msgLink = useMemo(
+    () =>
+      msg ? { orgId, messageId: msg.id, channelId: msg.threadId ? null : msg.channelId, threadId: msg.threadId } : null,
+    [orgId, msg],
+  );
   if (query.isPending) {
     return (
       <RNText style={[styles.ref, { backgroundColor: c.sunken }]}>
@@ -28,10 +34,16 @@ export function IdRefText({ id, shown }: { id: string; shown: ReactElement }) {
   }
   if (!ref) return shown;
   if (ref.kind === "message") {
-    const m = ref.message;
     return (
       <MessageRefText
-        link={{ orgId, messageId: m.id, channelId: m.threadId ? null : m.channelId, threadId: m.threadId }}
+        link={
+          msgLink ?? {
+            orgId,
+            messageId: ref.message.id,
+            channelId: ref.message.threadId ? null : ref.message.channelId,
+            threadId: ref.message.threadId,
+          }
+        }
       />
     );
   }
@@ -45,7 +57,7 @@ export function IdRefText({ id, shown }: { id: string; shown: ReactElement }) {
       <Icon name="issue" size={14} color={c.ink} /> {`#${ref.number} ${ref.title}`}
     </RNText>
   );
-}
+});
 
 const styles = StyleSheet.create({
   ref: { fontWeight: "600", borderRadius: 4 },
