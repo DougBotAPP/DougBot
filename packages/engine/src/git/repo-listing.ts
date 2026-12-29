@@ -34,10 +34,26 @@ export interface RepoListingDeps {
 }
 
 const TTL_MS = 60_000;
+const MAX_CACHE = 256;
 /** Pages of 100 read per source (connection, each installation). */
 const MAX_PAGES = 5;
 /** By organization, with the GitHub connection it was read with (null: none). */
 const cache = new Map<string, { at: number; connectionId: string | null; value: OrgRepositoryListing }>();
+
+function cacheSet(orgId: string, entry: { at: number; connectionId: string | null; value: OrgRepositoryListing }) {
+  cache.delete(orgId);
+  if (cache.size >= MAX_CACHE) {
+    for (const [k, v] of cache) {
+      if (entry.at - v.at >= TTL_MS) cache.delete(k);
+    }
+    while (cache.size >= MAX_CACHE) {
+      const oldest = cache.keys().next().value;
+      if (oldest === undefined) break;
+      cache.delete(oldest);
+    }
+  }
+  cache.set(orgId, entry);
+}
 
 /** Drops an organization's cached listing (an installation changed: a new connection is noticed by itself). */
 export function forgetOrgRepositories(orgId: string) {
@@ -70,7 +86,15 @@ export async function listOrgRepositories(
   const connectionId = connection?.id ?? null;
   const hit = cache.get(orgId);
   // A connection made, replaced or removed since shows at once (the app's events forget the listing themselves).
-  if (hit && now - hit.at < TTL_MS && hit.connectionId === connectionId) return hit.value;
+  if (hit) {
+    if (now - hit.at >= TTL_MS) {
+      cache.delete(orgId);
+    } else if (hit.connectionId === connectionId) {
+      cache.delete(orgId);
+      cache.set(orgId, hit);
+      return hit.value;
+    }
+  }
   const github = deps.github ?? { apiUrl: "https://api.github.com", fetch };
   const found = new Map<string, GitHubRepo>();
   let truncated = false;
@@ -145,7 +169,7 @@ export async function listOrgRepositories(
       ),
     truncated,
   };
-  cache.set(orgId, { at: now, connectionId, value });
+  cacheSet(orgId, { at: now, connectionId, value });
   return value;
 }
 

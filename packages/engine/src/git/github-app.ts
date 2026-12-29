@@ -35,7 +35,28 @@ export interface GitHubHttp {
 /** What an installation token may do, as GitHub names its permissions. */
 export type AppPermissions = Record<string, "read" | "write">;
 
+const TOKEN_MARGIN_MS = 5 * 60_000;
+const MAX_TOKENS = 1_024;
 const tokens = new Map<string, { token: string; installationId: number; expiresAt: number }>();
+
+function cacheToken(
+  key: string,
+  entry: { token: string; installationId: number; expiresAt: number },
+  now = Date.now(),
+) {
+  tokens.delete(key);
+  if (tokens.size >= MAX_TOKENS) {
+    for (const [k, v] of tokens) {
+      if (v.expiresAt - now <= TOKEN_MARGIN_MS) tokens.delete(k);
+    }
+    while (tokens.size >= MAX_TOKENS) {
+      const oldest = tokens.keys().next().value;
+      if (oldest === undefined) break;
+      tokens.delete(oldest);
+    }
+  }
+  tokens.set(key, entry);
+}
 
 /** Drops cached tokens of an installation (uninstalled, suspended, unbound). */
 export function forgetInstallationTokens(installationId: number) {
@@ -135,11 +156,18 @@ export async function appRepoToken(
 ): Promise<{ token: string } | { miss: AppTokenMiss }> {
   const key = `${tenant.orgId}:${owner}/${repo}:${JSON.stringify(permissions)}`;
   const cached = tokens.get(key);
-  if (cached && cached.expiresAt - Date.now() > 5 * 60_000) {
-    // The binding can go away before the token expires (unbound, suspended).
-    if (await boundToOrg(tenant.db, tenant.orgId, cached.installationId)) return { token: cached.token };
+  if (cached) {
+    if (cached.expiresAt - Date.now() > TOKEN_MARGIN_MS) {
+      // The binding can go away before the token expires (unbound, suspended).
+      if (await boundToOrg(tenant.db, tenant.orgId, cached.installationId)) {
+        tokens.delete(key);
+        tokens.set(key, cached);
+        return { token: cached.token };
+      }
+      tokens.delete(key);
+      return { miss: "not_installed" };
+    }
     tokens.delete(key);
-    return { miss: "not_installed" };
   }
   try {
     // A workspace with nothing installed (most, on every GitHub call) has nothing to ask GitHub.
@@ -152,7 +180,7 @@ export async function appRepoToken(
     if (!id || !(await boundToOrg(tenant.db, tenant.orgId, id))) return { miss: "not_installed" };
     const minted = await mint(app, http, id, list(permissions), [repo]);
     if (!minted) return { miss: "refused" };
-    tokens.set(key, { ...minted, installationId: id });
+    cacheToken(key, { ...minted, installationId: id });
     return { token: minted.token };
   } catch {
     return { miss: "unreachable" };
@@ -187,15 +215,49 @@ export async function installationToken(
   if (!(await boundToOrg(tenant.db, tenant.orgId, installationId))) return null;
   const key = `${tenant.orgId}:#${installationId}:${JSON.stringify(permissions)}`;
   const cached = tokens.get(key);
-  if (cached && cached.expiresAt - Date.now() > 5 * 60_000) return cached.token;
+  if (cached) {
+    if (cached.expiresAt - Date.now() > TOKEN_MARGIN_MS) {
+      tokens.delete(key);
+      tokens.set(key, cached);
+      return cached.token;
+    }
+    tokens.delete(key);
+  }
   const minted = await mint(app, http, installationId, list(permissions)).catch(() => null);
   if (!minted) return null;
-  tokens.set(key, { ...minted, installationId });
+  cacheToken(key, { ...minted, installationId });
   return minted.token;
 }
 
+const MAX_BOTS = 256;
+const BOT_MISS_TTL_MS = 60_000;
 const bots = new Map<string, { login: string; email: string }>();
 const botMisses = new Map<string, number>();
+
+function cacheBot(slug: string, bot: { login: string; email: string }) {
+  bots.delete(slug);
+  while (bots.size >= MAX_BOTS) {
+    const oldest = bots.keys().next().value;
+    if (oldest === undefined) break;
+    bots.delete(oldest);
+  }
+  bots.set(slug, bot);
+}
+
+function cacheBotMiss(slug: string, now: number) {
+  botMisses.delete(slug);
+  if (botMisses.size >= MAX_BOTS) {
+    for (const [k, at] of botMisses) {
+      if (now - at >= BOT_MISS_TTL_MS) botMisses.delete(k);
+    }
+    while (botMisses.size >= MAX_BOTS) {
+      const oldest = botMisses.keys().next().value;
+      if (oldest === undefined) break;
+      botMisses.delete(oldest);
+    }
+  }
+  botMisses.set(slug, now);
+}
 
 /**
  * The app's bot account (`{slug}[bot]`) and the commit email GitHub links to it, asked once per process. Null when
@@ -204,8 +266,17 @@ const botMisses = new Map<string, number>();
 export async function botIdentity(app: GitHubAppConfig, http: GitHubHttp) {
   if (!app.slug) return null;
   const known = bots.get(app.slug);
-  if (known) return known;
-  if (Date.now() - (botMisses.get(app.slug) ?? Number.NEGATIVE_INFINITY) < 60_000) return null;
+  if (known) {
+    bots.delete(app.slug);
+    bots.set(app.slug, known);
+    return known;
+  }
+  const now = Date.now();
+  const missedAt = botMisses.get(app.slug);
+  if (missedAt !== undefined) {
+    if (now - missedAt < BOT_MISS_TTL_MS) return null;
+    botMisses.delete(app.slug);
+  }
   const login = `${app.slug}[bot]`;
   const res = await http
     .fetch(`${http.apiUrl}/users/${encodeURIComponent(login)}`, {
@@ -214,11 +285,11 @@ export async function botIdentity(app: GitHubAppConfig, http: GitHubHttp) {
     .catch(() => null);
   const body = res?.ok ? ((await res.json().catch(() => null)) as { id?: unknown } | null) : null;
   if (typeof body?.id !== "number") {
-    botMisses.set(app.slug, Date.now());
+    cacheBotMiss(app.slug, Date.now());
     return null;
   }
   const bot = { login, email: `${body.id}+${login}@users.noreply.github.com` };
-  bots.set(app.slug, bot);
+  cacheBot(app.slug, bot);
   return bot;
 }
 

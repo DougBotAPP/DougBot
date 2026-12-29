@@ -117,6 +117,18 @@ describe("personal inbox attention", () => {
     ])
       expect(mailAttention({ ...mail, flagged: true, ...input })).toBeNull();
   });
+
+  test("marketing percentage checks stay O(N) on long digit runs while preserving real promo filtering", () => {
+    expect(mailAttention({ ...mail, flagged: true, subject: "Save 50% off on plans" })).toBeNull();
+    expect(mailAttention({ ...mail, flagged: true, snippet: "Ganhe 30% de desconto agora" })).toBeNull();
+    expect(alertFor({ subject: "Protocolo 123456789", snippet: "Pode confirmar?" }).topic).toBe("replies");
+
+    const t0 = performance.now();
+    for (let i = 0; i < 50; i++) {
+      expect(mailAttention({ ...mail, subject: "9".repeat(512), snippet: "8".repeat(512) })).toBeNull();
+    }
+    expect(performance.now() - t0).toBeLessThan(50);
+  });
 });
 
 describe("GitHub notification emails", () => {

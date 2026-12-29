@@ -251,6 +251,7 @@ export interface RouteDeps {
 /** Codex's small model per sign-in, looked up at most hourly (each lookup starts the CLI). */
 const lunas = new Map<string, { model: string; at: number }>();
 const LUNA_TTL_MS = 3600_000;
+const MAX_LUNAS = 256;
 const KILL_GRACE_MS = 3000;
 const OUTPUT_MAX = 1 << 20;
 
@@ -745,8 +746,16 @@ async function agyRoute(req: BrainRouteRequest, deps: RouteDeps, account: string
 
 /** The account's newest Luna (`codex debug models`), cached for an hour per sign-in. */
 async function codexLuna(o: RouteDeps & { dir: string; key: string }, env: NodeJS.ProcessEnv) {
+  const now = Date.now();
   const cached = lunas.get(o.key);
-  if (cached && Date.now() - cached.at < LUNA_TTL_MS) return cached.model;
+  if (cached) {
+    if (now - cached.at < LUNA_TTL_MS) {
+      lunas.delete(o.key);
+      lunas.set(o.key, cached);
+      return cached.model;
+    }
+    lunas.delete(o.key);
+  }
   const run = await runCli(o.codexCommand ?? ["codex"], ["debug", "models"], {
     cwd: o.dir,
     env,
@@ -762,7 +771,19 @@ async function codexLuna(o: RouteDeps & { dir: string; key: string }, env: NodeJ
   }
   const model = newestLuna(catalog);
   if (!model) throw new RunnerError("internal", "Codex lists no small model for this sign-in");
-  lunas.set(o.key, { model, at: Date.now() });
+  const at = Date.now();
+  lunas.delete(o.key);
+  if (lunas.size >= MAX_LUNAS) {
+    for (const [k, v] of lunas) {
+      if (at - v.at >= LUNA_TTL_MS) lunas.delete(k);
+    }
+    while (lunas.size >= MAX_LUNAS) {
+      const oldest = lunas.keys().next().value;
+      if (oldest === undefined) break;
+      lunas.delete(oldest);
+    }
+  }
+  lunas.set(o.key, { model, at });
   return model;
 }
 

@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, setDefaultTimeout, test } from "bun:test";
 import { ACCOUNTS_PROTOCOL } from "@dougbot/adapters";
-import { and, eq, schema } from "@dougbot/db";
+import { and, countQueries, eq, schema } from "@dougbot/db";
 import {
   aiGovernanceTick,
   aiInventory,
@@ -826,5 +826,42 @@ describe("incident register", () => {
 
     const direct = await operationalIncidentsOf(f.db, f.org.id, now);
     expect(direct.operationalSummary).toEqual(res.operationalSummary);
+  });
+
+  test("aiGovernanceTick runs in constant SQL across workspaces in steady state", async () => {
+    f = await setup();
+    const now = new Date("2026-12-12T12:00:00Z");
+    const answers = Object.fromEntries(IMPACT_QUESTION_IDS.map((id) => [id, false]));
+    await grantScopes(f.db, f.org.id, f.agent.id, [{ connectionId: null, scope: "drive:read" }]);
+    await openAccessReview({ db: f.db }, f.owner.id, f.org.id, now);
+    await saveImpactAssessment(f.db, f.owner.id, f.org.id, f.agent.id, { answers });
+
+    for (let i = 0; i < 5; i++) {
+      const [org] = await f.db
+        .insert(schema.organizations)
+        .values({ name: `GovOrg ${i}` })
+        .returning();
+      if (!org) throw Error("Missing org");
+      await f.db.insert(schema.organizationMembers).values({ orgId: org.id, userId: f.owner.id, role: "owner" });
+      const [ag] = await f.db
+        .insert(schema.agents)
+        .values({
+          orgId: org.id,
+          name: `Ag ${i}`,
+          handle: `govag${i}`,
+          role: "helper",
+          model: "claude-sonnet-4-5",
+          ownerUserId: f.owner.id,
+        })
+        .returning();
+      if (!ag) throw Error("Missing agent");
+      await grantScopes(f.db, org.id, ag.id, [{ connectionId: null, scope: "drive:read" }]);
+      await openAccessReview({ db: f.db }, f.owner.id, org.id, now);
+      await saveImpactAssessment(f.db, f.owner.id, org.id, ag.id, { answers });
+    }
+
+    const { result, queries } = await countQueries(() => aiGovernanceTick({ db: f.db }, now));
+    expect(result).toEqual({ opened: 0, asked: 0, overdue: 0 });
+    expect(queries).toBeLessThanOrEqual(3);
   });
 });

@@ -1033,7 +1033,23 @@ async function storeProvider(
   return seen.size;
 }
 
+const MAX_LAST_SYNCS = 4_096;
 const lastSyncs = new Map<string, number>();
+
+function noteLastSync(key: string, now: number) {
+  lastSyncs.delete(key);
+  if (lastSyncs.size >= MAX_LAST_SYNCS) {
+    for (const [k, at] of lastSyncs) {
+      if (now - at >= MEETING_HUB_STALE_MS) lastSyncs.delete(k);
+    }
+    while (lastSyncs.size >= MAX_LAST_SYNCS) {
+      const oldest = lastSyncs.keys().next().value;
+      if (oldest === undefined) break;
+      lastSyncs.delete(oldest);
+    }
+  }
+  lastSyncs.set(key, now);
+}
 
 /**
  * Reads the person's next `days` of meetings from DougBot's calendar and their connected calendars into
@@ -1091,7 +1107,7 @@ export async function syncUpcomingMeetings(
         lte(schema.meetingScheduledEvents.endAt, new Date(at.getTime() - 7 * 86_400_000)),
       ),
     );
-  lastSyncs.set(`${orgId}:${userId}`, at.getTime());
+  noteLastSync(`${orgId}:${userId}`, at.getTime());
   return { synced, errors };
 }
 
@@ -1647,7 +1663,23 @@ export async function joinScheduledMeeting(
   return result;
 }
 
+const MAX_AUTO_JOIN_TRIES = 4_096;
 const autoJoinTries = new Map<string, number>();
+
+function noteAutoJoinTry(eventId: string, now: number) {
+  autoJoinTries.delete(eventId);
+  if (autoJoinTries.size >= MAX_AUTO_JOIN_TRIES) {
+    for (const [k, at] of autoJoinTries) {
+      if (now - at >= AUTO_JOIN_RETRY_MS) autoJoinTries.delete(k);
+    }
+    while (autoJoinTries.size >= MAX_AUTO_JOIN_TRIES) {
+      const oldest = autoJoinTries.keys().next().value;
+      if (oldest === undefined) break;
+      autoJoinTries.delete(oldest);
+    }
+  }
+  autoJoinTries.set(eventId, now);
+}
 
 /** Rows read per page by the calendar tick, and the most it reads in one tick. */
 const AUTO_JOIN_PAGE = 100;
@@ -1700,8 +1732,11 @@ export async function autoJoinDueMeetings(deps: MeetingHubDeps, options: { limit
       if (!autoJoinDecisionFor(row, rules, self).willAutoJoin) continue;
       due++;
       const tried = autoJoinTries.get(row.id);
-      if (tried !== undefined && at.getTime() - tried < AUTO_JOIN_RETRY_MS) continue;
-      autoJoinTries.set(row.id, at.getTime());
+      if (tried !== undefined) {
+        if (at.getTime() - tried < AUTO_JOIN_RETRY_MS) continue;
+        autoJoinTries.delete(row.id);
+      }
+      noteAutoJoinTry(row.id, at.getTime());
       try {
         await joinScheduledMeeting(deps, row.ownerUserId, row.orgId, row.id, { source: "calendar" });
         autoJoinTries.delete(row.id);

@@ -157,7 +157,23 @@ export async function recordRunBrain(db: Executor, runId: string, kind: BrainKin
  * Plan limits seen on this process (`limit` events), by machine, brain and account: a cache in front of the
  * stored usage (`storedPlanLimit`), which a deploy or another replica reads too. `until` null: the reset isn't known.
  */
+const MAX_PLAN_LIMITS = 2_048;
 const planLimits = new Map<string, { until: number | null; seen: number }>();
+
+function setPlanLimit(key: string, entry: { until: number | null; seen: number }, now: number) {
+  planLimits.delete(key);
+  if (planLimits.size >= MAX_PLAN_LIMITS) {
+    for (const [k, v] of planLimits) {
+      if (v.until !== null ? v.until <= now : now - v.seen >= UNKNOWN_LIMIT_MS) planLimits.delete(k);
+    }
+    while (planLimits.size >= MAX_PLAN_LIMITS) {
+      const oldest = planLimits.keys().next().value;
+      if (oldest === undefined) break;
+      planLimits.delete(oldest);
+    }
+  }
+  planLimits.set(key, entry);
+}
 /** No account: the computer's own sign-in. Each account (ADR 0041) has its own plan, so its own limit. */
 export const limitKey = (machineId: string, kind: BrainKind, accountId?: string) =>
   `${machineId}:${kind}:${accountId ?? "own"}`;
@@ -190,10 +206,14 @@ export function notePlanLimit(
   const key = modelLimitKey(machineId, kind, accountId, model);
   const given = resetsAt ? Date.parse(resetsAt) : Number.NaN;
   const known = planLimits.get(key)?.until ?? null;
-  planLimits.set(key, {
-    until: Number.isFinite(given) && given > now ? given : known !== null && known > now ? known : null,
-    seen: now,
-  });
+  setPlanLimit(
+    key,
+    {
+      until: Number.isFinite(given) && given > now ? given : known !== null && known > now ? known : null,
+      seen: now,
+    },
+    now,
+  );
 }
 
 /** When the limit this process holds for the sign-in was seen; undefined: it holds none. */
@@ -226,7 +246,23 @@ interface ProviderFailureEntry {
   authCount: number;
 }
 
+const MAX_PROVIDER_FAILURES = 4_096;
 const providerFailures = new Map<string, ProviderFailureEntry>();
+
+function setProviderFailure(key: string, entry: ProviderFailureEntry, now: number) {
+  providerFailures.delete(key);
+  if (providerFailures.size >= MAX_PROVIDER_FAILURES) {
+    for (const [k, v] of providerFailures) {
+      if (v.until <= now && (v.authCount === 0 || now > v.until + AUTH_REFUSAL_MAX_MS)) providerFailures.delete(k);
+    }
+    while (providerFailures.size >= MAX_PROVIDER_FAILURES) {
+      const oldest = providerFailures.keys().next().value;
+      if (oldest === undefined) break;
+      providerFailures.delete(oldest);
+    }
+  }
+  providerFailures.set(key, entry);
+}
 
 /** Cooldown key for a computer brain account (or the computer's own sign-in when `accountId` is absent). */
 export const accountFailureKey = (machineId: string, kind: BrainKind, accountId?: string | null) =>
@@ -253,7 +289,7 @@ export function noteProviderFailure(key: string, cause: TurnFailureCause, now = 
     hold = PROVIDER_FAILURE_HOLD_MS;
   }
   const until = Math.max(prev && prev.until > now ? prev.until : 0, now + hold);
-  providerFailures.set(key, { until, cause, authCount });
+  setProviderFailure(key, { until, cause, authCount }, now);
   return until;
 }
 
@@ -1163,6 +1199,7 @@ export const RIGHT_HAND_UNLOCKED: ReadonlySet<BrainKind> = new Set<BrainKind>();
 export const UNLOCKED_MS = 6 * 60 * 60_000;
 
 /** Computers and brains whose CLI broke the right hand's lock on this process (`tools_not_locked`), until when. */
+const MAX_UNLOCKED = 1_024;
 const unlocked = new Map<string, number>();
 const unlockedKey = (machineId: string, kind: BrainKind) => `${machineId}:${kind}`;
 
@@ -1171,7 +1208,19 @@ const unlockedKey = (machineId: string, kind: BrainKind) => `${machineId}:${kind
  * that computer no more for `UNLOCKED_MS`, so the run and the next ones go on with the next account of the order.
  */
 export function noteUnlocked(machineId: string, kind: BrainKind, now = Date.now()) {
-  unlocked.set(unlockedKey(machineId, kind), now + UNLOCKED_MS);
+  const key = unlockedKey(machineId, kind);
+  unlocked.delete(key);
+  if (unlocked.size >= MAX_UNLOCKED) {
+    for (const [k, until] of unlocked) {
+      if (until <= now) unlocked.delete(k);
+    }
+    while (unlocked.size >= MAX_UNLOCKED) {
+      const oldest = unlocked.keys().next().value;
+      if (oldest === undefined) break;
+      unlocked.delete(oldest);
+    }
+  }
+  unlocked.set(key, now + UNLOCKED_MS);
 }
 
 /** Whether `kind` may stand in for the right hand on that computer now. */

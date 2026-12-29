@@ -111,7 +111,7 @@ function github(subject: string, snippet: string): MailAttention | null {
 }
 
 const marketing =
-  /\b(?:newsletter|unsubscribe|descadastr[ae]r?|cancelar inscricao|opt out|view in browser|promocao|oferta (?:exclusiva|por tempo limitado)|cupom|compre agora|black friday|limited time|special offer|shop now|free trial|quote of the day)\b|\d+% (?:off|de desconto)\b/;
+  /\b(?:newsletter|unsubscribe|descadastr[ae]r?|cancelar inscricao|opt out|view in browser|promocao|oferta (?:exclusiva|por tempo limitado)|cupom|compre agora|black friday|limited time|special offer|shop now|free trial|quote of the day|\d+% (?:off|de desconto))\b/;
 const resolved =
   /\b(?:resolvid[oa]|chamado encerrado|ja respondi|nao precisa responder|sem necessidade de resposta|pode desconsiderar|resolved|ticket closed|already replied|no (?:reply|response|action) (?:needed|required)|please disregard|out of office|resposta automatica|automatic reply)\b/;
 const request =

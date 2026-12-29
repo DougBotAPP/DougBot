@@ -102,6 +102,68 @@ export async function inspectMail(
   }
 }
 
+/**
+ * Inspects a mailbox's incoming messages using the exact same budget selection as `inspectMail`:
+ * stateless HTTP providers fetch candidate bodies with bounded concurrency while IMAP stays strictly serial.
+ */
+export async function inspectMailBatch(
+  account: MailAccountRow,
+  provider: MailProvider,
+  policy: MailPolicy,
+  incoming: readonly MailSummary[],
+  q: MailReader,
+  maxReads = 8,
+  concurrency = 4,
+): Promise<Map<string, Appointment>> {
+  const facts = new Map<string, Appointment>();
+  const toRead: { m: MailSummary; fromSummary: Appointment | null }[] = [];
+  let left = maxReads;
+  for (const m of incoming) {
+    if (!m.from?.address || outsideInbox(m) || ownMail(account, m) || messageRefusal(policy, m, q.now)) continue;
+    const fromSummary = mailAppointment({
+      subject: m.subject,
+      text: m.snippet,
+      sent: new Date(m.date),
+      zone: q.schedule.zone,
+    });
+    if (!canReadBody(account) || left <= 0 || (!fromSummary && !candidate.test(`${m.subject} ${m.snippet}`))) {
+      if (fromSummary) facts.set(m.id, fromSummary);
+      continue;
+    }
+    left--;
+    toRead.push({ m, fromSummary });
+  }
+  if (toRead.length === 0) return facts;
+  const limit = account.via === "imap" ? 1 : Math.max(1, concurrency);
+  const results = new Array<Appointment | null>(toRead.length);
+  let next = 0;
+  const worker = async () => {
+    while (next < toRead.length) {
+      const idx = next++;
+      const entry = toRead[idx];
+      if (!entry) continue;
+      const { m, fromSummary } = entry;
+      try {
+        const full = await provider.read(m.id);
+        if (full.from?.address !== m.from?.address || outsideInbox(full) || messageRefusal(policy, full, q.now)) {
+          results[idx] = null;
+        } else {
+          results[idx] = await confirmedDetails(provider, full, q.schedule.zone);
+        }
+      } catch {
+        results[idx] = fromSummary;
+      }
+    }
+  };
+  await Promise.all(Array.from({ length: Math.min(limit, toRead.length) }, worker));
+  for (let i = 0; i < toRead.length; i++) {
+    const fact = results[i];
+    const entry = toRead[i];
+    if (fact && entry) facts.set(entry.m.id, fact);
+  }
+  return facts;
+}
+
 export async function confirmedDetails(provider: MailProvider, full: MailMessage, zone: string) {
   let calendar: string | undefined;
   const file = full.attachments.find((a) => /^text\/calendar\b/i.test(a.contentType) || /\.ics$/i.test(a.filename));
@@ -140,6 +202,135 @@ export interface FollowUp {
 export const senderKey = (m: MailSummary) => sha256(m.from?.address.toLowerCase() ?? "");
 export const threadKey = (m: MailSummary) => (m.threadId ? sha256(m.threadId) : null);
 
+/** Reconciles a mailbox's chronological appointment facts in one transaction and one advisory lock. */
+export async function rememberAppointments(
+  db: Database,
+  q: MailReader,
+  account: MailAccountRow,
+  policy: MailPolicy,
+  items: readonly { m: MailSummary; fact: Appointment }[],
+) {
+  const { schedule, orgId, personId, agentId, now } = q;
+  if (account.createdByUserId !== personId || schedule.declined.includes(account.id)) return;
+  const prepared: {
+    m: MailSummary;
+    fact: Appointment;
+    facts: Omit<Appointment, "at" | "previousAt" | "reference">;
+    at: Date | undefined;
+    previousAt: Date | undefined;
+    sender: string;
+    thread: string | null;
+    ref: string | null;
+    source: MailRef;
+    observed: Date;
+  }[] = [];
+  for (const { m, fact } of items) {
+    if (q.disabledTopics?.includes(followTopic(fact.kind))) continue;
+    const { at, previousAt, reference, ...facts } = fact;
+    if (fact.state === "uncertain" || (!at && fact.state !== "cancelled") || (at && +at > +now + 366 * DAY)) continue;
+    prepared.push({
+      m,
+      fact,
+      facts,
+      at,
+      previousAt,
+      sender: senderKey(m),
+      thread: threadKey(m),
+      ref: reference ? sha256(reference) : null,
+      source: mailSource(account.id, m, policy),
+      observed: new Date(m.date),
+    });
+  }
+  if (prepared.length === 0) return;
+  const senders = [...new Set(prepared.map((p) => p.sender))];
+  const scope = sql`org_id=${orgId} and user_id=${personId} and routine_id=${schedule.routineId} and account_id=${account.id}`;
+  await db.transaction(async (tx) => {
+    await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`mail-facts:${schedule.routineId}:${account.id}`}))`);
+    const allCandidates = rowsOf<FollowUp>(
+      await tx.execute(sql`select * from mail_follow_ups where ${scope}
+        and sender_key in (${sql.join(
+          senders.map((s) => sql`${s}`),
+          sql`,`,
+        )}) and starts_at>${new Date(+now - DAY)}
+        order by observed_at desc for update`),
+    );
+    for (const item of prepared) {
+      const { m, fact, facts, at, previousAt, sender, thread, ref, source, observed } = item;
+      const candidates = allCandidates
+        .filter((r) => r.sender_key === sender && r.facts.kind === fact.kind)
+        .sort((a, b) => +new Date(b.observed_at) - +new Date(a.observed_at));
+      const same = candidates.filter((r) => !ref || !r.reference_key || ref === r.reference_key);
+      const eventTime = previousAt ?? at;
+      const exact = same.find(
+        (r) =>
+          eventTime &&
+          +new Date(r.starts_at) === +eventTime &&
+          (fact.kind !== "deadline" || (r.thread_key === thread && !!thread) || r.message_key === m.id),
+      );
+      const linked = same.filter((r) => (ref && r.reference_key === ref) || (thread && r.thread_key === thread));
+      const update = fact.state === "changed" || fact.state === "cancelled";
+      const old = exact ?? (update && linked.length === 1 ? linked[0] : undefined);
+      // The change moved the event key. Replaying a wider window must not
+      // recreate the superseded time under its old key.
+      if (
+        linked.some(
+          (r) =>
+            r.message_key === m.id ||
+            (new Date(r.observed_at) > observed && (r.facts.state === "changed" || r.facts.state === "cancelled")),
+        )
+      )
+        continue;
+      if (
+        old &&
+        (+new Date(old.observed_at) > +observed ||
+          old.message_key === m.id ||
+          (+new Date(old.observed_at) === +observed && !update))
+      )
+        continue;
+      if (fact.state === "cancelled") {
+        if (old) {
+          const [updated] = rowsOf<FollowUp>(
+            await tx.execute(sql`update mail_follow_ups set due_at=null, observed_at=${observed},message_key=${m.id},
+              facts=${JSON.stringify(facts)}::jsonb where ${scope} and id=${old.id} returning *`),
+          );
+          if (updated) {
+            const idx = allCandidates.findIndex((r) => r.id === old.id);
+            if (idx >= 0) allCandidates[idx] = updated;
+          }
+        }
+        continue;
+      }
+      if (!at || +at <= +now) continue;
+      // A replay, a new copy of the same booking or another authorized reader must not ring twice.
+      const key = sha256(
+        JSON.stringify([account.id, sender, fact.kind, at, fact.kind === "deadline" ? (thread ?? m.id) : ref]),
+      );
+      const due = reminderTime({ ...fact, at }, schedule);
+      if (old) {
+        if (!old.due_at && +new Date(old.starts_at) === +at) continue;
+        const [updated] = rowsOf<FollowUp>(
+          await tx.execute(sql`update mail_follow_ups set agent_id=${agentId},run_id=${schedule.runId},event_key=${key},
+            thread_key=coalesce(${thread},thread_key),reference_key=coalesce(${ref},reference_key),message_key=${m.id},source_ref=${JSON.stringify(source)}::jsonb,
+            observed_at=${observed},facts=${JSON.stringify(facts)}::jsonb,starts_at=${at},due_at=${due}
+            where ${scope} and id=${old.id} returning *`),
+        );
+        if (updated) {
+          const idx = allCandidates.findIndex((r) => r.id === old.id);
+          if (idx >= 0) allCandidates[idx] = updated;
+        }
+      } else {
+        const [inserted] = rowsOf<FollowUp>(
+          await tx.execute(sql`insert into mail_follow_ups
+            (org_id,user_id,agent_id,account_id,routine_id,run_id,event_key,sender_key,thread_key,reference_key,message_key,source_ref,observed_at,facts,starts_at,due_at)
+            values(${orgId},${personId},${agentId},${account.id},${schedule.routineId},${schedule.runId},${key},${sender},${thread},${ref},${m.id},
+            ${JSON.stringify(source)}::jsonb,${observed},${JSON.stringify(facts)}::jsonb,${at},${due}) on conflict do nothing returning *`),
+        );
+        if (inserted) allCandidates.push(inserted);
+      }
+    }
+  });
+}
+
 export async function rememberAppointment(
   db: Database,
   q: MailReader,
@@ -148,79 +339,5 @@ export async function rememberAppointment(
   m: MailSummary,
   fact: Appointment,
 ) {
-  const { schedule, orgId, personId, agentId, now } = q;
-  if (
-    account.createdByUserId !== personId ||
-    schedule.declined.includes(account.id) ||
-    q.disabledTopics?.includes(followTopic(fact.kind))
-  )
-    return;
-  const { at, previousAt, reference, ...facts } = fact;
-  if (fact.state === "uncertain" || (!at && fact.state !== "cancelled") || (at && +at > +now + 366 * DAY)) return;
-  const sender = senderKey(m);
-  const thread = threadKey(m);
-  const ref = reference ? sha256(reference) : null;
-  const source = mailSource(account.id, m, policy);
-  const scope = sql`org_id=${orgId} and user_id=${personId} and routine_id=${schedule.routineId} and account_id=${account.id}`;
-  await db.transaction(async (tx) => {
-    await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`mail-facts:${schedule.routineId}:${account.id}`}))`);
-    const candidates = rowsOf<FollowUp>(
-      await tx.execute(sql`select * from mail_follow_ups where ${scope}
-    and sender_key=${sender} and facts->>'kind'=${fact.kind} and starts_at>${new Date(+now - DAY)}
-    order by observed_at desc for update`),
-    );
-    const same = candidates.filter((r) => !ref || !r.reference_key || ref === r.reference_key);
-    const eventTime = previousAt ?? at;
-    const exact = same.find(
-      (r) =>
-        eventTime &&
-        +new Date(r.starts_at) === +eventTime &&
-        (fact.kind !== "deadline" || (r.thread_key === thread && !!thread) || r.message_key === m.id),
-    );
-    const linked = same.filter((r) => (ref && r.reference_key === ref) || (thread && r.thread_key === thread));
-    const update = fact.state === "changed" || fact.state === "cancelled";
-    const old = exact ?? (update && linked.length === 1 ? linked[0] : undefined);
-    const observed = new Date(m.date);
-    // The change moved the event key. Replaying a wider window must not
-    // recreate the superseded time under its old key.
-    if (
-      linked.some(
-        (r) =>
-          r.message_key === m.id ||
-          (new Date(r.observed_at) > observed && (r.facts.state === "changed" || r.facts.state === "cancelled")),
-      )
-    )
-      return;
-    if (
-      old &&
-      (+new Date(old.observed_at) > +observed ||
-        old.message_key === m.id ||
-        (+new Date(old.observed_at) === +observed && !update))
-    )
-      return;
-    if (fact.state === "cancelled") {
-      if (old)
-        await tx.execute(sql`update mail_follow_ups set due_at=null, observed_at=${observed},message_key=${m.id},
-     facts=${JSON.stringify(facts)}::jsonb where ${scope} and id=${old.id}`);
-      return;
-    }
-    if (!at || +at <= +now) return;
-    // A replay, a new copy of the same booking or another authorized reader must not ring twice.
-    const key = sha256(
-      JSON.stringify([account.id, sender, fact.kind, at, fact.kind === "deadline" ? (thread ?? m.id) : ref]),
-    );
-    const due = reminderTime({ ...fact, at }, schedule);
-    if (old) {
-      if (!old.due_at && +new Date(old.starts_at) === +at) return;
-      await tx.execute(sql`update mail_follow_ups set agent_id=${agentId},run_id=${schedule.runId},event_key=${key},
-    thread_key=coalesce(${thread},thread_key),reference_key=coalesce(${ref},reference_key),message_key=${m.id},source_ref=${JSON.stringify(source)}::jsonb,
-    observed_at=${observed},facts=${JSON.stringify(facts)}::jsonb,starts_at=${at},due_at=${due}
-    where ${scope} and id=${old.id}`);
-    } else {
-      await tx.execute(sql`insert into mail_follow_ups
-    (org_id,user_id,agent_id,account_id,routine_id,run_id,event_key,sender_key,thread_key,reference_key,message_key,source_ref,observed_at,facts,starts_at,due_at)
-    values(${orgId},${personId},${agentId},${account.id},${schedule.routineId},${schedule.runId},${key},${sender},${thread},${ref},${m.id},
-    ${JSON.stringify(source)}::jsonb,${observed},${JSON.stringify(facts)}::jsonb,${at},${due}) on conflict do nothing`);
-    }
-  });
+  await rememberAppointments(db, q, account, policy, [{ m, fact }]);
 }

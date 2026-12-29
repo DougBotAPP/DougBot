@@ -7,7 +7,24 @@ import { keyLacksModel, modelInfo, ProviderError, siblingModels } from "@dougbot
  * one refused call teaches it again.
  */
 /** `renews`: when the provider said a spent quota comes back. */
-const spent = new Map<string, { until: number; lacked: boolean; overloaded?: true; renews?: number }>();
+const MAX_SPENT_MODELS = 4_096;
+type SpentEntry = { until: number; lacked: boolean; overloaded?: true; renews?: number };
+const spent = new Map<string, SpentEntry>();
+
+function setSpent(key: string, entry: SpentEntry, now: number) {
+  spent.delete(key);
+  if (spent.size >= MAX_SPENT_MODELS) {
+    for (const [k, v] of spent) {
+      if (v.until <= now) spent.delete(k);
+    }
+    while (spent.size >= MAX_SPENT_MODELS) {
+      const oldest = spent.keys().next().value;
+      if (oldest === undefined) break;
+      spent.delete(oldest);
+    }
+  }
+  spent.set(key, entry);
+}
 
 /** How long a model stays aside when the provider didn't say when it has room again. */
 export const SPENT_MODEL_MS = 60 * 60_000;
@@ -16,7 +33,7 @@ export const SPENT_MODEL_MS = 60 * 60_000;
 export function noteSpentModel(key: string, error: Pick<ProviderError, "quota" | "status">, now = Date.now()) {
   const renews = error.quota?.retryAt;
   const lacked = !error.quota || keyLacksModel(error);
-  spent.set(key, { until: renews ?? now + SPENT_MODEL_MS, lacked, ...(renews && !lacked ? { renews } : {}) });
+  setSpent(key, { until: renews ?? now + SPENT_MODEL_MS, lacked, ...(renews && !lacked ? { renews } : {}) }, now);
 }
 
 /**
@@ -45,7 +62,7 @@ export const PICK_FIRST_OUTPUT_MS = 180_000;
  */
 export function noteOverloadedModel(key: string, now = Date.now()) {
   if (modelOutOfQuota(key, now)) return;
-  spent.set(key, { until: now + OVERLOADED_MODEL_MS, lacked: false, overloaded: true });
+  setSpent(key, { until: now + OVERLOADED_MODEL_MS, lacked: false, overloaded: true }, now);
 }
 
 export function modelSpent(key: string, now = Date.now()): boolean {

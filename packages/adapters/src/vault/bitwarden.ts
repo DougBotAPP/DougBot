@@ -754,6 +754,7 @@ export function createBitwardenSource(options: BitwardenSourceOptions = {}): Vau
     timeoutMs: options.timeoutMs ?? TIMEOUT_MS,
   };
   const queue = derivationQueue();
+  const MAX_SESSIONS = 256;
   const sessions = new Map<string, Session>();
   const opening = new Map<string, Promise<Session>>();
   /** Keys a session to what opened it, so changed settings or credentials never reuse an old key. */
@@ -779,6 +780,24 @@ export function createBitwardenSource(options: BitwardenSourceOptions = {}): Vau
     if (!current || (session && current !== session)) return;
     clearTimeout(current.timer);
     sessions.delete(connectionId);
+  };
+
+  const storeSession = (connectionId: string, session: Session) => {
+    const current = sessions.get(connectionId);
+    if (current === session) return;
+    if (current) forget(connectionId, current);
+    const at = http.now();
+    if (sessions.size >= MAX_SESSIONS) {
+      for (const [id, entry] of sessions) {
+        if (entry.expiresAt <= at) forget(id, entry);
+      }
+      while (sessions.size >= MAX_SESSIONS) {
+        const oldest = sessions.keys().next().value;
+        if (oldest === undefined) break;
+        forget(oldest);
+      }
+    }
+    sessions.set(connectionId, session);
   };
 
   async function openSession(
@@ -810,7 +829,11 @@ export function createBitwardenSource(options: BitwardenSourceOptions = {}): Vau
   async function sessionFor(connection: VaultConnection, settings: ConnectionSettings, signal?: AbortSignal) {
     const print = fingerprint(settings);
     const kept = sessions.get(connection.id);
-    if (kept && kept.fingerprint === print && kept.expiresAt > http.now()) return { session: kept, fresh: false };
+    if (kept && kept.fingerprint === print && kept.expiresAt > http.now()) {
+      sessions.delete(connection.id);
+      sessions.set(connection.id, kept);
+      return { session: kept, fresh: false };
+    }
     if (kept) forget(connection.id, kept);
     let pending = opening.get(connection.id);
     if (!pending) {
@@ -819,11 +842,7 @@ export function createBitwardenSource(options: BitwardenSourceOptions = {}): Vau
     }
     const session = await untilAborted(pending, signal);
     if (session.fingerprint !== print) return sessionFor(connection, settings, signal);
-    const current = sessions.get(connection.id);
-    if (current !== session) {
-      if (current) forget(connection.id, current);
-      sessions.set(connection.id, session);
-    }
+    storeSession(connection.id, session);
     return { session, fresh: true };
   }
 

@@ -1,5 +1,5 @@
 import { afterEach, expect, test } from "bun:test";
-import { eq, rowsOf, schema, sql } from "@dougbot/db";
+import { countQueries, eq, rowsOf, schema, sql } from "@dougbot/db";
 import {
   createRoutine,
   createWhatsAppToolSource,
@@ -413,4 +413,20 @@ test("an explicitly enabled AI review of a catalog connection reads, briefs once
   expect((await routineRunRow(f, second.id)).status).toBe("silent");
   const messages = await f.db.select().from(schema.messages);
   expect(messages.filter((m) => m.body === "PR #217 is waiting for review.")).toHaveLength(1);
+});
+
+test("ensureConnectionReviews evaluates a batch of candidate accounts in constant SQL", async () => {
+  const m = await mailSetup();
+  f = m.f;
+  await f.db
+    .update(schema.agents)
+    .set({ proactivity: { level: "off" } })
+    .where(eq(schema.agents.id, f.agent.id));
+  for (let i = 0; i < 10; i++) {
+    const acc = await imapAccount(m, `batch-${i}@example.com`);
+    await giveMail(m, acc.id, "read");
+  }
+  const { result, queries } = await countQueries(() => ensureConnectionReviews(routineDeps(f), minutesFromNow(5)));
+  expect(result).toBe(0);
+  expect(queries).toBeLessThanOrEqual(9);
 });

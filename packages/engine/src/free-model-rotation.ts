@@ -24,7 +24,23 @@ interface Hold {
   /** The refusal said when it resets; else `until` is only when it is asked again. */
   known: boolean;
 }
+const MAX_SPENT_FREE_MODELS = 4_096;
 const spent = new Map<string, Hold>();
+
+function setSpentHold(key: string, hold: Hold, now: number) {
+  spent.delete(key);
+  if (spent.size >= MAX_SPENT_FREE_MODELS) {
+    for (const [k, v] of spent) {
+      if (v.until <= now) spent.delete(k);
+    }
+    while (spent.size >= MAX_SPENT_FREE_MODELS) {
+      const oldest = spent.keys().next().value;
+      if (oldest === undefined) break;
+      spent.delete(oldest);
+    }
+  }
+  spent.set(key, hold);
+}
 
 const keyOf = (machineId: string, accountId: string | null | undefined, model: string) =>
   `${machineId}|${accountId ?? ""}|${model}`;
@@ -91,7 +107,7 @@ export function noteSpentFreeModel(
 ) {
   const until = resetsAt ? Date.parse(resetsAt) : Number.NaN;
   const known = until > now;
-  spent.set(keyOf(machineId, accountId, model), { until: known ? until : now + MODEL_LIMIT_HOLD_MS, known });
+  setSpentHold(keyOf(machineId, accountId, model), { until: known ? until : now + MODEL_LIMIT_HOLD_MS, known }, now);
 }
 
 /** Both readings must release a model before it can stand in. A reset persisted before restart still counts. */
@@ -203,7 +219,7 @@ export function nextFreeModel(
     }
     if (first && hold.until < first.until) first = hold;
   }
-  if (first) spent.set(tier, first);
+  if (first) setSpentHold(tier, first, now);
   else spent.delete(tier);
   return null;
 }

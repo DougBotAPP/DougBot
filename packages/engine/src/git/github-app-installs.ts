@@ -371,6 +371,22 @@ export async function removeGitHubAppInstallation(
 
 const reconciled = new Map<string, number>();
 const RECONCILE_MS = 60_000;
+const MAX_RECONCILED = 2_048;
+
+function noteReconciled(orgId: string, now: number) {
+  reconciled.delete(orgId);
+  if (reconciled.size >= MAX_RECONCILED) {
+    for (const [k, at] of reconciled) {
+      if (now - at >= RECONCILE_MS) reconciled.delete(k);
+    }
+    while (reconciled.size >= MAX_RECONCILED) {
+      const oldest = reconciled.keys().next().value;
+      if (oldest === undefined) break;
+      reconciled.delete(oldest);
+    }
+  }
+  reconciled.set(orgId, now);
+}
 
 /**
  * Keeps an organization's bindings in step with GitHub without a webhook (ADR 0156): each installation is asked of
@@ -380,8 +396,13 @@ const RECONCILE_MS = 60_000;
 export async function reconcileGitHubAppInstallations(deps: GitHubAppInstallDeps, orgId: string) {
   const app = deps.app;
   const now = (deps.now?.() ?? new Date()).getTime();
-  if (!app || now - (reconciled.get(orgId) ?? Number.NEGATIVE_INFINITY) < RECONCILE_MS) return;
-  reconciled.set(orgId, now);
+  if (!app) return;
+  const prev = reconciled.get(orgId);
+  if (prev !== undefined) {
+    if (now - prev < RECONCILE_MS) return;
+    reconciled.delete(orgId);
+  }
+  noteReconciled(orgId, now);
   const rows = await deps.db.select().from(githubAppInstallations).where(eq(githubAppInstallations.orgId, orgId));
   const system = { type: "system" as const, id: null };
   for (const row of rows) {

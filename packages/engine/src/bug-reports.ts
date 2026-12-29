@@ -144,8 +144,24 @@ export type ReportPull = AppApi.ReportPull;
 const PULL_LINK = new RegExp(`https://github\\.com/${BUG_REPORTS_REPO.replace("/", "\\/")}/pull/(\\d+)`, "gi");
 
 /** What GitHub said about a pull request, kept a while: without a token GitHub takes 60 calls an hour from one address. */
-const pullCache = new Map<string, { at: number; value: unknown }>();
+const pullCache = new Map<string, { at: number; keepFor: number; value: unknown }>();
 const PULL_TTL_MS = 2 * 60_000;
+const MAX_PULL_CACHE = 512;
+
+function setPullCache(path: string, value: unknown, keepFor: number, now: number) {
+  pullCache.delete(path);
+  if (pullCache.size >= MAX_PULL_CACHE) {
+    for (const [k, v] of pullCache) {
+      if (Number.isFinite(v.keepFor) && now - v.at >= v.keepFor) pullCache.delete(k);
+    }
+    while (pullCache.size >= MAX_PULL_CACHE) {
+      const oldest = pullCache.keys().next().value;
+      if (oldest === undefined) break;
+      pullCache.delete(oldest);
+    }
+  }
+  pullCache.set(path, { at: now, keepFor, value });
+}
 
 async function gitHubJson<T>(
   fetcher: typeof fetch,
@@ -154,7 +170,11 @@ async function gitHubJson<T>(
   keepFor = PULL_TTL_MS,
 ): Promise<T | null> {
   const hit = pullCache.get(path);
-  if (hit && Date.now() - hit.at < keepFor) return hit.value as T | null;
+  if (hit && Date.now() - hit.at < keepFor) {
+    pullCache.delete(path);
+    pullCache.set(path, hit);
+    return hit.value as T | null;
+  }
   let value: T | null = null;
   try {
     const res = await fetcher(`https://api.github.com/repos/${BUG_REPORTS_REPO}${path}`, {
@@ -170,7 +190,7 @@ async function gitHubJson<T>(
   } catch {
     return hit ? (hit.value as T | null) : null;
   }
-  pullCache.set(path, { at: Date.now(), value });
+  setPullCache(path, value, keepFor, Date.now());
   return value;
 }
 

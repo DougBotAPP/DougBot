@@ -4,7 +4,7 @@ import { withoutQuotes } from "@dougbot/ui/quote";
 import { decidableBySql } from "./approvals";
 import { UUID } from "./authority";
 import { readsOrMayJoin } from "./channels";
-import { reviewOwner } from "./connection-review";
+import { reviewOwnersForIds } from "./connection-review";
 import { sha256 } from "./crypto";
 import { visibleBoardIdsFor } from "./kanban-access";
 import { DEFAULT_MAIL_POLICY, type MailPolicy } from "./mail/policies";
@@ -14,7 +14,7 @@ import { noticeOn, readNoticePrefs } from "./notice-prefs";
 import { can, getMembership } from "./organizations";
 import { notArchivedSql } from "./portal-archive";
 import { rightHandId } from "./right-hand";
-import { connectorSignalValid } from "./ronda-connectors";
+import { connectorSignalsValidBatch } from "./ronda-connectors";
 import { readRefusal } from "./standing";
 import { activeWhatsAppChat } from "./whatsapp/auto-reply";
 
@@ -190,14 +190,21 @@ export async function currentSources(db: Executor, orgId: string, userId: string
   const ofKind = <K extends SourceRef["kind"]>(kind: K) =>
     items.filter((x): x is WithRef<K> => x.sourceRef?.kind === kind && UUID.test(x.sourceRef.id));
   const { artifacts: a, whatsappChats: w, whatsappAccounts: wa, portalPosts: p, approvals } = schema;
-  for (const item of ofKind("connector")) {
-    if (await connectorSignalValid(db, orgId, userId, item.agentId, item.sourceRef)) valid.add(item.id);
+  const connectors = ofKind("connector");
+  if (connectors.length) {
+    for (const id of await connectorSignalsValidBatch(db, orgId, userId, member, connectors)) valid.add(id);
   }
-  const reviews = new Map<string, boolean>();
-  for (const item of ofKind("review")) {
-    const key = `${item.agentId}:${item.sourceRef.id}`;
-    if (!reviews.has(key)) reviews.set(key, !!(await reviewOwner(db, orgId, userId, item.sourceRef.id, item.agentId)));
-    if (reviews.get(key)) valid.add(item.id);
+  const reviews = ofKind("review");
+  if (reviews.length) {
+    const validReviews = await reviewOwnersForIds(
+      db,
+      orgId,
+      userId,
+      reviews.map((item) => ({ id: item.sourceRef.id, agentId: item.agentId })),
+    );
+    for (const item of reviews) {
+      if (validReviews.has(`${item.agentId}:${item.sourceRef.id}`)) valid.add(item.id);
+    }
   }
   const drive = ofKind("drive");
   if (drive.length) {
@@ -378,6 +385,25 @@ async function currentKanban(
   }
 }
 
+const UUID_V7 = /^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+const UUIDV7_MIN_EPOCH = Date.UTC(2020, 0, 1);
+// Covers PLACE_KEPT_MS (10 min) and clock skew while staying inside 1 monthly partition almost everywhere.
+const UUIDV7_SKEW_MS = 2 * 3600_000;
+
+function uuidV7Bounds(ids: Iterable<string>): { minAt: Date; maxAt: Date } | null {
+  let min = Number.POSITIVE_INFINITY;
+  let max = Number.NEGATIVE_INFINITY;
+  for (const id of ids) {
+    if (!UUID_V7.test(id)) return null;
+    const ms = Number.parseInt(id.slice(0, 8) + id.slice(9, 13), 16);
+    if (!Number.isFinite(ms) || ms < UUIDV7_MIN_EPOCH) return null;
+    if (ms < min) min = ms;
+    if (ms > max) max = ms;
+  }
+  if (!Number.isFinite(min)) return null;
+  return { minAt: new Date(min - UUIDV7_SKEW_MS), maxAt: new Date(max + UUIDV7_SKEW_MS) };
+}
+
 async function currentMessages(
   db: Executor,
   orgId: string,
@@ -388,29 +414,96 @@ async function currentMessages(
   // Include intervening commitments too. A single "done" must not close every older promise.
   const ids = new Set(idsOf(items));
   const wanted = sql.join(
-    [...ids].map((id) => sql`${id}`),
+    [...ids].map((id) => sql`${id}::uuid`),
     sql`,`,
   );
-  const rows = rowsOf<ChatLine>(
-    await db.execute(sql`
-    with originals as (
-      select m.channel_id,min(m.created_at) as since from messages m
-      join channels c on c.id=m.channel_id and c.org_id=m.org_id
-      join channel_members mine on mine.channel_id=m.channel_id and mine.org_id=m.org_id and mine.user_id=${userId}
-      where m.org_id=${orgId} and m.id in (${wanted}) and m.deleted_at is null
-        and c.kind='channel' and c.archived_at is null and c.deleted_at is null
-      group by m.channel_id
-    )
-    select m.id,m.channel_id,m.author_user_id,m.thread_id,m.created_at,m.body,m.meta,
-      ${userId}=any(m.mentioned_user_ids) as direct,
-      not (${userId}=any(m.mentioned_user_ids)) and exists(select 1 from channel_reads cr
-        where cr.org_id=m.org_id and cr.channel_id=m.channel_id and cr.user_id=${userId} and cr.muted) as muted
-    from originals o join messages m on m.channel_id=o.channel_id and m.created_at>=o.since
-    where m.org_id=${orgId} and m.deleted_at is null and (m.author_user_id=${userId} or m.id in (${wanted}))
-      and not exists(select 1 from threads t where t.org_id=m.org_id and t.root_message_id=coalesce(m.thread_id,m.id)
-        and t.state in ('closed','archived'))
-    order by m.channel_id,m.created_at desc,m.id desc`),
-  );
+  const bounds = uuidV7Bounds(ids);
+  let rows: ChatLine[];
+  if (bounds) {
+    type PrunedRow = ChatLine & { seen_ids: string[] | null };
+    const pruned = rowsOf<PrunedRow>(
+      await db.execute(sql`
+      with seen as (
+        select m.id, m.channel_id, m.created_at,
+          (m.deleted_at is null and c.id is not null and mine.user_id is not null) as eligible
+        from messages m
+        left join channels c on c.id=m.channel_id and c.org_id=m.org_id
+          and c.kind='channel' and c.archived_at is null and c.deleted_at is null
+        left join channel_members mine on mine.channel_id=m.channel_id and mine.org_id=m.org_id and mine.user_id=${userId}
+        where m.org_id=${orgId} and m.id in (${wanted})
+          and m.created_at>=${bounds.minAt} and m.created_at<=${bounds.maxAt}
+      ),
+      originals as (
+        select channel_id, min(created_at) as since from seen where eligible group by channel_id
+      ),
+      matched as (
+        select m.id,m.channel_id,m.author_user_id,m.thread_id,m.created_at,m.body,m.meta,
+          ${userId}=any(m.mentioned_user_ids) as direct,
+          not (${userId}=any(m.mentioned_user_ids)) and exists(select 1 from channel_reads cr
+            where cr.org_id=m.org_id and cr.channel_id=m.channel_id and cr.user_id=${userId} and cr.muted) as muted
+        from originals o join messages m on m.channel_id=o.channel_id and m.created_at>=o.since
+        where m.org_id=${orgId} and m.created_at>=${bounds.minAt} and m.deleted_at is null
+          and (m.author_user_id=${userId} or m.id in (${wanted}))
+          and not exists(select 1 from threads t where t.org_id=m.org_id and t.root_message_id=coalesce(m.thread_id,m.id)
+            and t.state in ('closed','archived'))
+      )
+      select 0 as ord, id,channel_id,author_user_id,thread_id,created_at,body,meta,direct,muted,null::uuid[] as seen_ids
+      from matched
+      union all
+      select 1 as ord, null::uuid,null::uuid,null::text,null::uuid,null::timestamptz,null::text,null::jsonb,null::boolean,null::boolean,
+        coalesce((select array_agg(id) from seen), '{}'::uuid[])
+      order by ord, channel_id, created_at desc, id desc`),
+    );
+    const sentinel = pruned.pop();
+    const seenIds = new Set(sentinel?.seen_ids ?? []);
+    const allSeen = [...ids].every((id) => seenIds.has(id));
+    if (allSeen) {
+      rows = pruned;
+    } else {
+      // Fallback for non-UUIDv7 timestamps (e.g. explicitly backdated messages outside their UUIDv7 partition window).
+      rows = rowsOf<ChatLine>(
+        await db.execute(sql`
+        with originals as (
+          select m.channel_id,min(m.created_at) as since from messages m
+          join channels c on c.id=m.channel_id and c.org_id=m.org_id
+          join channel_members mine on mine.channel_id=m.channel_id and mine.org_id=m.org_id and mine.user_id=${userId}
+          where m.org_id=${orgId} and m.id in (${wanted}) and m.deleted_at is null
+            and c.kind='channel' and c.archived_at is null and c.deleted_at is null
+          group by m.channel_id
+        )
+        select m.id,m.channel_id,m.author_user_id,m.thread_id,m.created_at,m.body,m.meta,
+          ${userId}=any(m.mentioned_user_ids) as direct,
+          not (${userId}=any(m.mentioned_user_ids)) and exists(select 1 from channel_reads cr
+            where cr.org_id=m.org_id and cr.channel_id=m.channel_id and cr.user_id=${userId} and cr.muted) as muted
+        from originals o join messages m on m.channel_id=o.channel_id and m.created_at>=o.since
+        where m.org_id=${orgId} and m.deleted_at is null and (m.author_user_id=${userId} or m.id in (${wanted}))
+          and not exists(select 1 from threads t where t.org_id=m.org_id and t.root_message_id=coalesce(m.thread_id,m.id)
+            and t.state in ('closed','archived'))
+        order by m.channel_id,m.created_at desc,m.id desc`),
+      );
+    }
+  } else {
+    rows = rowsOf<ChatLine>(
+      await db.execute(sql`
+      with originals as (
+        select m.channel_id,min(m.created_at) as since from messages m
+        join channels c on c.id=m.channel_id and c.org_id=m.org_id
+        join channel_members mine on mine.channel_id=m.channel_id and mine.org_id=m.org_id and mine.user_id=${userId}
+        where m.org_id=${orgId} and m.id in (${wanted}) and m.deleted_at is null
+          and c.kind='channel' and c.archived_at is null and c.deleted_at is null
+        group by m.channel_id
+      )
+      select m.id,m.channel_id,m.author_user_id,m.thread_id,m.created_at,m.body,m.meta,
+        ${userId}=any(m.mentioned_user_ids) as direct,
+        not (${userId}=any(m.mentioned_user_ids)) and exists(select 1 from channel_reads cr
+          where cr.org_id=m.org_id and cr.channel_id=m.channel_id and cr.user_id=${userId} and cr.muted) as muted
+      from originals o join messages m on m.channel_id=o.channel_id and m.created_at>=o.since
+      where m.org_id=${orgId} and m.deleted_at is null and (m.author_user_id=${userId} or m.id in (${wanted}))
+        and not exists(select 1 from threads t where t.org_id=m.org_id and t.root_message_id=coalesce(m.thread_id,m.id)
+          and t.state in ('closed','archived'))
+      order by m.channel_id,m.created_at desc,m.id desc`),
+    );
+  }
   if (!rows.length) return;
   const channels = [...new Set(rows.map((m) => m.channel_id))];
   const visible = await readsOrMayJoin(db, orgId, userId, channels);
@@ -494,11 +587,13 @@ async function currentMail(db: Executor, orgId: string, userId: string, items: W
     );
   const policies = new Map(rows.map((p) => [`${p.agent}:${p.account}`, p]));
   // Only a successful local reply has both a mail/reply-claim step and a send receipt.
+  // Cast replySendId (UUID-guarded) to uuid so Postgres can use mail_sends_pkey instead of scanning mail_sends.
   const replied = rowsOf<{ key: string }>(
     await db.execute(sql`
     select s.data->>'mailReplyKey' as key from mail_sends m
     join agent_run_steps s on s.org_id=m.org_id and s.run_id=m.run_id and s.kind='context'
-      and s.data->>'replySendId'=m.id::text
+      and (case when s.data->>'replySendId' ~ '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$'
+        then (s.data->>'replySendId')::uuid end)=m.id
     where m.org_id=${orgId} and m.kind='reply' and m.account_id in (${sql.join(
       ids.map((id) => sql`${id}`),
       sql`,`,

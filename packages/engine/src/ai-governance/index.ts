@@ -3,11 +3,9 @@
  * access reviews, human oversight, data to providers and the incident register.
  */
 
-import { and, eq, isNull, schema } from "@dougbot/db";
 import type { NotificationDeps } from "../notifications";
-import { openOrg } from "../standing";
 import { openDueAccessReviews } from "./access-reviews";
-import { askForAssessments } from "./assessments";
+import { askForAssessmentsAll } from "./assessments";
 
 export * from "./access";
 export * from "./access-reviews";
@@ -26,18 +24,6 @@ export * from "./twin-loop";
  */
 export async function aiGovernanceTick(deps: NotificationDeps, now = new Date()) {
   const opened = await openDueAccessReviews(deps, now);
-  const orgs = await deps.db
-    .selectDistinct({ orgId: schema.agents.orgId })
-    .from(schema.agents)
-    // A workspace closed for deletion, held or suspended is asked nothing.
-    .innerJoin(schema.organizations, eq(schema.organizations.id, schema.agents.orgId))
-    .where(and(isNull(schema.agents.deletedAt), isNull(schema.agents.archivedAt), openOrg));
-  let asked = 0;
-  let overdue = 0;
-  for (const { orgId } of orgs) {
-    const done = await askForAssessments(deps, orgId, now);
-    asked += done.asked;
-    overdue += done.overdue;
-  }
+  const { asked, overdue } = await askForAssessmentsAll(deps, now);
   return { opened, asked, overdue };
 }

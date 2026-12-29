@@ -114,11 +114,35 @@ async function workspaceLocale(db: Database, orgId: string) {
 const logins = new Map<string, { login: string | null; at: number }>();
 const LOGIN_TTL_MS = 24 * 3600_000;
 const MISS_TTL_MS = 10 * 60_000;
+const MAX_LOGINS = 2_048;
+
+function cacheLogin(id: string, login: string | null, now: number) {
+  logins.delete(id);
+  if (logins.size >= MAX_LOGINS) {
+    for (const [k, v] of logins) {
+      if (now - v.at >= (v.login ? LOGIN_TTL_MS : MISS_TTL_MS)) logins.delete(k);
+    }
+    while (logins.size >= MAX_LOGINS) {
+      const oldest = logins.keys().next().value;
+      if (oldest === undefined) break;
+      logins.delete(oldest);
+    }
+  }
+  logins.set(id, { login, at: now });
+}
 
 /** A GitHub account's login by its id (`GET /user/{id}`), cached for a day; null when GitHub didn't say. */
 async function githubLogin(http: GitHubHttp, id: string, token?: string | null) {
+  const now = Date.now();
   const known = logins.get(id);
-  if (known && Date.now() - known.at < (known.login ? LOGIN_TTL_MS : MISS_TTL_MS)) return known.login;
+  if (known) {
+    if (now - known.at < (known.login ? LOGIN_TTL_MS : MISS_TTL_MS)) {
+      logins.delete(id);
+      logins.set(id, known);
+      return known.login;
+    }
+    logins.delete(id);
+  }
   const res = await http
     .fetch(`${http.apiUrl}/user/${id}`, {
       headers: {
@@ -130,7 +154,7 @@ async function githubLogin(http: GitHubHttp, id: string, token?: string | null) 
     .catch(() => null);
   const body = res?.ok ? ((await res.json().catch(() => null)) as { login?: unknown } | null) : null;
   const login = typeof body?.login === "string" && /^[A-Za-z0-9-]{1,39}$/.test(body.login) ? body.login : null;
-  logins.set(id, { login, at: Date.now() });
+  cacheLogin(id, login, Date.now());
   return login;
 }
 

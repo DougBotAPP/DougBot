@@ -5,7 +5,7 @@
  * the permission deciding needs; every decision is an audit row with the person as actor.
  */
 
-import { and, asc, type Database, desc, type Executor, eq, inArray, isNull, schema, sql } from "@dougbot/db";
+import { and, asc, type Database, desc, type Executor, eq, inArray, isNull, rowsOf, schema, sql } from "@dougbot/db";
 import { isFullyDeniedBuiltinScope } from "../access";
 import { ACCESS_COLUMNS, listsAgentTo, managesAgent } from "../audience";
 import { recordAudit } from "../audit";
@@ -279,31 +279,44 @@ export async function openAccessReview(
  */
 export async function openDueAccessReviews(deps: NotificationDeps, now = new Date()): Promise<number> {
   const { db } = deps;
-  const orgs = await db
-    .selectDistinct({ orgId: agentScopes.orgId })
-    .from(agentScopes)
-    .innerJoin(agents, and(eq(agents.orgId, agentScopes.orgId), eq(agents.id, agentScopes.agentId)))
-    // A workspace closed for deletion, held or suspended is asked nothing (docs/adr/doug-0152-auditable-ai-governance.md).
-    .innerJoin(schema.organizations, eq(schema.organizations.id, agentScopes.orgId))
-    .where(
-      and(isNull(agents.deletedAt), isNull(agents.archivedAt), openOrg, sql`${agentScopes.scope} not like 'deny:%'`),
-    );
-  let opened = 0;
-  for (const { orgId } of orgs) {
-    const everyMonths = await accessReviewCadence(db, orgId);
-    if (everyMonths === 0) continue;
-    const period = accessReviewPeriod(now, everyMonths);
-    const [seen] = await db
-      .select({ id: accessReviews.id })
-      .from(accessReviews)
-      .where(
-        and(
-          eq(accessReviews.orgId, orgId),
-          sql`(${accessReviews.status} = 'open' or ${accessReviews.period} = ${period})`,
-        ),
+  const p1 = accessReviewPeriod(now, 1);
+  const p3 = accessReviewPeriod(now, 3);
+  const p6 = accessReviewPeriod(now, 6);
+  const p12 = accessReviewPeriod(now, 12);
+  // Filter cadences and already-opened/current-period reviews in 1 cross-org SQL query.
+  // A workspace closed for deletion, held or suspended is asked nothing (docs/adr/doug-0152-auditable-ai-governance.md).
+  const dueOrgs = rowsOf<{ orgId: string }>(
+    await db.execute(sql`
+      with candidates as (
+        select distinct s.org_id,
+          coalesce(st.access_review_every_months, ${DEFAULT_ACCESS_REVIEW_MONTHS}) as every_months
+        from agent_scopes s
+        join agents a on a.org_id = s.org_id and a.id = s.agent_id
+        join organizations on organizations.id = s.org_id
+        left join organization_settings st on st.org_id = s.org_id
+        where a.deleted_at is null and a.archived_at is null
+          and ${openOrg}
+          and s.scope not like 'deny:%'
       )
-      .limit(1);
-    if (seen) continue;
+      select c.org_id as "orgId"
+      from candidates c
+      where c.every_months <> 0
+        and not exists (
+          select 1 from access_reviews r
+          where r.org_id = c.org_id
+            and (
+              r.status = 'open'
+              or r.period = (case c.every_months
+                when 3 then ${p3}
+                when 12 then ${p12}
+                when 6 then ${p6}
+                else ${p1}
+              end)
+            )
+        )`),
+  );
+  let opened = 0;
+  for (const { orgId } of dueOrgs) {
     if ((await effectiveReviewGrants(db, orgId)).length === 0) continue;
     try {
       await openAccessReview(deps, null, orgId, now);
