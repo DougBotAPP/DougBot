@@ -5,7 +5,16 @@ import type { CanvasPreview } from "./canvas/types";
 import { documentPreview, documentText, initDocument, replaceDocument, validateDocument } from "./document";
 import type { DocumentPreview } from "./document/types";
 import { LiveEditError } from "./errors";
-import { isLiveKind, LIVE_KINDS, LIVE_LIMITS, type LiveKind } from "./limits";
+import {
+  docSeed,
+  isLiveKind,
+  LIVE_DOC_VERSION,
+  LIVE_KINDS,
+  LIVE_LIMITS,
+  type LiveKind,
+  liveKindOf,
+  metaOf,
+} from "./kind-meta";
 import { SYSTEM } from "./origins";
 import { initSlides, replaceSlides, slidesPreview, slidesText, validateSlides } from "./slides";
 import type { SlidesPreview } from "./slides/types";
@@ -30,33 +39,11 @@ import {
  * on either.
  */
 
-export { isLiveKind, LIVE_KINDS, LIVE_LIMITS, type LiveKind };
-
-/** The shape version a document's `meta.v` says; a reader meeting a newer one knows it may not see everything. */
-export const LIVE_DOC_VERSION = 1;
-
-function metaOf(doc: Y.Doc): Y.Map<unknown> {
-  return doc.getMap<unknown>("meta");
-}
-
-/** The kind a document says it is (`meta.kind`), or null for one that isn't a live document. */
-export function liveKindOf(doc: Y.Doc): LiveKind | null {
-  const kind = metaOf(doc).get("kind");
-  return typeof kind === "string" && isLiveKind(kind) ? kind : null;
-}
-
-/**
- * The document's seed (`meta.seed`): random numbers in formulas come from it, so everyone computes the same ones. A
- * document without one (never made by `initLiveDoc`) reads as "".
- */
-export function docSeed(doc: Y.Doc): string {
-  const seed = metaOf(doc).get("seed");
-  return typeof seed === "string" ? seed : "";
-}
+export { docSeed, isLiveKind, LIVE_DOC_VERSION, LIVE_KINDS, LIVE_LIMITS, type LiveKind, liveKindOf };
 
 /** A fresh seed: 64 random bits as 16 hex digits (lib0's crypto randomness, the same source in every app). */
 function newSeed(): string {
-  return [random.uint32(), random.uint32()].map((n) => n.toString(16).padStart(8, "0")).join("");
+  return random.uint32().toString(16).padStart(8, "0") + random.uint32().toString(16).padStart(8, "0");
 }
 
 /**

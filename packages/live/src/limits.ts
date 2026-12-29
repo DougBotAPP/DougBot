@@ -8,7 +8,7 @@ export type LiveKind = "spreadsheet" | "slides" | "canvas" | "document";
 export const LIVE_KINDS: readonly LiveKind[] = ["spreadsheet", "slides", "canvas", "document"];
 
 export function isLiveKind(kind: string): kind is LiveKind {
-  return (LIVE_KINDS as readonly string[]).includes(kind);
+  return kind === "spreadsheet" || kind === "slides" || kind === "canvas" || kind === "document";
 }
 
 /**

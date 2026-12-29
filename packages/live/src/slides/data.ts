@@ -114,15 +114,22 @@ function slideMap(slide: DeckSlideData, data: DeckData, fit: ReturnType<typeof f
   if (slide.notes) notes.insert(0, slide.notes.slice(0, LIVE_LIMITS.slides.textChars));
   map.set("notes", notes);
   const elements = new Y.Map<Y.Map<unknown>>();
-  const made = (Array.isArray(slide.elements) ? slide.elements : [])
-    .map((el) => elementMap(el, data, fit))
-    .filter((el): el is Y.Map<unknown> => el !== null)
-    .slice(0, LIVE_LIMITS.slides.elements);
+  const made: Y.Map<unknown>[] = [];
+  if (Array.isArray(slide.elements)) {
+    const maxElements = LIVE_LIMITS.slides.elements;
+    for (const raw of slide.elements) {
+      if (made.length >= maxElements) break;
+      const el = elementMap(raw, data, fit);
+      if (el !== null) made.push(el);
+    }
+  }
   const keys = keysBetween(null, null, made.length);
-  made.forEach((el, i) => {
+  for (let i = 0; i < made.length; i++) {
+    const el = made[i];
+    if (!el) continue;
     el.set("z", keys[i]);
     elements.set(newId(), el);
-  });
+  }
   map.set("elements", elements);
   return map;
 }
@@ -142,8 +149,12 @@ export function slidesFromData(doc: Y.Doc, data: DeckData, origin: unknown): voi
     if (order.length) order.delete(0, order.length);
     const map = slidesMapOf(doc);
     for (const id of [...map.keys()]) map.delete(id);
-    for (const [id, slide] of made) map.set(id, slide);
-    order.push(made.map(([id]) => id));
+    const ids: string[] = [];
+    for (const [id, slide] of made) {
+      map.set(id, slide);
+      ids.push(id);
+    }
+    order.push(ids);
   }, origin);
 }
 
