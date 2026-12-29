@@ -25,6 +25,34 @@ export function followsThreadSql(orgId: string | SQL, userId: string | SQL, root
 }
 
 /**
+ * Set-based equivalent of `followsThreadSql` for one person in an organization: returns `(channel_id, root_id)` pairs
+ * for threads explicitly followed or implicitly followed by authoring the root (not a routine's) or a live reply,
+ * excluding threads explicitly unfollowed (`following = false`). Uses `thread_follows_org_user_root_idx` and the
+ * partial `messages_author_user_id_index` once per query instead of correlated subplans per message row.
+ */
+export function followedThreadsSql(orgId: string, userId: string, options?: { channelIds?: SQL }): SQL {
+  const tfScope = options?.channelIds ? sql`and tf.channel_id = any(${options.channelIds})` : sql``;
+  const msgScope = options?.channelIds ? sql`and m.channel_id = any(${options.channelIds})` : sql``;
+  return sql`select fc.channel_id, fc.root_id
+    from (
+      select tf.channel_id, tf.root_message_id as root_id
+      from ${threadFollows} tf
+      where tf.org_id = ${orgId}::uuid and tf.user_id = ${userId} and tf.following = true ${tfScope}
+      union
+      select m.channel_id, case when m.thread_id is null then m.id else m.thread_id end as root_id
+      from ${messages} m
+      where m.org_id = ${orgId}::uuid and m.author_user_id = ${userId} ${msgScope}
+        and ((m.thread_id is null and m.meta->'routine' is null)
+          or (m.thread_id is not null and m.deleted_at is null))
+    ) fc
+    where not exists (
+      select 1 from ${threadFollows} uf
+      where uf.org_id = ${orgId}::uuid and uf.user_id = ${userId}
+        and uf.root_message_id = fc.root_id and uf.following = false
+    )`;
+}
+
+/**
  * These people follow the thread from now on (a card in it waits on them): its replies count as unread for them. A
  * choice already made, following or muted, stays.
  */

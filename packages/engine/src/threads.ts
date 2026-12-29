@@ -24,9 +24,9 @@ import { onSideThreadClosed } from "./context/memory-review";
 import { ConflictError, ForbiddenError, NotFoundError, ValidationError } from "./errors";
 import { publishChannelEvent, publishMessageCreated, publishUserEvent } from "./events";
 import { pendingReturns } from "./follow-through";
-import { followsThreadSql, threadReadAtSql } from "./follows";
+import { followedThreadsSql, followsThreadSql, threadReadAtSql } from "./follows";
 import { authorIdOf } from "./integrations/author";
-import { landedAfterSql } from "./message-place";
+import { landedAfterSql, PLACE_KEPT_MS } from "./message-place";
 import {
   type PreviewMediaKind,
   type PreviewMeta,
@@ -1121,43 +1121,193 @@ async function queryThreads(
   const cursor = input.cursor ? decodeCursor(input.cursor) : null;
   const q = input.q?.trim().slice(0, 200);
   const like = q ? `%${q.replace(/[\\%_]/g, (c) => `\\${c}`)}%` : null;
-  const participated = sql`(root.author_user_id = ${userId} or exists (select 1 from ${messages} pm
-    where pm.org_id = ${orgId}::uuid and pm.thread_id = root.id and pm.author_user_id = ${userId}
-      and pm.deleted_at is null))`;
-  const stateFilter = input.anyState
-    ? sql`true`
-    : tab === "closed"
-      ? sql`l.state = 'closed'`
-      : tab === "archived"
-        ? sql`l.state = 'archived'`
-        : tab === "working"
-          ? sql`l.state <> 'archived' and l.working`
-          : tab === "missions"
-            ? sql`l.state <> 'archived' and l.mission_id is not null`
-            : sql`l.state <> 'archived'`;
+  const participatedFor = (alias: "root" | "l") => {
+    const row = sql.raw(alias);
+    return sql`(${row}.author_user_id = ${userId} or exists (select 1 from ${messages} pm
+      where pm.org_id = ${orgId}::uuid and pm.channel_id = ${row}.channel_id and pm.thread_id = ${row}.id
+        and pm.thread_id is not null and pm.author_user_id = ${userId} and pm.deleted_at is null))`;
+  };
+  const workingFor = (rootId: SQL) => sql`exists (select 1 from ${schema.agentRuns} ar where ar.org_id = ${orgId}::uuid
+    and ar.thread_root_id = ${rootId} and (ar.status in ('queued', 'running')
+      or exists (select 1 from ${schema.agentConsultations} hc
+        join ${schema.agentRuns} hr on hr.id = hc.target_run_id and hr.status in ('queued', 'running')
+        where hc.org_id = ${orgId}::uuid and hc.asker_run_id = ar.id and hc.status = 'open')))`;
+  const needsYouSinceFor = (alias: "root" | "l") => {
+    const row = sql.raw(alias);
+    const p = participatedFor(alias);
+    return sql`(select min(y.at) from (
+      select aq.created_at as at from ${schema.agentQuestions} aq where aq.org_id = ${orgId}::uuid
+        and aq.channel_id = ${row}.channel_id and aq.thread_id = ${row}.id and aq.status = 'open'
+        and aq.expires_at > now()
+        and (aq.requested_for_user_id = ${userId} or (aq.requested_for_user_id is null and ${p}))
+      union all
+      -- Who decides by the one rule of decides(): a role, the agent's owner, the people it names, a cover.
+      select ${schema.approvals.createdAt} from ${schema.approvals} where ${schema.approvals.orgId} = ${orgId}::uuid
+        and ${schema.approvals.status} = 'pending' and ${schema.approvals.threadRootId} = ${row}.id
+        and ${decidableBySql(userId)}
+    ) y)`;
+  };
   // The agent wrote the root or a reply, or ran in the thread.
   const agentFilter = input.agentId
-    ? sql`and (l.author_agent_id = ${input.agentId}::uuid
-        or exists (select 1 from ${messages} am where am.org_id = ${orgId}::uuid and am.thread_id = l.id
-          and am.author_agent_id = ${input.agentId}::uuid)
+    ? sql`and (root.author_agent_id = ${input.agentId}::uuid
+        or exists (select 1 from ${messages} am where am.org_id = ${orgId}::uuid and am.channel_id = root.channel_id
+          and am.thread_id = root.id and am.thread_id is not null and am.author_agent_id = ${input.agentId}::uuid)
         or exists (select 1 from ${schema.agentRuns} ar2 where ar2.org_id = ${orgId}::uuid
-          and ar2.thread_root_id = l.id and ar2.agent_id = ${input.agentId}::uuid))`
+          and ar2.thread_root_id = root.id and ar2.agent_id = ${input.agentId}::uuid))`
     : sql``;
   // One channel's list: an administrator reads it without being in it (ADR 0151). The Threads page stays their own.
   const inList = input.channelId
     ? sql`c.id = ${input.channelId}::uuid and (cm.id is not null
         or (c.kind = 'channel' and ${maySql(sql`${orgId}::uuid`, sql`${userId}::text`, "administrator")}))`
     : sql`cm.id is not null`;
-  const unreadReply = unreadReplySql(orgId, userId, sql`l.id`, sql`l.joined_at`);
-  const rows = rowsOf<ThreadSqlRow>(
-    await db.execute(sql`with visible as (
-        select c.id, c.name, c.kind, cm.created_at as joined_at from ${channels} c
-        left join ${channelMembers} cm on cm.org_id = c.org_id and cm.channel_id = c.id and cm.user_id = ${userId}
-        where c.org_id = ${orgId}::uuid and c.archived_at is null and c.kind in ('channel', 'dm') and ${inList}
-      ), replies as (
-        select m.thread_id as root_id, count(*)::int as reply_count, max(m.created_at) as last_at
+  // Selective tabs/filters narrow candidate roots before scanning thread replies. Every seeded path still requires
+  // either a live reply or a `threads` row (`r.root_id is not null or t.root_message_id is not null`) to match the
+  // unfiltered candidate set.
+  const isStateSeed = !input.rootId && !input.anyState && (tab === "closed" || tab === "archived");
+  const isMissionSeed = !input.rootId && !input.anyState && tab === "missions";
+  const isWorkingSeed = !input.rootId && !input.anyState && tab === "working";
+  const isNeedsYouSeed = !input.rootId && !isStateSeed && !isMissionSeed && !isWorkingSeed && Boolean(input.needsYou);
+  const isUnreadSeed =
+    !input.rootId && !isStateSeed && !isMissionSeed && !isWorkingSeed && !isNeedsYouSeed && Boolean(input.unreadOnly);
+  const seedPrefixCte = isUnreadSeed
+    ? sql`, followed as materialized (
+        select f.channel_id, f.root_id,
+          greatest(v.joined_at, coalesce(tr.last_read_at, '-infinity'::timestamptz)) as read_at,
+          mt.context_moved_message_ids
+        from (${followedThreadsSql(
+          orgId,
+          userId,
+          input.channelId ? { channelIds: sql`array[${input.channelId}::uuid]` } : undefined,
+        )}) f
+        join visible v on v.id = f.channel_id
+        left join ${schema.threadReads} tr on tr.org_id = ${orgId}::uuid and tr.user_id = ${userId}
+          and tr.root_message_id = f.root_id
+        left join ${threads} mt on mt.org_id = ${orgId}::uuid and mt.root_message_id = f.root_id
+      )`
+    : sql``;
+  const seedSql: SQL | null = isStateSeed
+    ? sql`select t.channel_id, t.root_message_id as root_id from ${threads} t
+        join visible v on v.id = t.channel_id
+        where t.org_id = ${orgId}::uuid and t.state = ${tab}`
+    : isMissionSeed
+      ? sql`select mi.channel_id, mi.thread_root_id as root_id from ${schema.missions} mi
+          join visible v on v.id = mi.channel_id
+          where mi.org_id = ${orgId}::uuid`
+      : isWorkingSeed
+        ? sql`select ar.channel_id, ar.thread_root_id as root_id from ${schema.agentRuns} ar
+            join visible v on v.id = ar.channel_id
+            where ar.org_id = ${orgId}::uuid and ar.status in ('queued', 'running')
+            union
+            select ar.channel_id, ar.thread_root_id as root_id from ${schema.agentConsultations} hc
+            join ${schema.agentRuns} hr on hr.id = hc.target_run_id and hr.status in ('queued', 'running')
+            join ${schema.agentRuns} ar on ar.id = hc.asker_run_id and ar.org_id = ${orgId}::uuid
+            join visible v on v.id = ar.channel_id
+            where hc.org_id = ${orgId}::uuid and hc.status = 'open'`
+        : isNeedsYouSeed
+          ? sql`select aq.channel_id, aq.thread_id as root_id from ${schema.agentQuestions} aq
+              join visible v on v.id = aq.channel_id
+              where aq.org_id = ${orgId}::uuid and aq.status = 'open' and aq.expires_at > now()
+                and aq.thread_id is not null
+              union
+              select ${schema.approvals.channelId}, ${schema.approvals.threadRootId} from ${schema.approvals}
+              join visible v on v.id = ${schema.approvals.channelId}
+              where ${schema.approvals.orgId} = ${orgId}::uuid and ${schema.approvals.status} = 'pending'
+                and ${schema.approvals.threadRootId} is not null and ${decidableBySql(userId)}`
+          : isUnreadSeed
+            ? sql`select f.channel_id, f.root_id from followed f
+                where exists (select 1 from ${messages} ur where ${unreadReplyAtSql(
+                  orgId,
+                  userId,
+                  sql`f.channel_id`,
+                  sql`f.root_id`,
+                  sql`f.read_at`,
+                  sql`f.context_moved_message_ids`,
+                )})`
+            : null;
+  // Inline `followsThreadSql` when the root message row is already in hand (`root` or `l`): skips re-scanning `messages`
+  // for `fr.id = root.id` and bounds reply lookup by `(channel_id, thread_id)` to hit the partial thread index.
+  const followsLoadedRootSql = (alias: "root" | "l", metaCol: "meta" | "root_meta") => {
+    const row = sql.raw(alias);
+    const meta = sql.raw(`${alias}.${metaCol}`);
+    return sql`coalesce(
+      (select tf.following from ${schema.threadFollows} tf
+        where tf.org_id = ${orgId}::uuid and tf.root_message_id = ${row}.id and tf.user_id = ${userId}),
+      coalesce(${row}.author_user_id = ${userId} and ${meta}->'routine' is null, false)
+      or exists (select 1 from ${messages} fp
+        where fp.org_id = ${orgId}::uuid and fp.channel_id = ${row}.channel_id
+          and fp.thread_id = ${row}.id and fp.thread_id is not null
+          and fp.author_user_id = ${userId} and fp.deleted_at is null)
+    )`;
+  };
+  // When `input.unreadOnly` wasn't the seed itself (e.g. combined with `tab=closed`, `needsYou`, or `rootId`), still apply it.
+  const needTrInTop = Boolean(input.unreadOnly) && !isUnreadSeed;
+  const unreadCheckWhere = needTrInTop
+    ? sql`and ${followsLoadedRootSql("root", "meta")} and exists (select 1 from ${messages} ur where ${unreadReplyAtSql(
+        orgId,
+        userId,
+        sql`root.channel_id`,
+        sql`root.id`,
+        sql`greatest(s.joined_at, coalesce(tr_f.last_read_at, '-infinity'::timestamptz))`,
+        sql`s.context_moved_message_ids`,
+      )})`
+    : sql``;
+  const preRootStateFilter = input.anyState
+    ? sql`true`
+    : tab === "closed"
+      ? sql`oc.state = 'closed'`
+      : tab === "archived"
+        ? sql`oc.state = 'archived'`
+        : sql`oc.state <> 'archived'`;
+  const postRootStateFilter =
+    !input.anyState && tab === "working"
+      ? sql`and ${workingFor(sql`root.id`)}`
+      : !input.anyState && tab === "missions"
+        ? sql`and exists (select 1 from ${schema.missions} mi
+            where mi.org_id = ${orgId}::uuid and mi.thread_root_id = root.id)`
+        : sql``;
+  const pageUnreadReply = unreadReplyAtSql(
+    orgId,
+    userId,
+    sql`l.channel_id`,
+    sql`l.id`,
+    sql`greatest(l.joined_at, coalesce(tr.last_read_at, '-infinity'::timestamptz))`,
+    sql`l.context_moved_message_ids`,
+  );
+  const candidatesCtes = seedSql
+    ? sql`${seedPrefixCte}, seed as materialized (${seedSql}), replies as materialized (
+        select m.channel_id, m.thread_id as root_id, count(*)::int as reply_count, max(m.created_at) as last_at
+        from seed s
+        join ${messages} m on m.org_id = ${orgId}::uuid and m.channel_id = s.channel_id and m.thread_id = s.root_id
+          and m.thread_id is not null
+        where m.deleted_at is null
+          and not ${quietNoticeSql(sql`m.meta`)}
+          and m.meta->>'mediaAfter' is null
+          and m.meta->>'workUpdate' is null
+          and not ${silentAutoWorkSql(sql`m.meta`)}
+        group by m.channel_id, m.thread_id
+      ), ordered_candidates as (
+        select s.channel_id, s.root_id, v.name as channel_name, v.kind as channel_kind, v.joined_at,
+          coalesce(r.reply_count, 0) as reply_count,
+          coalesce(r.last_at, root0.created_at) as last_at,
+          t.title, coalesce(t.state, 'open') as state, t.opened_by_reply_at, t.created_by, t.closed_by, t.closed_at,
+          t.archived_by, t.archived_at, t.resolved_suggested_at, t.context_channel_id, t.context_first_message_id,
+          t.context_last_message_id, t.context_first_at, t.context_last_at, t.context_excluded_message_ids,
+          t.context_moved, t.context_moved_message_ids
+        from seed s
+        join visible v on v.id = s.channel_id
+        left join replies r on r.channel_id = s.channel_id and r.root_id = s.root_id
+        left join ${threads} t on t.org_id = ${orgId}::uuid and t.root_message_id = s.root_id
+        left join ${messages} root0 on r.last_at is null and root0.org_id = ${orgId}::uuid
+          and root0.channel_id = s.channel_id and root0.id = s.root_id
+          and root0.thread_id is null and root0.deleted_at is null
+        where (r.root_id is not null or t.root_message_id is not null)
+          and (r.last_at is not null or root0.id is not null)
+      )`
+    : sql`, replies as materialized (
+        select m.channel_id, m.thread_id as root_id, count(*)::int as reply_count, max(m.created_at) as last_at
         from ${messages} m
-        where m.org_id = ${orgId}::uuid and m.channel_id in (select id from visible)
+        join visible v on v.id = m.channel_id
+        where m.org_id = ${orgId}::uuid
           and m.thread_id is not null and m.deleted_at is null
           and not ${quietNoticeSql(sql`m.meta`)}
           -- An agent's sticker or GIF after its own reply (ADR 0091) and legacy background-work progress updates
@@ -1166,86 +1316,131 @@ async function queryThreads(
           and m.meta->>'workUpdate' is null
           and not ${silentAutoWorkSql(sql`m.meta`)}
           ${input.rootId ? sql`and m.thread_id = ${input.rootId}::uuid` : sql``}
-        group by m.thread_id
-      ), candidates as (
-        select root_id from replies
-        union
-        select t.root_message_id from ${threads} t
-        where t.org_id = ${orgId}::uuid and t.channel_id in (select id from visible)
+        group by m.channel_id, m.thread_id
+      ), thread_rows as materialized (
+        select t.channel_id, t.root_message_id as root_id, t.title, t.state, t.opened_by_reply_at, t.created_by,
+          t.closed_by, t.closed_at, t.archived_by, t.archived_at, t.resolved_suggested_at, t.context_channel_id,
+          t.context_first_message_id, t.context_last_message_id, t.context_first_at, t.context_last_at,
+          t.context_excluded_message_ids, t.context_moved, t.context_moved_message_ids
+        from ${threads} t
+        join visible v on v.id = t.channel_id
+        where t.org_id = ${orgId}::uuid
           ${input.rootId ? sql`and t.root_message_id = ${input.rootId}::uuid` : sql``}
-      ), listed as (
-        select root.id, root.channel_id, v.name as channel_name, v.kind as channel_kind, v.joined_at, root.created_at,
-          root.body, root.meta as root_meta, root.author_type, root.author_user_id, root.author_agent_id,
-          coalesce(r.reply_count, 0) as reply_count, coalesce(r.last_at, root.created_at) as last_at,
+      ), ordered_candidates as (
+        select r.channel_id, r.root_id, v.name as channel_name, v.kind as channel_kind, v.joined_at,
+          r.reply_count, r.last_at,
           t.title, coalesce(t.state, 'open') as state, t.opened_by_reply_at, t.created_by, t.closed_by, t.closed_at,
-          t.archived_by, t.archived_at, t.context_channel_id, t.context_first_message_id,
-          t.context_last_message_id, t.context_excluded_message_ids, t.context_moved,
-          case when t.context_first_at is null then null else (
-            select count(*)::int from ${messages} cx
-            where cx.org_id = ${orgId}::uuid and cx.channel_id = t.context_channel_id
-              and cx.created_at >= t.context_first_at and cx.created_at <= t.context_last_at
-              and cx.deleted_at is null and cx.id <> root.id
-              and (cx.thread_id is null or cx.id = any(t.context_moved_message_ids))
-              and not (cx.id = any(t.context_excluded_message_ids))
-          ) end as context_count,
-          exists (select 1 from ${schema.agentRuns} ar where ar.org_id = ${orgId}::uuid
-            and ar.thread_root_id = root.id and (ar.status in ('queued', 'running')
-              or exists (select 1 from ${schema.agentConsultations} hc
-                join ${schema.agentRuns} hr on hr.id = hc.target_run_id and hr.status in ('queued', 'running')
-                where hc.org_id = ${orgId}::uuid and hc.asker_run_id = ar.id and hc.status = 'open'))) as working,
-          (select min(y.at) from (
-            select aq.created_at as at from ${schema.agentQuestions} aq where aq.org_id = ${orgId}::uuid
-              and aq.channel_id = root.channel_id and aq.thread_id = root.id and aq.status = 'open'
-              and aq.expires_at > now()
-              and (aq.requested_for_user_id = ${userId} or (aq.requested_for_user_id is null and ${participated}))
-            union all
-            -- Who decides by the one rule of decides(): a role, the agent's owner, the people it names, a cover.
-            select ${schema.approvals.createdAt} from ${schema.approvals} where ${schema.approvals.orgId} = ${orgId}::uuid
-              and ${schema.approvals.status} = 'pending' and ${schema.approvals.threadRootId} = root.id
-              and ${decidableBySql(userId)}
-          ) y) as needs_you_since,
-          -- The model's "resolved?" holds while no message came after the one it read.
-          (coalesce(t.state, 'open') = 'open' and t.resolved_suggested_at is not null
-            and t.resolved_suggested_at >= coalesce(r.last_at, root.created_at)) as suggested_resolved,
-          ${participated} as participated,
-          ${followsThreadSql(orgId, userId, sql`root.id`)} as following,
-          mi.id as mission_id, mi.agent_id as mission_agent_id, mi.status as mission_status, mi.plan_done as mission_plan_done,
-          mi.plan_total as mission_plan_total,
-          case when mi.id is null then null else mi.plan_waiting
-            + (select count(*)::int from ${schema.missionDecisions} md where md.mission_id = mi.id and md.status = 'pending')
-            + (select count(*)::int from ${schema.missionReviews} mr where mr.mission_id = mi.id and mr.status = 'pending')
-            + case when mi.owner_id = ${userId} or exists (select 1 from ${schema.missionParticipants} mpc
-                where mpc.mission_id = mi.id and mpc.user_id = ${userId} and mpc.role = 'decide')
-              then ${pendingCommandsSql(sql`mi.id`)} + case when mi.status = 'awaiting_close' then 1 else 0 end else 0 end
-          end as mission_waiting,
-          ti.id as task_id, ti.number as task_number, ti.title as task_title, ti.status as task_status
-        from candidates c
-        join ${messages} root on root.id = c.root_id and root.org_id = ${orgId}::uuid
-        join visible v on v.id = root.channel_id
-        left join replies r on r.root_id = root.id
-        left join ${threads} t on t.org_id = ${orgId}::uuid and t.root_message_id = root.id
-        left join ${schema.missions} mi on mi.org_id = ${orgId}::uuid and mi.thread_root_id = root.id
-        -- The task this thread is the conversation of (ADR doug-0018), for who sees that task.
-        left join ${schema.issues} ti on ti.org_id = ${orgId}::uuid
-          and (ti.conversation_root_id = root.id or ti.thread_root_id = root.id)
-          and ${taskSeenSql("ti", sql`${userId}::text`)}
-        where root.thread_id is null and root.deleted_at is null
+          t.archived_by, t.archived_at, t.resolved_suggested_at, t.context_channel_id, t.context_first_message_id,
+          t.context_last_message_id, t.context_first_at, t.context_last_at, t.context_excluded_message_ids,
+          t.context_moved, t.context_moved_message_ids
+        from replies r
+        join visible v on v.id = r.channel_id
+        left join thread_rows t on t.channel_id = r.channel_id and t.root_id = r.root_id
+        union all
+        select t.channel_id, t.root_id, v.name as channel_name, v.kind as channel_kind, v.joined_at,
+          0 as reply_count, root0.created_at as last_at,
+          t.title, t.state, t.opened_by_reply_at, t.created_by, t.closed_by, t.closed_at,
+          t.archived_by, t.archived_at, t.resolved_suggested_at, t.context_channel_id, t.context_first_message_id,
+          t.context_last_message_id, t.context_first_at, t.context_last_at, t.context_excluded_message_ids,
+          t.context_moved, t.context_moved_message_ids
+        from thread_rows t
+        join visible v on v.id = t.channel_id
+        join ${messages} root0 on root0.org_id = ${orgId}::uuid and root0.channel_id = t.channel_id
+          and root0.id = t.root_id and root0.thread_id is null and root0.deleted_at is null
+        where not exists (select 1 from replies r where r.channel_id = t.channel_id and r.root_id = t.root_id)
+      )`;
+  const rows = rowsOf<ThreadSqlRow>(
+    await db.execute(sql`with visible as materialized (
+        select c.id, c.name, c.kind, cm.created_at as joined_at from ${channels} c
+        left join ${channelMembers} cm on cm.org_id = c.org_id and cm.channel_id = c.id and cm.user_id = ${userId}
+        where c.org_id = ${orgId}::uuid and c.archived_at is null and c.kind in ('channel', 'dm') and ${inList}
+      )${candidatesCtes}, top_page as materialized (
+        select root.id, root.channel_id, s.channel_name, s.channel_kind, s.joined_at, root.created_at,
+          root.body, root.meta as root_meta, root.author_type, root.author_user_id, root.author_agent_id,
+          s.reply_count, s.last_at, s.title, s.state, s.opened_by_reply_at, s.created_by, s.closed_by, s.closed_at,
+          s.archived_by, s.archived_at, s.resolved_suggested_at, s.context_channel_id, s.context_first_message_id,
+          s.context_last_message_id, s.context_first_at, s.context_last_at, s.context_excluded_message_ids,
+          s.context_moved, s.context_moved_message_ids
+        from (
+          select oc.* from ordered_candidates oc
+          where ${preRootStateFilter}
+            ${cursor ? sql`and (oc.last_at, oc.root_id) < (${cursor.at}::timestamptz, ${cursor.id}::uuid)` : sql``}
+          order by oc.last_at desc, oc.root_id desc
+        ) s
+        join lateral (
+          select r0.id, r0.channel_id, r0.created_at, r0.body, r0.meta, r0.author_type, r0.author_user_id,
+            r0.author_agent_id
+          from ${messages} r0
+          where r0.org_id = ${orgId}::uuid and r0.channel_id = s.channel_id and r0.id = s.root_id
+            and r0.thread_id is null and r0.deleted_at is null
+          limit 1
+        ) root on true
+        ${
+          needTrInTop
+            ? sql`left join lateral (
+                select tr.last_read_at from ${schema.threadReads} tr
+                where tr.org_id = ${orgId}::uuid and tr.user_id = ${userId} and tr.root_message_id = root.id
+                limit 1
+              ) tr_f on true`
+            : sql``
+        }
+        where true
+          ${postRootStateFilter}
+          ${unreadCheckWhere}
+          ${agentFilter}
+          ${input.needsYou ? sql`and ${needsYouSinceFor("root")} is not null` : sql``}
+          ${input.mine ? sql`and (s.created_by = ${userId} or ${participatedFor("root")})` : sql``}
+          ${like ? sql`and (s.title ilike ${like} or root.body ilike ${like})` : sql``}
+        order by s.last_at desc, s.root_id desc
+        limit ${limit + 1}
       )
-      select l.*, l.needs_you_since is not null as needs_you, ${threadWorkRunsSql(orgId)} as work_runs,
+      select l.id, l.channel_id, l.channel_name, l.channel_kind, l.joined_at, l.created_at,
+        l.body, l.root_meta, l.author_type, l.author_user_id, l.author_agent_id,
+        l.reply_count, l.last_at, l.title, l.state, l.opened_by_reply_at, l.created_by, l.closed_by, l.closed_at,
+        l.archived_by, l.archived_at, l.context_channel_id, l.context_first_message_id,
+        l.context_last_message_id, l.context_excluded_message_ids, l.context_moved,
+        case when l.context_first_at is null then null else (
+          select count(*)::int from ${messages} cx
+          where cx.org_id = ${orgId}::uuid and cx.channel_id = l.context_channel_id
+            and cx.created_at >= l.context_first_at and cx.created_at <= l.context_last_at
+            and cx.deleted_at is null and cx.id <> l.id
+            and (cx.thread_id is null or cx.id = any(l.context_moved_message_ids))
+            and not (cx.id = any(l.context_excluded_message_ids))
+        ) end as context_count,
+        ${workingFor(sql`l.id`)} as working,
+        ny.needs_you_since,
+        -- The model's "resolved?" holds while no message came after the one it read.
+        (l.state = 'open' and l.resolved_suggested_at is not null
+          and l.resolved_suggested_at >= l.last_at) as suggested_resolved,
+        fl.following,
+        mi.id as mission_id, mi.agent_id as mission_agent_id, mi.status as mission_status, mi.plan_done as mission_plan_done,
+        mi.plan_total as mission_plan_total,
+        case when mi.id is null then null else mi.plan_waiting
+          + (select count(*)::int from ${schema.missionDecisions} md where md.mission_id = mi.id and md.status = 'pending')
+          + (select count(*)::int from ${schema.missionReviews} mr where mr.mission_id = mi.id and mr.status = 'pending')
+          + case when mi.owner_id = ${userId} or exists (select 1 from ${schema.missionParticipants} mpc
+              where mpc.mission_id = mi.id and mpc.user_id = ${userId} and mpc.role = 'decide')
+            then ${pendingCommandsSql(sql`mi.id`)} + case when mi.status = 'awaiting_close' then 1 else 0 end else 0 end
+        end as mission_waiting,
+        ti.id as task_id, ti.number as task_number, ti.title as task_title, ti.status as task_status,
+        ny.needs_you_since is not null as needs_you,
+        ${threadWorkRunsSql(orgId)} as work_runs,
         to_char(l.last_at at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') as cursor_at,
-        case when l.following then (select count(*)::int from (select 1 from ${messages} ur
-          where ${unreadReply} limit ${MAX_THREAD_UNREAD}) x) else 0 end
+        case when fl.following then (select count(*)::int from (select 1 from ${messages} ur
+          where ${pageUnreadReply} limit ${MAX_THREAD_UNREAD}) x) else 0 end
           as unread
-      from listed l
-      where ${stateFilter}
-        ${input.unreadOnly ? sql`and l.following and exists (select 1 from ${messages} ur where ${unreadReply})` : sql``}
-        ${agentFilter}
-        ${input.needsYou ? sql`and l.needs_you_since is not null` : sql``}
-        ${input.mine ? sql`and (l.created_by = ${userId} or l.participated)` : sql``}
-        ${like ? sql`and (l.title ilike ${like} or l.body ilike ${like})` : sql``}
-        ${cursor ? sql`and (l.last_at, l.id) < (${cursor.at}::timestamptz, ${cursor.id}::uuid)` : sql``}
-      order by l.last_at desc, l.id desc
-      limit ${limit + 1}`),
+      from top_page l
+      left join ${schema.missions} mi on mi.org_id = ${orgId}::uuid and mi.thread_root_id = l.id
+      -- The task this thread is the conversation of (ADR doug-0018), for who sees that task.
+      left join ${schema.issues} ti on ti.org_id = ${orgId}::uuid
+        and (ti.conversation_root_id = l.id or ti.thread_root_id = l.id)
+        and ${taskSeenSql("ti", sql`${userId}::text`)}
+      left join ${schema.threadReads} tr on tr.org_id = ${orgId}::uuid and tr.user_id = ${userId}
+        and tr.root_message_id = l.id
+      -- OFFSET 0 prevents Postgres from inlining these correlated lateral projections into multiple SELECT columns.
+      cross join lateral (select ${needsYouSinceFor("l")} as needs_you_since offset 0) ny
+      cross join lateral (select ${input.unreadOnly ? sql`true` : followsLoadedRootSql("l", "root_meta")} as following offset 0) fl
+      order by l.last_at desc, l.id desc`),
   );
   const more = rows.length > limit;
   const page = rows.slice(0, limit);
@@ -1541,6 +1736,21 @@ function unreadReplySql(orgId: string, userId: string, root: SQL, joinedAt: SQL)
 }
 
 /**
+ * Like `unreadReplySql`, when the caller already resolved `channelId`, the single read watermark `readAt`, and
+ * `context_moved_message_ids` once per thread: hits `(channel_id, thread_id, created_at)` without repeating
+ * `thread_reads` (3× inside `landedAfterSql`) or `threads` per reply row.
+ */
+function unreadReplyAtSql(orgId: string, userId: string, channelId: SQL, root: SQL, readAt: SQL, movedIds: SQL): SQL {
+  return sql`ur.org_id = ${orgId}::uuid and ur.channel_id = ${channelId} and ur.thread_id = ${root}
+    and ur.thread_id is not null and ur.deleted_at is null
+    and (ur.author_user_id is null or ur.author_user_id <> ${userId})
+    and not ${quietNoticeSql(sql`ur.meta`)} and ur.meta->>'mediaAfter' is null and ur.meta->>'workUpdate' is null
+    and not ${silentAutoWorkSql(sql`ur.meta`)}
+    and ${landedAfterSql({ createdAt: sql`ur.created_at`, id: sql`ur.id` }, readAt)}
+    and not coalesce(ur.id = any(${movedIds}), false)`;
+}
+
+/**
  * Marks a thread's replies read up to now for the actor (the thread open at its end). Their other devices hear
  * `thread.read` on their own topic, so its unread clears there too.
  */
@@ -1621,14 +1831,27 @@ export async function markChannelThreadsRead(
 export async function countUnreadThreads(db: Database, userId: string, orgId: string): Promise<number> {
   await requirePermission(db, userId, orgId, "read");
   const [row] = rowsOf<{ n: number | string }>(
-    await db.execute(sql`select count(*)::int as n from (
-        select distinct ur.thread_id from ${channelMembers} cm
+    await db.execute(sql`with visible as materialized (
+        select c.id as channel_id, cm.created_at as joined_at from ${channelMembers} cm
         join ${channels} c on c.id = cm.channel_id and c.org_id = ${orgId}::uuid and c.archived_at is null
           and c.kind in ('channel', 'dm')
-        join ${messages} ur on ur.channel_id = c.id
-          and ${unreadReplySql(orgId, userId, sql`ur.thread_id`, sql`cm.created_at`)}
         where cm.org_id = ${orgId}::uuid and cm.user_id = ${userId}
-          and ${followsThreadSql(orgId, userId, sql`ur.thread_id`)}
+      ), followed as materialized (
+        select f.channel_id, f.root_id,
+          greatest(v.joined_at, coalesce(tr.last_read_at, '-infinity'::timestamptz)) as read_at,
+          mt.context_moved_message_ids
+        from (${followedThreadsSql(orgId, userId)}) f
+        join visible v on v.channel_id = f.channel_id
+        left join ${schema.threadReads} tr on tr.org_id = ${orgId}::uuid and tr.user_id = ${userId}
+          and tr.root_message_id = f.root_id
+        left join ${threads} mt on mt.org_id = ${orgId}::uuid and mt.root_message_id = f.root_id
+      )
+      select count(*)::int as n from (
+        select 1 from followed f
+        where exists (
+          select 1 from ${messages} ur
+          where ${unreadReplyAtSql(orgId, userId, sql`f.channel_id`, sql`f.root_id`, sql`f.read_at`, sql`f.context_moved_message_ids`)}
+        )
         limit ${MAX_THREAD_UNREAD}
       ) x`),
   );
@@ -1643,33 +1866,45 @@ export async function countUnreadThreads(db: Database, userId: string, orgId: st
 export async function countWaitingThreads(db: Database, userId: string, orgId: string): Promise<number> {
   await requirePermission(db, userId, orgId, "read");
   const took = sql`(exists (select 1 from ${messages} pr where pr.org_id = ${orgId}::uuid
-      and pr.id = aq.thread_id and pr.author_user_id = ${userId})
-    or exists (select 1 from ${messages} pm where pm.org_id = ${orgId}::uuid and pm.thread_id = aq.thread_id
+      and pr.channel_id = aq.channel_id and pr.id = aq.thread_id and pr.deleted_at is null
+      and pr.author_user_id = ${userId})
+    or exists (select 1 from ${messages} pm where pm.org_id = ${orgId}::uuid
+      and pm.channel_id = aq.channel_id and pm.thread_id = aq.thread_id and pm.thread_id is not null
       and pm.author_user_id = ${userId} and pm.deleted_at is null))`;
   const [row] = rowsOf<{ n: number | string }>(
-    await db.execute(sql`with visible as (
+    await db.execute(sql`with visible as materialized (
         select c.id, cm.created_at as joined_at from ${channelMembers} cm
         join ${channels} c on c.id = cm.channel_id and c.org_id = ${orgId}::uuid and c.archived_at is null
           and c.kind in ('channel', 'dm')
         where cm.org_id = ${orgId}::uuid and cm.user_id = ${userId}
       ), waiting as (
-        select aq.thread_id as root_id from ${schema.agentQuestions} aq
+        select aq.channel_id, aq.thread_id as root_id from ${schema.agentQuestions} aq
+        join visible v on v.id = aq.channel_id
         where aq.org_id = ${orgId}::uuid and aq.status = 'open' and aq.expires_at > now() and aq.thread_id is not null
-          and aq.channel_id in (select id from visible)
           and (aq.requested_for_user_id = ${userId} or (aq.requested_for_user_id is null and ${took}))
         union
-        select ${schema.approvals.threadRootId} from ${schema.approvals}
+        select ${schema.approvals.channelId}, ${schema.approvals.threadRootId} from ${schema.approvals}
+        join visible v on v.id = ${schema.approvals.channelId}
         where ${schema.approvals.orgId} = ${orgId}::uuid and ${schema.approvals.status} = 'pending'
           and ${schema.approvals.threadRootId} is not null and ${decidableBySql(userId)}
         union
-        select ur.thread_id from visible v
-        join ${messages} ur on ur.channel_id = v.id and ${userId} = any(ur.mentioned_user_ids)
-          and ${unreadReplySql(orgId, userId, sql`ur.thread_id`, sql`v.joined_at`)}
+        select ur.channel_id, ur.thread_id from visible v
+        join ${messages} ur on ur.org_id = ${orgId}::uuid and ur.channel_id = v.id and ur.deleted_at is null
+          and cardinality(ur.mentioned_user_ids) > 0 and ${userId} = any(ur.mentioned_user_ids)
+          and ur.thread_id is not null
+          and (ur.author_user_id is null or ur.author_user_id <> ${userId})
+          and not ${quietNoticeSql(sql`ur.meta`)} and ur.meta->>'mediaAfter' is null and ur.meta->>'workUpdate' is null
+          and not ${silentAutoWorkSql(sql`ur.meta`)}
+          and ur.created_at > v.joined_at - ${PLACE_KEPT_MS / 1000}::int * interval '1 second'
+        left join ${schema.threadReads} tr on tr.org_id = ${orgId}::uuid and tr.user_id = ${userId}
+          and tr.root_message_id = ur.thread_id
+        left join ${threads} mt on mt.org_id = ${orgId}::uuid and mt.root_message_id = ur.thread_id
+        where ${landedAfterSql({ createdAt: sql`ur.created_at`, id: sql`ur.id` }, sql`greatest(v.joined_at, coalesce(tr.last_read_at, '-infinity'::timestamptz))`)}
+          and not coalesce(ur.id = any(mt.context_moved_message_ids), false)
       )
       select count(*)::int as n from (select w.root_id from waiting w
-        join ${messages} root on root.id = w.root_id and root.org_id = ${orgId}::uuid and root.thread_id is null
-          and root.deleted_at is null
-        join visible v on v.id = root.channel_id
+        join ${messages} root on root.org_id = ${orgId}::uuid and root.channel_id = w.channel_id
+          and root.id = w.root_id and root.thread_id is null and root.deleted_at is null
         left join ${threads} t on t.org_id = ${orgId}::uuid and t.root_message_id = root.id
         where coalesce(t.state, 'open') <> 'archived'
           and not exists (select 1 from ${schema.missions} mi where mi.org_id = ${orgId}::uuid

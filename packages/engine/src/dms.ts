@@ -22,8 +22,8 @@ import { getChannelCached, getChannelMembersCached } from "./channel-cache";
 import { sha256 } from "./crypto";
 import { ForbiddenError, NotFoundError, ValidationError } from "./errors";
 import { publishChannelEvent, publishUserEvent } from "./events";
-import { followsThreadSql, threadReadAtSql } from "./follows";
-import { landedAfterSql } from "./message-place";
+import { followedThreadsSql } from "./follows";
+import { landedAfterSql, PLACE_KEPT_MS } from "./message-place";
 import {
   type PreviewMediaKind,
   type PreviewMeta,
@@ -531,26 +531,61 @@ export async function listDms(
           authorType: "person" | "agent" | "system";
         }>(res),
       ),
-    // Per-DM unread count capped at 100 (matching `listChannels`) via lateral index scan.
+    // Per-DM unread count capped at 100 (matching `listChannels`) with one followed-threads CTE and disjoint index scans.
     db
-      .execute(sql`select d.cid as "channelId", coalesce(un.n, 0)::int as n
+      .execute(sql`with followed as materialized (
+          select f.channel_id, f.root_id, coalesce(tr.last_read_at, '-infinity'::timestamptz) as thread_read_at
+          from (${followedThreadsSql(orgId, actorId, { channelIds: idArray })}) f
+          left join ${schema.threadReads} tr on tr.org_id = ${orgId}::uuid and tr.user_id = ${actorId}
+            and tr.root_message_id = f.root_id
+        )
+        select d.cid as "channelId",
+          case when hr.ok is not null then (select count(*)::int from (
+            (select 1 from ${messages} u
+              where u.org_id = ${orgId}::uuid and u.channel_id = d.cid and u.thread_id is null
+                and u.deleted_at is null and (u.author_user_id is null or u.author_user_id <> ${actorId})
+                and not ${quietNoticeSql(sql`u.meta`)} and u.meta->>'mediaAfter' is null
+                and not ${silentAutoWorkSql(sql`u.meta`)}
+                and ${landedAfterSql({ createdAt: sql`u.created_at`, id: sql`u.id` }, sql`coalesce(cr.last_read_at, 'epoch'::timestamptz)`)}
+              limit 100)
+            union all
+            (select 1 from followed f
+              join ${messages} u on u.org_id = ${orgId}::uuid and u.channel_id = f.channel_id
+                and u.thread_id = f.root_id and u.thread_id is not null
+              where ht.ok is not null and f.channel_id = d.cid
+                and u.deleted_at is null and (u.author_user_id is null or u.author_user_id <> ${actorId})
+                and not ${quietNoticeSql(sql`u.meta`)} and u.meta->>'mediaAfter' is null
+                and not ${silentAutoWorkSql(sql`u.meta`)}
+                and ${landedAfterSql({ createdAt: sql`u.created_at`, id: sql`u.id` }, sql`greatest(coalesce(cr.last_read_at, 'epoch'::timestamptz), f.thread_read_at)`)}
+              limit 100)
+            union all
+            (select 1 from ${messages} u
+              left join ${schema.threadReads} tr on tr.org_id = ${orgId}::uuid and tr.user_id = ${actorId}
+                and tr.root_message_id = u.thread_id
+              where ht.ok is not null and u.org_id = ${orgId}::uuid and u.channel_id = d.cid and u.thread_id is not null
+                and cardinality(u.mentioned_user_ids) > 0 and ${actorId} = any(u.mentioned_user_ids)
+                and u.deleted_at is null and (u.author_user_id is null or u.author_user_id <> ${actorId})
+                and not ${quietNoticeSql(sql`u.meta`)} and u.meta->>'mediaAfter' is null
+                and not ${silentAutoWorkSql(sql`u.meta`)}
+                and u.created_at > coalesce(cr.last_read_at, 'epoch'::timestamptz) - ${PLACE_KEPT_MS / 1000}::int * interval '1 second'
+                and ${landedAfterSql({ createdAt: sql`u.created_at`, id: sql`u.id` }, sql`greatest(coalesce(cr.last_read_at, 'epoch'::timestamptz), coalesce(tr.last_read_at, '-infinity'::timestamptz))`)}
+                and not exists (select 1 from followed f where f.channel_id = d.cid and f.root_id = u.thread_id)
+              limit 100)
+            limit 100
+          ) x) else 0 end as n
         from unnest(${idArray}) as d(cid)
         left join ${channelReads} cr on cr.channel_id = d.cid and cr.user_id = ${actorId}
         left join lateral (
-          select count(*)::int as n from (
-            select 1 from ${messages} u
-            where u.org_id = ${orgId}::uuid and u.channel_id = d.cid and u.deleted_at is null
-              and (u.author_user_id is null or u.author_user_id <> ${actorId})
-              and not ${quietNoticeSql(sql`u.meta`)}
-              and ${landedAfterSql({ createdAt: sql`u.created_at`, id: sql`u.id` }, sql`coalesce(cr.last_read_at, 'epoch'::timestamptz)`)}
-              and (u.thread_id is null or ((${actorId} = any(u.mentioned_user_ids)
-                  or ${followsThreadSql(orgId, actorId, sql`u.thread_id`)})
-                and ${landedAfterSql({ createdAt: sql`u.created_at`, id: sql`u.id` }, threadReadAtSql(actorId, sql`u.thread_id`))}))
-              and u.meta->>'mediaAfter' is null
-              and not ${silentAutoWorkSql(sql`u.meta`)}
-            limit 100
-          ) x
-        ) un on true`)
+          select 1 as ok from ${messages} any_u
+          where any_u.org_id = ${orgId}::uuid and any_u.channel_id = d.cid and any_u.deleted_at is null
+            and any_u.created_at > coalesce(cr.last_read_at, 'epoch'::timestamptz) - ${PLACE_KEPT_MS / 1000}::int * interval '1 second'
+          limit 1
+        ) hr on true
+        left join lateral (
+          select 1 as ok from ${messages} any_t
+          where hr.ok is not null and any_t.channel_id = d.cid and any_t.thread_id is not null
+          limit 1
+        ) ht on true`)
       .then((res) => rowsOf<{ channelId: string; n: number }>(res)),
   ]);
   const readAt = new Map(reads.map((r) => [r.channelId, r.lastReadAt]));
