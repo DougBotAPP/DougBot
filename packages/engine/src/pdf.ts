@@ -1,8 +1,11 @@
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
-import { deflateSync } from "node:zlib";
+import { promisify } from "node:util";
+import { deflate, deflateSync } from "node:zlib";
 import type { PdfImage } from "./office/pdf-images";
 import { parseTrueType, type TrueTypeFont } from "./ttf";
+
+const deflateAsync = promisify(deflate);
 
 /**
  * Markdown → PDF, in pure TypeScript (no headless browser, no dependency):
@@ -469,19 +472,48 @@ export function markdownToPdf(
     pictures?: ReadonlyMap<string, PdfPicture>;
   } = {},
 ): Uint8Array {
+  const laid = layoutMarkdownPdf(markdown, options);
+  return writePdf(laid.pages, laid.title, laid.images, laid.brand, laid.usedGlyphs);
+}
+
+/** Async counterpart of `markdownToPdf`: deflates embedded font subsets on the native thread pool. */
+export function markdownToPdfAsync(
+  markdown: string,
+  options: {
+    title?: string;
+    fonts?: "brand" | "standard";
+    /** The pictures the Markdown names by address; any other picture line is left out. */
+    pictures?: ReadonlyMap<string, PdfPicture>;
+  } = {},
+): Promise<Uint8Array> {
+  const laid = layoutMarkdownPdf(markdown, options);
+  return writePdfAsync(laid.pages, laid.title, laid.images, laid.brand, laid.usedGlyphs);
+}
+
+function layoutMarkdownPdf(
+  markdown: string,
+  options: { title?: string; fonts?: "brand" | "standard"; pictures?: ReadonlyMap<string, PdfPicture> },
+) {
   active = options.fonts === "standard" ? null : brandFonts();
   usedGlyphs = { F1: new Map(), F2: new Map(), F3: new Map() };
   try {
-    return renderPdf(markdown, options);
+    const { pages, images } = renderPdfLayout(markdown, options);
+    return {
+      pages,
+      title: options.title ?? "Documento",
+      images,
+      brand: active,
+      usedGlyphs,
+    };
   } finally {
     active = null;
   }
 }
 
-function renderPdf(
+function renderPdfLayout(
   markdown: string,
   options: { title?: string; pictures?: ReadonlyMap<string, PdfPicture> },
-): Uint8Array {
+): { pages: string[][]; images: { ref: string; image: PdfImage }[] } {
   const c = new Canvas();
   const used = new Map<string, { ref: string; image: PdfImage }>();
   if (options.title) c.paragraph([{ text: options.title, font: "F2" }], { size: 22, leading: 28 });
@@ -568,30 +600,22 @@ function renderPdf(
         break;
     }
   }
-  return writePdf(c.pages, options.title ?? "Documento", [...used.values()]);
+  return { pages: c.pages, images: [...used.values()] };
 }
 
-/** Assembles the PDF file: catalog, pages, standard fonts, content streams, xref. */
-function writePdf(pages: string[][], title: string, images: { ref: string; image: PdfImage }[] = []): Uint8Array {
-  const objects: string[] = [];
+function finishPdf(
+  objects: string[],
+  catalog: number,
+  pagesId: number,
+  fonts: Record<string, number>,
+  pages: string[][],
+  title: string,
+  images: { ref: string; image: PdfImage }[],
+): Uint8Array {
   const add = (body: string) => {
     objects.push(body);
     return objects.length;
   };
-  const catalog = add("");
-  const pagesId = add("");
-  const fonts: Record<string, number> = active
-    ? {
-        F1: embedFont(add, active.F1, usedGlyphs.F1),
-        F2: embedFont(add, active.F2, usedGlyphs.F2),
-        F3: embedFont(add, active.F3, usedGlyphs.F3),
-      }
-    : {
-        F1: add("<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>"),
-        F2: add("<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>"),
-        F3: add("<< /Type /Font /Subtype /Type1 /BaseFont /Courier /Encoding /WinAnsiEncoding >>"),
-        F4: add("<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Oblique /Encoding /WinAnsiEncoding >>"),
-      };
   const fontRefs = Object.entries(fonts)
     .map(([k, id]) => `/${k} ${id} 0 R`)
     .join(" ");
@@ -636,28 +660,84 @@ function writePdf(pages: string[][], title: string, images: { ref: string; image
   out += `xref\n0 ${objects.length + 1}\n0000000000 65535 f \n`;
   for (const o of offsets) out += `${String(o).padStart(10, "0")} 00000 n \n`;
   out += `trailer\n<< /Size ${objects.length + 1} /Root ${catalog} 0 R /Info ${info} 0 R >>\nstartxref\n${xref}\n%%EOF\n`;
-  const bytes = new Uint8Array(out.length);
-  for (let i = 0; i < out.length; i++) bytes[i] = out.charCodeAt(i) & 0xff;
-  return bytes;
+  const buf = Buffer.from(out, "latin1");
+  return new Uint8Array(buf.buffer, buf.byteOffset, buf.byteLength);
+}
+
+/** Assembles the PDF file: catalog, pages, standard fonts, content streams, xref. */
+function writePdf(
+  pages: string[][],
+  title: string,
+  images: { ref: string; image: PdfImage }[],
+  docBrand: Brand | null,
+  glyphs: Record<"F1" | "F2" | "F3", Map<number, number>>,
+): Uint8Array {
+  const objects: string[] = [];
+  const add = (body: string) => {
+    objects.push(body);
+    return objects.length;
+  };
+  const catalog = add("");
+  const pagesId = add("");
+  const fonts: Record<string, number> = docBrand
+    ? {
+        F1: embedFont(add, docBrand.F1, glyphs.F1),
+        F2: embedFont(add, docBrand.F2, glyphs.F2),
+        F3: embedFont(add, docBrand.F3, glyphs.F3),
+      }
+    : {
+        F1: add("<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>"),
+        F2: add("<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>"),
+        F3: add("<< /Type /Font /Subtype /Type1 /BaseFont /Courier /Encoding /WinAnsiEncoding >>"),
+        F4: add("<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Oblique /Encoding /WinAnsiEncoding >>"),
+      };
+  return finishPdf(objects, catalog, pagesId, fonts, pages, title, images);
+}
+
+async function writePdfAsync(
+  pages: string[][],
+  title: string,
+  images: { ref: string; image: PdfImage }[],
+  docBrand: Brand | null,
+  glyphs: Record<"F1" | "F2" | "F3", Map<number, number>>,
+): Promise<Uint8Array> {
+  const objects: string[] = [];
+  const add = (body: string) => {
+    objects.push(body);
+    return objects.length;
+  };
+  const catalog = add("");
+  const pagesId = add("");
+  let fonts: Record<string, number>;
+  if (docBrand) {
+    const f1 = await embedFontAsync(add, docBrand.F1, glyphs.F1);
+    const f2 = await embedFontAsync(add, docBrand.F2, glyphs.F2);
+    const f3 = await embedFontAsync(add, docBrand.F3, glyphs.F3);
+    fonts = { F1: f1, F2: f2, F3: f3 };
+  } else {
+    fonts = {
+      F1: add("<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>"),
+      F2: add("<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>"),
+      F3: add("<< /Type /Font /Subtype /Type1 /BaseFont /Courier /Encoding /WinAnsiEncoding >>"),
+      F4: add("<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Oblique /Encoding /WinAnsiEncoding >>"),
+    };
+  }
+  return finishPdf(objects, catalog, pagesId, fonts, pages, title, images);
 }
 
 /** Every char of the assembled file is one byte (WinAnsi), so length in bytes = length in chars. */
 const latin1Length = (s: string) => s.length;
 
-const bytesToLatin1 = (bytes: Uint8Array) => {
-  let out = "";
-  for (let i = 0; i < bytes.length; i += 8192) out += String.fromCharCode(...bytes.subarray(i, i + 8192));
-  return out;
-};
+export const bytesToLatin1 = (bytes: Uint8Array) =>
+  Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength).toString("latin1");
 
-/**
- * A TrueType font as a Type0 / CIDFontType2 with Identity-H (two-byte glyph
- * ids in the text), the glyph subset as FontFile2 (deflated), widths of the
- * glyphs used and a ToUnicode map so text can be copied and searched.
- */
-export function embedFont(add: (body: string) => number, f: TrueTypeFont, used: Map<number, number>) {
+function finishEmbedFont(
+  add: (body: string) => number,
+  f: TrueTypeFont,
+  used: Map<number, number>,
+  file: Uint8Array,
+): number {
   const scale = 1000 / f.unitsPerEm;
-  const file = deflateSync(f.subset(used.keys()));
   const fontFile = add(`<< /Length ${file.length} /Filter /FlateDecode >>\nstream\n${bytesToLatin1(file)}\nendstream`);
   const descriptor = add(
     `<< /Type /FontDescriptor /FontName /${f.name} /Flags 32 /FontBBox [${f.bbox.map((v) => Math.round(v * scale)).join(" ")}] /ItalicAngle 0 /Ascent ${Math.round(f.ascent * scale)} /Descent ${Math.round(f.descent * scale)} /CapHeight ${Math.round(f.capHeight * scale)} /StemV 80 /FontFile2 ${fontFile} 0 R >>`,
@@ -699,4 +779,22 @@ export function embedFont(add: (body: string) => number, f: TrueTypeFont, used: 
   return add(
     `<< /Type /Font /Subtype /Type0 /BaseFont /${f.name} /Encoding /Identity-H /DescendantFonts [${cid} 0 R] /ToUnicode ${toUnicode} 0 R >>`,
   );
+}
+
+/**
+ * A TrueType font as a Type0 / CIDFontType2 with Identity-H (two-byte glyph
+ * ids in the text), the glyph subset as FontFile2 (deflated), widths of the
+ * glyphs used and a ToUnicode map so text can be copied and searched.
+ */
+export function embedFont(add: (body: string) => number, f: TrueTypeFont, used: Map<number, number>) {
+  return finishEmbedFont(add, f, used, deflateSync(f.subset(used.keys())));
+}
+
+/** Async counterpart of `embedFont`: deflates the TrueType subset on the native thread pool. */
+export async function embedFontAsync(
+  add: (body: string) => number,
+  f: TrueTypeFont,
+  used: Map<number, number>,
+): Promise<number> {
+  return finishEmbedFont(add, f, used, await deflateAsync(f.subset(used.keys())));
 }

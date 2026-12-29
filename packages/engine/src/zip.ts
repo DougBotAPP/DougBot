@@ -1,5 +1,10 @@
-import { deflateRawSync, inflateRawSync } from "node:zlib";
+import { promisify } from "node:util";
+import { deflateRaw, deflateRawSync, inflateRaw, inflateRawSync } from "node:zlib";
 import { ValidationError } from "./errors";
+
+const inflateRawAsync = promisify(inflateRaw);
+const deflateRawAsync = promisify(deflateRaw);
+const textEncoder = new TextEncoder();
 
 export interface ZipEntry {
   path: string;
@@ -67,8 +72,7 @@ export function listZip(buffer: Uint8Array): ZipListing[] {
   return files;
 }
 
-/** One file's bytes, inflated to exactly its declared size (so a zip bomb can't grow past what was checked). */
-export function inflateZipEntry(buffer: Uint8Array, entry: ZipListing): Uint8Array {
+function prepareZipEntry(buffer: Uint8Array, entry: ZipListing): { raw: Uint8Array; method: number } {
   if (entry.flags & 0x1) throw new ValidationError("Encrypted zips are not supported", "skill.bad_zip");
   const view = new DataView(buffer.buffer, buffer.byteOffset, buffer.byteLength);
   if (entry.local + 30 > buffer.length || view.getUint32(entry.local, true) !== 0x04034b50) {
@@ -76,10 +80,30 @@ export function inflateZipEntry(buffer: Uint8Array, entry: ZipListing): Uint8Arr
   }
   const start = entry.local + 30 + view.getUint16(entry.local + 26, true) + view.getUint16(entry.local + 28, true);
   const raw = buffer.subarray(start, start + entry.compressed);
+  if (entry.method !== 0 && entry.method !== 8) {
+    throw new ValidationError(`Unsupported compression in ${entry.path}`, "skill.bad_zip");
+  }
+  return { raw, method: entry.method };
+}
+
+/** One file's bytes, inflated to exactly its declared size (so a zip bomb can't grow past what was checked). */
+export function inflateZipEntry(buffer: Uint8Array, entry: ZipListing): Uint8Array {
+  const { raw, method } = prepareZipEntry(buffer, entry);
+  const data = method === 0 ? raw : new Uint8Array(inflateRawSync(raw, { maxOutputLength: Math.max(1, entry.size) }));
+  if (data.byteLength !== entry.size) throw new ValidationError(`Corrupt zip entry ${entry.path}`, "skill.bad_zip");
+  return data;
+}
+
+/** Async counterpart of `inflateZipEntry`: inflates on the native thread pool with the same declared-size cap. */
+export async function inflateZipEntryAsync(buffer: Uint8Array, entry: ZipListing): Promise<Uint8Array> {
+  const { raw, method } = prepareZipEntry(buffer, entry);
   let data: Uint8Array;
-  if (entry.method === 0) data = raw;
-  else if (entry.method === 8) data = new Uint8Array(inflateRawSync(raw, { maxOutputLength: Math.max(1, entry.size) }));
-  else throw new ValidationError(`Unsupported compression in ${entry.path}`, "skill.bad_zip");
+  if (method === 0) {
+    data = raw;
+  } else {
+    const inflated = await inflateRawAsync(raw, { maxOutputLength: Math.max(1, entry.size) });
+    data = new Uint8Array(inflated.buffer, inflated.byteOffset, inflated.byteLength);
+  }
   if (data.byteLength !== entry.size) throw new ValidationError(`Corrupt zip entry ${entry.path}`, "skill.bad_zip");
   return data;
 }
@@ -102,6 +126,24 @@ export function readZip(
   return files.map((f) => ({ path: f.path, data: skip(f.path) ? new Uint8Array() : inflateZipEntry(buffer, f) }));
 }
 
+/** Async counterpart of `readZip`: checks limits before inflating entries on the native thread pool. */
+export async function readZipAsync(
+  buffer: Uint8Array,
+  limits: { maxFiles: number; maxBytes: number },
+  skip: (path: string) => boolean = () => false,
+): Promise<ZipEntry[]> {
+  const files = listZip(buffer);
+  if (files.length > limits.maxFiles) throw new ValidationError(`Too many files (max ${limits.maxFiles})`);
+  if (files.reduce((n, f) => n + (skip(f.path) ? 0 : f.size), 0) > limits.maxBytes) {
+    throw new ValidationError(`The skill is too large (max ${limits.maxBytes} bytes)`);
+  }
+  const out: ZipEntry[] = [];
+  for (const f of files) {
+    out.push({ path: f.path, data: skip(f.path) ? new Uint8Array() : await inflateZipEntryAsync(buffer, f) });
+  }
+  return out;
+}
+
 // ── Writing ──────────────────────────────────────────────────────────────────
 
 const CRC_TABLE = (() => {
@@ -120,14 +162,15 @@ export function crc32(data: Uint8Array) {
   return (c ^ 0xffffffff) >>> 0;
 }
 
-/** One file of a zip: what goes before the directory, and its line in the directory. */
-function zipFile(path: string, content: string | Uint8Array, store: boolean, offset: number) {
-  const enc = new TextEncoder();
-  const name = enc.encode(path);
-  const raw = typeof content === "string" ? enc.encode(content) : content;
-  const data = store ? raw : new Uint8Array(deflateRawSync(raw));
-  const method = store ? 0 : 8;
-  const crc = crc32(raw);
+/** Builds the local header + payload and central directory entry for one already-compressed file. */
+function buildZipEntry(
+  name: Uint8Array,
+  rawLength: number,
+  data: Uint8Array,
+  method: number,
+  crc: number,
+  offset: number,
+) {
   const local = new Uint8Array(30 + name.length + data.length);
   const lv = new DataView(local.buffer);
   lv.setUint32(0, 0x04034b50, true);
@@ -136,7 +179,7 @@ function zipFile(path: string, content: string | Uint8Array, store: boolean, off
   lv.setUint16(8, method, true);
   lv.setUint32(14, crc, true);
   lv.setUint32(18, data.length, true);
-  lv.setUint32(22, raw.length, true);
+  lv.setUint32(22, rawLength, true);
   lv.setUint16(26, name.length, true);
   local.set(name, 30);
   local.set(data, 30 + name.length);
@@ -149,11 +192,33 @@ function zipFile(path: string, content: string | Uint8Array, store: boolean, off
   cv.setUint16(10, method, true);
   cv.setUint32(16, crc, true);
   cv.setUint32(20, data.length, true);
-  cv.setUint32(24, raw.length, true);
+  cv.setUint32(24, rawLength, true);
   cv.setUint16(28, name.length, true);
   cv.setUint32(42, offset, true);
   central.set(name, 46);
   return { local, central };
+}
+
+/** One file of a zip: what goes before the directory, and its line in the directory. */
+function zipFile(path: string, content: string | Uint8Array, store: boolean, offset: number) {
+  const name = textEncoder.encode(path);
+  const raw = typeof content === "string" ? textEncoder.encode(content) : content;
+  const data = store ? raw : new Uint8Array(deflateRawSync(raw));
+  return buildZipEntry(name, raw.length, data, store ? 0 : 8, crc32(raw), offset);
+}
+
+/** Async counterpart of `zipFile`: deflates on the native thread pool with byte-identical output. */
+async function zipFileAsync(path: string, content: string | Uint8Array, store: boolean, offset: number) {
+  const name = textEncoder.encode(path);
+  const raw = typeof content === "string" ? textEncoder.encode(content) : content;
+  let data: Uint8Array;
+  if (store) {
+    data = raw;
+  } else {
+    const deflated = await deflateRawAsync(raw);
+    data = new Uint8Array(deflated.buffer, deflated.byteOffset, deflated.byteLength);
+  }
+  return buildZipEntry(name, raw.length, data, store ? 0 : 8, crc32(raw), offset);
 }
 
 /** The directory that closes a zip whose files take the first `offset` bytes. */
@@ -185,6 +250,30 @@ export function zip(files: [string, string | Uint8Array][], options: { store?: (
   let offset = 0;
   for (const [path, content] of files) {
     const { local, central } = zipFile(path, content, options.store?.(path) === true, offset);
+    parts.push(local);
+    centrals.push(central);
+    offset += local.length;
+  }
+  parts.push(zipDirectory(centrals, offset));
+  const out = new Uint8Array(parts.reduce((n, p) => n + p.length, 0));
+  let at = 0;
+  for (const part of parts) {
+    out.set(part, at);
+    at += part.length;
+  }
+  return out;
+}
+
+/** Async counterpart of `zip`: deflates entries on the native thread pool with byte-identical output. */
+export async function zipAsync(
+  files: [string, string | Uint8Array][],
+  options: { store?: (path: string) => boolean } = {},
+): Promise<Uint8Array> {
+  const parts: Uint8Array[] = [];
+  const centrals: Uint8Array[] = [];
+  let offset = 0;
+  for (const [path, content] of files) {
+    const { local, central } = await zipFileAsync(path, content, options.store?.(path) === true, offset);
     parts.push(local);
     centrals.push(central);
     offset += local.length;

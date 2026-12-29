@@ -949,3 +949,28 @@ function readOdsBook(bytes: Uint8Array): WorkbookData {
   if (sheets.length === 0) throw officeUnreadable("it has no sheet to show");
   return { sheets };
 }
+
+/** Async counterpart of `readOds`: inflates OpenDocument parts on the native thread pool. */
+export async function readOdsAsync(bytes: Uint8Array): Promise<WorkbookData> {
+  try {
+    return await readOdsBookAsync(bytes);
+  } catch (error) {
+    if (isOfficeError(error)) throw error;
+    throw officeUnreadable("it is damaged");
+  }
+}
+
+async function readOdsBookAsync(bytes: Uint8Array): Promise<WorkbookData> {
+  const pkg = OfficePackage.open(bytes);
+  const manifest = await pkg.textAsync("META-INF/manifest.xml");
+  if (manifest && /encryption-data/.test(manifest)) throw officeEncrypted();
+  const content = await pkg.textAsync("content.xml");
+  if (!content) throw officeUnreadable("it has no content");
+  const styles = new Styles();
+  const common = await pkg.textAsync("styles.xml");
+  if (common) styles.read(common, "styles.xml");
+  styles.read(beforeBody(content), "content.xml");
+  const sheets = readSheets(content, styles, readSettings(await pkg.textAsync("settings.xml")));
+  if (sheets.length === 0) throw officeUnreadable("it has no sheet to show");
+  return { sheets };
+}

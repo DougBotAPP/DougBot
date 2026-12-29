@@ -226,8 +226,7 @@ class Styles {
 }
 
 /** A workbook's shared strings: rich runs joined, phonetic hints left out. */
-function sharedStrings(pkg: OfficePackage, part: string | null): string[] {
-  const text = part ? pkg.text(part) : null;
+function parseSharedStrings(text: string | null, part: string | null): string[] {
   if (!text) return [];
   const out: string[] = [];
   let current: string | null = null;
@@ -256,6 +255,10 @@ function sharedStrings(pkg: OfficePackage, part: string | null): string[] {
     part ?? "sharedStrings",
   );
   return out;
+}
+
+function sharedStrings(pkg: OfficePackage, part: string | null): string[] {
+  return parseSharedStrings(part ? pkg.text(part) : null, part);
 }
 
 /** "B3" → 0-based row and column; null when it isn't a cell's address. */
@@ -572,6 +575,39 @@ export function readXlsx(bytes: Uint8Array): WorkbookData {
     if (!part) continue;
     const text = pkg.text(part);
     // A chart sheet or a dialog sheet has no cells: nothing to show.
+    if (text === null || !/<(?:\w+:)?worksheet[\s>]/.test(text.slice(0, 2048))) continue;
+    sheets.push(readWorksheet(text, part, attr(entry, "name") ?? `Sheet ${sheets.length + 1}`, ctx));
+  }
+  if (sheets.length === 0) throw officeUnreadable("it has no sheet to show");
+  return { sheets };
+}
+
+/** Async counterpart of `readXlsx`: inflates workbook and worksheet parts on the native thread pool. */
+export async function readXlsxAsync(bytes: Uint8Array): Promise<WorkbookData> {
+  const pkg = OfficePackage.open(bytes);
+  const workbookPart = await pkg.mainPartAsync("xl/workbook.xml");
+  const workbook = await pkg.xmlAsync(workbookPart);
+  if (!workbook) throw officeUnreadable("it has no workbook");
+  const partOf = async (type: string, usual: string) => {
+    const rel = await pkg.relOfTypeAsync(workbookPart, type);
+    if (rel) return rel.external ? null : rel.target;
+    return pkg.has(usual) ? usual : null;
+  };
+  const themePart = await partOf(REL.theme, "xl/theme/theme1.xml");
+  const theme = themeColors(themePart ? await pkg.xmlAsync(themePart) : null);
+  const stylesPart = await partOf(REL.styles, "xl/styles.xml");
+  const styles = new Styles(stylesPart ? await pkg.xmlAsync(stylesPart) : null, theme);
+  const stringsPart = await partOf(REL.sharedStrings, "xl/sharedStrings.xml");
+  const strings = parseSharedStrings(stringsPart ? await pkg.textAsync(stringsPart) : null, stringsPart);
+  const date1904 = boolAttr(kid(workbook, "workbookPr"), "date1904");
+  const ctx: SheetContext = { strings, styles, theme, date1904, budget: new CellBudget() };
+  const sheets: SheetData[] = [];
+  for (const entry of kids(kid(workbook, "sheets"), "sheet")) {
+    const state = attr(entry, "state");
+    if (state === "hidden" || state === "veryHidden") continue;
+    const part = await pkg.targetAsync(workbookPart, relAttr(entry));
+    if (!part) continue;
+    const text = await pkg.textAsync(part);
     if (text === null || !/<(?:\w+:)?worksheet[\s>]/.test(text.slice(0, 2048))) continue;
     sheets.push(readWorksheet(text, part, attr(entry, "name") ?? `Sheet ${sheets.length + 1}`, ctx));
   }

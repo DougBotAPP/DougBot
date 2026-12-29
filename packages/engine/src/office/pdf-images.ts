@@ -1,5 +1,11 @@
-import { deflateSync, inflateSync } from "node:zlib";
+import { promisify } from "node:util";
+import { deflate, deflateSync, inflate, inflateSync } from "node:zlib";
 import { jpegFrame } from "@dougbot/tokens/images";
+
+const inflateAsync = promisify(inflate);
+const deflateAsync = promisify(deflate);
+
+const toUint8 = (b: Buffer) => new Uint8Array(b.buffer, b.byteOffset, b.byteLength);
 
 /**
  * Pictures as PDF image objects (ADR 0198), in pure TypeScript: a JPEG goes in as it is (DCT, the reader decodes it),
@@ -127,7 +133,22 @@ function unfilter(data: Uint8Array, offset: number, rows: number, rowBytes: numb
   return out;
 }
 
-export function pngImage(b: Uint8Array): PdfImage | null {
+interface ParsedPng {
+  width: number;
+  height: number;
+  depth: number;
+  type: number;
+  bpp: number;
+  channels: number;
+  palette: Uint8Array | null;
+  trns: Uint8Array | null;
+  passes: readonly (readonly [number, number, number, number])[];
+  sizes: { w: number; h: number; rowBytes: number; bytes: number }[];
+  expected: number;
+  joined: Uint8Array;
+}
+
+function parsePngHeader(b: Uint8Array): ParsedPng | null {
   if (b.length < 33 || b[0] !== 0x89 || b[1] !== 0x50 || b[2] !== 0x4e || b[3] !== 0x47) return null;
   const view = new DataView(b.buffer, b.byteOffset, b.byteLength);
   let width = 0;
@@ -170,18 +191,17 @@ export function pngImage(b: Uint8Array): PdfImage | null {
     expected += bytes;
     return { w, h, rowBytes, bytes };
   });
-  let raw: Uint8Array;
-  try {
-    const joined = new Uint8Array(idat.reduce((n, c) => n + c.length, 0));
-    let o = 0;
-    for (const c of idat) {
-      joined.set(c, o);
-      o += c.length;
-    }
-    raw = new Uint8Array(inflateSync(joined, { maxOutputLength: expected + 1024 }));
-  } catch {
-    return null;
+  const joined = new Uint8Array(idat.reduce((n, c) => n + c.length, 0));
+  let o = 0;
+  for (const c of idat) {
+    joined.set(c, o);
+    o += c.length;
   }
+  return { width, height, depth, type, bpp, channels, palette, trns, passes, sizes, expected, joined };
+}
+
+function decodePngPixels(meta: ParsedPng, raw: Uint8Array) {
+  const { width, height, depth, type, bpp, channels, palette, trns, passes, sizes } = meta;
   const rgb = new Uint8Array(width * height * 3);
   const alpha = new Uint8Array(width * height).fill(255);
   let transparent = false;
@@ -250,14 +270,53 @@ export function pngImage(b: Uint8Array): PdfImage | null {
       }
     }
   });
+  return { rgb, alpha, transparent };
+}
+
+export function pngImage(b: Uint8Array): PdfImage | null {
+  const meta = parsePngHeader(b);
+  if (!meta) return null;
+  let raw: Uint8Array;
+  try {
+    raw = toUint8(inflateSync(meta.joined, { maxOutputLength: meta.expected + 1024 }));
+  } catch {
+    return null;
+  }
+  const { rgb, alpha, transparent } = decodePngPixels(meta, raw);
   const image: PdfImage = {
-    width,
-    height,
+    width: meta.width,
+    height: meta.height,
     dict: "/ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /FlateDecode",
-    data: new Uint8Array(deflateSync(rgb)),
+    data: toUint8(deflateSync(rgb)),
     turn: 0,
   };
-  if (transparent) image.mask = new Uint8Array(deflateSync(alpha));
+  if (transparent) image.mask = toUint8(deflateSync(alpha));
+  return image;
+}
+
+/** Async counterpart of `pngImage`: runs inflate and deflate on the native thread pool. */
+export async function pngImageAsync(b: Uint8Array): Promise<PdfImage | null> {
+  const meta = parsePngHeader(b);
+  if (!meta) return null;
+  let raw: Uint8Array;
+  try {
+    raw = toUint8(await inflateAsync(meta.joined, { maxOutputLength: meta.expected + 1024 }));
+  } catch {
+    return null;
+  }
+  const { rgb, alpha, transparent } = decodePngPixels(meta, raw);
+  const [dataBuf, maskBuf] = await Promise.all([
+    deflateAsync(rgb),
+    transparent ? deflateAsync(alpha) : Promise.resolve(null),
+  ]);
+  const image: PdfImage = {
+    width: meta.width,
+    height: meta.height,
+    dict: "/ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /FlateDecode",
+    data: toUint8(dataBuf),
+    turn: 0,
+  };
+  if (maskBuf) image.mask = toUint8(maskBuf);
   return image;
 }
 
@@ -351,8 +410,7 @@ function interlacedRows(height: number): number[] {
   return rows;
 }
 
-/** A GIF's first frame on its screen (what the frame doesn't cover, and its transparent color, see-through). */
-export function gifImage(b: Uint8Array): PdfImage | null {
+function decodeGifPixels(b: Uint8Array) {
   if (b.length < 13 || !/^GIF8[79]a$/.test(String.fromCharCode(...b.subarray(0, 6)))) return null;
   const u16 = (i: number) => (b[i] ?? 0) | ((b[i + 1] ?? 0) << 8);
   const width = u16(6);
@@ -436,23 +494,58 @@ export function gifImage(b: Uint8Array): PdfImage | null {
         alpha[p] = 255;
       }
     }
-    const image: PdfImage = {
-      width,
-      height,
-      dict: "/ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /FlateDecode",
-      data: new Uint8Array(deflateSync(rgb)),
-      turn: 0,
-    };
-    if (transparent) image.mask = new Uint8Array(deflateSync(alpha));
-    return image;
+    return { width, height, rgb, alpha, transparent };
   }
   return null;
+}
+
+/** A GIF's first frame on its screen (what the frame doesn't cover, and its transparent color, see-through). */
+export function gifImage(b: Uint8Array): PdfImage | null {
+  const frame = decodeGifPixels(b);
+  if (!frame) return null;
+  const image: PdfImage = {
+    width: frame.width,
+    height: frame.height,
+    dict: "/ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /FlateDecode",
+    data: toUint8(deflateSync(frame.rgb)),
+    turn: 0,
+  };
+  if (frame.transparent) image.mask = toUint8(deflateSync(frame.alpha));
+  return image;
+}
+
+/** Async counterpart of `gifImage`: runs deflate on the native thread pool. */
+export async function gifImageAsync(b: Uint8Array): Promise<PdfImage | null> {
+  const frame = decodeGifPixels(b);
+  if (!frame) return null;
+  const [dataBuf, maskBuf] = await Promise.all([
+    deflateAsync(frame.rgb),
+    frame.transparent ? deflateAsync(frame.alpha) : Promise.resolve(null),
+  ]);
+  const image: PdfImage = {
+    width: frame.width,
+    height: frame.height,
+    dict: "/ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /FlateDecode",
+    data: toUint8(dataBuf),
+    turn: 0,
+  };
+  if (maskBuf) image.mask = toUint8(maskBuf);
+  return image;
 }
 
 /** A picture as a PDF image, or null when it is of a kind (or a size) not drawn. */
 export function pdfImage(bytes: Uint8Array): PdfImage | null {
   try {
     return jpegImage(bytes) ?? pngImage(bytes) ?? gifImage(bytes);
+  } catch {
+    return null;
+  }
+}
+
+/** Async counterpart of `pdfImage`: decodes PNG/GIF via native thread-pool zlib. */
+export async function pdfImageAsync(bytes: Uint8Array): Promise<PdfImage | null> {
+  try {
+    return jpegImage(bytes) ?? (await pngImageAsync(bytes)) ?? (await gifImageAsync(bytes));
   } catch {
     return null;
   }

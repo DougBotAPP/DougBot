@@ -1,4 +1,5 @@
-import { deflateSync } from "node:zlib";
+import { promisify } from "node:util";
+import { deflate } from "node:zlib";
 import {
   type DeckView,
   type ElementView,
@@ -10,11 +11,13 @@ import {
   textLook,
   themeOf,
 } from "@dougbot/live";
-import { brandFonts, embedFont, escapePdfString, HELVETICA, HELVETICA_BOLD } from "../pdf";
+import { brandFonts, embedFontAsync, escapePdfString, HELVETICA, HELVETICA_BOLD } from "../pdf";
 import type { TrueTypeFont } from "../ttf";
 import { type ChartMark, chartMarks } from "./chart-draw";
-import { type PdfImage, pdfImage } from "./pdf-images";
+import { type PdfImage, pdfImageAsync } from "./pdf-images";
 import type { DeckMediaReader } from "./pptx-write";
+
+const deflateAsync = promisify(deflate);
 
 /**
  * A presentation as a PDF, one page per slide (hidden ones left out), in pure TypeScript (ADR 0198): backgrounds,
@@ -196,7 +199,7 @@ class PdfDoc {
   async picture(asset: string, read: DeckMediaReader): Promise<{ ref: string; image: PdfImage } | null> {
     if (this.images.has(asset)) return this.images.get(asset) ?? null;
     const got = await read(asset).catch(() => null);
-    const image = got ? pdfImage(got.bytes) : null;
+    const image = got ? await pdfImageAsync(got.bytes) : null;
     let out: { ref: string; image: PdfImage } | null = null;
     if (image) {
       const mask = image.mask
@@ -218,29 +221,32 @@ class PdfDoc {
   }
 
   /** The finished file: fonts embedded with the glyphs the pages used, one shared resources dictionary. */
-  bytes(pages: string[][], title: string): Uint8Array {
+  async bytes(pages: string[][], title: string): Promise<Uint8Array> {
     const catalog = this.add("");
     const pagesId = this.add("");
     const resources = this.add("");
-    const pageIds = pages.map((ops) => {
+    const deflatedPages = await Promise.all(pages.map((ops) => deflateAsync(Buffer.from(ops.join("\n"), "latin1"))));
+    const pageIds = deflatedPages.map((deflated) => {
       const content = this.stream(
         "/Filter /FlateDecode",
-        new Uint8Array(deflateSync(Buffer.from(ops.join("\n"), "latin1"))),
+        new Uint8Array(deflated.buffer, deflated.byteOffset, deflated.byteLength),
       );
       return this.add(
         `<< /Type /Page /Parent ${pagesId} 0 R /MediaBox [0 0 ${n(1920 * PT_PER_UNIT)} ${n(1080 * PT_PER_UNIT)}] /Resources ${resources} 0 R /Contents ${content} 0 R >>`,
       );
     });
     const add = (body: string) => this.add(body);
-    const fonts = this.fonts.brand
-      ? {
-          F1: embedFont(add, this.fonts.brand.F1, this.fonts.used.F1),
-          F2: embedFont(add, this.fonts.brand.F2, this.fonts.used.F2),
-        }
-      : {
-          F1: this.add("<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>"),
-          F2: this.add("<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>"),
-        };
+    let fonts: { F1: number; F2: number };
+    if (this.fonts.brand) {
+      const f1 = await embedFontAsync(add, this.fonts.brand.F1, this.fonts.used.F1);
+      const f2 = await embedFontAsync(add, this.fonts.brand.F2, this.fonts.used.F2);
+      fonts = { F1: f1, F2: f2 };
+    } else {
+      fonts = {
+        F1: this.add("<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>"),
+        F2: this.add("<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>"),
+      };
+    }
     const states = [...this.states].map(([key, id]) => {
       const [ca, CA] = key.split("/");
       return `/GS${id} << /Type /ExtGState /ca ${ca} /CA ${CA} >>`;

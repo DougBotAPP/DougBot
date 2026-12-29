@@ -1,6 +1,9 @@
-import { inflateSync } from "node:zlib";
+import { promisify } from "node:util";
+import { inflate, inflateSync } from "node:zlib";
 import type { PdfImage } from "../office/pdf-images";
 import { escapePdfString, textWidth } from "../pdf";
+
+const inflateAsync = promisify(inflate);
 
 /**
  * A drawn signature put on a page of a PDF someone sent (docs/adr/doug-0171-draw-to-sign.md), in pure TypeScript, as
@@ -176,9 +179,9 @@ class Lexer {
 }
 
 function latin1(b: Uint8Array, start: number, end: number): string {
-  let out = "";
-  for (let i = start; i < end; i += 8192) out += String.fromCharCode(...b.subarray(i, Math.min(end, i + 8192)));
-  return out;
+  const from = Math.max(0, Math.min(start, b.byteLength));
+  const to = Math.max(from, Math.min(end, b.byteLength));
+  return Buffer.from(b.buffer, b.byteOffset + from, to - from).toString("latin1");
 }
 
 const dictOf = (v: PdfValue | undefined): Dict | null => (v?.k === "dict" ? v.v : null);
@@ -231,11 +234,31 @@ function decodeStream(dict: Dict, data: Uint8Array): Uint8Array {
   let out = data;
   filters.forEach((f, k) => {
     if (f !== "FlateDecode" && f !== "Fl") throw new SignPdfError("unreadable", `stream filter ${f} isn't read here`);
-    out = new Uint8Array(inflateSync(out, { maxOutputLength: STREAM_BYTES }));
+    const inflated = inflateSync(out, { maxOutputLength: STREAM_BYTES });
+    out = new Uint8Array(inflated.buffer, inflated.byteOffset, inflated.byteLength);
     const p = parms[k] ?? null;
     const predictor = numOf(p?.get("Predictor")) ?? 1;
     if (predictor >= 10) out = unpredict(out, p as Dict);
   });
+  return out;
+}
+
+/** Async counterpart of `decodeStream`: inflates FlateDecode streams on the native thread pool. */
+async function decodeStreamAsync(dict: Dict, data: Uint8Array): Promise<Uint8Array> {
+  const filter = dict.get("Filter");
+  const filters = filter?.k === "arr" ? filter.v.map(nameOf) : filter ? [nameOf(filter)] : [];
+  const parmsRaw = dict.get("DecodeParms");
+  const parms = parmsRaw?.k === "arr" ? parmsRaw.v.map(dictOf) : [dictOf(parmsRaw)];
+  let out = data;
+  for (let k = 0; k < filters.length; k++) {
+    const f = filters[k];
+    if (f !== "FlateDecode" && f !== "Fl") throw new SignPdfError("unreadable", `stream filter ${f} isn't read here`);
+    const inflated = await inflateAsync(out, { maxOutputLength: STREAM_BYTES });
+    out = new Uint8Array(inflated.buffer, inflated.byteOffset, inflated.byteLength);
+    const p = parms[k] ?? null;
+    const predictor = numOf(p?.get("Predictor")) ?? 1;
+    if (predictor >= 10) out = unpredict(out, p as Dict);
+  }
   return out;
 }
 
@@ -288,10 +311,14 @@ class PdfFile {
   private readonly cache = new Map<number, PdfValue>();
   private readonly objectStreams = new Map<number, { data: Uint8Array; offsets: Map<number, number> }>();
 
-  constructor(readonly b: Uint8Array) {
+  constructor(
+    readonly b: Uint8Array,
+    skipInit = false,
+  ) {
     if (latin1(b, 0, Math.min(b.length, 1024)).indexOf("%PDF-") < 0) {
       throw new SignPdfError("not_pdf", "not a PDF");
     }
+    if (skipInit) return;
     try {
       this.readXrefChain();
       this.catalog();
@@ -302,13 +329,31 @@ class PdfFile {
     if (this.trailer.get("Encrypt")) throw new SignPdfError("encrypted", "the PDF is encrypted");
   }
 
-  private readXrefChain() {
+  static async openAsync(b: Uint8Array): Promise<PdfFile> {
+    const file = new PdfFile(b, true);
+    try {
+      await file.readXrefChainAsync();
+      await file.catalogAsync();
+    } catch (e) {
+      if (e instanceof SignPdfError && e.code === "encrypted") throw e;
+      await file.rebuildAsync();
+    }
+    if (file.trailer.get("Encrypt")) throw new SignPdfError("encrypted", "the PDF is encrypted");
+    return file;
+  }
+
+  private findStartXref(): number {
     const tail = latin1(this.b, Math.max(0, this.b.length - 2048), this.b.length);
     const at = tail.lastIndexOf("startxref");
     if (at < 0) throw new SignPdfError("unreadable", "no startxref");
     const offset = Number(/startxref\s+(\d+)/.exec(tail.slice(at))?.[1] ?? Number.NaN);
     if (!Number.isFinite(offset)) throw new SignPdfError("unreadable", "bad startxref");
     this.startxref = offset;
+    return offset;
+  }
+
+  private readXrefChain() {
+    const offset = this.findStartXref();
     const seen = new Set<number>();
     let next: number | null = offset;
     let first = true;
@@ -330,41 +375,55 @@ class PdfFile {
     }
   }
 
-  private readXrefAt(offset: number): { trailer: Dict; stream: boolean } {
-    const lx = new Lexer(this.b, offset);
-    lx.skip();
-    if (latin1(this.b, lx.i, lx.i + 4) === "xref") {
-      lx.i += 4;
-      for (;;) {
-        const word = lx.word();
-        if (word === "trailer") break;
-        if (!INT.test(word)) throw new SignPdfError("unreadable", "bad xref table");
-        const start = Number(word);
-        const count = Number(lx.word());
-        // Each entry takes at least six bytes: a count past what the file holds is a broken table.
-        if (!Number.isFinite(count) || count * 6 > this.b.length - lx.i) {
-          throw new SignPdfError("unreadable", "bad xref table");
-        }
-        for (let k = 0; k < count; k++) {
-          const off = Number(lx.word());
-          const gen = Number(lx.word());
-          const kind = lx.word();
-          const n = start + k;
-          if (this.entries.has(n)) continue;
-          this.entries.set(n, kind === "n" && off > 0 ? { type: "at", offset: off, gen } : null);
-        }
+  private async readXrefChainAsync() {
+    const offset = this.findStartXref();
+    const seen = new Set<number>();
+    let next: number | null = offset;
+    let first = true;
+    while (next !== null && !seen.has(next) && seen.size < 1000) {
+      seen.add(next);
+      const section = await this.readXrefAtAsync(next);
+      if (first) {
+        this.trailer = section.trailer;
+        this.xrefStream = section.stream;
+        first = false;
       }
-      const trailer = dictOf(lx.value());
-      if (!trailer) throw new SignPdfError("unreadable", "bad trailer");
-      return { trailer, stream: false };
+      const hybrid = numOf(section.trailer.get("XRefStm"));
+      if (hybrid !== null && !seen.has(hybrid)) {
+        seen.add(hybrid);
+        await this.readXrefAtAsync(hybrid);
+      }
+      next = numOf(section.trailer.get("Prev"));
     }
-    const obj = this.objectAt(offset);
-    const dict = dictOf(obj.value);
-    if (!dict || nameOf(dict.get("Type")) !== "XRef" || obj.value.k !== "dict" || !obj.value.stream) {
-      throw new SignPdfError("unreadable", "startxref points at nothing");
+  }
+
+  private parseXrefTable(lx: Lexer): { trailer: Dict; stream: boolean } {
+    lx.i += 4;
+    for (;;) {
+      const word = lx.word();
+      if (word === "trailer") break;
+      if (!INT.test(word)) throw new SignPdfError("unreadable", "bad xref table");
+      const start = Number(word);
+      const count = Number(lx.word());
+      // Each entry takes at least six bytes: a count past what the file holds is a broken table.
+      if (!Number.isFinite(count) || count * 6 > this.b.length - lx.i) {
+        throw new SignPdfError("unreadable", "bad xref table");
+      }
+      for (let k = 0; k < count; k++) {
+        const off = Number(lx.word());
+        const gen = Number(lx.word());
+        const kind = lx.word();
+        const n = start + k;
+        if (this.entries.has(n)) continue;
+        this.entries.set(n, kind === "n" && off > 0 ? { type: "at", offset: off, gen } : null);
+      }
     }
-    if (dict.get("Encrypt")) throw new SignPdfError("encrypted", "the PDF is encrypted");
-    const data = decodeStream(dict, obj.value.stream);
+    const trailer = dictOf(lx.value());
+    if (!trailer) throw new SignPdfError("unreadable", "bad trailer");
+    return { trailer, stream: false };
+  }
+
+  private parseXrefStreamEntries(dict: Dict, data: Uint8Array): { trailer: Dict; stream: boolean } {
     const w = dict.get("W");
     const widths = w?.k === "arr" ? w.v.map((x) => numOf(x) ?? 0) : [];
     if (widths.length !== 3) throw new SignPdfError("unreadable", "bad xref stream");
@@ -394,6 +453,32 @@ class PdfFile {
       }
     }
     return { trailer: dict, stream: true };
+  }
+
+  private readXrefAt(offset: number): { trailer: Dict; stream: boolean } {
+    const lx = new Lexer(this.b, offset);
+    lx.skip();
+    if (latin1(this.b, lx.i, lx.i + 4) === "xref") return this.parseXrefTable(lx);
+    const obj = this.objectAt(offset);
+    const dict = dictOf(obj.value);
+    if (!dict || nameOf(dict.get("Type")) !== "XRef" || obj.value.k !== "dict" || !obj.value.stream) {
+      throw new SignPdfError("unreadable", "startxref points at nothing");
+    }
+    if (dict.get("Encrypt")) throw new SignPdfError("encrypted", "the PDF is encrypted");
+    return this.parseXrefStreamEntries(dict, decodeStream(dict, obj.value.stream));
+  }
+
+  private async readXrefAtAsync(offset: number): Promise<{ trailer: Dict; stream: boolean }> {
+    const lx = new Lexer(this.b, offset);
+    lx.skip();
+    if (latin1(this.b, lx.i, lx.i + 4) === "xref") return this.parseXrefTable(lx);
+    const obj = this.objectAt(offset);
+    const dict = dictOf(obj.value);
+    if (!dict || nameOf(dict.get("Type")) !== "XRef" || obj.value.k !== "dict" || !obj.value.stream) {
+      throw new SignPdfError("unreadable", "startxref points at nothing");
+    }
+    if (dict.get("Encrypt")) throw new SignPdfError("encrypted", "the PDF is encrypted");
+    return this.parseXrefStreamEntries(dict, await decodeStreamAsync(dict, obj.value.stream));
   }
 
   /** The indirect object at `offset`: its number, generation and value (a stream's raw data on the dictionary). */
@@ -452,14 +537,44 @@ class PdfFile {
     return value;
   }
 
+  async getAsync(n: number): Promise<PdfValue> {
+    const hit = this.cache.get(n);
+    if (hit) return hit;
+    const e = this.entries.get(n);
+    let value: PdfValue = { k: "null" };
+    if (e?.type === "at") value = this.objectAt(e.offset).value;
+    else if (e?.type === "in") value = await this.fromObjectStreamAsync(e.stream, n);
+    this.cache.set(n, value);
+    return value;
+  }
+
   resolve(v: PdfValue | undefined, depth = 0): PdfValue | undefined {
     if (v?.k !== "ref" || depth > 32) return v;
     return this.resolve(this.get(v.n), depth + 1);
   }
 
+  async resolveAsync(v: PdfValue | undefined, depth = 0): Promise<PdfValue | undefined> {
+    if (v?.k !== "ref" || depth > 32) return v;
+    return this.resolveAsync(await this.getAsync(v.n), depth + 1);
+  }
+
   genOf(n: number): number {
     const e = this.entries.get(n);
     return e?.type === "at" ? e.gen : 0;
+  }
+
+  private parseObjectStream(objDict: Dict, data: Uint8Array) {
+    const count = numOf(objDict.get("N")) ?? 0;
+    const first = numOf(objDict.get("First")) ?? 0;
+    const lx = new Lexer(data, 0);
+    const offsets = new Map<number, number>();
+    for (let k = 0; k < count; k++) {
+      const on = Number(lx.word());
+      const off = Number(lx.word());
+      if (!Number.isFinite(on) || !Number.isFinite(off)) break;
+      offsets.set(on, first + off);
+    }
+    return { data, offsets };
   }
 
   private fromObjectStream(stream: number, n: number): PdfValue {
@@ -469,18 +584,21 @@ class PdfFile {
       if (e?.type !== "at") throw new SignPdfError("unreadable", "an object stream is missing");
       const obj = this.objectAt(e.offset).value;
       if (obj.k !== "dict" || !obj.stream) throw new SignPdfError("unreadable", "an object stream isn't a stream");
-      const data = decodeStream(obj.v, obj.stream);
-      const count = numOf(obj.v.get("N")) ?? 0;
-      const first = numOf(obj.v.get("First")) ?? 0;
-      const lx = new Lexer(data, 0);
-      const offsets = new Map<number, number>();
-      for (let k = 0; k < count; k++) {
-        const on = Number(lx.word());
-        const off = Number(lx.word());
-        if (!Number.isFinite(on) || !Number.isFinite(off)) break;
-        offsets.set(on, first + off);
-      }
-      os = { data, offsets };
+      os = this.parseObjectStream(obj.v, decodeStream(obj.v, obj.stream));
+      this.objectStreams.set(stream, os);
+    }
+    const at = os.offsets.get(n);
+    return at === undefined ? { k: "null" } : new Lexer(os.data, at).value();
+  }
+
+  private async fromObjectStreamAsync(stream: number, n: number): Promise<PdfValue> {
+    let os = this.objectStreams.get(stream);
+    if (!os) {
+      const e = this.entries.get(stream);
+      if (e?.type !== "at") throw new SignPdfError("unreadable", "an object stream is missing");
+      const obj = this.objectAt(e.offset).value;
+      if (obj.k !== "dict" || !obj.stream) throw new SignPdfError("unreadable", "an object stream isn't a stream");
+      os = this.parseObjectStream(obj.v, await decodeStreamAsync(obj.v, obj.stream));
       this.objectStreams.set(stream, os);
     }
     const at = os.offsets.get(n);
@@ -493,8 +611,13 @@ class PdfFile {
     return root;
   }
 
-  /** Cross-references read again from the objects themselves, for a file whose own are broken. */
-  private rebuild() {
+  async catalogAsync(): Promise<Dict> {
+    const root = dictOf(await this.resolveAsync(this.trailer.get("Root")));
+    if (!root) throw new SignPdfError("unreadable", "no catalog");
+    return root;
+  }
+
+  private scanDirectObjects(): string {
     this.entries.clear();
     this.cache.clear();
     this.objectStreams.clear();
@@ -505,26 +628,20 @@ class PdfFile {
       const offset = m.index + (m[0].length - m[0].trimStart().length);
       this.entries.set(Number(m[1]), { type: "at", offset, gen: Number(m[2]) });
     }
-    // Objects inside object streams, unless a direct one says otherwise.
-    for (const [n, e] of [...this.entries]) {
-      if (e?.type !== "at") continue;
-      try {
-        const v = this.objectAt(e.offset).value;
-        if (v.k === "dict" && nameOf(v.v.get("Type")) === "ObjStm" && v.stream) {
-          const data = decodeStream(v.v, v.stream);
-          const lx = new Lexer(data, 0);
-          const count = numOf(v.v.get("N")) ?? 0;
-          for (let k = 0; k < count; k++) {
-            const on = Number(lx.word());
-            lx.word();
-            if (Number.isFinite(on) && !this.entries.has(on)) this.entries.set(on, { type: "in", stream: n });
-          }
-        }
-        if (v.k === "dict" && nameOf(v.v.get("Type")) === "XRef" && v.v.get("Root")) this.trailer = v.v;
-      } catch {
-        // An object that doesn't read stays out.
-      }
+    return text;
+  }
+
+  private indexObjectStreamEntries(streamNumber: number, dict: Dict, data: Uint8Array) {
+    const lx = new Lexer(data, 0);
+    const count = numOf(dict.get("N")) ?? 0;
+    for (let k = 0; k < count; k++) {
+      const on = Number(lx.word());
+      lx.word();
+      if (Number.isFinite(on) && !this.entries.has(on)) this.entries.set(on, { type: "in", stream: streamNumber });
     }
+  }
+
+  private applyRebuiltTrailer(text: string) {
     const trailers = [...text.matchAll(/trailer\s*<</g)];
     const last = trailers[trailers.length - 1];
     if (last) {
@@ -535,6 +652,33 @@ class PdfFile {
         // Keep the stream's.
       }
     }
+  }
+
+  private finishRebuild() {
+    if (!this.trailer.get("Root")) throw new SignPdfError("unreadable", "no catalog");
+    const size = Math.max(0, ...this.entries.keys()) + 1;
+    this.trailer.set("Size", num(Math.max(size, numOf(this.trailer.get("Size")) ?? 0)));
+    // With no cross-references of its own to follow, the update points at none (a full table comes with it).
+    this.startxref = -1;
+  }
+
+  /** Cross-references read again from the objects themselves, for a file whose own are broken. */
+  private rebuild() {
+    const text = this.scanDirectObjects();
+    // Objects inside object streams, unless a direct one says otherwise.
+    for (const [n, e] of [...this.entries]) {
+      if (e?.type !== "at") continue;
+      try {
+        const v = this.objectAt(e.offset).value;
+        if (v.k === "dict" && nameOf(v.v.get("Type")) === "ObjStm" && v.stream) {
+          this.indexObjectStreamEntries(n, v.v, decodeStream(v.v, v.stream));
+        }
+        if (v.k === "dict" && nameOf(v.v.get("Type")) === "XRef" && v.v.get("Root")) this.trailer = v.v;
+      } catch {
+        // An object that doesn't read stays out.
+      }
+    }
+    this.applyRebuiltTrailer(text);
     if (!this.trailer.get("Root")) {
       for (const [n] of this.entries) {
         try {
@@ -548,11 +692,38 @@ class PdfFile {
         }
       }
     }
-    if (!this.trailer.get("Root")) throw new SignPdfError("unreadable", "no catalog");
-    const size = Math.max(0, ...this.entries.keys()) + 1;
-    this.trailer.set("Size", num(Math.max(size, numOf(this.trailer.get("Size")) ?? 0)));
-    // With no cross-references of its own to follow, the update points at none (a full table comes with it).
-    this.startxref = -1;
+    this.finishRebuild();
+  }
+
+  private async rebuildAsync() {
+    const text = this.scanDirectObjects();
+    for (const [n, e] of [...this.entries]) {
+      if (e?.type !== "at") continue;
+      try {
+        const v = this.objectAt(e.offset).value;
+        if (v.k === "dict" && nameOf(v.v.get("Type")) === "ObjStm" && v.stream) {
+          this.indexObjectStreamEntries(n, v.v, await decodeStreamAsync(v.v, v.stream));
+        }
+        if (v.k === "dict" && nameOf(v.v.get("Type")) === "XRef" && v.v.get("Root")) this.trailer = v.v;
+      } catch {
+        // An object that doesn't read stays out.
+      }
+    }
+    this.applyRebuiltTrailer(text);
+    if (!this.trailer.get("Root")) {
+      for (const [n] of this.entries) {
+        try {
+          const d = dictOf(await this.getAsync(n));
+          if (d && nameOf(d.get("Type")) === "Catalog") {
+            this.trailer = new Map([["Root", ref(n, this.genOf(n))]]);
+            break;
+          }
+        } catch {
+          // Next.
+        }
+      }
+    }
+    this.finishRebuild();
   }
 
   /** The page `index` (0-based; past the end: the last) with what it inherits, and how many pages there are. */
@@ -603,12 +774,72 @@ class PdfFile {
       count: leaves.length,
     };
   }
+
+  /** Async counterpart of `page`: resolves page tree nodes through async object stream inflation. */
+  async pageAsync(index: number): Promise<{
+    n: number;
+    g: number;
+    dict: Dict;
+    inherited: { resources?: PdfValue; box?: number[]; rotate: number };
+    count: number;
+  }> {
+    const pagesRef = (await this.catalogAsync()).get("Pages");
+    const leaves: { n: number; g: number; dict: Dict; inherited: Dict }[] = [];
+    const seen = new Set<number>();
+    const walk = async (node: PdfValue | undefined, inherited: Dict, visits: { left: number }) => {
+      if (visits.left-- <= 0) return;
+      if (node?.k !== "ref" || seen.has(node.n)) return;
+      seen.add(node.n);
+      const dict = dictOf(await this.resolveAsync(node));
+      if (!dict) return;
+      const next = new Map(inherited);
+      for (const key of ["Resources", "MediaBox", "CropBox", "Rotate"]) {
+        const v = dict.get(key);
+        if (v) next.set(key, v);
+      }
+      const kids = await this.resolveAsync(dict.get("Kids"));
+      if (nameOf(dict.get("Type")) === "Pages" || kids?.k === "arr") {
+        if (kids?.k === "arr") for (const kid of kids.v) await walk(kid, next, visits);
+        return;
+      }
+      leaves.push({ n: node.n, g: node.g, dict, inherited: next });
+    };
+    await walk(pagesRef, new Map(), { left: MAX_TREE });
+    if (leaves.length === 0) throw new SignPdfError("no_page", "the PDF has no pages");
+    const leaf = leaves[Math.max(0, Math.min(index, leaves.length - 1))] as (typeof leaves)[number];
+    const boxOf = async (v: PdfValue | undefined) => {
+      const arr = await this.resolveAsync(v);
+      if (arr?.k !== "arr" || arr.v.length !== 4) return undefined;
+      const nums: (number | null)[] = [];
+      for (const x of arr.v) nums.push(numOf(await this.resolveAsync(x)));
+      return nums.every((x) => x !== null) ? (nums as number[]) : undefined;
+    };
+    const box = (await boxOf(leaf.inherited.get("CropBox"))) ?? (await boxOf(leaf.inherited.get("MediaBox")));
+    const rotate = numOf(await this.resolveAsync(leaf.inherited.get("Rotate"))) ?? 0;
+    return {
+      n: leaf.n,
+      g: leaf.g,
+      dict: leaf.dict,
+      inherited: { resources: leaf.inherited.get("Resources"), box, rotate },
+      count: leaves.length,
+    };
+  }
 }
 
 /** How many pages a PDF has, as the stamper reads it (null when it can't). */
 export function pdfPageCount(bytes: Uint8Array): number | null {
   try {
     return new PdfFile(bytes).page(0).count;
+  } catch {
+    return null;
+  }
+}
+
+/** Async counterpart of `pdfPageCount`: inflates xref/object streams on the native thread pool. */
+export async function pdfPageCountAsync(bytes: Uint8Array): Promise<number | null> {
+  try {
+    const file = await PdfFile.openAsync(bytes);
+    return (await file.pageAsync(0)).count;
   } catch {
     return null;
   }
@@ -672,18 +903,23 @@ function freeName(dict: Dict | null, base: string) {
 
 const enc = new TextEncoder();
 const bytesOf = (s: string) => {
-  const out = new Uint8Array(s.length);
-  for (let i = 0; i < s.length; i++) out[i] = s.charCodeAt(i) & 0xff;
-  return out;
+  const buf = Buffer.from(s, "latin1");
+  return new Uint8Array(buf.buffer, buf.byteOffset, buf.byteLength);
 };
 
-/**
- * The PDF with the signature drawn on the page, as an incremental update after its original bytes. Throws
- * `SignPdfError` for a file it can't write into.
- */
-export function stampPdf(original: Uint8Array, input: StampInput): Uint8Array {
-  const file = new PdfFile(original);
-  const page = file.page(input.page ? input.page - 1 : Number.MAX_SAFE_INTEGER);
+interface ResolvedStampPage {
+  n: number;
+  g: number;
+  dict: Dict;
+  inherited: { resources?: PdfValue; box?: number[]; rotate: number };
+  resources: Dict | null;
+  xobjects: Dict | null;
+  fonts: Dict | null;
+  ownContents: PdfValue | undefined;
+  resolvedContents: PdfValue | undefined;
+}
+
+function buildStampedPdf(original: Uint8Array, file: PdfFile, page: ResolvedStampPage, input: StampInput): Uint8Array {
   const pageBox = page.inherited.box ?? [0, 0, 612, 792];
   const { m, seenW, seenH } = seenToUser(pageBox, page.inherited.rotate);
 
@@ -736,14 +972,14 @@ export function stampPdf(original: Uint8Array, input: StampInput): Uint8Array {
     : null;
 
   // Resources: the page's own or inherited, with the picture (and the caption's font) added under free names.
-  const resources = new Map(dictOf(file.resolve(page.inherited.resources)) ?? []);
-  const xobjects = new Map(dictOf(file.resolve(resources.get("XObject"))) ?? []);
+  const resources = new Map(page.resources ?? []);
+  const xobjects = new Map(page.xobjects ?? []);
   const imageName = freeName(xobjects, "DougSig");
   xobjects.set(imageName, ref(imageId));
   resources.set("XObject", { k: "dict", v: xobjects });
   let fontName = "";
   if (fontId !== null) {
-    const fonts = new Map(dictOf(file.resolve(resources.get("Font"))) ?? []);
+    const fonts = new Map(page.fonts ?? []);
     fontName = freeName(fonts, "DougSigF");
     fonts.set(fontName, ref(fontId));
     resources.set("Font", { k: "dict", v: fonts });
@@ -779,10 +1015,8 @@ export function stampPdf(original: Uint8Array, input: StampInput): Uint8Array {
 
   // The page again, same number: its contents wrapped, its resources with the picture.
   const contents: PdfValue[] = [ref(before)];
-  const own = page.dict.get("Contents");
-  const resolved = own?.k === "ref" ? file.resolve(own) : own;
-  if (resolved?.k === "arr") contents.push(...resolved.v.filter((v) => v.k === "ref"));
-  else if (own?.k === "ref") contents.push(own);
+  if (page.resolvedContents?.k === "arr") contents.push(...page.resolvedContents.v.filter((v) => v.k === "ref"));
+  else if (page.ownContents?.k === "ref") contents.push(page.ownContents);
   contents.push(ref(drawing));
   const pageDict = new Map(page.dict);
   pageDict.set("Contents", { k: "arr", v: contents });
@@ -790,6 +1024,33 @@ export function stampPdf(original: Uint8Array, input: StampInput): Uint8Array {
   addObject(serialize({ k: "dict", v: pageDict }), page.n, page.g);
 
   return appendUpdate(original, file, added, next);
+}
+
+/**
+ * The PDF with the signature drawn on the page, as an incremental update after its original bytes. Throws
+ * `SignPdfError` for a file it can't write into.
+ */
+export function stampPdf(original: Uint8Array, input: StampInput): Uint8Array {
+  const file = new PdfFile(original);
+  const page = file.page(input.page ? input.page - 1 : Number.MAX_SAFE_INTEGER);
+  const resources = dictOf(file.resolve(page.inherited.resources));
+  const xobjects = dictOf(file.resolve(resources?.get("XObject")));
+  const fonts = dictOf(file.resolve(resources?.get("Font")));
+  const ownContents = page.dict.get("Contents");
+  const resolvedContents = ownContents?.k === "ref" ? file.resolve(ownContents) : ownContents;
+  return buildStampedPdf(original, file, { ...page, resources, xobjects, fonts, ownContents, resolvedContents }, input);
+}
+
+/** Async counterpart of `stampPdf`: inflates xref and object streams on the native thread pool. */
+export async function stampPdfAsync(original: Uint8Array, input: StampInput): Promise<Uint8Array> {
+  const file = await PdfFile.openAsync(original);
+  const page = await file.pageAsync(input.page ? input.page - 1 : Number.MAX_SAFE_INTEGER);
+  const resources = dictOf(await file.resolveAsync(page.inherited.resources));
+  const xobjects = dictOf(await file.resolveAsync(resources?.get("XObject")));
+  const fonts = dictOf(await file.resolveAsync(resources?.get("Font")));
+  const ownContents = page.dict.get("Contents");
+  const resolvedContents = ownContents?.k === "ref" ? await file.resolveAsync(ownContents) : ownContents;
+  return buildStampedPdf(original, file, { ...page, resources, xobjects, fonts, ownContents, resolvedContents }, input);
 }
 
 /** Appends the objects and a cross-reference section for them (the same kind as the file's newest one). */

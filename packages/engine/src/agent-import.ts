@@ -8,7 +8,7 @@ import {
   hiddenRepository,
   parseGithubUrl,
 } from "./skills";
-import { inflateZipEntry } from "./zip";
+import { inflateZipEntryAsync } from "./zip";
 
 /**
  * Bringing agents from another app: the web app parses the files (a team
@@ -154,18 +154,19 @@ async function readPublic(deps: AgentImportDeps, target: GithubTarget): Promise<
 async function readHidden(deps: AgentImportDeps, orgId: string, target: GithubTarget): Promise<Imported | null> {
   const repository = await hiddenRepository(deps, orgId, target);
   if (!repository) return null;
-  const text = (path: string) => {
+  const text = async (path: string) => {
     const entry = repository.files.get(path);
     if (!entry) throw new ValidationError(`${path} isn't in that repository`);
     if (entry.size > AGENT_IMPORT_LIMITS.fileBytes) throw new ValidationError(TOO_LARGE);
-    return new TextDecoder().decode(inflateZipEntry(repository.zip, entry));
+    return new TextDecoder().decode(await inflateZipEntryAsync(repository.zip, entry));
   };
-  if (target.kind === "file") return { files: [{ path: linkedFile(target.path), text: text(target.path) }] };
+  if (target.kind === "file") return { files: [{ path: linkedFile(target.path), text: await text(target.path) }] };
   const { prefix, chosen, skipped } = pickFiles(
     [...repository.files].map(([path, entry]) => ({ path, size: entry.size })),
     target.path,
   );
-  const files = chosen.map((file) => ({ path: file.path, text: text(prefix + file.path) }));
+  const files: ImportedFile[] = [];
+  for (const file of chosen) files.push({ path: file.path, text: await text(prefix + file.path) });
   return skipped.length > 0 ? { files, skipped } : { files };
 }
 

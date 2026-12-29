@@ -1,5 +1,5 @@
 import { type MarkdownBlock, parseMarkdown } from "./pdf";
-import { zip } from "./zip";
+import { zip, zipAsync } from "./zip";
 
 /**
  * Markdown → Word (.docx), in pure TypeScript: a minimal OOXML package
@@ -9,7 +9,7 @@ import { zip } from "./zip";
  * Martian Mono for code); Word falls back to its own when they aren't
  * installed.
  */
-export function markdownToDocx(markdown: string, options: { title?: string } = {}): Uint8Array {
+function docxEntries(markdown: string, options: { title?: string } = {}): [string, string][] {
   const links: string[] = [];
   const body: string[] = [];
   if (options.title) body.push(paragraph(runsOf(options.title, links), { style: "Title" }));
@@ -24,7 +24,7 @@ export function markdownToDocx(markdown: string, options: { title?: string } = {
         `<Relationship Id="rLink${i + 1}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/hyperlink" Target="${attr(url)}" TargetMode="External"/>`,
     )
     .join("")}</Relationships>`;
-  return zip([
+  return [
     ["[Content_Types].xml", CONTENT_TYPES],
     ["_rels/.rels", ROOT_RELS],
     ["docProps/core.xml", docxCore(options.title ?? "Documento")],
@@ -32,7 +32,16 @@ export function markdownToDocx(markdown: string, options: { title?: string } = {
     ["word/_rels/document.xml.rels", rels],
     ["word/styles.xml", DOCX_STYLES],
     ["word/numbering.xml", numbering(list)],
-  ]);
+  ];
+}
+
+export function markdownToDocx(markdown: string, options: { title?: string } = {}): Uint8Array {
+  return zip(docxEntries(markdown, options));
+}
+
+/** Async counterpart of `markdownToDocx`: deflates the OOXML package on the native thread pool. */
+export function markdownToDocxAsync(markdown: string, options: { title?: string } = {}): Promise<Uint8Array> {
+  return zipAsync(docxEntries(markdown, options));
 }
 
 const W = "http://schemas.openxmlformats.org/wordprocessingml/2006/main";

@@ -11,7 +11,7 @@ import { ConflictError, NotFoundError, ValidationError } from "./errors";
 import { notArchivedSql } from "./portal-archive";
 import { projectManagementOnSql } from "./project-management";
 import { fireRoutineEvent } from "./routines";
-import { zip } from "./zip";
+import { zipAsync } from "./zip";
 
 /**
  * The client's page of the installation's portal in the team portal's structure (docs/adr/doug-0105-client-portal-loop.md
@@ -868,7 +868,7 @@ export async function clientDownload(deps: { db: Database; blobs: BlobStore }, r
   return {
     name: `${base}-v${post.version}.zip`,
     contentType: "application/zip",
-    body: zip(entries, { store: () => true }),
+    body: await zipAsync(entries, { store: () => true }),
   };
 }
 

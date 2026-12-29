@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { csvCell } from "../agent-audit";
-import { zip } from "../zip";
+import { zipAsync } from "../zip";
 import { CONTROLS, type Control, controlLocale, type EvidenceKey } from "./controls";
 import type { ApprovalDecision, EvidenceRange, EvidenceSignature, EvidenceSources, Unavailable } from "./sources";
 
@@ -367,7 +367,7 @@ export async function buildEvidencePack(
     ...(signature.signature === null ? { note: w.unsignedNote } : {}),
   });
 
-  const bytes = zip([...files, [MANIFEST_FILE, manifestBytes], [SIGNATURE_FILE, sigFile]]);
+  const bytes = await zipAsync([...files, [MANIFEST_FILE, manifestBytes], [SIGNATURE_FILE, sigFile]]);
   return {
     bytes,
     filename: `evidence-${orgId.slice(0, 8)}-${day(range.from)}-${day(range.to)}.zip`,

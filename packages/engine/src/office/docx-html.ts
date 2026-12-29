@@ -181,7 +181,7 @@ class DocxReader {
     this.pictureBytes += bytes.byteLength;
     return {
       kind: "img",
-      src: `data:${type};base64,${Buffer.from(bytes).toString("base64")}`,
+      src: `data:${type};base64,${Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength).toString("base64")}`,
       alt: alt.slice(0, 500),
       bytes,
       type,
@@ -420,6 +420,47 @@ export function readDocx(bytes: Uint8Array, pictures: boolean): Block[] {
   return new DocxReader(pkg, part, pictures).blocks(body);
 }
 
+/** Async counterpart of `readDocx`: inflates document XML, styles, numbering, and pictures on the native thread pool. */
+export async function readDocxAsync(bytes: Uint8Array, pictures: boolean): Promise<Block[]> {
+  const pkg = OfficePackage.open(bytes);
+  const part = await pkg.mainPartAsync("word/document.xml");
+  const size = pkg.sizeOf(part);
+  if (size === null) throw officeUnreadable("it has no document");
+  if (size > DOCUMENT_PART_BYTES) throw officeTooLarge("document");
+  const root = await pkg.xmlAsync(part);
+  const body = kid(root, "body");
+  if (!body) throw officeUnreadable("it has no document body");
+  const stylesRel = await pkg.relOfTypeAsync(part, REL.styles);
+  if (stylesRel && !stylesRel.external) await pkg.xmlAsync(stylesRel.target);
+  const numberingRel = await pkg.relOfTypeAsync(part, REL.numbering);
+  if (numberingRel && !numberingRel.external) await pkg.xmlAsync(numberingRel.target);
+  if (pictures) {
+    const rIds = new Set<string>();
+    const collect = (node: Element) => {
+      for (const k of kids(node)) {
+        const tag = nameOf(k);
+        if (tag === "blip") {
+          const id = relAttr(k, "embed");
+          if (id) rIds.add(id);
+        } else if (tag === "imagedata") {
+          const id = relAttr(k, "id");
+          if (id) rIds.add(id);
+        } else collect(k);
+      }
+    };
+    collect(body);
+    let budget = 0;
+    for (const rId of rIds) {
+      const target = await pkg.targetAsync(part, rId);
+      const imgSize = target ? pkg.sizeOf(target) : null;
+      if (!target || imgSize === null || budget + imgSize > OFFICE_LIMITS.inlineImageBytes) continue;
+      budget += imgSize;
+      await pkg.prefetchAsync(target);
+    }
+  }
+  return new DocxReader(pkg, part, pictures).blocks(body);
+}
+
 // ── HTML ─────────────────────────────────────────────────────────────────────
 
 const escapeHtml = (text: string) =>
@@ -515,7 +556,7 @@ function blocksHtml(blocks: readonly Block[]): string {
 
 /** A Word document as clean HTML, for the isolated frame the apps draw it in. */
 export async function docxToHtml(bytes: Uint8Array): Promise<string> {
-  return blocksHtml(readDocx(bytes, true));
+  return blocksHtml(await readDocxAsync(bytes, true));
 }
 
 // ── Markdown ─────────────────────────────────────────────────────────────────
@@ -603,5 +644,7 @@ function blocksMd(blocks: readonly Block[]): string[] {
 
 /** A Word document as Markdown ("Edit as document"): pictures are left out. */
 export async function docxToMarkdown(bytes: Uint8Array): Promise<string> {
-  return `${blocksMd(readDocx(bytes, false)).join("\n").trim()}\n`;
+  return `${blocksMd(await readDocxAsync(bytes, false))
+    .join("\n")
+    .trim()}\n`;
 }
