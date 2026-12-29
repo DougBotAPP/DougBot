@@ -12,8 +12,8 @@ import { useTranslation } from "react-i18next";
 import type { SectionId, useSidebarSections } from "@/hooks/useSidebarSections";
 import { useOrg } from "../org-context";
 import { openRailSetup } from "../shell-events";
+import { chatTitle, preview, useSidebarPreviewWords } from "../whatsapp/sidebar-preview";
 import { WhatsAppMark } from "../whatsapp/WhatsAppMark";
-import { chatTitle, preview, useWords } from "../whatsapp/words";
 import { PartFrame, RowWords } from "./LabShell";
 
 /** At most this many conversations of a number at rest: a glance, the rest one click away. */
@@ -141,7 +141,7 @@ function WhatsAppPart({
 /** One conversation, as every row of the list is, opening on WhatsApp's page. */
 function WhatsAppRow({ account, chat }: { account: WhatsAppAccount; chat: WhatsAppChat }) {
   const { org } = useOrg();
-  const w = useWords();
+  const w = useSidebarPreviewWords();
   const name = chatTitle(chat, w);
   const words = preview(chat.lastKind, chat.lastText, w);
   return (
