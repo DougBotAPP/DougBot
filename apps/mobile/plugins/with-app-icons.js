@@ -13,8 +13,9 @@
  * leaning in from the corner, docs/adr/doug-0010-doug-app-icons.md; `MADE`, 320 of them). A phone takes only icons its
  * build carries, so every combination is one more icon of the same two kinds. Their files are not in the repository:
  * scripts/made-icons.mjs draws them here from the identity's code (src/brand/doug-icons.js), once per version of it
- * (kept in node_modules/.cache/app-icons). A made icon has one look on iOS, and on Android shares its back layer
- * (its ground and color) and its one-color layer (its face) with the others of the same pose.
+ * (kept in node_modules/.cache/app-icons). A made icon has one look on iOS, and on Android shares all of its bitmap
+ * layers (back, eyeless head, eye overlay and monochrome) per pose, composed via `<layer-list>` XML drawables for both
+ * the adaptive foreground (API 26+) and the API 24–25 mipmap fallback.
  */
 const { execFileSync } = require("node:child_process");
 const { createHash } = require("node:crypto");
@@ -54,17 +55,19 @@ const GENERATOR = "scripts/made-icons.mjs";
 /** What the made icons are drawn from: a change to any of these draws them again. */
 const GENERATOR_SOURCES = [GENERATOR, "scripts/icon-png.mjs", "src/brand/doug-icons.js", "src/brand/dougbot-avatar.js"];
 
-/** The folder with the made icons' files, drawn now if these scripts never drew them. */
-function madeFiles(projectRoot) {
+/** The folder with the made icons' files for `platform` ("all" | "ios" | "android"), drawn once per source hash. */
+function madeFiles(projectRoot, platform = "all") {
   const hash = createHash("sha1");
   for (const file of GENERATOR_SOURCES) hash.update(fs.readFileSync(path.join(projectRoot, file)));
   hash.update(fs.readFileSync(require.resolve("@dougbot/ui/brand/dougbot-avatar")));
   const dir = path.join(projectRoot, "node_modules", ".cache", "app-icons", hash.digest("hex").slice(0, 16));
-  const done = path.join(dir, "done");
-  if (!fs.existsSync(done)) {
-    console.log(`with-app-icons: drawing ${MADE_IDS.length} icons (a few minutes, once)`);
-    fs.rmSync(dir, { recursive: true, force: true });
-    execFileSync(process.execPath, [path.join(projectRoot, GENERATOR), dir], { stdio: "inherit" });
+  const doneAll = path.join(dir, "done");
+  const done = platform === "all" ? doneAll : path.join(dir, `done-${platform}`);
+  if (!fs.existsSync(done) && !fs.existsSync(doneAll)) {
+    console.log(`with-app-icons: drawing ${MADE_IDS.length} icons for ${platform} (once)`);
+    fs.mkdirSync(dir, { recursive: true });
+    const args = [path.join(projectRoot, GENERATOR), dir, ...(platform === "all" ? [] : ["--platform", platform])];
+    execFileSync(process.execPath, args, { stdio: "inherit" });
     fs.writeFileSync(done, "");
   }
   return dir;
@@ -117,7 +120,7 @@ function withIosIcons(config) {
         });
         fs.writeFileSync(path.join(dir, "Contents.json"), `${JSON.stringify(iosContents(files), null, 2)}\n`);
       }
-      const made = madeFiles(projectRoot);
+      const made = madeFiles(projectRoot, "ios");
       for (const id of MADE_IDS) {
         const dir = path.join(catalog, `${iosName(id)}.appiconset`);
         fs.mkdirSync(dir, { recursive: true });
@@ -181,24 +184,98 @@ function launcherAliases(manifest) {
 }
 
 /**
- * One icon's adaptive icon (Android 8+); its layers are 432 px, Android's largest, in drawable-nodpi. A made icon's
- * back and one-color layers are another resource's, shared (`back`, `mono`).
+ * One icon's adaptive icon (Android 8+); its bitmap layers are 432 px, Android's largest, in drawable-nodpi. A made
+ * icon shares its back and monochrome PNGs directly and composes its foreground via a `<layer-list>` XML stacking its
+ * shared eyeless head and eye overlay PNGs.
  */
 const adaptiveXml = (
   res,
   back = `${res}_background`,
   mono = `${res}_monochrome`,
+  front = `${res}_foreground`,
 ) => `<?xml version="1.0" encoding="utf-8"?>
 <adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
     <background android:drawable="@drawable/${back}"/>
-    <foreground android:drawable="@drawable/${res}_foreground"/>
+    <foreground android:drawable="@drawable/${front}"/>
     <monochrome android:drawable="@drawable/${mono}"/>
 </adaptive-icon>
 `;
-/** The layers the made icons share: a ground in a color behind, a face's one-color shape, each pose its own. */
+/**
+ * A `<layer-list>` drawable stacking full-canvas 432 px `drawable-nodpi` bitmaps bottom-to-top. Used for every made
+ * icon's adaptive foreground (`[head, eyes]`) and API 24–25 mipmap fallback (`[back, head, eyes]`).
+ */
+const layerListXml = (drawables) => `<?xml version="1.0" encoding="utf-8"?>
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+${drawables.map((d) => `    <item android:drawable="@drawable/${d}"/>`).join("\n")}
+</layer-list>
+`;
+/** The bitmap layers the made icons share: ground+color back and eyeless head, ground+face eyes, and face mono. */
 const tail = (pose, sep) => (pose === "peek" ? `${sep}peek` : "");
 const madeBack = (ground, color, pose) => `ic_launcher_made_back_${ground}_${color}${tail(pose, "_")}`;
+const madeHead = (ground, color, pose) => `ic_launcher_made_head_${ground}_${color}${tail(pose, "_")}`;
+const madeEyes = (ground, face, pose) => `ic_launcher_made_eyes_${ground}_${face}${tail(pose, "_")}`;
 const madeMono = (face, pose) => `ic_launcher_made_mono_${face}${tail(pose, "_")}`;
+
+/** Writes every ready and made Android icon resource into `resDir`, reading generated shared layers from `madeDir`. */
+function writeAndroidIconResources({ projectRoot, resDir, madeDir }) {
+  const put = (dir, name, from) => {
+    fs.mkdirSync(path.join(resDir, dir), { recursive: true });
+    fs.copyFileSync(from, path.join(resDir, dir, name));
+  };
+  const writeXml = (dir, name, xml) => {
+    fs.mkdirSync(path.join(resDir, dir), { recursive: true });
+    fs.writeFileSync(path.join(resDir, dir, name), xml);
+  };
+  for (const id of OTHERS) {
+    const name = androidRes(id);
+    const from = (file) => path.join(projectRoot, ASSETS, id, file);
+    for (const layer of ["background", "foreground", "monochrome"])
+      put("drawable-nodpi", `${name}_${layer}.png`, from(`android-${layer}.png`));
+    put("mipmap-xxxhdpi", `${name}.png`, from("android-legacy.png"));
+    writeXml("mipmap-anydpi-v26", `${name}.xml`, adaptiveXml(name));
+  }
+  for (const pose of MADE.poses) {
+    for (const ground of MADE.grounds) {
+      for (const color of MADE.colors) {
+        put(
+          "drawable-nodpi",
+          `${madeBack(ground, color, pose)}.png`,
+          path.join(madeDir, `back-${ground}-${color}${tail(pose, "-")}`, "android-background.png"),
+        );
+        put(
+          "drawable-nodpi",
+          `${madeHead(ground, color, pose)}.png`,
+          path.join(madeDir, `head-${ground}-${color}${tail(pose, "-")}`, "android-head.png"),
+        );
+      }
+      for (const face of MADE.faces)
+        put(
+          "drawable-nodpi",
+          `${madeEyes(ground, face, pose)}.png`,
+          path.join(madeDir, `eyes-${ground}-${face}${tail(pose, "-")}`, "android-eyes.png"),
+        );
+    }
+    for (const face of MADE.faces)
+      put(
+        "drawable-nodpi",
+        `${madeMono(face, pose)}.png`,
+        path.join(madeDir, `mono-${face}${tail(pose, "-")}`, "android-monochrome.png"),
+      );
+  }
+  for (const { id, ground, color, face, pose } of MADE_ICONS) {
+    const name = androidRes(id);
+    const back = madeBack(ground, color, pose);
+    const head = madeHead(ground, color, pose);
+    const eyes = madeEyes(ground, face, pose);
+    const mono = madeMono(face, pose);
+    // Remove stale flattened PNGs if prebuild runs incrementally over an older android/ directory.
+    fs.rmSync(path.join(resDir, "drawable-nodpi", `${name}_foreground.png`), { force: true });
+    fs.rmSync(path.join(resDir, "mipmap-xxxhdpi", `${name}.png`), { force: true });
+    writeXml("drawable", `${name}_foreground.xml`, layerListXml([head, eyes]));
+    writeXml("mipmap-anydpi", `${name}.xml`, layerListXml([back, head, eyes]));
+    writeXml("mipmap-anydpi-v26", `${name}.xml`, adaptiveXml(name, back, mono));
+  }
+}
 
 function withAndroidIcons(config) {
   const withAliases = withAndroidManifest(config, (c) => {
@@ -209,45 +286,9 @@ function withAndroidIcons(config) {
     "android",
     async (c) => {
       const { projectRoot, platformProjectRoot } = c.modRequest;
-      const res = path.join(platformProjectRoot, "app", "src", "main", "res");
-      const put = (dir, name, from) => {
-        fs.mkdirSync(path.join(res, dir), { recursive: true });
-        fs.copyFileSync(from, path.join(res, dir, name));
-      };
-      for (const id of OTHERS) {
-        const name = androidRes(id);
-        const from = (file) => path.join(projectRoot, ASSETS, id, file);
-        for (const layer of ["background", "foreground", "monochrome"])
-          put("drawable-nodpi", `${name}_${layer}.png`, from(`android-${layer}.png`));
-        put("mipmap-xxxhdpi", `${name}.png`, from("android-legacy.png"));
-        fs.mkdirSync(path.join(res, "mipmap-anydpi-v26"), { recursive: true });
-        fs.writeFileSync(path.join(res, "mipmap-anydpi-v26", `${name}.xml`), adaptiveXml(name));
-      }
-      const made = madeFiles(projectRoot);
-      for (const pose of MADE.poses) {
-        for (const ground of MADE.grounds)
-          for (const color of MADE.colors)
-            put(
-              "drawable-nodpi",
-              `${madeBack(ground, color, pose)}.png`,
-              path.join(made, `back-${ground}-${color}${tail(pose, "-")}`, "android-background.png"),
-            );
-        for (const face of MADE.faces)
-          put(
-            "drawable-nodpi",
-            `${madeMono(face, pose)}.png`,
-            path.join(made, `mono-${face}${tail(pose, "-")}`, "android-monochrome.png"),
-          );
-      }
-      for (const { id, ground, color, face, pose } of MADE_ICONS) {
-        const name = androidRes(id);
-        put("drawable-nodpi", `${name}_foreground.png`, path.join(made, id, "android-foreground.png"));
-        put("mipmap-xxxhdpi", `${name}.png`, path.join(made, id, "android-legacy.png"));
-        fs.writeFileSync(
-          path.join(res, "mipmap-anydpi-v26", `${name}.xml`),
-          adaptiveXml(name, madeBack(ground, color, pose), madeMono(face, pose)),
-        );
-      }
+      const resDir = path.join(platformProjectRoot, "app", "src", "main", "res");
+      const madeDir = madeFiles(projectRoot, "android");
+      writeAndroidIconResources({ projectRoot, resDir, madeDir });
       return c;
     },
   ]);
@@ -258,9 +299,17 @@ const withAppIcons = (config) => withAndroidIcons(withIosIcons(config));
 module.exports = withAppIcons;
 module.exports.ICONS = ICONS;
 module.exports.MADE = MADE;
+module.exports.MADE_ICONS = MADE_ICONS;
 module.exports.MADE_IDS = MADE_IDS;
 module.exports.iosName = iosName;
 module.exports.androidAlias = androidAlias;
 module.exports.androidRes = androidRes;
 module.exports.launcherAliases = launcherAliases;
 module.exports.iosContents = iosContents;
+module.exports.adaptiveXml = adaptiveXml;
+module.exports.layerListXml = layerListXml;
+module.exports.madeBack = madeBack;
+module.exports.madeHead = madeHead;
+module.exports.madeEyes = madeEyes;
+module.exports.madeMono = madeMono;
+module.exports.writeAndroidIconResources = writeAndroidIconResources;
