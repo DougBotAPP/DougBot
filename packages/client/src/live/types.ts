@@ -1,6 +1,5 @@
-import type { LiveKind } from "@dougbot/live";
 import type { PeerKind } from "@dougbot/live/awareness";
-import type { DeckData, WorkbookData } from "@dougbot/live/office";
+import type { DeckData, LiveKind, WorkbookData } from "@dougbot/live/office";
 import type { LiveMode } from "@dougbot/live/protocol";
 
 /**

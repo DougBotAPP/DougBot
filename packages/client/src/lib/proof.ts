@@ -14,48 +14,79 @@ export interface ProofItem {
   ref: string | null;
 }
 
-const KINDS: readonly ProofKind[] = ["file", "image", "task", "link", "action"];
+const DIGITS = /^\d+$/;
 
 const isObject = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null;
+
+function listed(meta: Record<string, unknown>, key: string, field: string): Set<string> {
+  const out = new Set<string>();
+  const raw = meta[key];
+  if (!Array.isArray(raw)) return out;
+  for (let i = 0; i < raw.length; i++) {
+    const item = raw[i];
+    if (isObject(item)) {
+      const value = item[field];
+      if (typeof value === "string" || typeof value === "number") out.add(String(value));
+    }
+  }
+  return out;
+}
+
+function collectProof(meta: unknown, onlyDeliverable: boolean): ProofItem[] {
+  if (!isObject(meta)) return [];
+  const list = meta.proof;
+  if (!Array.isArray(list) || list.length === 0) return [];
+  // Files shown as cards (`meta.artifacts`) and tasks shown as chips (`meta.tasks`) are right above the line.
+  // Build each exclusion set lazily only when a matching item actually appears in `meta.proof`.
+  let carded: Set<string> | undefined;
+  let chipped: Set<string> | undefined;
+  const out: ProofItem[] = [];
+  for (let i = 0; i < list.length; i++) {
+    const raw = list[i];
+    if (!isObject(raw)) continue;
+    const kind = raw.kind;
+    if (kind === "file" || kind === "image") {
+      const ref = typeof raw.ref === "string" && raw.ref ? raw.ref : null;
+      if (!ref) continue;
+      carded ??= listed(meta, "artifacts", "id");
+      if (!carded.has(ref)) {
+        out.push({ kind, label: typeof raw.label === "string" ? raw.label : "", ref });
+      }
+    } else if (kind === "link") {
+      const ref = typeof raw.ref === "string" && raw.ref ? raw.ref : null;
+      if (ref?.startsWith("https://")) {
+        const label = typeof raw.label === "string" ? raw.label : "";
+        out.push({ kind, label: label || ref.slice(8), ref });
+      }
+    } else if (!onlyDeliverable && kind === "task") {
+      const ref = typeof raw.ref === "string" && raw.ref ? raw.ref : null;
+      if (!ref || !DIGITS.test(ref)) continue;
+      chipped ??= listed(meta, "tasks", "number");
+      if (!chipped.has(ref)) {
+        const label = typeof raw.label === "string" ? raw.label : "";
+        out.push({ kind, label: label || `#${ref}`, ref });
+      }
+    } else if (!onlyDeliverable && kind === "action") {
+      const label = typeof raw.label === "string" ? raw.label : "";
+      if (label) out.push({ kind, label, ref: null });
+    }
+  }
+  return out;
+}
 
 /**
  * The proof on a message, checked: a page only over https, a task only by a number. What the message already shows
  * above the line is left out: the line never says it twice.
  */
 export function proofOf(meta: unknown): ProofItem[] {
-  const list = isObject(meta) && Array.isArray(meta.proof) ? meta.proof : [];
-  const listed = (key: string, field: string) =>
-    new Set(
-      isObject(meta) && Array.isArray(meta[key])
-        ? (meta[key] as unknown[]).flatMap((a) =>
-            isObject(a) && (typeof a[field] === "string" || typeof a[field] === "number") ? [String(a[field])] : [],
-          )
-        : [],
-    );
-  // Files shown as cards (`meta.artifacts`) and tasks shown as chips (`meta.tasks`) are right above the line.
-  const carded = listed("artifacts", "id");
-  const chipped = listed("tasks", "number");
-  return list.flatMap((raw): ProofItem[] => {
-    if (!isObject(raw) || !KINDS.includes(raw.kind as ProofKind)) return [];
-    const kind = raw.kind as ProofKind;
-    const label = typeof raw.label === "string" ? raw.label : "";
-    const ref = typeof raw.ref === "string" && raw.ref ? raw.ref : null;
-    if (kind === "file" || kind === "image") return ref && !carded.has(ref) ? [{ kind, label, ref }] : [];
-    if (kind === "task")
-      return ref && /^\d+$/.test(ref) && !chipped.has(ref) ? [{ kind, label: label || `#${ref}`, ref }] : [];
-    if (kind === "link") return ref?.startsWith("https://") ? [{ kind, label: label || ref.slice(8), ref }] : [];
-    return label ? [{ kind, label, ref: null }] : [];
-  });
+  return collectProof(meta, false);
 }
-
-/** What a person keeps from a delivery: files, pictures and pages. Tasks and outside actions are the team's record. */
-const DELIVERABLE: readonly ProofKind[] = ["file", "image", "link"];
 
 /**
  * The proof calm chat shows (docs/adr/doug-0046-conversation-without-technique.md, addendum 2026-12-04): only what the
  * person can open and keep (a file, a picture, a page), never a task number or an outside action's target.
  */
-export const calmProofOf = (meta: unknown): ProofItem[] => proofOf(meta).filter((p) => DELIVERABLE.includes(p.kind));
+export const calmProofOf = (meta: unknown): ProofItem[] => collectProof(meta, true);
 
 /** How many chips the line shows before "+N" (one line at a phone's width). */
 export const PROOF_SHOWN = 3;

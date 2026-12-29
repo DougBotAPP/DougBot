@@ -139,7 +139,7 @@ export function createFakeMailConnector(
         if (q.unreadOnly && !m.unread) return false;
         return true;
       });
-      matches.sort((a, b) => b.date.localeCompare(a.date));
+      matches.sort((a, b) => (b.date < a.date ? -1 : b.date > a.date ? 1 : 0));
       return matches.slice(0, Math.min(q.limit ?? 20, 50)).map(summary);
     },
     async read(id) {

@@ -89,7 +89,7 @@ export function secretRefusalKey(
         : null;
 }
 
-const CLOSED = new Set<SecretRequest["status"]>(["delivered", "declined", "expired", "canceled"]);
+const CLOSED = /* @__PURE__ */ new Set<SecretRequest["status"]>(["delivered", "declined", "expired", "canceled"]);
 
 /**
  * How a request stands after a 409 that isn't the computer's: `fresh` when reading it again shows it ended, else as the
@@ -111,14 +111,17 @@ export function secretClosedBy(
 export const secretNoticeLine = (n: Pick<AppNotification, "latest">) =>
   [n.latest.title, n.latest.text].filter(Boolean).join(" · ");
 
+let textEncoder: TextEncoder | undefined;
+
 /** Why a value can't go yet, as the i18n key that says it, or null. */
 export function secretValueProblem(value: string): "secret.empty" | "secret.tooLarge" | null {
   if (!value) return "secret.empty";
-  return new TextEncoder().encode(value).byteLength > MAX_SECRET_BYTES ? "secret.tooLarge" : null;
+  textEncoder ??= new TextEncoder();
+  return textEncoder.encode(value).byteLength > MAX_SECRET_BYTES ? "secret.tooLarge" : null;
 }
 
-const TARGETS = new Set(["env", "file", "site"]);
-const STATUSES = new Set(["pending", "delivered", "declined", "expired", "canceled"]);
+const TARGETS = /* @__PURE__ */ new Set(["env", "file", "site"]);
+const STATUSES = /* @__PURE__ */ new Set(["pending", "delivered", "declined", "expired", "canceled"]);
 
 /** The request a message's card carries (`meta.secretRequest`), or null when it isn't one. */
 export function secretRequestOf(meta: Record<string, unknown> | null | undefined): SecretRequest | null {

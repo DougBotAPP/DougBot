@@ -93,10 +93,22 @@ export function widensDatabaseScope(
  * How many agents with a grant on a connection can use it: an archived agent keeps its grant but reads nothing. `team`
  * is the workspace's active agents; until it loads every grant counts, so a question about them is never skipped.
  */
-export const activeGrantCount = (
+export function activeGrantCount(
   connection: Pick<DatabaseConnection, "agents"> | null | undefined,
   team: { id: string }[] | undefined,
-) => connection?.agents.filter((x) => !team || team.some((a) => a.id === x.agentId)).length ?? 0;
+): number {
+  const agents = connection?.agents;
+  if (!agents || agents.length === 0) return 0;
+  if (!team) return agents.length;
+  if (team.length === 0) return 0;
+  const teamIds = new Set<string>();
+  for (let i = 0; i < team.length; i++) teamIds.add((team[i] as { id: string }).id);
+  let count = 0;
+  for (let i = 0; i < agents.length; i++) {
+    if (teamIds.has((agents[i] as { agentId: string }).agentId)) count++;
+  }
+  return count;
+}
 
 /** A new agent's rules for a database: every table, the sensitive columns found when connecting hidden. */
 export const defaultDatabasePolicy = (connection?: Pick<DatabaseConnection, "suggestedHidden">): DatabasePolicy => ({
@@ -130,8 +142,16 @@ export function splitColumns(text: string): { valid: string[]; invalid: string[]
 
 /** Typed text → database names (split on commas, spaces, semicolons; at most 63 characters each). */
 export function splitDatabaseNames(text: string): { valid: string[]; invalid: string[] } {
-  const parts = text.split(/[\s,;]+/).filter(Boolean);
-  return { valid: parts.filter((p) => p.length <= 63), invalid: parts.filter((p) => p.length > 63) };
+  const valid: string[] = [];
+  const invalid: string[] = [];
+  const parts = text.split(/[\s,;]+/);
+  for (let i = 0; i < parts.length; i++) {
+    const p = parts[i] as string;
+    if (!p) continue;
+    if (p.length <= 63) valid.push(p);
+    else invalid.push(p);
+  }
+  return { valid, invalid };
 }
 
 /** How many rules narrow what the agent reads (the "Regras" summary). */

@@ -24,11 +24,11 @@ import {
 
 const FORMAT = "dougbot.bundle";
 const LEGACY_FORMAT = "agenteschat.bundle";
-const OWN_APPS = new Set(["dougbot", "agenteschat"]);
+const OWN_APPS = /* @__PURE__ */ new Set(["dougbot", "agenteschat"]);
 const isBundleFormat = (format: unknown) => format === FORMAT || format === LEGACY_FORMAT;
 const NOTE_KINDS: BundleNote["kind"][] = ["fact", "preference", "decision", "note", "lesson"];
 const TODO_KINDS: BundleTodo["kind"][] = ["connection", "app", "secret", "model", "file"];
-const LEFT_OUT_KINDS = new Set<string>([
+const LEFT_OUT_KINDS = /* @__PURE__ */ new Set<string>([
   "skill",
   "routine",
   "notes",

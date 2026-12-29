@@ -21,8 +21,17 @@ export function recutInput(r: VideoReviewSummary, aspect: StudioAspect, pt: bool
 }
 
 export function sceneIndex(scenes: ReviewScene[], atMs: number) {
-  const index = scenes.findIndex((s) => atMs < s.endMs);
-  return index < 0 ? scenes.length - 1 : index;
+  const len = scenes.length;
+  if (len === 0) return -1;
+  if (Number.isNaN(atMs)) return len - 1;
+  let lo = 0;
+  let hi = len;
+  while (lo < hi) {
+    const mid = (lo + hi) >>> 1;
+    if (atMs < (scenes[mid] as ReviewScene).endMs) hi = mid;
+    else lo = mid + 1;
+  }
+  return lo >= len ? len - 1 : lo;
 }
 
 /** A range crossing a cut belongs to both sides. A point on a cut belongs to the incoming shot. */
@@ -75,11 +84,21 @@ export function filmSlots(current: VideoReview, recent: VideoReviewSummary[]): F
     return parts
       .sort(
         (a, b) =>
-          (a.taskPart ?? 1) - (b.taskPart ?? 1) || a.createdAt.localeCompare(b.createdAt) || a.id.localeCompare(b.id),
+          (a.taskPart ?? 1) - (b.taskPart ?? 1) ||
+          (a.createdAt < b.createdAt ? -1 : a.createdAt > b.createdAt ? 1 : a.id < b.id ? -1 : a.id > b.id ? 1 : 0),
       )
       .map((review, i) => ({ part: i + 1, review }));
   }
-  const slots = new Map(parts.map((p) => [p.film?.part, p]));
-  const count = Math.min(200, Math.max(...parts.map((p) => Math.max(p.film?.part ?? 0, p.film?.total ?? 0))));
+  const slots = new Map<number | undefined, VideoReviewSummary>();
+  let maxPart = 0;
+  for (let i = 0; i < parts.length; i++) {
+    const p = parts[i] as VideoReviewSummary;
+    slots.set(p.film?.part, p);
+    const part = p.film?.part ?? 0;
+    const total = p.film?.total ?? 0;
+    if (part > maxPart) maxPart = part;
+    if (total > maxPart) maxPart = total;
+  }
+  const count = Math.min(200, maxPart);
   return Array.from({ length: count }, (_, i) => ({ part: i + 1, review: slots.get(i + 1) }));
 }

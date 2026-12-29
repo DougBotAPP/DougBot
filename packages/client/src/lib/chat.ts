@@ -44,7 +44,7 @@ export const ENTER_WINDOW_MS = 60_000;
  */
 export function entersWithMotion(key: string, createdAt: string, initialKeys: ReadonlySet<string>, mountedAt: number) {
   if (initialKeys.has(key)) return false;
-  return new Date(createdAt).getTime() >= mountedAt - ENTER_WINDOW_MS;
+  return Date.parse(createdAt) >= mountedAt - ENTER_WINDOW_MS;
 }
 
 /**

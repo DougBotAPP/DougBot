@@ -3,7 +3,7 @@ import type { Config } from "./schema";
 export const GOOGLE_BUNDLES = ["calendar", "drive", "drive_file", "gmail"] as const;
 export type GoogleBundle = (typeof GOOGLE_BUNDLES)[number];
 
-const GOOGLE_BUNDLE_SET = new Set<string>(GOOGLE_BUNDLES);
+const GOOGLE_BUNDLE_SET = /* @__PURE__ */ new Set<string>(GOOGLE_BUNDLES);
 const DEFAULT_GOOGLE_BUNDLES: GoogleBundle[] = ["calendar", "drive", "gmail"];
 
 /**

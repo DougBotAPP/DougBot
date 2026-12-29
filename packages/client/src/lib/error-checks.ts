@@ -5,7 +5,7 @@ import { ApiError, NetworkError } from "../api/http";
  * Cloudflare's 520 to 527 and 530 (as apps/web/public/unavailable.html reads them). The server's own errors carry a
  * code of theirs (its 503 for a computer's error does).
  */
-const UNREACHABLE = new Set([502, 503, 504, 520, 521, 522, 523, 524, 525, 526, 527, 530]);
+const UNREACHABLE = /* @__PURE__ */ new Set([502, 503, 504, 520, 521, 522, 523, 524, 525, 526, 527, 530]);
 
 /** No answer from the server itself, only from the proxy in front of it: it may be back in a moment. */
 export const serverUnreachable = (error: unknown) =>

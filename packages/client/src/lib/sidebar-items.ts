@@ -96,7 +96,19 @@ export const PERSONAL_SIDEBAR_ITEMS: readonly SidebarItem[] = [
  * packages/engine/src/sidebar-items.ts. Aprovações is a tab of "Esperando você", so it has no switch of its own.
  */
 export const WORKSPACE_TOOLS = [
-  ...SIDEBAR_ITEMS.filter((id) => id !== "approvals"),
+  "waiting",
+  "portal",
+  "media",
+  "proposals",
+  "threads",
+  "issues",
+  "kanban",
+  "wiki",
+  "drive",
+  "routines",
+  "calendar",
+  "team",
+  "taskManager",
   "whatsapp",
   "review",
   "marketplace",
@@ -162,7 +174,11 @@ export const knownToolOrder = (saved: readonly SidebarItem[], personal = false):
   ...new Set([...saved.filter((id) => SIDEBAR_ITEMS.includes(id)), ...sidebarItemOrder(personal)]),
 ];
 
-export const sameOrder = (a: readonly string[], b: readonly string[]) => a.join() === b.join();
+export function sameOrder(a: readonly string[], b: readonly string[]): boolean {
+  if (a.length !== b.length) return false;
+  for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) return false;
+  return true;
+}
 
 /** `order` with `item` put just before or after `target`; the same order when either isn't in it or they're one. */
 export function placeTool(

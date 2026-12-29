@@ -33,7 +33,7 @@ export interface BrainUnavailable {
 }
 
 /** Codes that mean the computer itself is gone (not paused or a tool turned off): the waiting card. */
-const OFFLINE_CODES = new Set(["machine_offline", "no_session", "no_computer", "offline"]);
+const OFFLINE_CODES = /* @__PURE__ */ new Set(["machine_offline", "no_session", "no_computer", "offline"]);
 
 /** The notice in a message's meta, when it is one (`meta.bodyCode = "brain_unavailable"`). */
 export function brainUnavailableOf(meta: Record<string, unknown> | null | undefined): BrainUnavailable | null {

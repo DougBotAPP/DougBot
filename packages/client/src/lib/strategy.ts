@@ -12,8 +12,10 @@ const isObject = (v: unknown): v is Record<string, unknown> => typeof v === "obj
 const str = (v: unknown) => (typeof v === "string" ? v : "");
 const strOrNull = (v: unknown) => (typeof v === "string" && v ? v : null);
 
+const MONEY_SPACE = /(\p{Sc}) (?=\d)/gu;
+
 /** Money stays in one piece ("R$ 300"): the line never breaks between the sign and the number. */
-export const wholeMoney = (text: string) => text.replace(/(\p{Sc}) (?=\d)/gu, "$1 ");
+export const wholeMoney = (text: string) => text.replace(MONEY_SPACE, "$1 ");
 
 /** A receipt's `params.change`, checked: null for any other receipt. */
 export function strategyChangeOf(a: Pick<AgentAction, "params">): StrategyChange | null {
@@ -72,7 +74,7 @@ export interface StrategySwap {
   change: StrategyChange;
 }
 
-const sameAbout = (a: string, b: string) => a.trim().toLocaleLowerCase() === b.trim().toLocaleLowerCase();
+const normalizeAbout = (value: string) => value.trim().toLocaleLowerCase();
 
 /**
  * The strategy cards of a message: its swaps, and what it was asked to show. One swapped in the same reply isn't shown
@@ -83,18 +85,31 @@ export function strategyCardsOf(m: Pick<Message, "actions" | "meta" | "author">)
   views: StrategyView[];
 } {
   if (m.author.type !== "agent") return { swaps: [], views: [] };
-  const swaps = (m.actions ?? []).flatMap((action): StrategySwap[] => {
-    const change = action.kind === "strategy.changed" ? strategyChangeOf(action) : null;
-    return change ? [{ action, change }] : [];
-  });
+  const actions = m.actions;
+  let swaps: StrategySwap[] | null = null;
+  if (actions && actions.length > 0) {
+    for (let i = 0; i < actions.length; i++) {
+      const action = actions[i] as AgentAction;
+      if (action.kind === "strategy.changed") {
+        const change = strategyChangeOf(action);
+        if (change) {
+          swaps ??= [];
+          swaps.push({ action, change });
+        }
+      }
+    }
+  }
   const shown: unknown = (m.meta as Record<string, unknown> | null | undefined)?.strategies;
-  const views = (Array.isArray(shown) ? shown : []).flatMap((raw) => viewOf(raw) ?? []);
-  return {
-    swaps,
-    views: views.filter(
-      (v) => (v.current || v.history.length > 0) && !swaps.some((s) => sameAbout(s.change.about, v.about)),
-    ),
-  };
+  if (!Array.isArray(shown) || shown.length === 0) return { swaps: swaps ?? [], views: [] };
+  const swapAbouts = swaps ? swaps.map((s) => normalizeAbout(s.change.about)) : null;
+  const views: StrategyView[] = [];
+  for (let i = 0; i < shown.length; i++) {
+    const v = viewOf(shown[i]);
+    if (!v || (!v.current && v.history.length === 0)) continue;
+    if (swapAbouts?.includes(normalizeAbout(v.about))) continue;
+    views.push(v);
+  }
+  return { swaps: swaps ?? [], views };
 }
 
 /** The strategy as it stands now, for a card drawn from an older reading. */
@@ -119,13 +134,29 @@ export type SwapState = { kind: "undone" } | { kind: "now" } | { kind: "past"; u
 
 export function swapState({ action, change }: StrategySwap, live: readonly StrategyView[] | undefined): SwapState {
   if (action.undoneAt) return { kind: "undone" };
-  for (const v of live ?? []) {
-    const found = [v.current, ...v.history].find((x) => x?.id === action.target.id);
-    if (found) return found.until ? { kind: "past", until: found.until } : { kind: "now" };
+  if (live && live.length > 0) {
+    const targetId = action.target.id;
+    for (let i = 0; i < live.length; i++) {
+      const v = live[i] as StrategyView;
+      if (v.current?.id === targetId) {
+        return v.current.until ? { kind: "past", until: v.current.until } : { kind: "now" };
+      }
+      for (let j = 0; j < v.history.length; j++) {
+        const h = v.history[j] as StrategyVersion;
+        if (h.id === targetId) return h.until ? { kind: "past", until: h.until } : { kind: "now" };
+      }
+    }
+    // Older than the history it keeps: another holds since. A list read before this swap says nothing about it.
+    const targetAbout = normalizeAbout(change.about);
+    for (let i = 0; i < live.length; i++) {
+      const v = live[i] as StrategyView;
+      if (normalizeAbout(v.about) === targetAbout) {
+        const later = v.current;
+        return later && later.since > action.createdAt ? { kind: "past", until: later.since } : { kind: "now" };
+      }
+    }
   }
-  // Older than the history it keeps: another holds since. A list read before this swap says nothing about it.
-  const later = live?.find((v) => sameAbout(v.about, change.about))?.current;
-  return later && later.since > action.createdAt ? { kind: "past", until: later.since } : { kind: "now" };
+  return { kind: "now" };
 }
 
 /** Desfazer while it holds, Refazer once undone, each while its time lasts; null: no button. */

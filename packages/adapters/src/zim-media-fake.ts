@@ -210,8 +210,8 @@ export const FAKE_MEDIA_PACKS: MediaPack[] = [
   { id: "pack_50", brl: 50, credits: 5500, highlight: true },
 ];
 
-const PNG = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 0]);
-const MP4 = new Uint8Array([0, 0, 0, 0x18, 0x66, 0x74, 0x79, 0x70]);
+const PNG = /* @__PURE__ */ new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 0]);
+const MP4 = /* @__PURE__ */ new Uint8Array([0, 0, 0, 0x18, 0x66, 0x74, 0x79, 0x70]);
 /** One credit in the meter's units: nano-USD × credits per USD × (10,000 + margin in basis points). */
 const UNITS_PER_CREDIT = 1_000_000_000n * 10_000n;
 

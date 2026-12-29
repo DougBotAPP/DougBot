@@ -62,27 +62,46 @@ function cut(text: string, max: number): string {
  * many characters a line holds where it is drawn (`TALK_LINE_CHARS`): the same message folds sooner on a phone.
  */
 export function foldTalk(source: string, perLine: number): TalkFold | null {
+  // Single-line text without line breaks can wrap into at most ceil(len / (perLine - 2)) lines,
+  // and every single-line block type produces fewer than FOLD_MIN_LINES lines under this bound.
+  if (
+    perLine > 2 &&
+    !source.includes("\n") &&
+    !source.includes("\r") &&
+    source.length <= (FOLD_MIN_LINES - 1) * (perLine - 2)
+  ) {
+    return null;
+  }
   const blocks = parseMarkdown(source, { breaks: true });
-  const sizes = blocks.map((b) => {
+  let total = 0;
+  for (let i = 0; i < blocks.length; i++) {
+    const b = blocks[i];
+    if (!b) continue;
     switch (b.type) {
       case "paragraph":
       case "heading":
-        return linesOf(b.text, perLine);
+        total += linesOf(b.text, perLine);
+        break;
       case "quote":
-        return linesOf(b.lines.join("\n"), perLine);
+        total += linesOf(b.lines.join("\n"), perLine);
+        break;
       case "list":
-        return b.items.reduce((n, item) => n + linesOf(item, perLine - 2), 0);
+        for (let j = 0; j < b.items.length; j++) total += linesOf(b.items[j] as string, perLine - 2);
+        break;
       case "code":
-        return b.text.split("\n").length + 1;
+        total += b.text.split("\n").length + 1;
+        break;
       case "table":
-        return b.rows.length + 2;
+        total += b.rows.length + 2;
+        break;
       case "embed":
-        return 8;
+        total += 8;
+        break;
       default:
-        return 1;
+        total += 1;
+        break;
     }
-  });
-  const total = sizes.reduce((a, b) => a + b, 0);
+  }
   const [first] = blocks;
   if (!first || total < FOLD_MIN_LINES) return null;
   // A paragraph first: it, as written. Anything else first (a heading, a list, code): its first line of prose.

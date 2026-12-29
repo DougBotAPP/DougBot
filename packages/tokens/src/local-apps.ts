@@ -250,7 +250,7 @@ export interface AppHostController {
   setRoute(path: string): void;
 }
 
-export const RESERVED_SLUGS: ReadonlySet<string> = new Set([
+export const RESERVED_SLUGS: ReadonlySet<string> = /* @__PURE__ */ new Set([
   "www",
   "api",
   "app",

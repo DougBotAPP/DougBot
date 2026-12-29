@@ -78,7 +78,7 @@ export const OPENCODE_GO_PRICES: Record<string, PlanModelPrices> = {
 export function planModelPricesOf(model: string | null | undefined): PlanModelPrices | null {
   if (!model) return null;
   const id = model.startsWith("opencode-go/") ? model.slice("opencode-go/".length) : model;
-  return OPENCODE_GO_PRICES[id] ?? null;
+  return Object.hasOwn(OPENCODE_GO_PRICES, id) ? (OPENCODE_GO_PRICES[id] ?? null) : null;
 }
 
 /** What a plan model's tokens would cost at list prices, in nano-USD; null when the model has no known price. */

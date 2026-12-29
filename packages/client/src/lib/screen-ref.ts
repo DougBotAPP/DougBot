@@ -73,10 +73,50 @@ export function screenRefOf(meta: Record<string, unknown> | null | undefined): S
   };
 }
 
+function isSpace(code: number): boolean {
+  if (code === 32) return true;
+  if (code < 32) return code >= 9 && code <= 13;
+  if (code < 0xa0) return false;
+  return (
+    code === 0xa0 ||
+    code === 0x1680 ||
+    (code >= 0x2000 && code <= 0x200a) ||
+    code === 0x2028 ||
+    code === 0x2029 ||
+    code === 0x202f ||
+    code === 0x205f ||
+    code === 0x3000 ||
+    code === 0xfeff
+  );
+}
+
 /** Short single-line snippet for chips and message badges. */
 export function screenSnippet(ref: ScreenRef, max = 64): string {
   const raw = ref.selection || ref.label || ref.text || ref.windowTitle || "";
-  const flat = raw.replace(/\s+/g, " ").trim();
-  if (!flat) return "";
-  return flat.length > max ? `${flat.slice(0, max - 1)}…` : flat;
+  if (!raw) return "";
+  if (max <= 0) {
+    const flat = raw.replace(/\s+/g, " ").trim();
+    return flat ? `${flat.slice(0, max - 1)}…` : "";
+  }
+  let out = "";
+  let space = false;
+  for (let i = 0; i < raw.length; i++) {
+    if (isSpace(raw.charCodeAt(i))) {
+      if (out.length > 0) space = true;
+      continue;
+    }
+    const need = max + 1 - out.length - (space ? 1 : 0);
+    if (need <= 0) return `${out.slice(0, max - 1)}…`;
+    let end = i + 1;
+    const limit = Math.min(raw.length, i + need);
+    while (end < limit && !isSpace(raw.charCodeAt(end))) end++;
+    if (space) {
+      out += " ";
+      space = false;
+    }
+    out += raw.slice(i, end);
+    if (out.length > max) return `${out.slice(0, max - 1)}…`;
+    i = end - 1;
+  }
+  return out;
 }

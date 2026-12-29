@@ -58,19 +58,19 @@ function elbow(from: SceneFace, to: SceneFace, bar: number): string {
 }
 
 /** The lines, as SVG paths on the stage: for me, from you to each agent; for a team, from each lead to who is under. */
-export const SCENE_LINES: Record<PurposeKind, readonly string[]> = {
-  personal: ME.slice(1).map((a) => `M${ME[0]?.x} ${ME[0]?.y}L${a.x} ${a.y}`),
-  team: (() => {
-    const [lead, a, person, b, c, d] = TEAM as [SceneFace, SceneFace, SceneFace, SceneFace, SceneFace, SceneFace];
-    return [
+export const SCENE_LINES: Record<PurposeKind, readonly string[]> = /* @__PURE__ */ (() => {
+  const [lead, a, person, b, c, d] = TEAM as [SceneFace, SceneFace, SceneFace, SceneFace, SceneFace, SceneFace];
+  return {
+    personal: ME.slice(1).map((face) => `M${ME[0]?.x} ${ME[0]?.y}L${face.x} ${face.y}`),
+    team: [
       elbow(lead, person, 60),
       elbow(lead, a, 60),
       elbow(lead, b, 60),
       elbow(person, c, 118),
       elbow(person, d, 118),
-    ];
-  })(),
-};
+    ],
+  };
+})();
 
 /** Each answer's color: its horizon. */
 export const SCENE_COLOR: Record<PurposeKind, "violet" | "sky"> = { personal: "violet", team: "sky" };

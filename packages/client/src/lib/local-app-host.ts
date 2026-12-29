@@ -39,7 +39,7 @@ const MAX_IN_FLIGHT = 64;
 const MAX_SUBSCRIPTIONS = 20;
 const MAX_ERRORS = 20;
 /** What only a person's own touch may start: each leaves the page, spends something or speaks for them. */
-const NEEDS_PERSON = new Set([
+const NEEDS_PERSON = /* @__PURE__ */ new Set([
   "doug/auth/signIn",
   "doug/auth/signOut",
   "doug/download",

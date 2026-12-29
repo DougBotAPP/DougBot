@@ -70,7 +70,7 @@ export function agentActivitySince(
   const per = new Map<string, number>();
   let count = 0;
   for (const m of messages) {
-    if (m.author.type !== "agent" || !m.author.id || new Date(m.createdAt).getTime() <= since) continue;
+    if (m.author.type !== "agent" || !m.author.id || Date.parse(m.createdAt) <= since) continue;
     per.set(m.author.id, (per.get(m.author.id) ?? 0) + 1);
     count++;
   }
