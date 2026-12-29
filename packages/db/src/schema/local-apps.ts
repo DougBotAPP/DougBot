@@ -318,6 +318,7 @@ export const localAppSessions = pgTable(
       "cascade",
     ),
     uniqueIndex("local_app_sessions_token_hash_uniq").on(t.tokenHash),
+    index("local_app_sessions_app_created_idx").on(t.orgId, t.appId, t.createdAt).where(sql`${t.revokedAt} is null`),
   ],
 );
 
@@ -342,6 +343,7 @@ export const localAppInvites = pgTable(
     primaryKey({ columns: [t.orgId, t.id] }),
     foreignKey({ columns: [t.orgId, t.appId], foreignColumns: [localApps.orgId, localApps.id] }).onDelete("cascade"),
     uniqueIndex("local_app_invites_token_hash_uniq").on(t.tokenHash).where(sql`${t.tokenHash} is not null`),
+    index("local_app_invites_app_created_idx").on(t.orgId, t.appId, t.createdAt),
   ],
 );
 

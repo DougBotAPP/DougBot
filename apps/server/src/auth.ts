@@ -874,6 +874,8 @@ const SESSION_CACHE_MAX = 2048;
 interface SessionCache {
   entries: Map<string, { read: NonNullable<SessionRead>; userId: string; expires: number }>;
   loading: Map<string, { promise: Promise<SessionRead>; generation: number }>;
+  tokens: Map<string, { userId: string; expiresAt: number; verifiedAt: number }>;
+  tokenLoading: Map<string, { promise: Promise<{ userId: string; expiresAt: number } | null>; generation: number }>;
   /** Moved by full invalidation, so a read that began before one is never kept. */
   generation: number;
   /** Monotonic counter for targeted user invalidations (O(1) check, zero per-miss copy). */
@@ -885,7 +887,15 @@ const sessionCaches = new WeakMap<Auth, SessionCache>();
 function sessionCacheOf(auth: Auth): SessionCache {
   let cache = sessionCaches.get(auth);
   if (!cache) {
-    cache = { entries: new Map(), loading: new Map(), generation: 0, seq: 0, userSeq: new Map() };
+    cache = {
+      entries: new Map(),
+      loading: new Map(),
+      tokens: new Map(),
+      tokenLoading: new Map(),
+      generation: 0,
+      seq: 0,
+      userSeq: new Map(),
+    };
     sessionCaches.set(auth, cache);
   }
   return cache;
@@ -922,6 +932,8 @@ export function invalidateAuthSessionCache(auth: Auth, userId?: string) {
     cache.generation++;
     cache.entries.clear();
     cache.loading.clear();
+    cache.tokens.clear();
+    cache.tokenLoading.clear();
     return;
   }
   if (cache.userSeq.size >= SESSION_CACHE_MAX && !cache.userSeq.has(userId)) {
@@ -930,6 +942,93 @@ export function invalidateAuthSessionCache(auth: Auth, userId?: string) {
   }
   cache.userSeq.set(userId, ++cache.seq);
   for (const [key, entry] of cache.entries) if (entry.userId === userId) cache.entries.delete(key);
+  for (const [key, entry] of cache.tokens) if (entry.userId === userId) cache.tokens.delete(key);
+}
+
+/** Records a freshly DB-verified session token (e.g. from `personUpgrade`) in the short-TTL socket token cache. */
+export function primeSessionTokenCache(auth: Auth, token: string, userId: string, expiresAt: Date | string | number) {
+  const exp = expiresAt instanceof Date ? expiresAt.getTime() : new Date(expiresAt).getTime();
+  const now = Date.now();
+  if (!Number.isFinite(exp) || exp <= now) return;
+  const cache = sessionCacheOf(auth);
+  cache.tokens.delete(token);
+  cache.tokens.set(token, { userId, expiresAt: exp, verifiedAt: now });
+  for (const oldest of cache.tokens.keys()) {
+    if (cache.tokens.size <= SESSION_CACHE_MAX) break;
+    cache.tokens.delete(oldest);
+  }
+}
+
+/**
+ * Verifies a WebSocket's session token against the store using an in-process per-token singleflight and a short-TTL
+ * result cache (`ttlMs`, capped at `SESSION_CACHE_TTL_MS` = 5 s), invalidated immediately on sign-out or revocation
+ * (`invalidateAuthSessionCache`). Throws if the session store itself fails.
+ */
+export async function verifySessionToken(
+  auth: Auth,
+  token: string,
+  userId: string,
+  ttlMs = SESSION_CACHE_TTL_MS,
+): Promise<"valid" | "revoked"> {
+  const cache = sessionCacheOf(auth);
+  const now = Date.now();
+  const effectiveTtl = Math.max(0, Math.min(ttlMs, SESSION_CACHE_TTL_MS));
+  if (effectiveTtl > 0) {
+    const kept = cache.tokens.get(token);
+    if (kept && now - kept.verifiedAt < effectiveTtl && kept.expiresAt > now) {
+      cache.tokens.delete(token);
+      cache.tokens.set(token, kept);
+      return kept.userId === userId ? "valid" : "revoked";
+    }
+    if (kept && (kept.expiresAt <= now || now - kept.verifiedAt >= SESSION_CACHE_TTL_MS)) cache.tokens.delete(token);
+  }
+  const generation = cache.generation;
+  const inflight = cache.tokenLoading.get(token);
+  if (inflight && inflight.generation === generation) {
+    const found = await inflight.promise;
+    return found && found.userId === userId && found.expiresAt > Date.now() ? "valid" : "revoked";
+  }
+  const startedSeq = cache.seq;
+  const read = (async () => {
+    const { internalAdapter } = await auth.$context;
+    const found = await internalAdapter.findSession(token);
+    if (!found) return null;
+    const expiresAt = found.session.expiresAt.getTime();
+    return expiresAt > Date.now() ? { userId: found.session.userId, expiresAt } : null;
+  })();
+  const entry = {
+    generation,
+    promise: read.then(
+      (found) => {
+        if (cache.tokenLoading.get(token) === entry) cache.tokenLoading.delete(token);
+        if (found) {
+          const at = Date.now();
+          if (
+            cache.generation === generation &&
+            (cache.userSeq.get(found.userId) ?? 0) <= startedSeq &&
+            found.expiresAt > at
+          ) {
+            cache.tokens.delete(token);
+            cache.tokens.set(token, { userId: found.userId, expiresAt: found.expiresAt, verifiedAt: at });
+            for (const oldest of cache.tokens.keys()) {
+              if (cache.tokens.size <= SESSION_CACHE_MAX) break;
+              cache.tokens.delete(oldest);
+            }
+          }
+        } else {
+          cache.tokens.delete(token);
+        }
+        return found;
+      },
+      (err) => {
+        if (cache.tokenLoading.get(token) === entry) cache.tokenLoading.delete(token);
+        throw err;
+      },
+    ),
+  };
+  cache.tokenLoading.set(token, entry);
+  const found = await entry.promise;
+  return found && found.userId === userId && found.expiresAt > Date.now() ? "valid" : "revoked";
 }
 
 /** Whether a session read may be kept: a live session of an account neither blocked nor waiting for its deletion. */
@@ -1409,6 +1508,7 @@ export async function replacePassword(auth: Auth, db: Database, userId: string, 
   const context = await auth.$context;
   await context.internalAdapter.updatePassword(userId, await context.password.hash(password));
   await db.delete(schema.sessions).where(and(eq(schema.sessions.userId, userId), ne(schema.sessions.token, keepToken)));
+  invalidateAuthSessionCache(auth, userId);
   await revokeUserApps(db, userId);
 }
 

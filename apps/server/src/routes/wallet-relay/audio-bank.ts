@@ -131,18 +131,31 @@ export function walletRelayAudioBankRoutes(deps: WalletRelayDeps) {
     try {
       const result = await bank.search(parsed.data);
       // Each sound handed out takes one of the installation's day; what is past it is never sent.
-      const hits: AudioBankHit[] = [];
+      let hits: AudioBankHit[] = [];
       let resetAt: Date | null = null;
-      for (const hit of result.hits) {
-        const day = await deps.rateLimiter.consume(
-          `wallet-relay:audio-bank:day:${c.get("installation").id}`,
-          WALLET_RELAY_AUDIO_BANK_DAILY,
-        );
-        if (!day.allowed) {
-          resetAt = day.resetAt;
-          break;
+      if (result.hits.length > 0) {
+        const dayKey = `wallet-relay:audio-bank:day:${c.get("installation").id}`;
+        if (deps.rateLimiter.consumeUpTo) {
+          const day = await deps.rateLimiter.consumeUpTo(dayKey, WALLET_RELAY_AUDIO_BANK_DAILY, result.hits.length);
+          hits = result.hits.slice(0, day.taken);
+          if (day.taken === 0) resetAt = day.resetAt;
+        } else {
+          const first = await deps.rateLimiter.consume(dayKey, WALLET_RELAY_AUDIO_BANK_DAILY);
+          if (!first.allowed) {
+            resetAt = first.resetAt;
+          } else {
+            hits.push(result.hits[0] as AudioBankHit);
+            const more = Math.min(result.hits.length - 1, first.remaining);
+            if (more > 0) {
+              const extra = await Promise.all(
+                Array.from({ length: more }, () => deps.rateLimiter.consume(dayKey, WALLET_RELAY_AUDIO_BANK_DAILY)),
+              );
+              for (let i = 0; i < extra.length; i++) {
+                if (extra[i]?.allowed) hits.push(result.hits[i + 1] as AudioBankHit);
+              }
+            }
+          }
         }
-        hits.push(hit);
       }
       if (resetAt && hits.length === 0 && result.hits.length > 0) return limited(c, resetAt);
       c.header("cache-control", "no-store");

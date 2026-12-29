@@ -361,6 +361,7 @@ export async function closeForDeletion(
 export async function afterClosing(deps: DeletionDeps, closed: Closed) {
   caches.standing.delete(`${closed.orgId}:`);
   caches.membership.deletePrefix(`${closed.orgId}:`);
+  caches.hostedApps.clear();
   caches.orgResources.delete(`${closed.orgId}:computerPreparing`);
   const event: OrgDeletingEvent = {
     type: "org.deleting",
@@ -478,6 +479,7 @@ export async function restoreWorkspace(
   });
   caches.standing.delete(`${orgId}:`);
   caches.membership.deletePrefix(`${orgId}:`);
+  caches.hostedApps.clear();
 }
 
 const nameOf = async (tx: Executor, userId: string) =>
@@ -601,6 +603,7 @@ export async function purgeWorkspace(deps: PurgeDeps, orgId: string, options: { 
   for (const install of gone.installs) forgetInstallationTokens(install.id);
   caches.standing.delete(`${orgId}:`);
   caches.membership.deletePrefix(`${orgId}:`);
+  caches.hostedApps.clear();
   // On a server without the operator API, the only trace it leaves.
   deps.log?.info("workspace deleted", { orgId, requestedBy: gone.requestedBy, via: gone.via });
   return true;

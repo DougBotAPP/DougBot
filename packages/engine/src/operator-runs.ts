@@ -33,6 +33,7 @@ import {
   codeOf,
   errorText,
   listedOf,
+  micros,
   ms,
   olderThan,
   orgExists,
@@ -165,18 +166,25 @@ const runColumns = {
 
 const selectRuns = (db: Database) => db.select(runColumns).from(agentRuns);
 type RunRow = Awaited<ReturnType<typeof selectRuns>>[number];
+const RUN_AT = micros(agentRuns.createdAt);
 
 /**
  * The first `limit` runs matching `where`, oldest or newest first. Their ids are found first: a run's row is worked
  * out from its stored transcript (what it waits for), and a sort computes the columns of every row it is given before
  * it keeps a page of them. A transcript is the run's whole conversation: only the page's are read.
  */
-async function runsInOrder(db: Database, where: SQL | undefined, order: typeof asc, limit: number) {
+async function runsInOrder(
+  db: Database,
+  where: SQL | undefined,
+  order: typeof asc,
+  limit: number,
+  orderAt: SQL | typeof agentRuns.createdAt = agentRuns.createdAt,
+) {
   const page = await db
-    .select({ id: agentRuns.id })
+    .select({ id: agentRuns.id, atMicros: RUN_AT })
     .from(agentRuns)
     .where(where)
-    .orderBy(order(runColumns.createdAt), order(agentRuns.id))
+    .orderBy(order(orderAt), order(agentRuns.id))
     .limit(limit);
   if (page.length === 0) return [];
   const rows = await selectRuns(db).where(
@@ -186,7 +194,10 @@ async function runsInOrder(db: Database, where: SQL | undefined, order: typeof a
     ),
   );
   const byId = new Map(rows.map((r) => [r.id, r]));
-  return page.flatMap(({ id }) => byId.get(id) ?? []);
+  return page.flatMap(({ id, atMicros }) => {
+    const row = byId.get(id);
+    return row ? [{ ...row, atMicros }] : [];
+  });
 }
 
 // The app has no code for most of the system's reasons to stop a run (a routine's next firing, a mission closed):
@@ -294,18 +305,16 @@ export async function operatorRuns(db: Database, orgId: string, query: OperatorR
   }
   const rows = await runsInOrder(
     db,
-    and(
-      where,
-      errors,
-      after
-        ? sql`(${runColumns.createdAt}, ${agentRuns.id}) < (${after[0]}::timestamptz, ${after[1]}::uuid)`
-        : undefined,
-    ),
+    and(where, errors, olderThan(agentRuns.createdAt, agentRuns.id, after)),
     desc,
     query.limit + 1,
   );
-  const page = pageOf(rows, query.limit, (r) => [r.createdAt, r.id]);
-  return { runs: page.items.map(runOf), next: page.next };
+  const items = rows.slice(0, query.limit);
+  const last = items.at(-1);
+  return {
+    runs: items.map(({ atMicros: _atMicros, ...row }) => runOf(row)),
+    next: last && rows.length > query.limit ? encodeCursor([last.atMicros, last.id]) : null,
+  };
 }
 
 /** How far back a count by error looks when no start is given. */
@@ -807,6 +816,8 @@ async function toolCallsIn(db: Database, orgId: string, q: ToolCallFilters, now:
   return { from, to, where };
 }
 
+const STEP_AT = micros(agentRunSteps.createdAt);
+
 /**
  * The tools a workspace's agents called in a range of dates, newest first, in keyset pages: which tool, whether it
  * is the server's own or a connected app's, how the call ended and how long it took, with how long its input and
@@ -823,26 +834,22 @@ export async function operatorToolCalls(
   const after = query.cursor ? decodeCursor(query.cursor, UuidCursor) : null;
   const found = await toolCallsIn(db, orgId, query, now);
   if (!found) return null;
+  // Raw `(created_at, id)` ordering matches `agent_run_steps_tool_calls_page_idx` via Index Scan Backward, so
+  // Postgres streams through `LIMIT` without sorting all calls in range and runs the lateral lookup per page row.
   const rows = await db
-    .select(toolCallColumns)
+    .select({ ...toolCallColumns, atMicros: STEP_AT })
     .from(agentRunSteps)
     .innerJoin(agentRuns, eq(agentRuns.id, agentRunSteps.runId))
     .leftJoinLateral(RESULT, sql`true`)
-    .where(
-      and(
-        found.where,
-        after
-          ? sql`(${toolCallColumns.at}, ${agentRunSteps.id}) < (${after[0]}::timestamptz, ${after[1]}::uuid)`
-          : undefined,
-      ),
-    )
-    .orderBy(desc(toolCallColumns.at), desc(agentRunSteps.id))
+    .where(and(found.where, olderThan(agentRunSteps.createdAt, agentRunSteps.id, after)))
+    .orderBy(desc(agentRunSteps.createdAt), desc(agentRunSteps.id))
     .limit(query.limit + 1);
-  const page = pageOf(rows, query.limit, (r) => [r.at, r.id]);
+  const items = rows.slice(0, query.limit);
+  const last = items.at(-1);
   return {
     from: found.from,
     to: found.to,
-    calls: page.items.map(({ id, resultAt, inputHash, ...call }) => ({
+    calls: items.map(({ id: _id, atMicros: _atMicros, resultAt, inputHash, ...call }) => ({
       ...call,
       tool: codeOf(call.tool),
       connector: call.connector ? cutText(call.connector, 100) : null,
@@ -853,7 +860,7 @@ export async function operatorToolCalls(
       inputDigest: inputDigestOf(query.secret, orgId, inputHash),
       durationMs: resultAt ? resultAt.getTime() - call.at.getTime() : null,
     })),
-    next: page.next,
+    next: last && rows.length > query.limit ? encodeCursor([last.atMicros, last.id]) : null,
   };
 }
 
@@ -1067,13 +1074,13 @@ export async function operatorTimeline(db: Database, orgId: string, query: Opera
       .where(within("routing")(routingDecisions, routingColumns.at))
       .orderBy(asc(routingColumns.at), asc(routingDecisions.id))
       .limit(more),
-    runsInOrder(db, within("run")(agentRuns, runColumns.createdAt), asc, more),
+    runsInOrder(db, within("run")(agentRuns, runColumns.createdAt), asc, more, runColumns.createdAt),
     asksWhere(db, within("ask"), more),
   ]);
   const events = [
     ...written.map((m) => ({ type: "message" as const, ...m })),
     ...decisions.map((d) => ({ type: "routing" as const, ...routingOf(d) })),
-    ...runs.map((r) => ({ type: "run" as const, at: r.createdAt, ...runOf(r) })),
+    ...runs.map(({ atMicros: _atMicros, ...r }) => ({ type: "run" as const, at: r.createdAt, ...runOf(r) })),
     ...asks.map((a) => ({ type: "ask" as const, at: a.createdAt, ...a })),
   ].sort(
     (a, b) =>

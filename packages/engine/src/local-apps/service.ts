@@ -11,6 +11,7 @@ import { can, type Membership, requirePermission } from "../organizations";
 import { channelReaderSql } from "../task-access";
 import { syncAppCollections } from "./records";
 import { appHtmlHash, validateAppManifest, versionManifest } from "./scan";
+import { invalidateHostedApp } from "./site-auth";
 import { ensureStarterApps, isStarterAppId, STARTER_APPS } from "./starters";
 import { extractArtifactPage } from "./sync";
 import type {
@@ -454,34 +455,46 @@ export async function updateLocalApp(
     if (!clean) throw new ValidationError("Mini-app name cannot be empty", "local_app.name_invalid");
     patch.name = clean;
   }
-  await deps.db.transaction(async (tx) => {
-    await tx
-      .select({ id: localApps.id })
-      .from(localApps)
-      .where(and(eq(localApps.orgId, orgId), eq(localApps.id, appId)))
-      .for("update");
-    if (input.pinnedRev !== undefined) {
-      if (input.pinnedRev !== null) {
-        const [ver] = await tx
-          .select({ rev: localAppVersions.rev })
-          .from(localAppVersions)
-          .where(
-            and(
-              eq(localAppVersions.orgId, orgId),
-              eq(localAppVersions.appId, appId),
-              eq(localAppVersions.rev, input.pinnedRev),
-            ),
-          );
-        if (!ver) throw new ValidationError("Version not found for this mini-app", "local_app.version_not_found");
+  await deps.db
+    .transaction(async (tx) => {
+      await tx
+        .select({ id: localApps.id })
+        .from(localApps)
+        .where(and(eq(localApps.orgId, orgId), eq(localApps.id, appId)))
+        .for("update");
+      if (input.pinnedRev !== undefined) {
+        if (input.pinnedRev !== null) {
+          const [ver] = await tx
+            .select({ rev: localAppVersions.rev })
+            .from(localAppVersions)
+            .where(
+              and(
+                eq(localAppVersions.orgId, orgId),
+                eq(localAppVersions.appId, appId),
+                eq(localAppVersions.rev, input.pinnedRev),
+              ),
+            );
+          if (!ver) throw new ValidationError("Version not found for this mini-app", "local_app.version_not_found");
+        }
+        patch.pinnedRev = input.pinnedRev;
       }
-      patch.pinnedRev = input.pinnedRev;
-    }
 
-    await tx
-      .update(localApps)
-      .set(patch)
-      .where(and(eq(localApps.orgId, orgId), eq(localApps.id, appId)));
-  });
+      await tx
+        .update(localApps)
+        .set(patch)
+        .where(and(eq(localApps.orgId, orgId), eq(localApps.id, appId)));
+      if (input.name !== undefined) {
+        const [site] = await tx
+          .select({ slug: sites.slug })
+          .from(sites)
+          .where(and(eq(sites.orgId, orgId), eq(sites.appId, appId)));
+        return site?.slug ?? null;
+      }
+      return null;
+    })
+    .then((slug) => {
+      if (slug) invalidateHostedApp(slug);
+    });
   await publishListChanged(deps.pubsub, orgId, "local_apps");
   return getLocalApp(deps, userId, orgId, appId);
 }
@@ -498,14 +511,14 @@ export async function removeLocalApp(
     throw new ForbiddenError("Only an admin or the mini-app's creator can remove it");
   }
 
-  await deps.db.transaction(async (tx) => {
+  const removedSlug = await deps.db.transaction(async (tx) => {
     await tx
       .select({ id: localApps.id })
       .from(localApps)
       .where(and(eq(localApps.orgId, orgId), eq(localApps.id, appId)))
       .for("update");
-    if (!canPublishLocalApp(membership, userId, row) && (await readAppSites(tx, orgId, [appId])).has(appId))
-      throw new ForbiddenError();
+    const appSites = await readAppSites(tx, orgId, [appId]);
+    if (!canPublishLocalApp(membership, userId, row) && appSites.has(appId)) throw new ForbiddenError();
     await tx.delete(localApps).where(and(eq(localApps.orgId, orgId), eq(localApps.id, appId)));
     if (row.sample || isStarterAppId(appId)) {
       await tx
@@ -520,7 +533,9 @@ export async function removeLocalApp(
       target: { type: "local_app", id: appId },
       details: { name: row.name, sample: row.sample },
     });
+    return appSites.get(appId)?.slug ?? null;
   });
+  if (removedSlug) invalidateHostedApp(removedSlug);
 
   await publishListChanged(deps.pubsub, orgId, "local_apps");
   return { removed: true };
@@ -697,7 +712,7 @@ export async function setAppSitePaused(
   appId: string,
   paused: boolean,
 ) {
-  await deps.db.transaction(async (db) => {
+  const slug = await deps.db.transaction(async (db) => {
     await requireAppPublisher({ db }, userId, orgId, appId, true);
     const [row] = await db
       .update(sites)
@@ -705,7 +720,9 @@ export async function setAppSitePaused(
       .where(and(eq(sites.orgId, orgId), eq(sites.appId, appId)))
       .returning();
     if (!row) throw new NotFoundError();
+    return row.slug;
   });
+  if (slug) invalidateHostedApp(slug);
   await publishListChanged(deps.pubsub, orgId, "local_apps");
   return getAppSite(deps, userId, orgId, appId);
 }
@@ -717,7 +734,7 @@ export async function updateAppAccess(
   entries: AppAccessEntry[],
 ) {
   if (!Array.isArray(entries) || entries.length > 200) throw new ValidationError("Invalid access list");
-  await deps.db.transaction(async (db) => {
+  const slug = await deps.db.transaction(async (db) => {
     await requireAppPublisher({ db }, userId, orgId, appId, true);
     const byType = (type: AppAccessEntry["subjectType"]) => [
       ...new Set(entries.filter((e) => e.subjectType === type).map((e) => e.subjectId)),
@@ -753,14 +770,17 @@ export async function updateAppAccess(
           entries.map(({ subjectType, subjectId }) => ({ orgId, appId, subjectType, subjectId, createdBy: userId })),
         )
         .onConflictDoNothing();
-    await db
+    const [updated] = await db
       .insert(sites)
       .values({ orgId, appId })
       .onConflictDoUpdate({
         target: [sites.orgId, sites.appId],
         set: { accessEpoch: sql`${sites.accessEpoch}+1`, updatedAt: new Date() },
-      });
+      })
+      .returning({ slug: sites.slug });
+    return updated?.slug ?? null;
   });
+  if (slug) invalidateHostedApp(slug);
   await publishListChanged(deps.pubsub, orgId, "local_apps");
   return getAppSite(deps, userId, orgId, appId);
 }

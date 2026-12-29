@@ -28,5 +28,9 @@ export const operatorEvents = pgTable(
     xactId: xid8().notNull().default(sql`pg_current_xact_id()`),
     createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
   },
-  (t) => [index().on(t.xactId, t.id), index().on(t.createdAt)],
+  (t) => [
+    index().on(t.xactId, t.id),
+    index().on(t.createdAt),
+    index("operator_events_type_created_idx").on(t.type, t.createdAt),
+  ],
 );
