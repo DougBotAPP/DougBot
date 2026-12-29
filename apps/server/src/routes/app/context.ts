@@ -24,10 +24,17 @@ import {
 } from "@dougbot/engine";
 import type { ClientOverrides } from "@dougbot/modules";
 import { createRoute, OpenAPIHono, type RouteConfig, z } from "@hono/zod-openapi";
-import type { MiddlewareHandler } from "hono";
+import type { Context, MiddlewareHandler, Next } from "hono";
 import { createMiddleware } from "hono/factory";
+import { HTTPException } from "hono/http-exception";
 import { type Auth, type SessionUser, sessionUser, signInPageUrl } from "../../auth";
-import { apiError, errorResponse, validationHook } from "../../http/errors";
+import {
+  apiError,
+  errorResponse,
+  isDefaultValidationHook,
+  validationErrorResponse,
+  validationHook,
+} from "../../http/errors";
 import type { Logger } from "../../logger";
 import type { TunnelStatus } from "../../tunnel-address";
 import type { AppExtras } from "./extras";
@@ -250,24 +257,34 @@ export function isAppMiddleware(fn: unknown, kind: AppMiddlewareKind): boolean {
   return typeof fn === "function" && (fn as TaggedMiddleware)[APP_MIDDLEWARE] === kind;
 }
 
+/** Exact UUID format accepted by Zod v4's `z.uuid()` (RFC 4122/9562 plus nil and max UUIDs). */
+const UUID_RE =
+  /^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/;
+
+/** Fast-path UUID check matching Zod v4's `z.uuid()` without allocating a schema or parse context. */
+export function isUuid(value: string): boolean {
+  return value.length === 36 && UUID_RE.test(value);
+}
+
 /**
  * CSRF protection for `/api/app/*`: cookies ride along on cross-site requests, so every state-changing request must
  * come from our own origin (or the phone app, see `requestOriginAllowed`) and be JSON (a plain HTML form can't send it).
  */
 export function appCsrf(config: Config): MiddlewareHandler<AppEnv> {
   const origins = allowedOrigins(config);
-  return tagMiddleware("csrf", async (c, next) => {
-    if (c.req.method === "GET" || c.req.method === "HEAD") return next();
+  return tagMiddleware("csrf", (c, next) => {
+    const method = c.req.method;
+    if (method === "GET" || method === "HEAD") return next();
     if (!requestOriginAllowed(origins, c.req.raw.headers)) {
-      return apiError(c, 403, "bad_origin", "Cross-origin request refused");
+      return Promise.resolve(apiError(c, 403, "bad_origin", "Cross-origin request refused"));
     }
     const type = c.req.header("content-type") ?? "";
     const upload =
-      (c.req.method === "POST" || c.req.method === "PUT") &&
+      (method === "POST" || method === "PUT") &&
       type.startsWith("multipart/form-data") &&
       MULTIPART_PATHS.some((p) => p.test(c.req.path));
-    if (c.req.method !== "DELETE" && !type.startsWith("application/json") && !upload) {
-      return apiError(c, 415, "unsupported_media_type", "Send JSON");
+    if (method !== "DELETE" && !type.startsWith("application/json") && !upload) {
+      return Promise.resolve(apiError(c, 415, "unsupported_media_type", "Send JSON"));
     }
     return next();
   });
@@ -284,20 +301,23 @@ export function createAppRouter(deps: AppDeps) {
  * (`asPersonRequest`): only there may a decision or a stop be marked as made by hand (`byHand`, ADR doug-0152 §3).
  */
 export function requireSession(auth: Auth) {
+  const authenticate = async (c: Context<AppEnv>, next: Next) => {
+    const user = await sessionUser(auth, c.req.raw.headers);
+    if (!user) return apiError(c, 401, "unauthorized", "Sign in to continue");
+    c.set("user", user);
+    c.set("personRequest", true);
+    await asPersonRequest(user.id, next);
+  };
   return tagMiddleware(
     "session",
-    createMiddleware<AppEnv>(async (c, next) => {
+    createMiddleware<AppEnv>((c, next) => {
       const known = c.get("user");
       if (known) {
         if (c.get("personRequest")) return next();
         c.set("personRequest", true);
         return asPersonRequest(known.id, next);
       }
-      const user = await sessionUser(auth, c.req.raw.headers);
-      if (!user) return apiError(c, 401, "unauthorized", "Sign in to continue");
-      c.set("user", user);
-      c.set("personRequest", true);
-      await asPersonRequest(user.id, next);
+      return authenticate(c, next);
     }),
   );
 }
@@ -324,22 +344,23 @@ const AGENT_DETAIL_READS = new Set([
  */
 export function agentDetailsGate(deps: Pick<AppDeps, "auth" | "db">) {
   const session = requireSession(deps.auth);
-  return createMiddleware<AppEnv>(async (c, next) => {
+  return createMiddleware<AppEnv>((c, next) => {
+    if (c.req.method !== "GET") return next();
     const orgId = c.req.param("orgId");
     const agentId = c.req.param("agentId");
     const part = c.req.param("part");
     if (
-      c.req.method !== "GET" ||
       !orgId ||
+      !agentId ||
       !part ||
       !AGENT_DETAIL_READS.has(part) ||
-      !z.uuid().safeParse(agentId).success ||
+      !isUuid(agentId) ||
       (part === "memories" && c.req.query("about") === "me")
     ) {
       return next();
     }
     return session(c, async () => {
-      await requireAgentDetails(deps.db, c.get("user").id, orgId, agentId as string);
+      await requireAgentDetails(deps.db, c.get("user").id, orgId, agentId);
       await next();
     });
   });
@@ -360,12 +381,7 @@ const OPEN_WHILE_DELETING =
  */
 export function readOnlyWhileDeleting(deps: Pick<AppDeps, "auth" | "db">) {
   const session = requireSession(deps.auth);
-  return createMiddleware<AppEnv>(async (c, next) => {
-    const orgId = c.req.param("orgId");
-    if (c.req.method === "GET" || c.req.method === "HEAD" || !orgId || !z.uuid().safeParse(orgId).success)
-      return next();
-    // What stays open goes on whatever the workspace's standing: it isn't read for them (marking a chat read, above all).
-    if (OPEN_WHILE_DELETING.test(c.req.path)) return next();
+  const checkWrite = async (c: Context<AppEnv>, next: Next, orgId: string) => {
     const refusal = closedRefusal(await orgStanding(deps.db, orgId));
     if (!(refusal instanceof OrgDeletingError)) return next();
     return session(c, async () => {
@@ -374,6 +390,14 @@ export function readOnlyWhileDeleting(deps: Pick<AppDeps, "auth" | "db">) {
       if (leaving || !(await getMembership(deps.db, me, orgId))) return next();
       throw refusal;
     });
+  };
+  return createMiddleware<AppEnv>((c, next) => {
+    const method = c.req.method;
+    if (method === "GET" || method === "HEAD") return next();
+    const orgId = c.req.param("orgId");
+    // What stays open goes on whatever the workspace's standing: it isn't read for them (marking a chat read, above all).
+    if (!orgId || !isUuid(orgId) || OPEN_WHILE_DELETING.test(c.req.path)) return next();
+    return checkWrite(c, next, orgId);
   });
 }
 
@@ -425,9 +449,364 @@ export const oauthFailedUrl = (base: string, landing: string, param: string, rea
 
 export const security = [{ session: [] }];
 
+// Matches `@hono/zod-openapi`'s JSON media-type detection and `hono/validator`'s JSON request check.
+const JSON_CONTENT_TYPE_RE = /^application\/([a-z-.]+\+)?json/i;
+const JSON_REQUEST_RE = /^application\/([a-z-.]+\+)?json(;\s*[a-zA-Z0-9-]+=(?:[^;]+))*$/i;
+
+function isZodSchema(value: unknown): value is z.ZodType {
+  return (
+    typeof value === "object" &&
+    value !== null &&
+    typeof (value as z.ZodType).parse === "function" &&
+    typeof (value as z.ZodType).safeParse === "function" &&
+    typeof (value as z.ZodType).parseAsync === "function" &&
+    typeof (value as z.ZodType).safeParseAsync === "function"
+  );
+}
+
+function isZodAsyncError(error: unknown): boolean {
+  return (
+    error instanceof Error && (error.constructor.name === "$ZodAsyncError" || error.message.includes("parseAsync"))
+  );
+}
+
+function isShallowCloneableObject(value: unknown): value is Record<string, unknown> {
+  if (typeof value !== "object" || value === null || Array.isArray(value)) return false;
+  const proto = Object.getPrototypeOf(value);
+  if (proto !== Object.prototype && proto !== null) return false;
+  for (const key in value) {
+    const v = (value as Record<string, unknown>)[key];
+    if (v !== null && (typeof v === "object" || typeof v === "function")) return false;
+  }
+  return true;
+}
+
+function tryDecodeUriComponent(str: string): string {
+  if (str.indexOf("%") === -1) return str;
+  try {
+    return decodeURIComponent(str);
+  } catch {
+    return str.replace(/(?:%[0-9A-Fa-f]{2})+/g, (match) => {
+      try {
+        return decodeURIComponent(match);
+      } catch {
+        return match;
+      }
+    });
+  }
+}
+
+function decodeQueryPart(value: string): string {
+  if (value.indexOf("+") !== -1) value = value.replace(/\+/g, " ");
+  return tryDecodeUriComponent(value);
+}
+
+/**
+ * Single-pass URL query parser matching Hono's `validator("query")` output shape (scalar string for single keys,
+ * `string[]` for repeated keys) without intermediate `c.req.queries()` / `Object.entries` / `Object.fromEntries` arrays.
+ */
+export function parseQueryParams(rawUrl: string): Record<string, string | string[]> {
+  const hashIndex = rawUrl.indexOf("#");
+  const url = hashIndex === -1 ? rawUrl : rawUrl.slice(0, hashIndex);
+  let keyIndex = url.indexOf("?");
+  const results: Record<string, string | string[]> = Object.create(null);
+  if (keyIndex === -1) return results;
+  const encoded = url.indexOf("%", keyIndex) !== -1 || url.indexOf("+", keyIndex) !== -1;
+  while (keyIndex !== -1) {
+    const nextKeyIndex = url.indexOf("&", keyIndex + 1);
+    let valueIndex = url.indexOf("=", keyIndex + 1);
+    if (valueIndex > nextKeyIndex && nextKeyIndex !== -1) valueIndex = -1;
+    let name = url.slice(
+      keyIndex + 1,
+      valueIndex === -1 ? (nextKeyIndex === -1 ? undefined : nextKeyIndex) : valueIndex,
+    );
+    if (encoded) name = decodeQueryPart(name);
+    keyIndex = nextKeyIndex;
+    if (name === "") continue;
+    let value: string;
+    if (valueIndex === -1) value = "";
+    else {
+      value = url.slice(valueIndex + 1, nextKeyIndex === -1 ? undefined : nextKeyIndex);
+      if (encoded) value = decodeQueryPart(value);
+    }
+    const existing = results[name];
+    if (existing === undefined) results[name] = value;
+    else if (Array.isArray(existing)) existing.push(value);
+    else results[name] = [existing, value];
+  }
+  return results;
+}
+
+async function hasRequestBody(c: Context): Promise<boolean> {
+  const raw = c.req.raw;
+  if (raw.body === null) return false;
+  if (raw.bodyUsed) return (await c.req.arrayBuffer()).byteLength > 0;
+  const cloned = raw.clone().body;
+  if (cloned === null) return false;
+  const reader = cloned.getReader();
+  try {
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) return false;
+      if (value.byteLength > 0) return true;
+    }
+  } finally {
+    reader.cancel().catch(() => {});
+  }
+}
+
+type SafeParseResult =
+  | { success: true; data: unknown }
+  | { success: false; error: { issues: Parameters<typeof validationErrorResponse>[1] } };
+
+function safeParseSyncOrAsync(schema: z.ZodType, value: unknown): SafeParseResult | Promise<SafeParseResult> {
+  try {
+    return schema.safeParse(value) as SafeParseResult;
+  } catch (error) {
+    if (isZodAsyncError(error)) return schema.safeParseAsync(value) as Promise<SafeParseResult>;
+    throw error;
+  }
+}
+
+function compileSessionValidator(
+  querySchema: z.ZodType | undefined,
+  paramSchema: z.ZodType | undefined,
+  bodySchema: z.ZodType | undefined,
+  bodyRequired: boolean,
+): MiddlewareHandler<AppEnv> | null {
+  if (!querySchema && !paramSchema && !bodySchema) return null;
+
+  const isOrgParams = paramSchema === OrgParams;
+  // Populated lazily on the first query-less request so `createApp()` does not eagerly JIT-compile 140+ Zod query
+  // schemas at boot. 0 = unchecked, 1 = cached shallow-cloneable result, 2 = always validate per request.
+  let emptyQueryState: 0 | 1 | 2 = 0;
+  let emptyQueryData: Record<string, unknown> | undefined;
+  let emptyQueryIsEmpty = false;
+
+  if (!bodySchema) {
+    const finishAsync = async (
+      c: Context<AppEnv>,
+      next: Next,
+      pendingQuery: Promise<SafeParseResult> | null,
+      pendingParam: Promise<SafeParseResult> | null,
+    ) => {
+      if (pendingQuery) {
+        const qr = await pendingQuery;
+        if (!qr.success) return validationErrorResponse(c, qr.error.issues);
+        c.req.addValidatedData("query", qr.data as never);
+      }
+      if (pendingParam) {
+        const pr = await pendingParam;
+        if (!pr.success) return validationErrorResponse(c, pr.error.issues);
+        c.req.addValidatedData("param", pr.data as never);
+      } else if (paramSchema) {
+        if (isOrgParams) {
+          const orgId = c.req.param("orgId");
+          if (orgId !== undefined && isUuid(orgId)) {
+            c.req.addValidatedData("param", { orgId } as never);
+          } else {
+            const raw = safeParseSyncOrAsync(paramSchema, c.req.param());
+            const pr = raw instanceof Promise ? await raw : raw;
+            if (!pr.success) return validationErrorResponse(c, pr.error.issues);
+            c.req.addValidatedData("param", pr.data as never);
+          }
+        } else {
+          const raw = safeParseSyncOrAsync(paramSchema, c.req.param());
+          const pr = raw instanceof Promise ? await raw : raw;
+          if (!pr.success) return validationErrorResponse(c, pr.error.issues);
+          c.req.addValidatedData("param", pr.data as never);
+        }
+      }
+      return next();
+    };
+
+    return (c, next) => {
+      if (querySchema) {
+        if (c.req.url.indexOf("?") === -1) {
+          if (emptyQueryState === 1) {
+            c.req.addValidatedData("query", (emptyQueryIsEmpty ? {} : { ...emptyQueryData }) as never);
+          } else {
+            const qr = safeParseSyncOrAsync(querySchema, Object.create(null));
+            if (qr instanceof Promise) {
+              emptyQueryState = 2;
+              return finishAsync(c, next, qr, null);
+            }
+            if (!qr.success) {
+              emptyQueryState = 2;
+              return Promise.resolve(validationErrorResponse(c, qr.error.issues));
+            }
+            if (emptyQueryState === 0) {
+              if (isShallowCloneableObject(qr.data)) {
+                emptyQueryData = qr.data;
+                emptyQueryIsEmpty = Object.keys(qr.data).length === 0;
+                emptyQueryState = 1;
+              } else {
+                emptyQueryState = 2;
+              }
+            }
+            c.req.addValidatedData(
+              "query",
+              (emptyQueryState === 1 ? (emptyQueryIsEmpty ? {} : { ...emptyQueryData }) : qr.data) as never,
+            );
+          }
+        } else {
+          const qr = safeParseSyncOrAsync(querySchema, parseQueryParams(c.req.url));
+          if (qr instanceof Promise) return finishAsync(c, next, qr, null);
+          if (!qr.success) return Promise.resolve(validationErrorResponse(c, qr.error.issues));
+          c.req.addValidatedData("query", qr.data as never);
+        }
+      }
+      if (paramSchema) {
+        if (isOrgParams) {
+          const orgId = c.req.param("orgId");
+          if (orgId !== undefined && isUuid(orgId)) {
+            c.req.addValidatedData("param", { orgId } as never);
+          } else {
+            const pr = safeParseSyncOrAsync(paramSchema, c.req.param());
+            if (pr instanceof Promise) return finishAsync(c, next, null, pr);
+            if (!pr.success) return Promise.resolve(validationErrorResponse(c, pr.error.issues));
+            c.req.addValidatedData("param", pr.data as never);
+          }
+        } else {
+          const pr = safeParseSyncOrAsync(paramSchema, c.req.param());
+          if (pr instanceof Promise) return finishAsync(c, next, null, pr);
+          if (!pr.success) return Promise.resolve(validationErrorResponse(c, pr.error.issues));
+          c.req.addValidatedData("param", pr.data as never);
+        }
+      }
+      return next();
+    };
+  }
+
+  return async (c, next) => {
+    if (querySchema) {
+      if (c.req.url.indexOf("?") === -1) {
+        if (emptyQueryState === 1) {
+          c.req.addValidatedData("query", (emptyQueryIsEmpty ? {} : { ...emptyQueryData }) as never);
+        } else {
+          const raw = safeParseSyncOrAsync(querySchema, Object.create(null));
+          if (raw instanceof Promise) emptyQueryState = 2;
+          const qr = raw instanceof Promise ? await raw : raw;
+          if (!qr.success) {
+            emptyQueryState = 2;
+            return validationErrorResponse(c, qr.error.issues);
+          }
+          if (emptyQueryState === 0) {
+            if (isShallowCloneableObject(qr.data)) {
+              emptyQueryData = qr.data;
+              emptyQueryIsEmpty = Object.keys(qr.data).length === 0;
+              emptyQueryState = 1;
+            } else {
+              emptyQueryState = 2;
+            }
+          }
+          c.req.addValidatedData(
+            "query",
+            (emptyQueryState === 1 ? (emptyQueryIsEmpty ? {} : { ...emptyQueryData }) : qr.data) as never,
+          );
+        }
+      } else {
+        const raw = safeParseSyncOrAsync(querySchema, parseQueryParams(c.req.url));
+        const qr = raw instanceof Promise ? await raw : raw;
+        if (!qr.success) return validationErrorResponse(c, qr.error.issues);
+        c.req.addValidatedData("query", qr.data as never);
+      }
+    }
+    if (paramSchema) {
+      if (isOrgParams) {
+        const orgId = c.req.param("orgId");
+        if (orgId !== undefined && isUuid(orgId)) {
+          c.req.addValidatedData("param", { orgId } as never);
+        } else {
+          const raw = safeParseSyncOrAsync(paramSchema, c.req.param());
+          const pr = raw instanceof Promise ? await raw : raw;
+          if (!pr.success) return validationErrorResponse(c, pr.error.issues);
+          c.req.addValidatedData("param", pr.data as never);
+        }
+      } else {
+        const raw = safeParseSyncOrAsync(paramSchema, c.req.param());
+        const pr = raw instanceof Promise ? await raw : raw;
+        if (!pr.success) return validationErrorResponse(c, pr.error.issues);
+        c.req.addValidatedData("param", pr.data as never);
+      }
+    }
+    const contentType = c.req.header("content-type");
+    if (contentType) {
+      if (!JSON_REQUEST_RE.test(contentType)) throw new HTTPException(415, { message: "Unsupported Media Type" });
+    } else if (await hasRequestBody(c)) {
+      throw new HTTPException(415, { message: "Unsupported Media Type" });
+    }
+    if (bodyRequired) {
+      let value: unknown = {};
+      if (contentType) {
+        try {
+          value = await c.req.json();
+        } catch {
+          throw new HTTPException(400, { message: "Malformed JSON in request body" });
+        }
+      }
+      const raw = safeParseSyncOrAsync(bodySchema, value);
+      const br = raw instanceof Promise ? await raw : raw;
+      if (!br.success) return validationErrorResponse(c, br.error.issues);
+      c.req.addValidatedData("json", br.data as never);
+    } else if (contentType) {
+      let value: unknown;
+      try {
+        value = await c.req.json();
+      } catch {
+        throw new HTTPException(400, { message: "Malformed JSON in request body" });
+      }
+      const raw = safeParseSyncOrAsync(bodySchema, value);
+      const br = raw instanceof Promise ? await raw : raw;
+      if (!br.success) return validationErrorResponse(c, br.error.issues);
+      c.req.addValidatedData("json", br.data as never);
+    } else {
+      c.req.addValidatedData("json", {} as never);
+    }
+    return next();
+  };
+}
+
+function registerCompiledSessionRoute(app: OpenAPIHono<AppEnv>, config: RouteConfig, handler: unknown): boolean {
+  const { middleware: routeMiddleware, hide, ...route } = config;
+  const req = route.request;
+  if (req?.headers || req?.cookies) return false;
+  if (req?.query && !isZodSchema(req.query)) return false;
+  if (req?.params && !isZodSchema(req.params)) return false;
+
+  let bodySchema: z.ZodType | undefined;
+  let bodyRequired = false;
+  const bodyContent = req?.body?.content;
+  if (bodyContent) {
+    const mediaTypes = Object.keys(bodyContent);
+    if (mediaTypes.length !== 1) return false;
+    const mediaType = mediaTypes[0];
+    if (!mediaType || !JSON_CONTENT_TYPE_RE.test(mediaType)) return false;
+    const mediaEntry = bodyContent[mediaType];
+    const candidate = mediaEntry && "schema" in mediaEntry ? mediaEntry.schema : undefined;
+    if (!isZodSchema(candidate)) return false;
+    bodySchema = candidate;
+    bodyRequired = Boolean(req.body?.required);
+  }
+
+  if (!hide) app.openAPIRegistry.registerPath(route);
+  const honoPath = route.path.replaceAll(/\/{(.+?)}/g, "/:$1");
+  const routeMw = routeMiddleware ? (Array.isArray(routeMiddleware) ? routeMiddleware : [routeMiddleware]) : [];
+  const validator = compileSessionValidator(
+    req?.query as z.ZodType | undefined,
+    req?.params as z.ZodType | undefined,
+    bodySchema,
+    bodyRequired,
+  );
+  const handlers = validator ? [...routeMw, validator, handler] : [...routeMw, handler];
+  app.on(route.method.toUpperCase(), honoPath, ...(handlers as [MiddlewareHandler<AppEnv>]));
+  return true;
+}
+
 /** Document a group of session routes. The router's requireSession middleware still enforces access. */
 export function sessionRoutes(app: OpenAPIHono<AppEnv>, tags: string[]) {
   type Shared = "method" | "path" | "tags" | "security";
+  const useCompiled = isDefaultValidationHook((app as unknown as { defaultHook?: unknown }).defaultHook);
   const verb =
     <M extends RouteConfig["method"]>(method: M) =>
     <P extends string, S extends Omit<RouteConfig, Shared>>(
@@ -436,7 +815,9 @@ export function sessionRoutes(app: OpenAPIHono<AppEnv>, tags: string[]) {
       handler: Parameters<typeof app.openapi<S & { method: M; path: P }>>[1],
     ) => {
       const config = { method, path, tags, security, ...spec };
-      app.openapi<S & { method: M; path: P }>(createRoute(config), handler);
+      if (!useCompiled || !registerCompiledSessionRoute(app, config as RouteConfig, handler)) {
+        app.openapi<S & { method: M; path: P }>(createRoute(config), handler);
+      }
     };
   return { get: verb("get"), post: verb("post"), put: verb("put"), patch: verb("patch"), delete: verb("delete") };
 }

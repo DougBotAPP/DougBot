@@ -73,16 +73,35 @@ export function issueParams(
   return { field, issue: "invalid" };
 }
 
+type ValidationIssue = {
+  code: string;
+  path: PropertyKey[];
+  message: string;
+  maximum?: unknown;
+  minimum?: unknown;
+  origin?: unknown;
+};
+
+const DEFAULT_VALIDATION_HOOK = Symbol("dougbot.validationHook");
+
+/** Formats Zod validation issues into our standard 400 `invalid_request` JSON response. */
+export function validationErrorResponse(c: Context, issues: readonly ValidationIssue[]) {
+  const message = issues.map((i) => `${i.path.length > 0 ? i.path.join(".") : "body"}: ${i.message}`).join(". ");
+  return apiError(c, 400, "invalid_request", message, issueParams(issues[0]));
+}
+
+/** Whether `fn` is our default `validationHook`, so compiled route validators can skip per-request hook dispatch on success. */
+export function isDefaultValidationHook(fn: unknown): boolean {
+  return typeof fn === "function" && (fn as { [DEFAULT_VALIDATION_HOOK]?: boolean })[DEFAULT_VALIDATION_HOOK] === true;
+}
+
 /** Turns request validation failures into our error format. */
 export function validationHook<E extends Env>(): Hook<unknown, E, string, unknown> {
-  return (result, c) => {
-    if (!result.success) {
-      const message = result.error.issues
-        .map((i) => `${i.path.length > 0 ? i.path.join(".") : "body"}: ${i.message}`)
-        .join(". ");
-      return apiError(c, 400, "invalid_request", message, issueParams(result.error.issues[0]));
-    }
+  const hook: Hook<unknown, E, string, unknown> = (result, c) => {
+    if (!result.success) return validationErrorResponse(c, result.error.issues);
   };
+  (hook as { [DEFAULT_VALIDATION_HOOK]?: boolean })[DEFAULT_VALIDATION_HOOK] = true;
+  return hook;
 }
 
 /**

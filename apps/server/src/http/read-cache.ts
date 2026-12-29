@@ -542,7 +542,13 @@ export function createReadCache(options: ReadCacheOptions) {
   }
 
   /** Reads the answer the route gave and keeps it, when it may be kept. */
-  async function capture(c: Context, key: string, rule: MatchedRule, userId: string | null): Promise<Entry | null> {
+  async function capture(
+    c: Context,
+    key: string,
+    rule: MatchedRule,
+    userId: string | null,
+    path: string,
+  ): Promise<Entry | null> {
     const res = c.res;
     if (res.status !== 200 || !res.body) return null;
     if (res.headers.has("set-cookie") || res.headers.has("content-encoding") || res.headers.has("transfer-encoding"))
@@ -563,14 +569,17 @@ export function createReadCache(options: ReadCacheOptions) {
       expires: now() + rule.ttlMs,
       bytes: plain.byteLength + key.length,
     };
-    if (plain.byteLength <= MAX_ENTRY_BYTES) learn(rule, userId, plain);
+    if (plain.byteLength <= MAX_ENTRY_BYTES) learn(rule, userId, plain, path);
     return entry;
   }
 
   /** What a read tells about where things are: the workspaces in a person's `/me`, the channels of a workspace. */
-  function learn(rule: MatchedRule, userId: string | null, plain: Uint8Array) {
+  function learn(rule: MatchedRule, userId: string | null, plain: Uint8Array, path: string) {
     if (rule.channelId && rule.orgId) note(rule.channelId, rule.orgId);
-    const lists = rule.scope === "user" || CHANNEL_LISTS.has(rule.part ?? "");
+    // Only `/api/app/me` lists workspace memberships whose changes must invalidate user-scoped reads;
+    // `/api/app/models` (50–150 KB) and `/api/app/me/unread` must never decode/JSON.parse on cache miss.
+    const learnUserOrgs = path === "/api/app/me" && userId !== null;
+    const lists = learnUserOrgs || CHANNEL_LISTS.has(rule.part ?? "");
     if (!lists) return;
     let body: unknown;
     try {
@@ -578,7 +587,7 @@ export function createReadCache(options: ReadCacheOptions) {
     } catch {
       return;
     }
-    if (rule.scope === "user" && userId) {
+    if (learnUserOrgs) {
       const orgs = (body as { organizations?: { id?: unknown; orgId?: unknown }[] } | null)?.organizations;
       if (!Array.isArray(orgs)) return;
       for (const o of orgs) {
@@ -706,7 +715,7 @@ export function createReadCache(options: ReadCacheOptions) {
     let entry: Entry | null = null;
     try {
       await next();
-      entry = await capture(c, key, rule, user?.id ?? null);
+      entry = await capture(c, key, rule, user?.id ?? null, path);
     } finally {
       inFlight.delete(key);
       settle(entry);

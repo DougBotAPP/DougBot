@@ -6,6 +6,7 @@ import { isHelpSlug } from "@dougbot/i18n/help";
 import type { ClientOverrides, DougBotModule, Edition, ModuleContext } from "@dougbot/modules";
 import { OpenAPIHono } from "@hono/zod-openapi";
 import { Scalar } from "@scalar/hono-api-reference";
+import { Hono } from "hono";
 import { requestId } from "hono/request-id";
 import updaterScript from "../../../deploy/update/doug-update.sh" with { type: "text" };
 import composeFile from "../../../docker-compose.yml" with { type: "text" };
@@ -647,7 +648,11 @@ export function createApp(options: AppOptions) {
     api.get("/reference", Scalar({ url: "/api/openapi.json", pageTitle: "DougBot API" }));
   }
 
-  const app = new OpenAPIHono();
+  // Plain Hono (not OpenAPIHono): `/api/openapi.json` is served directly by `api`, so mounting `api` here must not
+  // duplicate all 1,300+ OpenAPI definitions into an unused outer registry on every `createApp()` boot.
+  const app = new Hono();
+  // Root route registrars only call standard Hono routing methods while accepting `OpenAPIHono` in their signature.
+  const root = app as unknown as OpenAPIHono;
   app.onError((error, c) => {
     const mapped = domainErrorResponse(error, c);
     if (mapped) return mapped;
@@ -674,45 +679,69 @@ export function createApp(options: AppOptions) {
   // The apps' JSON gzipped (`http/compress.ts`, ADR 0268): registered before the middlewares that finish an answer,
   // so it sees the answer as it leaves. Only the app's API: the operator's has its own listener.
   app.use("/api/app/*", compressJson);
-  // Security headers on every response: the app may not be framed (clickjacking of approval, merge and deploy
-  // cards), <base> is pinned to our own origin, and HSTS is sent where the instance is served over TLS. `frame-src`
-  // keeps a frame on our pages from navigating itself to another site with what it holds: an agent's page has no
-  // other way out (ADR 0019), and no policy inside the page can stop that. Frames are our own blobs (pages, PDFs),
-  // the bot check, YouTube's privacy-enhanced player (doug-0150) and Google's editors (doug-0233), which hold nothing
-  // of ours.
+  // Security, crawlability and cache headers in one outer post-response middleware:
+  // - Every response refuses framing (except HTML pages framed by our own browser extension), pins `<base>` and
+  //   `frame-src` (blobs, bot check, YouTube privacy-enhanced player per doug-0150, Google editors per doug-0233),
+  //   and sends HSTS over TLS.
+  // - Every `/api/*` response defaults `Cache-Control: no-store` so a CDN never caches private paths that end like a file.
+  // - When serving the built web app (`webDir`), HTML pages send `X-Robots-Tag: noindex`, `X-Content-Type-Options: nosniff`,
+  //   `Referrer-Policy: strict-origin-when-cross-origin` and `Cache-Control: no-cache` (as do favicons and release.json),
+  //   while hashed `/assets/*` files are immutable. Hosted apps (`/a/*`, `/apps/authorize`) and public portal/scroll APIs
+  //   keep their own headers.
   const httpsPublicUrl = options.services?.config.PUBLIC_URL?.startsWith("https:") ?? false;
   const extensionCsp = extensionFrameCsp(
     options.services?.config.BROWSER_EXTENSION_IDS,
     options.services?.config.NODE_ENV === "development",
   );
+  const hasWebDir = Boolean(options.webDir);
   app.use("*", async (c, next) => {
     await next();
     const h = c.res.headers;
+    const path = c.req.path;
+    const isApiPath = path.startsWith("/api/") || path === "/api";
+    if (isApiPath) {
+      if (!h.has("x-frame-options")) h.set("x-frame-options", "DENY");
+      if (!h.has("content-security-policy")) h.set("content-security-policy", APP_CSP);
+      if (httpsPublicUrl && !h.has("strict-transport-security")) h.set("strict-transport-security", "max-age=63072000");
+      if (!h.has("cache-control")) h.set("cache-control", "no-store");
+      return;
+    }
+    const html = (h.get("content-type") ?? "").startsWith("text/html");
     // The side panel of our own browser extension frames the app's pages (never the API, never another site's page):
     // `frame-ancestors` names it, and `X-Frame-Options` can't, so it is left off there.
-    const framed =
-      extensionCsp && !c.req.path.startsWith("/api/") && (h.get("content-type") ?? "").startsWith("text/html");
-    if (framed && !h.has("content-security-policy")) h.set("content-security-policy", extensionCsp);
+    const framed = Boolean(extensionCsp) && html;
+    if (framed && !h.has("content-security-policy")) h.set("content-security-policy", extensionCsp as string);
     if (!framed && !h.has("x-frame-options")) h.set("x-frame-options", "DENY");
     if (!h.has("content-security-policy")) h.set("content-security-policy", APP_CSP);
     if (httpsPublicUrl && !h.has("strict-transport-security")) h.set("strict-transport-security", "max-age=63072000");
-  });
-  // A CDN in front may cache by the path's extension, whatever the type: without this, a private
-  // answer at a path that ends like a file (a skill's `data.csv`) would be served to anyone asking.
-  app.use("/api/*", async (c, next) => {
-    await next();
-    if (!c.res.headers.has("cache-control")) c.res.headers.set("cache-control", "no-store");
+    if (!hasWebDir) return;
+    if (
+      path.startsWith("/a/") ||
+      path === "/apps/authorize" ||
+      path.startsWith("/p/api/") ||
+      path.startsWith("/f/api/")
+    )
+      return;
+    if (html) {
+      if (!h.has("x-robots-tag")) h.set("x-robots-tag", "noindex");
+      if (!h.has("x-content-type-options")) h.set("x-content-type-options", "nosniff");
+      if (!h.has("referrer-policy")) h.set("referrer-policy", "strict-origin-when-cross-origin");
+    }
+    if (!c.res.ok || h.has("cache-control")) return;
+    if (html || path === "/favicon.svg" || path === "/favicon.ico" || path === "/release.json")
+      h.set("cache-control", "no-cache");
+    else if (path.startsWith("/assets/")) h.set("cache-control", "public, max-age=31536000, immutable");
   });
   // The client's own page of the installation's approval portal (docs/adr/doug-0031-embedded-approval-portal.md): no
   // account, outside `/api/`, its whole access the link's token.
   if (options.services)
-    registerPortalPublicRoutes(app, { ...options.services, sourceDownload: sourceOffer?.url ?? null });
+    registerPortalPublicRoutes(root, { ...options.services, sourceDownload: sourceOffer?.url ?? null });
   // Published apps as folders of this address, their libraries and their certificates' question
   // (docs/adr/doug-0191-published-apps.md). Always mounted before the web app's own pages so `APPS_HOSTING=false`
   // answers 404 instead of falling through to the SPA with 200 (notably on `/_doug/tls-ask`), and previews keep `/_doug/lib/*`.
-  if (options.services) registerAppsSite(app, options.services, options.webDir, log);
+  if (options.services) registerAppsSite(root, options.services, options.webDir, log);
   // A scroll test's feed (docs/adr/doug-0191-scroll-test.md): no account, outside `/api/`, its whole access the link.
-  if (options.services) registerScrollTestPublicRoutes(app, options.services);
+  if (options.services) registerScrollTestPublicRoutes(root, options.services);
   // A link a person opens in a browser that the API refuses: our page, never the JSON on screen (ADR 0157).
   app.use("/api/*", errorPages(options.services?.config.PUBLIC_URL));
   // The hottest reads kept in memory per person and workspace, ended by every write and event that changes them
@@ -726,16 +755,16 @@ export function createApp(options: AppOptions) {
   }
   app.route("/api", api);
   if (options.services) {
-    registerConnectScripts(app, { log, ...options.services });
-    registerAppLinks(app, options.services.config);
-    registerAppsRoot(app, { log, ...options.services }, { version, fetchDocument: options.appsFetchDocument });
+    registerConnectScripts(root, { log, ...options.services });
+    registerAppLinks(root, options.services.config);
+    registerAppsRoot(root, { log, ...options.services }, { version, fetchDocument: options.appsFetchDocument });
   }
   app.notFound((c) =>
     c.req.path.startsWith("/api/") ? apiError(c, 404, "not_found", "Route not found") : c.text("Not found", 404),
   );
   const services = options.services;
   registerSourceOffer(
-    app,
+    root,
     sourceOffer,
     services && {
       limiter: services.adapters.rateLimiter,
@@ -809,7 +838,7 @@ export function createApp(options: AppOptions) {
     });
     // The `doug` command and what installs it, of this server's own build and address (docs/adr/doug-0220-local-folder-and-cli.md).
     const publicUrl = options.services?.config.PUBLIC_URL;
-    if (publicUrl) registerDougCli(app, { webDir: options.webDir, publicUrl });
+    if (publicUrl) registerDougCli(root, { webDir: options.webDir, publicUrl });
     // The runner bundle (ADR 0025): always revalidated, JavaScript, and never the SPA when missing.
     app.get("/runner/*", async (c) => {
       if (isSourceMap(c.req.path)) return c.text("Not found", 404, { "cache-control": "no-store" });
@@ -837,30 +866,6 @@ export function createApp(options: AppOptions) {
       res.headers.set("cache-control", "public, max-age=31536000, immutable");
       res.headers.set("access-control-allow-origin", "*");
       return res;
-    });
-    // Hashed build files never change: the browser (and the Mac app's window) opens them from disk.
-    // index.html is always revalidated, so a new deploy shows on the next open. So is the tab's icon: it keeps its
-    // name, and with no header the browser keeps an old one for days, then swaps it mid-session on a later navigation.
-    // So is release.json, what a new version brings (apps/web/vite-release-notes.ts).
-    // No page of the app belongs in a search engine's index, whatever its status: sign-in pages and made-up
-    // addresses all answer with the same page. A header, never a robots.txt: a crawler kept out can't read it.
-    app.use("/*", async (c, next) => {
-      await next();
-      if (isApi(c.req.path)) return;
-      const html = c.res.headers.get("content-type")?.startsWith("text/html");
-      if (html) {
-        c.res.headers.set("x-robots-tag", "noindex");
-        // The page is read as the HTML it says it is, and a link out of it sends the other site only our origin
-        // (nothing of a workspace's address). No Permissions-Policy: the camera, the microphone and the screen
-        // are the app's own features (calls, voice messages, recordings) and one would only get in their way.
-        c.res.headers.set("x-content-type-options", "nosniff");
-        c.res.headers.set("referrer-policy", "strict-origin-when-cross-origin");
-      }
-      if (!c.res.ok || c.res.headers.has("cache-control")) return;
-      if (html || c.req.path === "/favicon.svg" || c.req.path === "/favicon.ico" || c.req.path === "/release.json")
-        c.res.headers.set("cache-control", "no-cache");
-      else if (c.req.path.startsWith("/assets/"))
-        c.res.headers.set("cache-control", "public, max-age=31536000, immutable");
     });
     // The app's page says the reader's language (`http/page-lang.ts`): its own address is asked before `assets`, which
     // would send the file as built.

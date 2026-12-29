@@ -19,6 +19,22 @@ const JSON_ENCODINGS = ["zstd", "gzip"] as const;
 
 const NO_TRANSFORM = /(?:^|,)\s*no-transform\s*(?:,|$)/i;
 const VARY_ACCEPT_ENCODING = /(?:^|,)\s*accept-encoding\s*(?:,|$)/i;
+const FAST_ZSTD = /(?:^|,)\s*zstd\s*(?:,|$)/;
+const FAST_GZIP = /(?:^|,)\s*(?:x-)?gzip\s*(?:,|$)/;
+const FAST_STAR = /(?:^|,)\s*\*\s*(?:,|$)/;
+
+/** Fast path for common `Accept-Encoding` headers without quality weights (`;q=`), avoiding Map/split allocations. */
+function pickJsonEncoding(header: string | undefined): (typeof JSON_ENCODINGS)[number] | null {
+  if (!header) return null;
+  if (!header.includes(";")) {
+    const lower = header.toLowerCase();
+    if (FAST_ZSTD.test(lower)) return "zstd";
+    if (FAST_GZIP.test(lower)) return "gzip";
+    if (FAST_STAR.test(lower)) return "zstd";
+    return null;
+  }
+  return pickEncoding(header, JSON_ENCODINGS);
+}
 
 /**
  * The app's JSON answers compressed (`zstd` preferred, then `gzip`) for a client that takes them (every modern
@@ -29,10 +45,34 @@ const VARY_ACCEPT_ENCODING = /(?:^|,)\s*accept-encoding\s*(?:,|$)/i;
  * `no-transform` (ADR 0268).
  */
 export const compressJson = createMiddleware(async (c, next) => {
-  await next();
+  const isHead = c.req.method === "HEAD";
+  const encoding = isHead ? null : pickJsonEncoding(c.req.header("accept-encoding"));
+  let trackedRes: Response | undefined;
+  let trackedText: string | undefined;
+  let trackedByteLen = -1;
+  const origJson = c.json;
+  if (encoding) {
+    // Track `c.json` output directly so small (< 1 KiB) responses skip `res.arrayBuffer()` + re-wrapping, and larger
+    // untouched `c.json` responses compress directly from the already-serialized string without reading the Response body.
+    c.json = ((object: unknown, arg?: unknown, headers?: Record<string, string | string[]>) => {
+      const text = JSON.stringify(object);
+      const res = c.body(text as never, arg as never, { "Content-Type": "application/json", ...headers } as never);
+      if (typeof text === "string") {
+        trackedRes = res;
+        trackedText = text;
+        // Every UTF-16 code unit encodes to at most 3 UTF-8 bytes, so `length * 3 < 1024` guarantees `< 1024` bytes.
+        trackedByteLen = text.length * 3 < COMPRESS_MIN_BYTES ? text.length : Buffer.byteLength(text);
+      }
+      return res;
+    }) as unknown as typeof c.json;
+  }
+  try {
+    await next();
+  } finally {
+    if (encoding) c.json = origJson;
+  }
   const res = c.res;
-  if (c.req.method === "HEAD" || res.status === 101 || res.status === 204 || res.status === 206 || res.status === 304)
-    return;
+  if (isHead || res.status === 101 || res.status === 204 || res.status === 206 || res.status === 304) return;
   if (!res.body || res.headers.has("content-encoding") || res.headers.has("transfer-encoding")) return;
   const type = res.headers.get("content-type") ?? "";
   if (!/^application\/(?:[\w.+-]+\+)?json\b/i.test(type)) return;
@@ -42,9 +82,12 @@ export const compressJson = createMiddleware(async (c, next) => {
   const vary = res.headers.get("vary");
   const varies = vary === "*" || (vary !== null && VARY_ACCEPT_ENCODING.test(vary));
   const withVary = varies ? null : vary ? `${vary}, Accept-Encoding` : "Accept-Encoding";
-  const encoding = pickEncoding(c.req.header("accept-encoding"), JSON_ENCODINGS);
   if (!encoding) {
     if (withVary) c.res.headers.set("vary", withVary);
+    return;
+  }
+  if (res === trackedRes && trackedByteLen >= 0 && trackedByteLen < COMPRESS_MIN_BYTES) {
+    if (withVary) res.headers.set("vary", withVary);
     return;
   }
   const declared = Number(res.headers.get("content-length") ?? Number.NaN);
@@ -52,8 +95,11 @@ export const compressJson = createMiddleware(async (c, next) => {
     if (withVary) c.res.headers.set("vary", withVary);
     return;
   }
-  // A JSON answer is already whole in memory (`c.json`): read, it tells its size without guessing.
-  const bytes = new Uint8Array(await res.arrayBuffer());
+  // A JSON answer is already whole in memory (`c.json`): reuse tracked UTF-8 bytes when untouched, else read body.
+  const bytes =
+    res === trackedRes && trackedText !== undefined && !res.bodyUsed
+      ? Buffer.from(trackedText, "utf8")
+      : new Uint8Array(await res.arrayBuffer());
   const headers = new Headers(res.headers);
   if (withVary) headers.set("vary", withVary);
   if (bytes.byteLength < COMPRESS_MIN_BYTES) {
