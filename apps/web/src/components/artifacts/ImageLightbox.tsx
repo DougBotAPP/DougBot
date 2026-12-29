@@ -105,6 +105,11 @@ export function ImageLightbox({
   const place = set && at >= 0 ? t("files.nav.place", { index: at + 1, count: set.length }) : null;
   const author = a.createdBy;
   const name = authorName(author);
+  const groundPicture = picture
+    ? picture.startsWith("blob:") || picture.startsWith("data:")
+      ? picture
+      : api.artifacts.pictureUrl(org.id, a.id, { version: a.shownVersion, size: "thumb" })
+    : null;
   // Mídia takes a picture as the next one's start: the same prompt again, a change in words, or a clip.
   const make = (what: MediaMake, prompt?: string) => {
     onClose();
@@ -161,8 +166,8 @@ export function ImageLightbox({
         )}
         data-theme="dark"
       >
-        {picture && (
-          <div className="lightbox__ground" aria-hidden="true" style={{ backgroundImage: `url("${picture}")` }} />
+        {groundPicture && (
+          <div className="lightbox__ground" aria-hidden="true" style={{ backgroundImage: `url("${groundPicture}")` }} />
         )}
         <div className="lightbox__main">
           <header className="lightbox__top">

@@ -7,8 +7,8 @@ import {
   useEffect,
   useImperativeHandle,
   useLayoutEffect,
-  useMemo,
   useRef,
+  useState,
 } from "react";
 import {
   drawGrid,
@@ -154,9 +154,45 @@ type Gesture =
   | { kind: "fill"; from: GridRange; to: GridRange | null }
   | { kind: "tap"; x: number; y: number; at: CellPos; area: GridArea; shift: boolean; meta: boolean };
 
+function createGridViewBox() {
+  let frameCount = 0;
+  let readViewport: (() => { vw: Viewport; source: GridSource }) | null = null;
+  const listeners = new Set<() => void>();
+  const view: GridView = {
+    subscribe(listener) {
+      listeners.add(listener);
+      return () => {
+        listeners.delete(listener);
+      };
+    },
+    frame: () => frameCount,
+    toScreen(p) {
+      const current = readViewport?.();
+      if (!current) return p;
+      const { vw, source } = current;
+      const frozenW = source.cols.start(vw.frozenCols);
+      const frozenH = source.rows.start(vw.frozenRows);
+      return { x: p.x < frozenW ? p.x : p.x - vw.scrollX, y: p.y < frozenH ? p.y : p.y - vw.scrollY };
+    },
+  };
+  return {
+    view,
+    bind(reader: () => { vw: Viewport; source: GridSource }) {
+      readViewport = reader;
+    },
+    notify() {
+      if (listeners.size === 0) return;
+      frameCount++;
+      for (const listener of listeners) listener();
+    },
+  };
+}
+
 export const Grid = forwardRef<GridHandle, GridProps>(function Grid(props, ref) {
   const latest = useRef(props);
-  latest.current = props;
+  useLayoutEffect(() => {
+    latest.current = props;
+  });
   const scroller = useRef<HTMLDivElement>(null);
   const sizer = useRef<HTMLDivElement>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
@@ -167,6 +203,8 @@ export const Grid = forwardRef<GridHandle, GridProps>(function Grid(props, ref) 
   const guide = useRef<HTMLDivElement>(null);
   const tagEls = useRef(new Map<string, HTMLDivElement>());
   const size = useRef({ width: 0, height: 0, dpr: 1 });
+  const scrollerRect = useRef<{ left: number; top: number } | null>(null);
+  const lastCursor = useRef("");
   const theme = useRef<GridTheme | null>(null);
   const frame = useRef(0);
   const gesture = useRef<Gesture | null>(null);
@@ -176,8 +214,7 @@ export const Grid = forwardRef<GridHandle, GridProps>(function Grid(props, ref) 
   const autoScroll = useRef<{ dx: number; dy: number; x: number; y: number } | null>(null);
   /** Scroll positions the grid set itself: their scroll events aren't the person's. */
   const ownScroll = useRef<{ x: number; y: number } | null>(null);
-  const frames = useRef(0);
-  const frameListeners = useRef(new Set<() => void>());
+  const [gridViewBox] = useState(createGridViewBox);
 
   const view = useCallback((): Viewport => {
     const el = scroller.current;
@@ -192,25 +229,9 @@ export const Grid = forwardRef<GridHandle, GridProps>(function Grid(props, ref) 
     };
   }, []);
 
-  const gridView = useMemo<GridView>(
-    () => ({
-      subscribe(listener) {
-        frameListeners.current.add(listener);
-        return () => {
-          frameListeners.current.delete(listener);
-        };
-      },
-      frame: () => frames.current,
-      toScreen(p) {
-        const vw = view();
-        const { rows, cols } = latest.current.source;
-        const frozenW = cols.start(vw.frozenCols);
-        const frozenH = rows.start(vw.frozenRows);
-        return { x: p.x < frozenW ? p.x : p.x - vw.scrollX, y: p.y < frozenH ? p.y : p.y - vw.scrollY };
-      },
-    }),
-    [view],
-  );
+  useLayoutEffect(() => {
+    gridViewBox.bind(() => ({ vw: view(), source: latest.current.source }));
+  }, [gridViewBox, view]);
 
   /** The newest `draw`, for a frame that asks for the next one. */
   const drawRef = useRef<() => void>(() => {});
@@ -260,13 +281,10 @@ export const Grid = forwardRef<GridHandle, GridProps>(function Grid(props, ref) 
     const vw = view();
     // The overlay's elements first: they need no canvas (tests, a canvas the browser refused).
     placeOverlay(vw);
-    if (frameListeners.current.size > 0) {
-      frames.current++;
-      for (const listener of frameListeners.current) listener();
-    }
+    gridViewBox.notify();
     const ctx = el?.getContext("2d");
     if (!el || !ctx || vw.width <= 0 || vw.height <= 0) return;
-    theme.current ??= readTheme(el);
+    if (!theme.current) theme.current = readTheme(el);
     drawGrid(ctx, {
       source: p.source,
       view: vw,
@@ -282,8 +300,10 @@ export const Grid = forwardRef<GridHandle, GridProps>(function Grid(props, ref) 
     // A mark fading out (an agent moved on) asks for the next frame until it is gone.
     const fading = p.marks.some((m) => m.fade && markStrength(m, performance.now()) > 0);
     if (fading) frame.current = requestAnimationFrame(drawRef.current);
-  }, [view]);
-  drawRef.current = draw;
+  }, [view, gridViewBox]);
+  useLayoutEffect(() => {
+    drawRef.current = draw;
+  }, [draw]);
 
   const schedule = useCallback(() => {
     if (frame.current) return;
@@ -310,11 +330,15 @@ export const Grid = forwardRef<GridHandle, GridProps>(function Grid(props, ref) 
     const el = scroller.current;
     const cv = canvas.current;
     if (!el || !cv) return;
+    const invalidateRect = () => {
+      scrollerRect.current = null;
+    };
     const resize = () => {
       const dpr = window.devicePixelRatio || 1;
       const width = el.clientWidth;
       const height = el.clientHeight;
       size.current = { width, height, dpr };
+      scrollerRect.current = null;
       cv.width = Math.max(1, Math.round(width * dpr));
       cv.height = Math.max(1, Math.round(height * dpr));
       cv.style.width = `${width}px`;
@@ -328,6 +352,8 @@ export const Grid = forwardRef<GridHandle, GridProps>(function Grid(props, ref) 
     resize();
     const observer = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(resize);
     observer?.observe(el);
+    window.addEventListener("resize", invalidateRect, { passive: true });
+    window.addEventListener("scroll", invalidateRect, { capture: true, passive: true });
     // A window moved to a screen of another density.
     let media: MediaQueryList | null = null;
     const watchDpr = () => {
@@ -353,6 +379,8 @@ export const Grid = forwardRef<GridHandle, GridProps>(function Grid(props, ref) 
     void fonts?.ready?.then(onFonts);
     return () => {
       observer?.disconnect();
+      window.removeEventListener("resize", invalidateRect);
+      window.removeEventListener("scroll", invalidateRect, true);
       media?.removeEventListener?.("change", onDpr);
       offTheme();
       fonts?.removeEventListener?.("loadingdone", onFonts);
@@ -404,7 +432,7 @@ export const Grid = forwardRef<GridHandle, GridProps>(function Grid(props, ref) 
         const cv = canvas.current;
         const ctx = cv?.getContext("2d");
         if (!ctx) return text.length * 7;
-        theme.current ??= readTheme(cv as HTMLCanvasElement);
+        if (!theme.current) theme.current = readTheme(cv as HTMLCanvasElement);
         const font = `${cell?.style?.i ? "italic " : ""}${cell?.style?.b ? 600 : 400} ${
           cell?.style?.fs ? Math.round(cell.style.fs * 13) / 10 : 13
         }px ${theme.current.font}`;
@@ -417,8 +445,15 @@ export const Grid = forwardRef<GridHandle, GridProps>(function Grid(props, ref) 
 
   // ── Pointer ───────────────────────────────────────────────────────────────────────────────────────────────────
 
+  const readScrollerRect = () => {
+    const r = scroller.current?.getBoundingClientRect();
+    const next = r ? { left: r.left, top: r.top } : null;
+    scrollerRect.current = next;
+    return next;
+  };
+
   const local = (e: { clientX: number; clientY: number }) => {
-    const rect = scroller.current?.getBoundingClientRect();
+    const rect = scrollerRect.current ?? readScrollerRect();
     return { x: e.clientX - (rect?.left ?? 0), y: e.clientY - (rect?.top ?? 0) };
   };
 
@@ -572,7 +607,7 @@ export const Grid = forwardRef<GridHandle, GridProps>(function Grid(props, ref) 
     if (!g) {
       hoverAt(x, y);
       const edge = latest.current.readOnly ? null : edgeAt(x, y);
-      el.style.cursor = edge
+      const nextCursor = edge
         ? edge.axis === "col"
           ? "col-resize"
           : "row-resize"
@@ -581,6 +616,10 @@ export const Grid = forwardRef<GridHandle, GridProps>(function Grid(props, ref) 
           : x > HEADER_W && y > HEADER_H
             ? "cell"
             : "default";
+      if (lastCursor.current !== nextCursor) {
+        lastCursor.current = nextCursor;
+        el.style.cursor = nextCursor;
+      }
       return;
     }
     moveTo(x, y);
@@ -649,15 +688,41 @@ export const Grid = forwardRef<GridHandle, GridProps>(function Grid(props, ref) 
     latest.current.onMenu(e.clientX, e.clientY, at, area);
   };
 
+  /** Updates tag visibility/placement in DOM on hover without triggering a full canvas `drawGrid()`. */
+  const syncTagHover = () => {
+    const p = latest.current;
+    if (!p.tags.length) return;
+    const vw = view();
+    const { rows, cols } = p.source;
+    const h = hover.current;
+    for (const tag of p.tags) {
+      const el = tagEls.current.get(tag.id);
+      if (!el) continue;
+      const over = h !== null && inRange(tag.range, h.r, h.c);
+      let shown = false;
+      if (tag.show || over) {
+        const b = rangeBox(tag.range, rows, cols, vw);
+        shown = b.x + b.w > HEADER_W && b.y + b.h > HEADER_H && b.y < vw.height;
+        if (shown) {
+          const tr = `translate(${Math.min(b.x + b.w, vw.width)}px, ${b.y}px)`;
+          if (el.style.transform !== tr) el.style.transform = tr;
+        }
+      }
+      const nextShown = shown ? "true" : "false";
+      if (el.dataset.shown !== nextShown) el.dataset.shown = nextShown;
+    }
+  };
+
   /** Hovering an error cell shows what it means; hovering someone's range shows their tag. */
   const hoverAt = (x: number, y: number) => {
     const { at, area } = hit(x, y);
     const p = latest.current;
     const prev = hover.current;
     const next = area === "cell" ? at : null;
-    if (prev?.r === next?.r && prev?.c === next?.c) return;
+    if ((prev === null && next === null) || (prev !== null && next !== null && prev.r === next.r && prev.c === next.c))
+      return;
     hover.current = next;
-    if (p.tags.length) schedule();
+    syncTagHover();
     const tip = tipEl.current;
     clearTimeout(tipTimer.current);
     if (tip) tip.dataset.shown = "false";
@@ -673,14 +738,20 @@ export const Grid = forwardRef<GridHandle, GridProps>(function Grid(props, ref) 
     }, TIP_DELAY_MS);
   };
 
+  const onPointerEnter = () => {
+    scrollerRect.current = null;
+  };
+
   const onPointerLeave = () => {
+    scrollerRect.current = null;
     hover.current = null;
     clearTimeout(tipTimer.current);
     if (tipEl.current) tipEl.current.dataset.shown = "false";
-    if (latest.current.tags.length) schedule();
+    syncTagHover();
   };
 
   const onScroll = () => {
+    scrollerRect.current = null;
     const el = scroller.current;
     schedule();
     if (!el) return;
@@ -701,6 +772,7 @@ export const Grid = forwardRef<GridHandle, GridProps>(function Grid(props, ref) 
         className="sheet-grid__scroller"
         tabIndex={-1}
         onScroll={onScroll}
+        onPointerEnter={onPointerEnter}
         onPointerDown={onPointerDown}
         onPointerMove={onPointerMove}
         onPointerUp={onPointerUp}
@@ -732,7 +804,7 @@ export const Grid = forwardRef<GridHandle, GridProps>(function Grid(props, ref) 
         ))}
         {props.cursors && (
           <div className="sheet-grid__cursors" style={{ left: HEADER_W, top: HEADER_H }}>
-            {props.cursors(gridView)}
+            {props.cursors(gridViewBox.view)}
           </div>
         )}
         <div ref={tipEl} className="sheet-grid__tip" data-shown="false" role="tooltip" />

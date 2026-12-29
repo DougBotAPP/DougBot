@@ -159,7 +159,15 @@ export function PortalBoard({
     return { changed: true };
   };
   const name = (column: string) => t(`portal.columns.${column as PortalColumn}`);
-  const dnd = useIssueDrag<PortalBoardCard>({
+  const {
+    root: dndRoot,
+    entries: dndEntries,
+    count: dndCount,
+    active: dndActive,
+    over: dndOver,
+    live: dndLive,
+    card: dndCard,
+  } = useIssueDrag<PortalBoardCard>({
     groups: dragColumns.map((id) => ({ id, items: columnCards[id] })),
     layout: "board",
     onDrop,
@@ -172,6 +180,7 @@ export function PortalBoard({
       canceled: (c) => t("portal.plan.drag.canceled", { title: c.title }),
     },
   });
+  const dndSlots = { entries: dndEntries };
   const renderPostCard = (item: PortalItem, column: Exclude<PortalBoardColumn, PortalCardState>) => (
     <PostCard
       key={item.id}
@@ -189,12 +198,12 @@ export function PortalBoard({
     />
   );
   return (
-    <div ref={dnd.root} className="portal-quadro">
+    <div ref={dndRoot} className="portal-quadro">
       <p id={helpId} className="ac-visually-hidden">
         {t("portal.plan.drag.help")}
       </p>
       <p className="ac-visually-hidden" aria-live="assertive">
-        {dnd.live}
+        {dndLive}
       </p>
       <BoardFrame>
         {PORTAL_BOARD_COLUMNS.map((column) => {
@@ -207,14 +216,14 @@ export function PortalBoard({
                 key={column}
                 name={name(column)}
                 icon={COLUMN_ICON[column]}
-                count={dnd.count(column) + items.length + readyCards.length}
+                count={dndCount(column) + items.length + readyCards.length}
                 countKey={column}
-                over={dnd.over === column}
-                data-attention={(column === "adjusting" && (items.length > 0 || dnd.count(column) > 0)) || undefined}
+                over={dndOver === column}
+                data-attention={(column === "adjusting" && (items.length > 0 || dndCount(column) > 0)) || undefined}
               >
                 <CardSlots
                   group={column}
-                  dnd={dnd}
+                  dnd={dndSlots}
                   empty={t("portal.empty.column")}
                   hasMore={items.length > 0 || readyCards.length > 0}
                   before={
@@ -246,7 +255,7 @@ export function PortalBoard({
                       changes={changes}
                       allowManual={allowManual}
                       picked={picked}
-                      drag={changes ? { ...dnd.card(card, column), help: helpId } : undefined}
+                      drag={changes ? { ...dndCard(card, column), help: helpId } : undefined}
                       onOpen={() => onOpen(card.id)}
                       onMoveStage={(stage) => moveStageTo(card, stage)}
                       onExternalApprove={() => setExternalApproving(card)}
@@ -266,11 +275,11 @@ export function PortalBoard({
               name={name(column)}
               icon={COLUMN_ICON[column]}
               count={items.length + readyCards.length + manualInCol.length}
-              closed={dnd.active}
+              closed={dndActive}
               data-attention={(column === "adjusting" && (items.length > 0 || manualInCol.length > 0)) || undefined}
             >
               <div className="issues-col__cards">
-                {dnd.active && <p className="portal-col__gated">{t("portal.policy.gatedHint")}</p>}
+                {dndActive && <p className="portal-col__gated">{t("portal.policy.gatedHint")}</p>}
                 {readyCards.map((card) => (
                   <TeamCard
                     key={card.id}

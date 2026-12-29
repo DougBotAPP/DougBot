@@ -1,7 +1,7 @@
 import type { DeckView, SlideView } from "@dougbot/live/slides";
 import { themeOf } from "@dougbot/live/slides";
 import { Button } from "@dougbot/ui";
-import { type KeyboardEvent, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { type KeyboardEvent, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { fitScale } from "./geometry";
 import { Scaled, SlideBody } from "./render";
@@ -48,6 +48,16 @@ function clock(ms: number): string {
   return h ? `${h}:${String(m).padStart(2, "0")}:${sec}` : `${m}:${sec}`;
 }
 
+/** Isolated 1-second presenter clock so ticks never re-render the current and next full-resolution slides. */
+function PresenterClock({ started }: { started: number }) {
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    const tick = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(tick);
+  }, []);
+  return <span className="sl-present__clock tabular">{clock(now - started)}</span>;
+}
+
 export interface PresentProps {
   deck: DeckView;
   /** The slide shown (an id of `deck`). */
@@ -70,8 +80,8 @@ export function Present({ deck, slideId, onSlide, onExit, following }: PresentPr
   const [room, size] = useBoxSize<HTMLDivElement>();
   const [presenter, setPresenter] = useState(false);
   const [bar, setBar] = useState(true);
+  const barRef = useRef(true);
   const [started] = useState(() => Date.now());
-  const [now, setNow] = useState(() => Date.now());
   const idle = useRef<ReturnType<typeof setTimeout>>(undefined);
   const wide = (size.w || window.innerWidth) >= PRESENTER_MIN_WIDTH;
   const showPresenter = presenter && wide && !following;
@@ -87,21 +97,20 @@ export function Present({ deck, slideId, onSlide, onExit, following }: PresentPr
     root.current?.focus({ preventScroll: true });
   }, []);
 
-  useEffect(() => {
-    if (!showPresenter) return;
-    const tick = setInterval(() => setNow(Date.now()), 1000);
-    return () => clearInterval(tick);
-  }, [showPresenter]);
-
+  const setBarShown = useCallback((next: boolean) => {
+    if (barRef.current === next) return;
+    barRef.current = next;
+    setBar(next);
+  }, []);
   const wake = () => {
-    setBar(true);
+    setBarShown(true);
     clearTimeout(idle.current);
-    idle.current = setTimeout(() => setBar(false), BAR_IDLE_MS);
+    idle.current = setTimeout(() => setBarShown(false), BAR_IDLE_MS);
   };
   useEffect(() => {
-    idle.current = setTimeout(() => setBar(false), BAR_IDLE_MS);
+    idle.current = setTimeout(() => setBarShown(false), BAR_IDLE_MS);
     return () => clearTimeout(idle.current);
-  }, []);
+  }, [setBarShown]);
 
   const onKeyDown = (e: KeyboardEvent) => {
     if (e.metaKey || e.ctrlKey || e.altKey) return;
@@ -151,7 +160,7 @@ export function Present({ deck, slideId, onSlide, onExit, following }: PresentPr
           <aside className="sl-present__side">
             <div className="sl-present__time">
               <span className="sl-present__caption">{t("live.slides.present.elapsed")}</span>
-              <span className="sl-present__clock tabular">{clock(now - started)}</span>
+              <PresenterClock started={started} />
             </div>
             <div className="sl-present__next">
               <span className="sl-present__caption">{t("live.slides.present.next")}</span>

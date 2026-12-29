@@ -6,7 +6,14 @@ import { type PeerUser, readPeerState } from "@dougbot/live/awareness";
 import { DOC_BODY } from "@dougbot/live/document";
 import { Button, Icon } from "@dougbot/ui";
 import { deleteSelection } from "prosemirror-commands";
-import { type Command, EditorState, NodeSelection, Selection, TextSelection } from "prosemirror-state";
+import {
+  type Command,
+  EditorState,
+  NodeSelection,
+  Selection,
+  TextSelection,
+  type Transaction,
+} from "prosemirror-state";
 import { EditorView } from "prosemirror-view";
 import { type CSSProperties, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
@@ -114,7 +121,8 @@ export function selectionOf(
     return null;
   }
   if (sel.empty) return null;
-  const text = state.doc.textBetween(sel.from, sel.to, " ", " ").replace(/\s+/g, " ").trim();
+  const cap = Math.min(sel.to, sel.from + QUOTE_CHARS * 2);
+  const text = state.doc.textBetween(sel.from, cap, " ", " ").replace(/\s+/g, " ").trim();
   if (!text) return null;
   const quote = text.length > QUOTE_CHARS ? `${text.slice(0, QUOTE_CHARS - 1)}…` : text;
   return { label: words.text, text: quote, ...block };
@@ -181,11 +189,31 @@ export function docViewOf(el: Element | null): EditorView | null {
   return body ? (views.get(body) ?? null) : null;
 }
 
+/** Bound by ProseMirror with `this` as the view, even when a plugin dispatches during view creation. */
+function makeDispatchTransaction(onUpdate: (view: EditorView) => void) {
+  return function dispatchTransaction(this: EditorView, tr: Transaction) {
+    this.updateState(this.state.apply(tr));
+    onUpdate(this);
+  };
+}
+
+/** Scrolls the revealed document node into center view when layout is available. */
+function scrollRevealedIntoView(view: EditorView, range: { from: number; block: boolean }) {
+  try {
+    const dom = range.block ? view.nodeDOM(range.from) : view.domAtPos(range.from).node;
+    const el = dom instanceof HTMLElement ? dom : (dom?.parentElement ?? null);
+    el?.scrollIntoView?.({ block: "center" });
+  } catch {
+    // No layout: ProseMirror's own scroll did what it could.
+  }
+}
+
 /** An agent with a caret in the document now (its presence id, who, whether it writes). */
 interface AgentCaret {
   clientId: number;
   user: PeerUser;
   working: boolean;
+  host: HTMLElement;
 }
 
 export function DocumentEditor(props: LiveEditorProps) {
@@ -261,12 +289,15 @@ export function DocumentEditor(props: LiveEditorProps) {
     if (view) view.dispatch(view.state.tr.setMeta(commentKey, comments).setMeta("addToHistory", false));
   }, [comments]);
 
+  const bubbleFrame = useRef(0);
+
   /** After every change: the toolbar's state, the selection for the conversation, "Ask Atlas" over it. */
   const tell = useCallback((view: EditorView) => {
     const state = view.state;
     const next = docFormat(state);
     setFormat((was) => (sameDocFormat(was, next) ? was : next));
-    setHeader(next.table && tableHasHeader(state));
+    const hasHeader = next.table && tableHasHeader(state);
+    setHeader((was) => (was === hasHeader ? was : hasHeader));
     const words = latest.current.t;
     const selection = selectionOf(state, {
       text: words("live.doc.selection.text"),
@@ -278,18 +309,34 @@ export function DocumentEditor(props: LiveEditorProps) {
       latest.current.selectionKey = key;
       latest.current.onSelection(selection);
     }
-    let at: { x: number; y: number } | null = null;
-    if (latest.current.canAsk && next.ranged && view.hasFocus() && page.current) {
-      try {
-        const box = page.current.getBoundingClientRect();
-        const start = view.coordsAtPos(state.selection.from);
-        at = { x: Math.max(0, start.left - box.left), y: Math.max(0, start.top - box.top) };
-      } catch {
-        // No layout (a page being drawn): at the page's corner.
-        at = { x: 0, y: 0 };
+    if (!latest.current.canAsk || !next.ranged || !page.current) {
+      if (bubbleFrame.current) {
+        cancelAnimationFrame(bubbleFrame.current);
+        bubbleFrame.current = 0;
       }
+      setBubble((was) => (was === null ? was : null));
+      return;
     }
-    setBubble((was) => (was && at && was.x === at.x && was.y === at.y ? was : at));
+    // Coalesce DOM layout reads (`getBoundingClientRect`, `coordsAtPos`) to one rAF to avoid forced sync layout per tx.
+    if (bubbleFrame.current) return;
+    bubbleFrame.current = requestAnimationFrame(() => {
+      bubbleFrame.current = 0;
+      if (view.isDestroyed) return;
+      const current = view.state;
+      const fmt = docFormat(current);
+      let at: { x: number; y: number } | null = null;
+      if (latest.current.canAsk && fmt.ranged && view.hasFocus() && page.current) {
+        try {
+          const box = page.current.getBoundingClientRect();
+          const start = view.coordsAtPos(current.selection.from);
+          at = { x: Math.max(0, start.left - box.left), y: Math.max(0, start.top - box.top) };
+        } catch {
+          // No layout (a page being drawn): at the page's corner.
+          at = { x: 0, y: 0 };
+        }
+      }
+      setBubble((was) => (was && at && was.x === at.x && was.y === at.y ? was : at));
+    });
   }, []);
 
   const assetUrl = useCallback((asset: string) => api.live.assetUrl(orgId, fileId, asset), [api, orgId, fileId]);
@@ -322,15 +369,16 @@ export function DocumentEditor(props: LiveEditorProps) {
           run(insertDocImage(asset.id, altOf(file.name)));
         } catch (error) {
           toast.show(errorText(t, error, i18n.language, { maxMb: 25 }), "error");
-        } finally {
-          setUploading((n) => n - 1);
         }
+        setUploading((n) => n - 1);
       }
     },
     [readOnly, api, orgId, fileId, run, toast, t, i18n.language],
   );
   const uploadRef = useRef(upload);
-  uploadRef.current = upload;
+  useLayoutEffect(() => {
+    uploadRef.current = upload;
+  }, [upload]);
 
   const fromDrive = async (picked: Artifact) => {
     setDriveOpen(false);
@@ -340,9 +388,8 @@ export function DocumentEditor(props: LiveEditorProps) {
       run(insertDocImage(asset.id, altOf(picked.title)));
     } catch (error) {
       toast.show(errorText(t, error, i18n.language, { maxMb: 25 }), "error");
-    } finally {
-      setUploading((n) => n - 1);
     }
+    setUploading((n) => n - 1);
   };
 
   // ── The editor ─────────────────────────────────────────────────────────────────────────────────────────────────
@@ -398,11 +445,7 @@ export function DocumentEditor(props: LiveEditorProps) {
         "aria-label": latest.current.t("live.doc.body"),
         ...(latest.current.readOnly ? { "aria-readonly": "true" } : {}),
       }),
-      // `this` is the view: a plugin may dispatch while the view is still being made.
-      dispatchTransaction(this: EditorView, tr) {
-        this.updateState(this.state.apply(tr));
-        tell(this);
-      },
+      dispatchTransaction: makeDispatchTransaction(tell),
       handleDOMEvents: {
         // The desktop app's Edit menu sends undo and redo this way.
         beforeinput(v, event) {
@@ -431,6 +474,10 @@ export function DocumentEditor(props: LiveEditorProps) {
     views.set(view.dom, view);
     tell(view);
     return () => {
+      if (bubbleFrame.current) {
+        cancelAnimationFrame(bubbleFrame.current);
+        bubbleFrame.current = 0;
+      }
       views.delete(view.dom);
       view.destroy();
       if (viewRef.current === view) viewRef.current = null;
@@ -463,9 +510,8 @@ export function DocumentEditor(props: LiveEditorProps) {
         const peer = readPeerState(raw);
         if (peer?.user.kind !== "agent") return;
         if (!peer.cursorPm && !peer.sel?.document?.length) return;
-        next.push({ clientId, user: peer.user, working: peer.mode === "editing" });
         // Its caret's element exists before the editor draws it, so its face is in it from the first frame.
-        agentCaret(clientId);
+        next.push({ clientId, user: peer.user, working: peer.mode === "editing", host: agentCaret(clientId) });
       });
       for (const id of [...agentHosts.current.keys()]) {
         if (!next.some((a) => a.clientId === id)) agentHosts.current.delete(id);
@@ -532,13 +578,7 @@ export function DocumentEditor(props: LiveEditorProps) {
     else if (block && !block.node.isTextblock) tr.setSelection(NodeSelection.create(state.doc, block.pos));
     else tr.setSelection(TextSelection.create(state.doc, range.from + 1, range.to - 1));
     view.dispatch(tr.scrollIntoView());
-    try {
-      const dom = range.block ? view.nodeDOM(range.from) : view.domAtPos(range.from).node;
-      const el = dom instanceof HTMLElement ? dom : (dom?.parentElement ?? null);
-      el?.scrollIntoView?.({ block: "center" });
-    } catch {
-      // No layout: ProseMirror's own scroll did what it could.
-    }
+    scrollRevealedIntoView(view, range);
     const id = setTimeout(() => {
       if (viewRef.current === view) view.dispatch(view.state.tr.setMeta(revealKey, null));
     }, REVEAL_MS);
@@ -653,10 +693,9 @@ export function DocumentEditor(props: LiveEditorProps) {
           )}
         </article>
       </div>
-      {agents.map((agent) => {
-        const el = agentCaret(agent.clientId);
-        return createPortal(<AgentCaretTag agent={agent} host={el} />, el, String(agent.clientId));
-      })}
+      {agents.map((agent) =>
+        createPortal(<AgentCaretTag agent={agent} host={agent.host} />, agent.host, String(agent.clientId)),
+      )}
       <input
         ref={fileInput}
         type="file"

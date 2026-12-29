@@ -3,6 +3,7 @@ import {
   type CSSProperties,
   forwardRef,
   type ReactNode,
+  type RefObject,
   type TextareaHTMLAttributes,
   useLayoutEffect,
   useRef,
@@ -117,7 +118,7 @@ export function FormulaAssist({
   problem,
   label,
 }: {
-  anchor: HTMLElement | null;
+  anchor: HTMLElement | RefObject<HTMLElement | null> | null;
   options: readonly FnOption[];
   highlight: number;
   /** A function's one-line description, if there is one. */
@@ -128,25 +129,43 @@ export function FormulaAssist({
   label: string;
 }) {
   const [at, setAt] = useState<{ x: number; y: number; w: number } | null>(null);
-  const shown = !!anchor && (options.length > 0 || !!signature || !!problem);
+  const shown = anchor !== null && (options.length > 0 || !!signature || !!problem);
   useLayoutEffect(() => {
-    if (!shown || !anchor) {
+    const el = anchor && "current" in anchor ? anchor.current : anchor;
+    if (!shown || !el) {
       setAt(null);
       return;
     }
-    // Follows the field each frame: the cell's editor moves when the grid scrolls under it.
+    // Reposition only when the anchor resizes, its editor host moves, or the grid/window scrolls or resizes.
     let id = 0;
     const place = () => {
-      const r = anchor.getBoundingClientRect();
+      id = 0;
+      const r = el.getBoundingClientRect();
       setAt((prev) =>
         prev && prev.x === r.left && prev.y === r.bottom && prev.w === r.width
           ? prev
           : { x: r.left, y: r.bottom, w: r.width },
       );
-      id = requestAnimationFrame(place);
+    };
+    const schedule = () => {
+      if (!id) id = requestAnimationFrame(place);
     };
     place();
-    return () => cancelAnimationFrame(id);
+    const ro = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(schedule);
+    ro?.observe(el);
+    const host = el.closest<HTMLElement>(".sheet-grid__editor-host");
+    if (host && host !== el) ro?.observe(host);
+    const mo = host && typeof MutationObserver !== "undefined" ? new MutationObserver(schedule) : null;
+    if (host) mo?.observe(host, { attributes: true, attributeFilter: ["style"] });
+    window.addEventListener("scroll", schedule, { capture: true, passive: true });
+    window.addEventListener("resize", schedule, { passive: true });
+    return () => {
+      if (id) cancelAnimationFrame(id);
+      ro?.disconnect();
+      mo?.disconnect();
+      window.removeEventListener("scroll", schedule, true);
+      window.removeEventListener("resize", schedule);
+    };
   }, [shown, anchor]);
   if (!shown || !at || typeof document === "undefined") return null;
   return createPortal(
