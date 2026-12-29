@@ -1,3 +1,4 @@
+import { memo } from "react";
 import { useTranslation } from "react-i18next";
 import { StyleSheet, View } from "react-native";
 import { Button, LineIcon, Text } from "@/ui";
@@ -11,7 +12,7 @@ import { useAndroidAppUpdate } from "./useAndroidAppUpdate";
  * appears only when an opt-in non-Play build finds a newer signed APK and drives 1-tap download + install right
  * inside the app. Zero idle animations or polling intervals.
  */
-export function AndroidAppUpdateNotice() {
+function AndroidAppUpdateNoticeInner() {
   const { i18n } = useTranslation();
   const c = useColors();
   const surface = useSurface();
@@ -85,6 +86,8 @@ export function AndroidAppUpdateNotice() {
     </View>
   );
 }
+
+export const AndroidAppUpdateNotice = memo(AndroidAppUpdateNoticeInner);
 
 const styles = StyleSheet.create({
   list: { paddingHorizontal: 16, paddingTop: 4, paddingBottom: 8 },

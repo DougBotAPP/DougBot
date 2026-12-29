@@ -1,6 +1,6 @@
 import { useApi } from "@dougbot/client";
 import { nextVideoSpeed } from "@dougbot/ui/video-speed";
-import { useEffect, useState, useSyncExternalStore } from "react";
+import { memo, useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { useTranslation } from "react-i18next";
 import { ActivityIndicator, Pressable, StyleSheet, View } from "react-native";
 import { Icon, Text } from "@/ui";
@@ -15,26 +15,52 @@ import {
   stopPlayback,
   subscribePlayback,
 } from "../voice/playback";
-import { audioPlace, drawnAudio, moveAudio, subscribeAudio } from "./audio-place";
+import {
+  audioPlace,
+  audioSourceKey,
+  cacheAudioSource,
+  cachedAudioSource,
+  drawnAudio,
+  dropAudioSource,
+  isAudioProbedZero,
+  markAudioProbedZero,
+  moveAudio,
+  resolveAudioSource,
+  setAudioPlayingReader,
+  subscribeAudioId,
+} from "./audio-place";
 import { videoClock } from "./logic";
 import { remote } from "./source";
 import { Track } from "./VideoPlayer";
 
+setAudioPlayingReader(playingId);
+
 /** The last play pressed on any sound file: a slow link for an earlier one never starts it. */
 let asked = 0;
 
-/**
- * A sound file's player (the web's `AudioPlayer`): play, the timeline, where it is and its length, the speed. It plays
- * through the voice notes' one player, so starting it stops a voice or a video, and the other way round; the
- * conversation and the file screen show the same place.
- */
-export function AudioPlayer({
-  fileId,
-  version,
-  name,
-  ready = true,
-  onFailed,
-}: {
+const MAX_SPEED_FORMATTERS = 16;
+const speedFormatters = new Map<string, Intl.NumberFormat>();
+
+/** Reuses `Intl.NumberFormat` per locale instead of re-instantiating it on every 250ms playback tick. */
+export function speedFormatter(locale: string): Intl.NumberFormat {
+  const key = locale || "";
+  let formatter = speedFormatters.get(key);
+  if (!formatter) {
+    if (speedFormatters.size >= MAX_SPEED_FORMATTERS) {
+      const oldest = speedFormatters.keys().next().value;
+      if (oldest !== undefined) speedFormatters.delete(oldest);
+    }
+    formatter = new Intl.NumberFormat(locale || undefined, { maximumFractionDigits: 2 });
+    speedFormatters.set(key, formatter);
+  }
+  return formatter;
+}
+
+export function formatAudioSpeed(locale: string, speed: number): string {
+  return speedFormatter(locale).format(speed);
+}
+
+export interface AudioPlayerProps {
   fileId: string;
   version: number | undefined;
   name: string;
@@ -42,36 +68,87 @@ export function AudioPlayer({
   ready?: boolean;
   /** It can't play on this device (a format it lacks), or its link failed: the caller shows the file alone. */
   onFailed: () => void;
-}) {
+}
+
+function areAudioPlayerPropsEqual(prev: AudioPlayerProps, next: AudioPlayerProps): boolean {
+  return (
+    prev.fileId === next.fileId &&
+    prev.version === next.version &&
+    prev.name === next.name &&
+    (prev.ready ?? true) === (next.ready ?? true)
+  );
+}
+
+/**
+ * A sound file's player (the web's `AudioPlayer`): play, the timeline, where it is and its length, the speed. It plays
+ * through the voice notes' one player, so starting it stops a voice or a video, and the other way round; the
+ * conversation and the file screen show the same place.
+ */
+function AudioPlayerInner({ fileId, version, name, ready = true, onFailed }: AudioPlayerProps) {
   const { t, i18n } = useTranslation();
   const c = useColors();
   const api = useApi();
   const orgId = useOrgId();
   const id = `file:${fileId}@${version ?? "latest"}`;
-  const place = useSyncExternalStore(subscribeAudio, () => drawnAudio(id));
-  const playing = useSyncExternalStore(subscribePlayback, playingId) === id;
+  const sourceKey = audioSourceKey(orgId, fileId, version);
+  const onFailedRef = useRef(onFailed);
+  onFailedRef.current = onFailed;
+  const mountedRef = useRef(true);
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
+
+  const subscribePlace = useCallback((listener: () => void) => subscribeAudioId(id, listener), [id]);
+  const getPlace = useCallback(() => drawnAudio(id), [id]);
+  const place = useSyncExternalStore(subscribePlace, getPlace, getPlace);
+
+  const getPlaying = useCallback(() => playingId() === id, [id]);
+  const playing = useSyncExternalStore(subscribePlayback, getPlaying, getPlaying);
   const [loading, setLoading] = useState(false);
 
   // Its length before it plays. One that can't be read says nothing yet: pressing play finds out.
   useEffect(() => {
-    if (!ready || audioPlace(id).total > 0) return;
+    if (!ready || audioPlace(id).total > 0 || isAudioProbedZero(id)) return;
     let gone = false;
-    void remote(api, orgId, fileId, version)
-      .then((source) => (gone ? 0 : soundLength(source)))
+    void resolveAudioSource(sourceKey, () => remote(api, orgId, fileId, version))
+      .then((source) => (gone ? null : soundLength(source)))
       .then((total) => {
+        if (total === null) return;
         if (total > 0) moveAudio(id, { total });
+        else if (!gone) markAudioProbedZero(id);
       })
       .catch(() => undefined);
     return () => {
       gone = true;
     };
-  }, [api, orgId, fileId, version, id, ready]);
+  }, [api, orgId, fileId, version, id, sourceKey, ready]);
 
-  const play = async () => {
+  const play = async (forceFresh = false) => {
     const mine = ++asked;
     setLoading(true);
+    let usedCache = false;
+    let retrying = false;
+    const retryFresh = () => {
+      usedCache = false;
+      dropAudioSource(sourceKey);
+      if (mine === asked && mountedRef.current) {
+        retrying = true;
+        void play(true);
+      }
+    };
     try {
-      const source = await remote(api, orgId, fileId, version);
+      let source = forceFresh ? null : cachedAudioSource(sourceKey);
+      if (source) {
+        usedCache = true;
+      } else if (forceFresh) {
+        source = await remote(api, orgId, fileId, version);
+        cacheAudioSource(sourceKey, source);
+      } else {
+        source = await resolveAudioSource(sourceKey, () => remote(api, orgId, fileId, version));
+      }
       if (mine !== asked) return;
       const from = audioPlace(id);
       moveAudio(id, { ended: false, ...(from.ended ? { at: 0 } : {}) });
@@ -84,12 +161,24 @@ export function AudioPlayer({
         title: name,
         onProgress: (at, total) => moveAudio(id, { at, ...(total > 0 ? { total } : {}) }),
         onEnd: () => moveAudio(id, { at: 1, ended: true }),
-        onError: onFailed,
+        onError: () => {
+          if (usedCache) {
+            retryFresh();
+            return;
+          }
+          dropAudioSource(sourceKey);
+          onFailedRef.current();
+        },
       });
     } catch {
-      onFailed();
+      if (usedCache && mine === asked && mountedRef.current) {
+        retryFresh();
+        return;
+      }
+      dropAudioSource(sourceKey);
+      onFailedRef.current();
     } finally {
-      setLoading(false);
+      if (!retrying && mountedRef.current) setLoading(false);
     }
   };
   const toggle = () => {
@@ -103,7 +192,7 @@ export function AudioPlayer({
     if (playing) seekPlayback(id, at);
   };
 
-  const speedText = new Intl.NumberFormat(i18n.language, { maximumFractionDigits: 2 }).format(place.speed);
+  const speedText = formatAudioSpeed(i18n.language, place.speed);
   const label = place.ended
     ? t("mobile.files.video.replay")
     : playing
@@ -149,6 +238,8 @@ export function AudioPlayer({
     </View>
   );
 }
+
+export const AudioPlayer = memo(AudioPlayerInner, areAudioPlayerPropsEqual);
 
 const styles = StyleSheet.create({
   row: {
