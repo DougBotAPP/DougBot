@@ -164,27 +164,8 @@ export function StageBlock() {
   const { scheme } = useTheme();
   const top = insets.top;
   const face = request ? moodFace(request.mood) : "idle";
-  const auraEffect = getVidroEffect("vidro-orb", VIDRO_ORB_SHADER);
+  const auraEffect = reduced ? null : getVidroEffect("vidro-orb", VIDRO_ORB_SHADER);
   const darkFlag = scheme === "dark" ? 1 : 0;
-
-  const auraUniforms = useDerivedValue(() => ({
-    uSize: [AURA_SIDE, AURA_SIDE] as [number, number],
-    uCenter: [AURA_SIDE / 2, AURA_SIDE / 2] as [number, number],
-    uRadius: LOGO_BIG / 2,
-    uCornerRatio: 0.28,
-    uDark: darkFlag,
-    uOpacity: 0.72,
-    uHandover: 1,
-    uTint: warningShiftRgb(stage.errorPulse.value, darkFlag > 0.5),
-  }));
-
-  const rippleR = useDerivedValue(() => {
-    const env = shockwaveEnvelope(stage.stepRipple.value);
-    const baseR = LOGO_BIG * 0.5;
-    return Math.min(AURA_SIDE * 0.48, baseR * (0.95 + 0.34 * (env.scale - 1)));
-  });
-  const rippleOp = useDerivedValue(() => shockwaveEnvelope(stage.stepRipple.value).opacity * 0.78);
-  const rippleW = useDerivedValue(() => shockwaveEnvelope(stage.stepRipple.value).width);
   const rippleColor = moodFace(request?.mood ?? "idle") === "surprised" ? "#FB7185" : "#9CFA05";
   const logoStyle = useAnimatedStyle(() => {
     const frame = logoFrame(stage.edge.value - stage.lift.value, height, top, stage.max.value);
@@ -202,21 +183,8 @@ export function StageBlock() {
     <View pointerEvents="none" style={StyleSheet.absoluteFill}>
       <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={StyleSheet.absoluteFill}>
         <Animated.View style={[styles.logo, { left: (width - LOGO_BIG) / 2 }, logoStyle]}>
-          {auraEffect ? (
-            <Canvas style={styles.auraCanvas} pointerEvents="none">
-              <Fill>
-                <Shader source={auraEffect} uniforms={auraUniforms} />
-              </Fill>
-              <Circle
-                cx={AURA_SIDE / 2}
-                cy={AURA_SIDE / 2}
-                r={rippleR}
-                style="stroke"
-                strokeWidth={rippleW}
-                color={rippleColor}
-                opacity={rippleOp}
-              />
-            </Canvas>
+          {!reduced && auraEffect ? (
+            <StageAuraCanvas auraEffect={auraEffect} darkFlag={darkFlag} rippleColor={rippleColor} />
           ) : (
             <View
               style={[
@@ -236,6 +204,52 @@ export function StageBlock() {
       </View>
       {request ? <StageCaptionView request={request} height={height} reduced={reduced} /> : null}
     </View>
+  );
+}
+
+function StageAuraCanvas({
+  auraEffect,
+  darkFlag,
+  rippleColor,
+}: {
+  auraEffect: NonNullable<ReturnType<typeof getVidroEffect>>;
+  darkFlag: number;
+  rippleColor: string;
+}) {
+  const auraUniforms = useDerivedValue(() => ({
+    uSize: [AURA_SIDE, AURA_SIDE] as [number, number],
+    uCenter: [AURA_SIDE / 2, AURA_SIDE / 2] as [number, number],
+    uRadius: LOGO_BIG / 2,
+    uCornerRatio: 0.28,
+    uDark: darkFlag,
+    uOpacity: 0.72,
+    uHandover: 1,
+    uTint: warningShiftRgb(stage.errorPulse.value, darkFlag > 0.5),
+  }));
+
+  const rippleR = useDerivedValue(() => {
+    const env = shockwaveEnvelope(stage.stepRipple.value);
+    const baseR = LOGO_BIG * 0.5;
+    return Math.min(AURA_SIDE * 0.48, baseR * (0.95 + 0.34 * (env.scale - 1)));
+  });
+  const rippleOp = useDerivedValue(() => shockwaveEnvelope(stage.stepRipple.value).opacity * 0.78);
+  const rippleW = useDerivedValue(() => shockwaveEnvelope(stage.stepRipple.value).width);
+
+  return (
+    <Canvas style={styles.auraCanvas} pointerEvents="none">
+      <Fill>
+        <Shader source={auraEffect} uniforms={auraUniforms} />
+      </Fill>
+      <Circle
+        cx={AURA_SIDE / 2}
+        cy={AURA_SIDE / 2}
+        r={rippleR}
+        style="stroke"
+        strokeWidth={rippleW}
+        color={rippleColor}
+        opacity={rippleOp}
+      />
+    </Canvas>
   );
 }
 

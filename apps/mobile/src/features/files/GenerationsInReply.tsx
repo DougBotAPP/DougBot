@@ -9,13 +9,23 @@ import { GenCard, type GenSlide } from "./GenCard";
  * pixels until it is done, then the picture arriving in its place. A failed one says so in its slide.
  */
 export function GenerationsInReply({ message }: { message: Pick<Message, "meta" | "createdAt"> }) {
-  const orgId = useOrgId();
   const list = pendingGenerationsOf(message.meta);
+  if (list.length === 0) return null;
+  return <GenerationsInReplyBody list={list} createdAt={message.createdAt} />;
+}
+
+function GenerationsInReplyBody({
+  list,
+  createdAt,
+}: {
+  list: ReturnType<typeof pendingGenerationsOf>;
+  createdAt: string;
+}) {
+  const orgId = useOrgId();
   const views = useMediaGenerationsOf(
     orgId,
     list.map((g) => g.id),
   );
-  if (list.length === 0) return null;
   const slides: GenSlide[] = list.map((g, i) => {
     const v = views[i];
     return {
@@ -28,7 +38,7 @@ export function GenerationsInReply({ message }: { message: Pick<Message, "meta" 
           : v.status === "succeeded" && v.artifactId
             ? "done"
             : "waiting",
-      since: v ? Date.parse(v.createdAt) : Date.parse(message.createdAt),
+      since: v ? Date.parse(v.createdAt) : Date.parse(createdAt),
       expectedMs: GEN_EXPECTED_MS[g.kind],
       artifactId: v?.artifactId ?? null,
       version: 1,

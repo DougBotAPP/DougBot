@@ -65,8 +65,10 @@ export function HoldButton({ label, onConfirm, durationMs = 700, disabled = fals
   const confirmRef = useRef(onConfirm);
   confirmRef.current = onConfirm;
 
-  const holdEffect = simple || theme.colors.accent ? null : getVidroEffect("hold-liquid", HOLD_LIQUID_SHADER);
+  const holdEffect =
+    simple || theme.colors.accent || theme.reducedMotion ? null : getVidroEffect("hold-liquid", HOLD_LIQUID_SHADER);
   const useShaderFill = Boolean(holdEffect) && !theme.reducedMotion && box.w > 0 && box.h > 0;
+  const showShaderCanvas = useShaderFill && clockOn;
   const darkFlag = theme.scheme === "dark" ? 1 : 0;
   const restInk = theme.scheme === "dark" ? "#DEFF8C" : "#255900";
 
@@ -155,7 +157,7 @@ export function HoldButton({ label, onConfirm, durationMs = 700, disabled = fals
         pressStyle,
       ]}
     >
-      {useShaderFill && holdEffect ? (
+      {showShaderCanvas && holdEffect ? (
         <HoldLiquidCanvas
           w={box.w}
           h={box.h}
@@ -179,7 +181,7 @@ export function HoldButton({ label, onConfirm, durationMs = 700, disabled = fals
         hitSlop={slopOf(s.height)}
         style={[
           styles.face,
-          useShaderFill && holdEffect
+          showShaderCanvas && holdEffect
             ? { borderRadius: radius, paddingHorizontal: s.padding }
             : {
                 borderRadius: radius,
@@ -189,7 +191,7 @@ export function HoldButton({ label, onConfirm, durationMs = 700, disabled = fals
               },
         ]}
       >
-        {!(useShaderFill && holdEffect) ? (
+        {!(showShaderCanvas && holdEffect) ? (
           <>
             <LinearGradient
               colors={[mixHex(look.gradient[0], bg, 0.3), mixHex(look.gradient[1], bg, 0.3)] as const}
@@ -209,12 +211,12 @@ export function HoldButton({ label, onConfirm, durationMs = 700, disabled = fals
           {...BUTTON_LABEL}
           style={[
             systemText(s.text, weights.semibold),
-            { color: useShaderFill && holdEffect ? restInk : look.text, flexShrink: 1, textAlign: "center" },
+            { color: showShaderCanvas && holdEffect ? restInk : look.text, flexShrink: 1, textAlign: "center" },
           ]}
         >
           {label}
         </RNText>
-        {useShaderFill && holdEffect && box.w > 0 ? (
+        {showShaderCanvas && holdEffect && box.w > 0 ? (
           <Animated.View
             pointerEvents="none"
             accessibilityElementsHidden

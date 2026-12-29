@@ -13,12 +13,26 @@ import { reviewIdsOf } from "./logic";
 import { ownSource, useReviewWords } from "./media";
 import { openReview } from "./open";
 
+/** Cheap 0-hook precheck before reading org context and running `reviewLinksIn`. */
+function mayHaveReviewCard(body: string, meta: unknown): boolean {
+  const decided =
+    meta && typeof meta === "object" ? (meta as { videoReview?: { id?: unknown } }).videoReview?.id : undefined;
+  if (typeof decided === "string") return true;
+  if (body.includes("/review/")) return true;
+  return body.includes("/") && /\/review\//i.test(body);
+}
+
 /**
  * Under a message that points at a video in review (docs/adr/doug-0007-video-review.md): the link the agent posted
  * with `send_for_review`, or the decision a person sent. One card per video, with its version and where it stands,
  * and "Revisar", which opens the Revisor here in the app.
  */
 export function ReviewChatCards({ body, meta }: { body: string; meta: unknown }) {
+  if (!mayHaveReviewCard(body, meta)) return null;
+  return <ReviewChatCardsBody body={body} meta={meta} />;
+}
+
+function ReviewChatCardsBody({ body, meta }: { body: string; meta: unknown }) {
   const orgId = useOrgId();
   const ids = reviewIdsOf(reviewLinksIn(body), orgId, meta);
   if (ids.length === 0) return null;

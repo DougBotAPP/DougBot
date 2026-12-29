@@ -816,8 +816,9 @@ function MicKey({
   const bridgeClock = useSharedValue(0);
   const darkFlag = scheme === "dark" ? 1 : 0;
   const simple = useSimpleMode();
-  const bridgeEffect = simple ? null : getVidroEffect("dictation-bridge", DICTATION_BRIDGE_SHADER);
-  const showBridge = (grown || recording || rippling) && !reduced && Boolean(bridgeEffect);
+  const bridgeActive = !simple && !reduced && (grown || recording || rippling);
+  const bridgeEffect = bridgeActive ? getVidroEffect("dictation-bridge", DICTATION_BRIDGE_SHADER) : null;
+  const showBridge = Boolean(bridgeEffect);
   const isRecording = recording ? 1 : 0;
 
   useEffect(() => {

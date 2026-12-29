@@ -27,13 +27,20 @@ const ICONS: Record<ProofKind, IconName> = {
  * (docs/adr/doug-0046-conversation-without-technique.md, addendum 2026-12-04) only files, pictures and pages.
  */
 export function ProofLine({ message, style }: { message: Message; style?: StyleProp<ViewStyle> }) {
+  const raw = message.meta?.proof;
+  if (message.author.type !== "agent" || !Array.isArray(raw) || raw.length === 0 || proofOf(message.meta).length === 0)
+    return null;
+  return <ProofLineBody message={message} style={style} />;
+}
+
+function ProofLineBody({ message, style }: { message: Message; style?: StyleProp<ViewStyle> }) {
   const { t } = useTranslation();
   const { scheme } = useTheme();
   const card = calmCardSurface(scheme);
   const [open, setOpen] = useState(false);
   const calm = calmChat(useOrgMaybe()?.org);
   const items = (calm ? calmProofOf : proofOf)(message.meta);
-  if (message.author.type !== "agent" || items.length === 0) return null;
+  if (items.length === 0) return null;
   const { shown, more } = proofLine(items, open);
   return (
     <View style={[styles.line, open && styles.open, style]} accessibilityLabel={t("deliveryProof.group")}>

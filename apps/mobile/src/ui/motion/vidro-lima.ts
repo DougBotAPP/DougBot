@@ -548,6 +548,61 @@ half4 main(float2 p) {
 }
 `;
 
+export interface VoiceMetaballOrbits {
+  uO0: [number, number];
+  uO1: [number, number];
+  uO2: [number, number];
+  uO3: [number, number];
+}
+
+/**
+ * Computes the four pixel-invariant satellite orbit offsets for `VOICE_METABALL_SHADER` once per frame on the UI
+ * thread instead of evaluating 12 trig operations per pixel inside SkSL.
+ */
+export function voiceMetaballOrbits(
+  size: number,
+  orbR: number,
+  timeSec: number,
+  level: number,
+  active: number,
+): VoiceMetaballOrbits {
+  "worklet";
+  const s = Number.isFinite(size) ? size : 0;
+  const center = s * 0.5;
+  const maxR = Math.max(center - 2, 1);
+  const rawOrb = Number.isFinite(orbR) ? orbR : 20;
+  const orbitBase = Math.min(Math.max(rawOrb, 20), maxR * 0.68);
+  const lv = Number.isFinite(level) ? Math.min(Math.max(level, 0), 1.5) : 0;
+  const act = Number.isFinite(active) ? Math.min(Math.max(active, 0), 1) : 0;
+  const t = Number.isFinite(timeSec) ? timeSec : 0;
+
+  const reachScale = 0.45 + (1 - 0.45) * act;
+  const radScale = 0.55 + (1 - 0.55) * act;
+  const r0 = orbitBase * (0.28 + 0.05 * lv) * radScale;
+  const r1 = orbitBase * (0.24 + 0.05 * lv) * radScale;
+  const r2 = orbitBase * (0.26 + 0.04 * lv) * radScale;
+  const r3 = orbitBase * (0.22 + 0.05 * lv) * radScale;
+
+  const oDist0 = Math.min(maxR * 0.9 - r0, orbitBase * (1.1 + 0.12 * Math.sin(t * 1.35) + 0.16 * lv)) * reachScale;
+  const oDist1 = Math.min(maxR * 0.9 - r1, orbitBase * (1.16 + 0.14 * Math.cos(t * 1.05) + 0.15 * lv)) * reachScale;
+  const oDist2 =
+    Math.min(maxR * 0.9 - r2, orbitBase * (1.12 + 0.13 * Math.sin(t * 1.22 + 1.1) + 0.18 * lv)) * reachScale;
+  const oDist3 =
+    Math.min(maxR * 0.9 - r3, orbitBase * (1.08 + 0.12 * Math.cos(t * 1.45 + 2.1) + 0.16 * lv)) * reachScale;
+
+  const a0 = t * 0.88;
+  const a1 = -t * 0.72 + 1.62;
+  const a2 = t * 0.64 + 3.22;
+  const a3 = -t * 0.82 + 4.84;
+
+  return {
+    uO0: [Math.cos(a0) * oDist0, Math.sin(a0) * oDist0],
+    uO1: [Math.cos(a1) * oDist1, Math.sin(a1) * oDist1],
+    uO2: [Math.cos(a2) * oDist2, Math.sin(a2) * oDist2],
+    uO3: [Math.cos(a3) * oDist3, Math.sin(a3) * oDist3],
+  };
+}
+
 /**
  * SkSL shader for the voice call orb organic `sminPoly` metaball halo and liquid Vidro Lima satellites.
  * Satellites orbit outside `uOrbR` so fusing droplets, liquid bridges, and caustic halo remain clearly visible
@@ -562,6 +617,10 @@ uniform float uBreath;
 uniform float uDark;
 uniform float3 uGlowRgb;
 uniform float uActive;
+uniform float2 uO0;
+uniform float2 uO1;
+uniform float2 uO2;
+uniform float2 uO3;
 
 float sminPoly(float a, float b, float k) {
   float safeK = max(k, 0.001);
@@ -586,32 +645,16 @@ half4 main(float2 p) {
   float2 rel = p - center;
   float dC = length(rel) - coreR;
 
-  // Four liquid droplets orbiting clearly OUTSIDE uOrbR so sminPoly necks bridge visibly around the dome.
-  float reachScale = mix(0.45, 1.0, act);
+  // Four liquid droplets orbiting clearly OUTSIDE uOrbR (precomputed per-frame in uO0..uO3).
   float r0 = orbitBase * (0.28 + 0.05 * lv) * mix(0.55, 1.0, act);
   float r1 = orbitBase * (0.24 + 0.05 * lv) * mix(0.55, 1.0, act);
   float r2 = orbitBase * (0.26 + 0.04 * lv) * mix(0.55, 1.0, act);
   float r3 = orbitBase * (0.22 + 0.05 * lv) * mix(0.55, 1.0, act);
 
-  float oDist0 = min(maxR * 0.90 - r0, orbitBase * (1.10 + 0.12 * sin(uTime * 1.35) + 0.16 * lv)) * reachScale;
-  float oDist1 = min(maxR * 0.90 - r1, orbitBase * (1.16 + 0.14 * cos(uTime * 1.05) + 0.15 * lv)) * reachScale;
-  float oDist2 = min(maxR * 0.90 - r2, orbitBase * (1.12 + 0.13 * sin(uTime * 1.22 + 1.1) + 0.18 * lv)) * reachScale;
-  float oDist3 = min(maxR * 0.90 - r3, orbitBase * (1.08 + 0.12 * cos(uTime * 1.45 + 2.1) + 0.16 * lv)) * reachScale;
-
-  float a0 = uTime * 0.88;
-  float a1 = -uTime * 0.72 + 1.62;
-  float a2 = uTime * 0.64 + 3.22;
-  float a3 = -uTime * 0.82 + 4.84;
-
-  float2 o0 = float2(cos(a0), sin(a0)) * oDist0;
-  float2 o1 = float2(cos(a1), sin(a1)) * oDist1;
-  float2 o2 = float2(cos(a2), sin(a2)) * oDist2;
-  float2 o3 = float2(cos(a3), sin(a3)) * oDist3;
-
-  float d0 = length(rel - o0) - r0;
-  float d1 = length(rel - o1) - r1;
-  float d2 = length(rel - o2) - r2;
-  float d3 = length(rel - o3) - r3;
+  float d0 = length(rel - uO0) - r0;
+  float d1 = length(rel - uO1) - r1;
+  float d2 = length(rel - uO2) - r2;
+  float d3 = length(rel - uO3) - r3;
 
   float d = dC;
   d = sminPoly(d, d0, k);

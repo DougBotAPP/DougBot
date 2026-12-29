@@ -24,13 +24,18 @@ const LIST_GAP = 8;
  * beside it (TeamChecks.tsx): a sunken fill here stood apart from the raised cards under the same reply.
  */
 export function ReachLines({ message: m }: { message: Message }) {
+  if (m.author.type !== "agent" || reachOf(m.meta).length === 0) return null;
+  return <ReachLinesBody message={m} />;
+}
+
+function ReachLinesBody({ message: m }: { message: Message }) {
   // Calm chat (docs/adr/doug-0046-conversation-without-technique.md, addendum 2026-12-04): an agent handed work to
   // another by direct message is their own business; what needs a person stays.
   const calm = calmChat(useOrgMaybe()?.org);
   const list = reachOf(m.meta).filter((e) => !(calm && reachOpens(e) && e.consultationId));
   // Cards under the message's words: the body's card gap above them, as every card in a message.
   const cardTop = useCardTop();
-  if (m.author.type !== "agent" || list.length === 0) return null;
+  if (list.length === 0) return null;
   return (
     <View style={[styles.list, cardTop]}>
       {list.map((e) => (
@@ -148,9 +153,13 @@ export function AgentLocked() {
  * (`agent.unavailable`), in my words.
  */
 export function UnavailableLines({ notices }: { notices: AgentUnavailableEvent[] }) {
+  if (notices.length === 0) return null;
+  return <UnavailableLinesBody notices={notices} />;
+}
+
+function UnavailableLinesBody({ notices }: { notices: AgentUnavailableEvent[] }) {
   const { t } = useTranslation();
   const { colors } = useTheme();
-  if (notices.length === 0) return null;
   return (
     <View style={styles.unavailable} accessibilityLiveRegion="polite">
       {notices.map((n) => (
