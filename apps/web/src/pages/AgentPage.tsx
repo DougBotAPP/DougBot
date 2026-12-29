@@ -93,6 +93,7 @@ import { agentPanelSearch } from "@/lib/open-param";
 import { useToast } from "@/lib/toast";
 import { type AgentEdit, AgentEditProvider, type Change, type Draft } from "./agent/context";
 import { AgentFront } from "./agent/Front";
+import { AgentHero } from "./agent/Hero";
 import { useVisibleChannels } from "./agent/pieces";
 import type { WorkDialog } from "./agent/Work";
 
@@ -106,7 +107,6 @@ const LazyAccessTab = lazy(() => import("./agent/AccessTab").then((m) => ({ defa
 const LazyActivityTab = lazy(() => import("./agent/ActivityTab").then((m) => ({ default: m.ActivityTab })));
 const LazyAdvancedTab = lazy(() => import("./agent/AdvancedTab").then((m) => ({ default: m.AdvancedTab })));
 const LazyFilesTab = lazy(() => import("./agent/FilesTab").then((m) => ({ default: m.FilesTab })));
-const LazyAgentHero = lazy(() => import("./agent/Hero").then((m) => ({ default: m.AgentHero })));
 const LazyInstructionsTab = lazy(() => import("./agent/InstructionsTab").then((m) => ({ default: m.InstructionsTab })));
 const LazyMemoryTab = lazy(() => import("./agent/MemoryTab").then((m) => ({ default: m.MemoryTab })));
 const LazyOverviewTab = lazy(() => import("./agent/OverviewTab").then((m) => ({ default: m.OverviewTab })));
@@ -1013,22 +1013,20 @@ function AgentProfile({
           className={cx("page page--full agp", onClose && "agp--panel", embedded && "agp--embedded")}
           data-dirty={dirty || undefined}
         >
-          <Suspense fallback={null}>
-            <LazyAgentHero
-              onArchive={() => setArchiving(true)}
-              onBack={() => onNavigate(undefined)}
-              panel={Boolean(onClose)}
-              onExpand={
-                onClose &&
-                (() =>
-                  void navigate({
-                    to: "/org/$orgId/agents/$agentId",
-                    params: { orgId: org.id, agentId: agent.id },
-                    search: { tab, sec: section },
-                  }))
-              }
-            />
-          </Suspense>
+          <AgentHero
+            onArchive={() => setArchiving(true)}
+            onBack={() => onNavigate(undefined)}
+            panel={Boolean(onClose)}
+            onExpand={
+              onClose &&
+              (() =>
+                void navigate({
+                  to: "/org/$orgId/agents/$agentId",
+                  params: { orgId: org.id, agentId: agent.id },
+                  search: { tab, sec: section },
+                }))
+            }
+          />
           <div className="agp-tabs" ref={top}>
             <Tabs
               label={t("agentPage.tabsLabel", g)}

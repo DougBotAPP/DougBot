@@ -120,7 +120,6 @@ describe("route-level lazy splits for VideoReview and AgentPage", () => {
       "./agent/ActivityTab",
       "./agent/AdvancedTab",
       "./agent/FilesTab",
-      "./agent/Hero",
       "./agent/InstructionsTab",
       "./agent/MemoryTab",
       "./agent/OverviewTab",
