@@ -7,6 +7,8 @@
 .data
 .claude
 CLAUDE.md
+GEMINI.md
+.github/code-map.md
 AGENTS.md
 SYNC-DOUG.md
 # The Doug team's texts go in on purpose when they are there (docs/adr/doug-0063, addendum 2026-12-03).

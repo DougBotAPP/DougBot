@@ -23,11 +23,17 @@ export function folderChain<T extends Folder>(folders: T[], id: string | null): 
   return out;
 }
 
+function byFolderName(locale?: string) {
+  let collator: Intl.Collator | undefined;
+  return (a: Folder, b: Folder) => {
+    collator ??= new Intl.Collator(locale, { sensitivity: "base", numeric: true });
+    return collator.compare(a.name, b.name);
+  };
+}
+
 /** The folders right under `parentId` (null: the top), by name in the reader's language. */
 export function foldersIn<T extends Folder>(folders: T[], parentId: string | null, locale?: string): T[] {
-  return folders
-    .filter((f) => (f.parentId ?? null) === parentId)
-    .sort((a, b) => a.name.localeCompare(b.name, locale, { sensitivity: "base", numeric: true }));
+  return folders.filter((f) => (f.parentId ?? null) === parentId).sort(byFolderName(locale));
 }
 
 /** "Clientes / Aurora": a folder's way down, for a file's line; "" for the top. */
@@ -55,9 +61,19 @@ export function folderAndBelow(folders: Folder[], id: string): Set<string> {
 
 /** Every folder as a tree's rows, depth first, by name: the "Mover para…" list. */
 export function folderRows<T extends Folder>(folders: T[], locale?: string): { folder: T; depth: number }[] {
+  const children = new Map<string | null, T[]>();
+  for (const folder of folders) {
+    const parent = folder.parentId ?? null;
+    const siblings = children.get(parent);
+    if (siblings) siblings.push(folder);
+    else children.set(parent, [folder]);
+  }
+  const compare = byFolderName(locale);
   const out: { folder: T; depth: number }[] = [];
   const walk = (parentId: string | null, depth: number) => {
-    for (const f of foldersIn(folders, parentId, locale)) {
+    const siblings = children.get(parentId);
+    if (!siblings) return;
+    for (const f of siblings.sort(compare)) {
       out.push({ folder: f, depth });
       walk(f.id, depth + 1);
     }

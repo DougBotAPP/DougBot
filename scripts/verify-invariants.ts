@@ -2637,8 +2637,8 @@ async function checkPreload(): Promise<Result[]> {
   });
   await import(`../apps/desktop/electron/preload/main-window.ts?verify=${Date.now()}`);
 
-  // The documented contract: six calls (CLAUDE.md: "six calls and no more").
-  const documented = /six calls and no more/.test(read("CLAUDE.md")) ? 6 : null;
+  // The documented contract: six calls (.github/code-map.md: "six calls and no more").
+  const documented = /six calls and no more/.test(read(".github/code-map.md")) ? 6 : null;
   const names = Object.keys(MAIN_COMMANDS);
   const channels = Object.values(MAIN_COMMANDS);
   const handled = [
