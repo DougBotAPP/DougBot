@@ -56,9 +56,11 @@ services:
     healthcheck:
       # Over TCP: on first start the init server listens only on the Unix socket, then restarts.
       test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
-      interval: 5s
+      interval: 30s
       timeout: 5s
       retries: 10
+      start_period: 30s
+      start_interval: 2s
 
   backup:
     logging: *logging
@@ -547,6 +549,7 @@ configs:
   caddyfile:
     content: |
       ${DOMAIN:-localhost} {
+      	encode zstd gzip
       	request_body /mcp* {
       		max_size 128KiB
       	}

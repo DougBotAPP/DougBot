@@ -162,13 +162,16 @@ describe("build and runtime boot integrity contracts", () => {
   test("Dockerfile HEALTHCHECK verifies /api/health, index.html tags, and entry assets", () => {
     const dockerfile = readFileSync(join(REPO_ROOT, "Dockerfile"), "utf8");
     const hcLine = /HEALTHCHECK[^\n]*\n\s*CMD\s+([^\n]+)/.exec(dockerfile)?.[1] ?? "";
-    expect(hcLine).toContain("/api/health");
-    expect(hcLine).toContain("fetch(b+'/')");
-    expect(hcLine).toContain("fetch(b+'/index.html')");
-    expect(hcLine).toContain("module");
-    expect(hcLine).toContain("stylesheet");
-    expect(hcLine).toContain("fetch(b+sm[1])");
-    expect(hcLine).toContain("fetch(b+cm[1])");
+    const cmd = JSON.parse(hcLine) as string[];
+    const script = cmd.join(" ");
+    expect(script).toContain("/api/health");
+    expect(script).toContain("$b/");
+    expect(script).toContain("/index.html");
+    expect(script).toContain("noscript");
+    expect(script).toContain("module");
+    expect(script).toContain("stylesheet");
+    expect(script).toContain("$b$1");
+    expect(script).toContain("$b$2");
   });
 
   test("CI compose job verifies live assets and headless Chromium boot rendering", () => {

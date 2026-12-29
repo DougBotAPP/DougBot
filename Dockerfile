@@ -20,7 +20,8 @@ RUN rm -rf .source-offer \
 # (docs/adr/doug-0044-dougbot-official-repo.md), and the `doug` command, at /install/doug.js
 # (docs/adr/doug-0220-local-folder-and-cli.md).
 RUN bun build packages/setup/src/index.ts --target=node --banner '#!/usr/bin/env node' --outfile apps/web/dist/install/setup.js \
- && bun build packages/cli/src/index.ts --target=node --banner '#!/usr/bin/env node' --outfile apps/web/dist/install/doug.js
+ && bun build packages/cli/src/index.ts --target=node --banner '#!/usr/bin/env node' --outfile apps/web/dist/install/doug.js \
+ && bun -e 'import { readFileSync, writeFileSync } from "node:fs"; import { brotliCompressSync, constants, gzipSync, zstdCompressSync } from "node:zlib"; for (const f of ["apps/web/dist/runner/agentes-runner.mjs", "apps/web/dist/runner/dougbot-runner.mjs", "apps/web/dist/install/setup.js", "apps/web/dist/install/doug.js"]) { const b = readFileSync(f); writeFileSync(f + ".zst", zstdCompressSync(b)); writeFileSync(f + ".br", brotliCompressSync(b, { params: { [constants.BROTLI_PARAM_QUALITY]: 9 } })); writeFileSync(f + ".gz", gzipSync(b, { level: 9 })); }'
 # The Doug team's texts, when the build context has them (`.doug-texts/texts.json`, never in git:
 # docs/adr/doug-0063-protected-house-material.md, addendum 2026-12-03): taken out of the code tree into /doug-texts.
 # Only the bundle the cleaning made goes in. Without a file, or with a broken, incomplete or original one, the image
@@ -141,9 +142,9 @@ ENV NODE_ENV=production \
 USER bun
 EXPOSE 3000
 # Often while it starts, so a deploy knows within seconds (--start-interval, which takes Docker 25 to build; an older one runs the image without it); once a
-# minute after that, since each check starts a Bun of its own, a cost a small server feels.
+# minute after that using /bin/sh + keep-alive curl (HEAD for entry assets) + awk instead of spawning a Bun runtime on every probe.
 HEALTHCHECK --interval=60s --timeout=5s --start-period=120s --start-interval=5s \
-  CMD ["bun", "-e", "const b='http://127.0.0.1:'+(process.env.PORT||3000);Promise.all([fetch(b+'/api/health'),fetch(b+'/'),fetch(b+'/index.html')]).then(async([h,root,p])=>{if(!h.ok||!root.ok||!p.ok)process.exit(1);const t=(await p.text()).replace(/<noscript\\b[^>]*>[\\s\\S]*?<\\/noscript>/gi,'');const sm=/<script\\b(?=[^>]*\\btype=[\"']?module[\"']?)[^>]*\\bsrc=[\"'](\\/assets\\/[^\"']+)[\"']/i.exec(t);const cm=/<link\\b(?=[^>]*\\brel=[\"']?stylesheet[\"']?)[^>]*\\bhref=[\"'](\\/assets\\/[^\"']+)[\"']/i.exec(t);if(!sm||!cm)process.exit(1);const [s,c]=await Promise.all([fetch(b+sm[1]),fetch(b+cm[1])]);process.exit(s.ok&&c.ok?0:1)},()=>process.exit(1))"]
+  CMD ["/bin/sh", "-ec", "b=\"http://127.0.0.1:${PORT:-3000}\"; p=$(curl -fsS --fail-early --max-time 4 -o /dev/null \"$b/api/health\" -o /dev/null \"$b/\" -o - \"$b/index.html\"); set -- $(printf '%s' \"$p\" | awk 'BEGIN{RS=\"<\";ns=0}{low=tolower($0);if(low~/^noscript([ \\t\\r\\n>]|$)/){ns=1;next}if(low~/^\\/noscript[ \\t\\r\\n>]/){ns=0;next}if(ns)next;if(!sm&&low~/^script[ \\t\\r\\n]/&&low~/[ \\t\\r\\n]type=[\"\\047]?module([\"\\047]|[ \\t\\r\\n>])/&&match($0,/[ \\t\\r\\n][Ss][Rr][Cc]=[\"\\047]\\/assets\\/[^\"\\047]+[\"\\047]/)){s=substr($0,RSTART,RLENGTH);sub(/^[^\\/]+/,\"\",s);sub(/[\"\\047]$/,\"\",s);sm=s}if(!cm&&low~/^link[ \\t\\r\\n]/&&low~/[ \\t\\r\\n]rel=[\"\\047]?stylesheet([\"\\047]|[ \\t\\r\\n>])/&&match($0,/[ \\t\\r\\n][Hh][Rr][Ee][Ff]=[\"\\047]\\/assets\\/[^\"\\047]+[\"\\047]/)){c=substr($0,RSTART,RLENGTH);sub(/^[^\\/]+/,\"\",c);sub(/[\"\\047]$/,\"\",c);cm=c}}END{if(sm&&cm)printf \"%s %s\\n\",sm,cm;else exit 1}'); [ $# -eq 2 ]; curl -fsS --fail-early --max-time 4 -I -o /dev/null \"$b$1\" -o /dev/null \"$b$2\""]
 # ENTRYPOINT, not CMD, so `docker compose run --rm agentes migrate` reaches main.ts as argv. An
 # absolute path: `docker run -w /work … setup` runs it from the directory being set up.
 ENTRYPOINT ["bun", "/app/apps/server/src/main.ts"]

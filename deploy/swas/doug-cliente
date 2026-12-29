@@ -472,6 +472,7 @@ caddy_texto() { # codigo slug porta
   cat <<EOT
 # doug-cliente: $1 $2 (escrito por doug-cliente; não edite à mão)
 $2.$DOMINIO {
+	encode zstd gzip
 	request_body /mcp* {
 		max_size 128KiB
 	}

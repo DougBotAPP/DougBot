@@ -153,6 +153,13 @@ class Gate:
         self.queue = queue
         self.wait = wait
 
+    def is_full(self):
+        if self.slots.acquire(blocking=False):
+            self.slots.release()
+            return False
+        with self.lock:
+            return self.waiting >= self.queue
+
     def enter(self):
         if self.slots.acquire(blocking=False):
             return True
@@ -258,7 +265,15 @@ class Handler(BaseHTTPRequestHandler):
         if not length.isdigit():
             return self.send(*failure(411, "length_required", "Send the body with its Content-Length"))
         if int(length) > MAX_BODY:
-            return self.send(*failure(413, "too_large", "The recording is too large"))
+            self.close_connection = True
+            return self.send(*failure(413, "too_large", "The recording is too large"), [("Connection", "close")])
+        if speech.models is None or speech.gate.is_full():
+            log(event="busy")
+            self.close_connection = True
+            return self.send(
+                *failure(503, "busy", "Busy or still loading: the next engine should take this one"),
+                [("Retry-After", "1"), ("Connection", "close")],
+            )
         fields = form_fields(self.headers.get("Content-Type", ""), self.rfile.read(int(length)))
         if not fields.get("file"):
             return self.send(*failure(400, "no_file", "Send the recording in the field file"))
