@@ -69,13 +69,43 @@ const trailerName = (name: string) =>
 export const agentCoAuthor = (agent: { name: string; handle: string }) =>
   `Co-authored-by: ${trailerName(agent.name) || agent.handle} <${AGENT_CO_AUTHOR_EMAIL}>`;
 
+const CO_AUTHOR_TTL_MS = 5 * 60_000;
+const CO_AUTHOR_CACHE_MAX = 4096;
+let coAuthorCache = new WeakMap<object, Map<string, { value: boolean; at: number }>>();
+
+/** Clears cached `agentCoAuthorOn` values (all databases, or one specific database instance). */
+export function clearAgentCoAuthorCache(db?: object): void {
+  if (db) coAuthorCache.delete(db);
+  else coAuthorCache = new WeakMap();
+}
+
 /** Whether the workspace's agents end their commits with their own line: on unless a person asked to turn it off. */
 export async function agentCoAuthorOn(db: Executor, orgId: string): Promise<boolean> {
+  const inTx = "rollback" in db;
+  if (!inTx) {
+    const hit = coAuthorCache.get(db)?.get(orgId);
+    if (hit && Date.now() - hit.at < CO_AUTHOR_TTL_MS) return hit.value;
+  }
   const [row] = await db
     .select({ on: organizationSettings.agentCoAuthor })
     .from(organizationSettings)
     .where(eq(organizationSettings.orgId, orgId));
-  return row?.on ?? true;
+  const value = row?.on ?? true;
+  if (!inTx) {
+    let map = coAuthorCache.get(db);
+    if (!map) {
+      map = new Map();
+      coAuthorCache.set(db, map);
+    }
+    if (map.has(orgId)) {
+      map.delete(orgId);
+    } else if (map.size >= CO_AUTHOR_CACHE_MAX) {
+      const oldest = map.keys().next().value;
+      if (oldest !== undefined) map.delete(oldest);
+    }
+    map.set(orgId, { value, at: Date.now() });
+  }
+  return value;
 }
 
 export async function setAgentCoAuthor(db: Executor, orgId: string, on: boolean) {
@@ -83,6 +113,11 @@ export async function setAgentCoAuthor(db: Executor, orgId: string, on: boolean)
     .insert(organizationSettings)
     .values({ orgId, agentCoAuthor: on })
     .onConflictDoUpdate({ target: organizationSettings.orgId, set: { agentCoAuthor: on, updatedAt: new Date() } });
+  if ("rollback" in db) {
+    coAuthorCache = new WeakMap();
+  } else {
+    coAuthorCache.get(db)?.delete(orgId);
+  }
 }
 
 /** The agent's own line, or null where the workspace turned it off. */

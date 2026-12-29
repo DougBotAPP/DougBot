@@ -356,12 +356,14 @@ export async function cliSessionTurn<T extends TurnText>(
     bindingOfSession(db, turn.orgId, turn.agentId, session.id),
   );
   if (!binding) return none;
+  const requestedKeepSkills = options?.keepSkillsList === true || turn.keepSkillsList === true;
   // Lean (§12): the agent's instructions and essential memory first, the product's mechanics as room allows.
+  // When the CLI reads `# Available skills` instead of native skill folders, omit TOAST skill bodies from the query.
   const [memory, dbSkills] = await Promise.all([
     options?.withheldFrom
       ? null
       : essentialMemory(db, { orgId: turn.orgId, agentId: turn.agentId, channelId: turn.channelId }),
-    jobSkills(db, turn.orgId, turn.agentId, options?.withheldFrom),
+    jobSkills(db, turn.orgId, turn.agentId, options?.withheldFrom, { includeBody: !requestedKeepSkills }),
   ]);
   const canLoadSkill = turn.tools?.some((t) => t.name === "load_skill") === true;
   const dbSlugs = new Set(dbSkills.map((s) => s.slug.toLowerCase()));
@@ -407,7 +409,6 @@ export async function cliSessionTurn<T extends TurnText>(
         })();
   const skills = canLoadSkill ? [...keptDbSkills, ...builtInSkills].slice(0, SKILLS_MAX_PER_AGENT) : dbSkills;
 
-  const requestedKeepSkills = options?.keepSkillsList === true || turn.keepSkillsList === true;
   const skillsOverflow =
     !requestedKeepSkills &&
     (dbSkills.length > dbCap ||

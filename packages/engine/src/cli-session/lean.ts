@@ -2,7 +2,8 @@ import { and, desc, type Executor, eq, isNull, or, schema, sql } from "@dougbot/
 import { caches, cachesEnabled, hasOrgResource } from "../cache";
 import { STUDIO_HEADINGS } from "../chess-studio";
 import { memoryReviewSettingsOf } from "../context/memory-review";
-import { houseSkillFiles, skillBodyOf } from "../doug-team/protected";
+import { houseSkillBody, houseSkillFiles, skillBodyOf } from "../doug-team/protected";
+import { onDougTeamTexts } from "../doug-team/texts";
 import { runsCode } from "../skills";
 import { T3_CODER_HEADING } from "../t3-code/playbook";
 import { WHO_GIVES_WORK_HEADING } from "../who-gives-work";
@@ -343,6 +344,31 @@ function cliSkillBody(houseSkill: string | null, rawBody: string): string {
   return added > 0 ? out : base;
 }
 
+export interface JobSkillsOptions {
+  /** Include full skill bodies (`true`, default) or omit TOAST `body` when only slugs and descriptions are needed. */
+  includeBody?: boolean;
+}
+
+export interface JobSkill {
+  slug: string;
+  description: string;
+  body: string;
+}
+
+const JOB_SKILLS_CACHE_TTL_MS = 30_000;
+const JOB_SKILLS_CACHE_MAX = 512;
+let jobSkillsCache = new WeakMap<object, Map<string, { value: JobSkill[]; expires: number }>>();
+
+onDougTeamTexts(() => {
+  jobSkillsCache = new WeakMap();
+});
+
+/** Clears cached `jobSkills` results (all databases, or one specific database instance). */
+export function clearJobSkillsCache(db?: object): void {
+  if (db) jobSkillsCache.delete(db);
+  else jobSkillsCache = new WeakMap();
+}
+
 /**
  * The skills enabled for the agent's job, for its CLI to hold (§6): person rules and the ones it made or learned,
  * then house skills, then those used most, up to `SKILLS_MAX_PER_AGENT`. Resolves protected house skill bodies via
@@ -354,8 +380,10 @@ export async function jobSkills(
   agentId: string,
   /** A turn for someone the agent's workings were kept from: neither what it wrote itself nor others' own skills. */
   withheldFrom?: { personId: string | null },
-) {
+  options?: JobSkillsOptions,
+): Promise<JobSkill[]> {
   const { agentSkills, skillRevisions, skills } = schema;
+  const includeBody = options?.includeBody ?? true;
   if (cachesEnabled()) {
     const hasSkills = await hasOrgResource(orgId, "skills", async () => {
       const [row] = await db
@@ -367,46 +395,105 @@ export async function jobSkills(
     });
     if (!hasSkills) return [];
   }
-  const rows = await db
-    .select({
-      slug: skills.slug,
-      houseSkill: skills.houseSkill,
-      description: sql<string>`coalesce(${skillRevisions.description}, ${skills.description})`,
-      body: sql<string>`coalesce(${skillRevisions.body}, ${skills.body})`,
-    })
-    .from(agentSkills)
-    .innerJoin(skills, eq(skills.id, agentSkills.skillId))
-    .leftJoin(
-      skillRevisions,
-      and(eq(skillRevisions.skillId, skills.id), eq(skillRevisions.revision, agentSkills.installedRevision)),
-    )
-    .where(
-      and(
-        eq(agentSkills.orgId, orgId),
-        eq(agentSkills.agentId, agentId),
-        eq(agentSkills.enabled, true),
-        isNull(skills.deletedAt),
-        withheldFrom
-          ? and(
-              sql`${skills.ownerAgentId} is distinct from ${agentId}::uuid`,
-              or(isNull(skills.ownerUserId), eq(skills.ownerUserId, withheldFrom.personId ?? "")),
-            )
-          : undefined,
-      ),
-    )
-    .orderBy(
-      sql`coalesce((coalesce(${skillRevisions.metadata}, ${skills.metadata})->>'personRules')::boolean, false) desc`,
-      sql`(${skills.ownerAgentId} = ${agentId}::uuid) desc nulls last`,
-      sql`(${skills.houseSkill} is not null) desc`,
-      desc(skills.useCount),
-      skills.slug,
-    )
-    .limit(SKILLS_MAX_PER_AGENT);
-  return rows
-    .map((r) => ({
-      slug: r.slug,
-      description: r.description,
-      body: cliSkillBody(r.houseSkill, r.body),
-    }))
-    .filter((s) => s.body.trim().length > 0);
+  const canCache = cachesEnabled() && !("rollback" in db);
+  const cacheKey = canCache
+    ? `${orgId}\0${agentId}\0${includeBody ? "1" : "0"}\0${withheldFrom ? `w:${withheldFrom.personId ?? ""}` : "open"}`
+    : "";
+  if (canCache) {
+    const map = jobSkillsCache.get(db);
+    const hit = map?.get(cacheKey);
+    if (hit) {
+      if (hit.expires > Date.now()) return hit.value.slice();
+      map?.delete(cacheKey);
+    }
+  }
+  const whereClause = and(
+    eq(agentSkills.orgId, orgId),
+    eq(agentSkills.agentId, agentId),
+    eq(agentSkills.enabled, true),
+    isNull(skills.deletedAt),
+    withheldFrom
+      ? and(
+          sql`${skills.ownerAgentId} is distinct from ${agentId}::uuid`,
+          or(isNull(skills.ownerUserId), eq(skills.ownerUserId, withheldFrom.personId ?? "")),
+        )
+      : undefined,
+  );
+  let result: JobSkill[];
+  if (!includeBody) {
+    const rows = await db
+      .select({
+        slug: skills.slug,
+        houseSkill: skills.houseSkill,
+        description: sql<string>`coalesce(${skillRevisions.description}, ${skills.description})`,
+        hasBody: sql<boolean>`length(btrim(coalesce(${skillRevisions.body}, ${skills.body}, ''), E' \t\r\n')) > 0`,
+      })
+      .from(agentSkills)
+      .innerJoin(skills, eq(skills.id, agentSkills.skillId))
+      .leftJoin(
+        skillRevisions,
+        and(eq(skillRevisions.skillId, skills.id), eq(skillRevisions.revision, agentSkills.installedRevision)),
+      )
+      .where(whereClause)
+      .orderBy(
+        sql`coalesce((coalesce(${skillRevisions.metadata}, ${skills.metadata})->>'personRules')::boolean, false) desc`,
+        sql`(${skills.ownerAgentId} = ${agentId}::uuid) desc nulls last`,
+        sql`(${skills.houseSkill} is not null) desc`,
+        desc(skills.useCount),
+        skills.slug,
+      )
+      .limit(SKILLS_MAX_PER_AGENT);
+    result = rows
+      .filter((r) => r.hasBody || (r.houseSkill !== null && houseSkillBody(r.houseSkill).trim().length > 0))
+      .map((r) => ({
+        slug: r.slug,
+        description: r.description,
+        body: "",
+      }));
+  } else {
+    const rows = await db
+      .select({
+        slug: skills.slug,
+        houseSkill: skills.houseSkill,
+        description: sql<string>`coalesce(${skillRevisions.description}, ${skills.description})`,
+        body: sql<string>`coalesce(${skillRevisions.body}, ${skills.body})`,
+      })
+      .from(agentSkills)
+      .innerJoin(skills, eq(skills.id, agentSkills.skillId))
+      .leftJoin(
+        skillRevisions,
+        and(eq(skillRevisions.skillId, skills.id), eq(skillRevisions.revision, agentSkills.installedRevision)),
+      )
+      .where(whereClause)
+      .orderBy(
+        sql`coalesce((coalesce(${skillRevisions.metadata}, ${skills.metadata})->>'personRules')::boolean, false) desc`,
+        sql`(${skills.ownerAgentId} = ${agentId}::uuid) desc nulls last`,
+        sql`(${skills.houseSkill} is not null) desc`,
+        desc(skills.useCount),
+        skills.slug,
+      )
+      .limit(SKILLS_MAX_PER_AGENT);
+    result = rows
+      .map((r) => ({
+        slug: r.slug,
+        description: r.description,
+        body: cliSkillBody(r.houseSkill, r.body),
+      }))
+      .filter((s) => s.body.trim().length > 0);
+  }
+  if (canCache) {
+    let map = jobSkillsCache.get(db);
+    if (!map) {
+      map = new Map();
+      jobSkillsCache.set(db, map);
+    }
+    if (map.has(cacheKey)) {
+      map.delete(cacheKey);
+    } else if (map.size >= JOB_SKILLS_CACHE_MAX) {
+      const oldest = map.keys().next().value;
+      if (oldest !== undefined) map.delete(oldest);
+    }
+    map.set(cacheKey, { value: result, expires: Date.now() + JOB_SKILLS_CACHE_TTL_MS });
+  }
+  return result.slice();
 }
