@@ -9,5 +9,7 @@ export function newShareId(): string {
 }
 
 export function shareUrl(publicUrl: string, shareId: string): string {
-  return `${publicUrl.replace(/\/+$/, "")}/s/${shareId}`;
+  let end = publicUrl.length;
+  while (end > 0 && publicUrl.charCodeAt(end - 1) === 47) end--;
+  return `${end === publicUrl.length ? publicUrl : publicUrl.slice(0, end)}/s/${shareId}`;
 }

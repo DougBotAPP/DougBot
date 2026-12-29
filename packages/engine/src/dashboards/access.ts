@@ -205,22 +205,57 @@ export interface AudienceMember {
 /** Every member who isn't blocked, with their roles and whether they are an admin (`dashboardListViewerCounts`). */
 export async function audienceMembers(db: Executor, orgId: string): Promise<AudienceMember[]> {
   const rows = rowsOf<{ user_id: string; role_ids: string[] | null; admin: boolean }>(
-    await db.execute(sql`select om.user_id,
-        coalesce((select array_agg(mr.role_id::text) from organization_member_roles mr
-          where mr.org_id = om.org_id and mr.user_id = om.user_id), '{}'::text[]) as role_ids,
-        ${maySql(sql`om.org_id`, sql`om.user_id`, "administrator")} as admin
-      from organization_members om join users u on u.id = om.user_id
-      where om.org_id = ${orgId}::uuid and u.blocked_at is null and u.deletion_due_at is null`),
+    await db.execute(sql`
+      with admin_roles as materialized (
+        select id, kind from org_roles
+        where org_id = ${orgId}::uuid and permissions && array['administrator']::text[]
+      ),
+      everyone_admin as (
+        select exists(select 1 from admin_roles where kind = 'everyone') as is_admin
+      )
+      select om.user_id,
+        coalesce(array_agg(mr.role_id::text) filter (where mr.role_id is not null), '{}'::text[]) as role_ids,
+        (om.role = 'owner' or (select is_admin from everyone_admin) or coalesce(bool_or(ar.id is not null), false)) as admin
+      from organization_members om
+      join users u on u.id = om.user_id
+      left join organization_member_roles mr on mr.org_id = om.org_id and mr.user_id = om.user_id
+      left join admin_roles ar on ar.id = mr.role_id
+      where om.org_id = ${orgId}::uuid and u.blocked_at is null and u.deletion_due_at is null
+      group by om.user_id, om.role`),
   );
   return rows.map((r) => ({ userId: r.user_id, roleIds: r.role_ids ?? [], admin: r.admin === true }));
 }
 
 /** How many of `members` see `board` (the same rule as `dashboardViewerCount`, in memory). */
 export function countViewers(board: AudienceFields, members: readonly AudienceMember[]): number {
+  if (
+    board.kind === "home" ||
+    board.audience === "private" ||
+    (board.audience !== "workspace" && board.audience !== "roles")
+  ) {
+    if (!board.ownerUserId) return 0;
+    let n = 0;
+    for (const m of members) {
+      if (m.userId !== "" && m.userId === board.ownerUserId) n++;
+    }
+    return n;
+  }
+  if (board.audience === "workspace") return members.length;
+  const allowed = board.audienceRoleIds.length > 0 ? new Set(board.audienceRoleIds) : null;
   let n = 0;
   for (const m of members) {
-    const viewer: DashboardViewer = { userId: m.userId, roleIds: m.roleIds, admin: m.admin, mayPublish: false };
-    if (dashboardRights({ ...board, editPolicy: "owner", editRoleIds: [], deletedAt: null }, viewer).see) n++;
+    if (m.admin || (m.userId !== "" && board.ownerUserId === m.userId)) {
+      n++;
+      continue;
+    }
+    if (allowed) {
+      for (const roleId of m.roleIds) {
+        if (allowed.has(roleId)) {
+          n++;
+          break;
+        }
+      }
+    }
   }
   return n;
 }

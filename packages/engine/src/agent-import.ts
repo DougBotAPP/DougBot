@@ -67,12 +67,21 @@ function linkedFile(path: string) {
   return name;
 }
 
+/** Leading and trailing `/` stripped in linear time (avoids quadratic `/\/+$/` backtracking on interior slash runs). */
+function trimSlashes(s: string): string {
+  let start = 0;
+  let end = s.length;
+  while (start < end && s.charCodeAt(start) === 47) start++;
+  while (end > start && s.charCodeAt(end - 1) === 47) end--;
+  return start === 0 && end === s.length ? s : s.slice(start, end);
+}
+
 /**
  * Which of a folder's files are read (`entries`: the repository's, symbolic links already out), relative to the
  * folder, and which fit the list but not the limits.
  */
 function pickFiles(entries: { path: string; size: number }[], folder: string) {
-  const base = folder.replace(/^\/+|\/+$/g, "");
+  const base = trimSlashes(folder);
   const prefix = base ? `${base}/` : "";
   const found = entries.flatMap((entry) => {
     if (!entry.path.startsWith(prefix)) return [];

@@ -12,7 +12,7 @@ import {
 import { ConflictError } from "../errors";
 import { personLocale } from "../requester";
 import { LIVE_SNAPSHOT_TYPE, liveExcerpt } from "./preview";
-import { docOf, type LiveDocRow, loadStored } from "./store";
+import { docOf, type LiveDocRow, liveDocMeta, loadStored } from "./store";
 
 /**
  * Versions of a live file are checkpoints (ADR 0196 §7): the whole Yjs state as one blob
@@ -84,6 +84,11 @@ export async function writeCheckpoint(
 ): Promise<number | null> {
   const at = options.now ?? new Date();
   for (let attempt = 0; ; attempt++) {
+    // Check sequence numbers before de-TOASTing `live_docs.state` (up to 20 MB) and its update rows when nothing changed.
+    if (!options.force) {
+      const meta = await liveDocMeta(deps.db, orgId, fileId);
+      if (!meta || meta.headSeq <= meta.checkpointSeq) return null;
+    }
     const stored = await loadStored(deps.db, orgId, fileId);
     if (!stored) return null;
     const { row } = stored;

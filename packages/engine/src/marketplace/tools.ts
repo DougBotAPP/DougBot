@@ -260,7 +260,13 @@ export function createMarketplaceToolSource(): ToolSource {
 
           const [visibleSkills, enabledRows] = await Promise.all([
             ctx.db
-              .select()
+              .select({
+                id: skills.id,
+                slug: skills.slug,
+                name: skills.name,
+                ownerUserId: skills.ownerUserId,
+                houseSkill: skills.houseSkill,
+              })
               .from(skills)
               .where(
                 and(

@@ -1,6 +1,5 @@
 import {
   type CellStyle,
-  colIndexOf,
   type ErrorCode,
   isDateFormat,
   isErrorCode,
@@ -260,10 +259,33 @@ function sharedStrings(pkg: OfficePackage, part: string | null): string[] {
 
 /** "B3" → 0-based row and column; null when it isn't a cell's address. */
 function cellRef(ref: string): { r: number; c: number } | null {
-  const m = /^\$?([A-Za-z]{1,3})\$?(\d{1,7})$/.exec(ref);
-  if (!m) return null;
-  const c = colIndexOf(m[1] as string);
-  const r = Number(m[2]) - 1;
+  const len = ref.length;
+  let i = 0;
+  if (i < len && ref.charCodeAt(i) === 36) i++;
+  let c = 0;
+  let letters = 0;
+  while (i < len) {
+    const ch = ref.charCodeAt(i);
+    if (ch >= 65 && ch <= 90) c = c * 26 + (ch - 64);
+    else if (ch >= 97 && ch <= 122) c = c * 26 + (ch - 96);
+    else break;
+    if (++letters > 3) return null;
+    i++;
+  }
+  if (letters === 0) return null;
+  if (i < len && ref.charCodeAt(i) === 36) i++;
+  let r = 0;
+  let digits = 0;
+  while (i < len) {
+    const ch = ref.charCodeAt(i);
+    if (ch >= 48 && ch <= 57) r = r * 10 + (ch - 48);
+    else return null;
+    if (++digits > 7) return null;
+    i++;
+  }
+  if (digits === 0) return null;
+  c -= 1;
+  r -= 1;
   // Past Excel's last row or column (XFD) it is no real cell, and would make the sheet that wide.
   return c < 0 || c >= MAX_A1_COLS || r < 0 || r >= MAX_A1_ROWS ? null : { r, c };
 }

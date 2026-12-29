@@ -55,8 +55,31 @@ function sheetNames(sheets: readonly SheetData[]): string[] {
   });
 }
 
-/** `#rrggbb` → Excel's ARGB. */
-const argb = (hex: string) => `FF${hex.replace(/^#/, "").toUpperCase().padEnd(6, "0").slice(0, 6)}`;
+/** `#rrggbb` → Excel's ARGB, cached across repeated colors. */
+const argbCache = new Map<string, string>();
+const argb = (hex: string) => {
+  const cached = argbCache.get(hex);
+  if (cached !== undefined) return cached;
+  const out = `FF${hex.replace(/^#/, "").toUpperCase().padEnd(6, "0").slice(0, 6)}`;
+  if (argbCache.size < 2048) argbCache.set(hex, out);
+  return out;
+};
+
+const COL_CACHE: string[] = [];
+function fastColName(c: number): string {
+  let s = COL_CACHE[c];
+  if (s === undefined) {
+    s = colName(c);
+    if (c < 1024) COL_CACHE[c] = s;
+  }
+  return s;
+}
+
+const BUILTIN_BY_CODE = new Map<string, number>();
+for (const [id, code] of Object.entries(BUILTIN_NUMBER_FORMATS)) {
+  // The two dates Excel shows in the system's own form are written out, so they read the same everywhere.
+  if (Number(id) !== 14 && Number(id) !== 22) BUILTIN_BY_CODE.set(code, Number(id));
+}
 
 interface StyleTable {
   /** The format index of a cell's style (0: the default). */
@@ -71,15 +94,11 @@ function styleTable(): StyleTable {
   const fills = new Map<string, number>();
   const borders = new Map<string, number>();
   const xfs = new Map<string, number>();
+  const byRef = new WeakMap<CellStyle, number>();
   const fontXml: string[] = [];
   const fillXml: string[] = [];
   const borderXml: string[] = [];
   const xfXml: string[] = [];
-  const byCode = new Map<string, number>();
-  for (const [id, code] of Object.entries(BUILTIN_NUMBER_FORMATS)) {
-    // The two dates Excel shows in the system's own form are written out, so they read the same everywhere.
-    if (Number(id) !== 14 && Number(id) !== 22) byCode.set(code, Number(id));
-  }
 
   const intern = (map: Map<string, number>, list: string[], xml: string) => {
     const known = map.get(xml);
@@ -89,16 +108,11 @@ function styleTable(): StyleTable {
     return list.length - 1;
   };
   const font = (s: CellStyle | undefined) => {
-    const parts = [
-      s?.b ? "<b/>" : "",
-      s?.i ? "<i/>" : "",
-      s?.x ? "<strike/>" : "",
-      s?.u ? "<u/>" : "",
-      `<sz val="${s?.fs ?? DEFAULT_FONT_PT}"/>`,
-      s?.fc ? `<color rgb="${argb(s.fc)}"/>` : "",
-      `<name val="${DEFAULT_FONT}"/><family val="2"/>`,
-    ];
-    return intern(fonts, fontXml, `<font>${parts.join("")}</font>`);
+    if (!s || (!s.b && !s.i && !s.x && !s.u && (s.fs === undefined || s.fs === DEFAULT_FONT_PT) && !s.fc)) {
+      return 0;
+    }
+    const xml = `<font>${s.b ? "<b/>" : ""}${s.i ? "<i/>" : ""}${s.x ? "<strike/>" : ""}${s.u ? "<u/>" : ""}<sz val="${s.fs ?? DEFAULT_FONT_PT}"/>${s.fc ? `<color rgb="${argb(s.fc)}"/>` : ""}<name val="${DEFAULT_FONT}"/><family val="2"/></font>`;
+    return intern(fonts, fontXml, xml);
   };
   const fill = (s: CellStyle | undefined) => {
     if (!s?.bg) return 0;
@@ -107,19 +121,20 @@ function styleTable(): StyleTable {
   };
   const border = (s: CellStyle | undefined) => {
     const bd = s?.bd;
+    if (!bd || (!bd.l && !bd.r && !bd.t && !bd.b)) return 0;
     const side = (tag: string, b: { w: number; c?: string } | undefined) => {
       if (!b) return `<${tag}/>`;
       const style = b.w >= 3 ? "thick" : b.w === 2 ? "medium" : "thin";
       const color = b.c ? `<color rgb="${argb(b.c)}"/>` : '<color indexed="64"/>';
       return `<${tag} style="${style}">${color}</${tag}>`;
     };
-    const xml = `<border>${side("left", bd?.l)}${side("right", bd?.r)}${side("top", bd?.t)}${side("bottom", bd?.b)}<diagonal/></border>`;
+    const xml = `<border>${side("left", bd.l)}${side("right", bd.r)}${side("top", bd.t)}${side("bottom", bd.b)}<diagonal/></border>`;
     return intern(borders, borderXml, xml);
   };
   const numFmt = (s: CellStyle | undefined) => {
     const code = s?.nf;
     if (!code || code.toLowerCase() === "general") return 0;
-    const builtin = byCode.get(code);
+    const builtin = BUILTIN_BY_CODE.get(code);
     if (builtin !== undefined) return builtin;
     const known = numFmts.get(code);
     if (known !== undefined) return known;
@@ -129,15 +144,17 @@ function styleTable(): StyleTable {
   };
 
   // The defaults first: font 0, the two fills Excel requires (none, gray125), an empty border, the plain format.
-  font(undefined);
+  intern(fonts, fontXml, `<font><sz val="${DEFAULT_FONT_PT}"/><name val="${DEFAULT_FONT}"/><family val="2"/></font>`);
   intern(fills, fillXml, '<fill><patternFill patternType="none"/></fill>');
   intern(fills, fillXml, '<fill><patternFill patternType="gray125"/></fill>');
-  border(undefined);
+  intern(borders, borderXml, "<border><left/><right/><top/><bottom/><diagonal/></border>");
   intern(xfs, xfXml, '<xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/>');
 
   return {
     xf(style) {
       if (!style) return 0;
+      const cached = byRef.get(style);
+      if (cached !== undefined) return cached;
       const f = font(style);
       const fi = fill(style);
       const b = border(style);
@@ -148,15 +165,16 @@ function styleTable(): StyleTable {
         horizontal || vertical || style.w
           ? `<alignment${horizontal ? ` horizontal="${horizontal}"` : ""}${vertical ? ` vertical="${vertical}"` : ""}${style.w ? ' wrapText="1"' : ""}/>`
           : "";
-      const applies = [
-        n ? ' applyNumberFormat="1"' : "",
-        f ? ' applyFont="1"' : "",
-        fi ? ' applyFill="1"' : "",
-        b ? ' applyBorder="1"' : "",
-        align ? ' applyAlignment="1"' : "",
-      ].join("");
+      const applies =
+        (n ? ' applyNumberFormat="1"' : "") +
+        (f ? ' applyFont="1"' : "") +
+        (fi ? ' applyFill="1"' : "") +
+        (b ? ' applyBorder="1"' : "") +
+        (align ? ' applyAlignment="1"' : "");
       const head = `<xf numFmtId="${n}" fontId="${f}" fillId="${fi}" borderId="${b}" xfId="0"${applies}`;
-      return intern(xfs, xfXml, align ? `${head}>${align}</xf>` : `${head}/>`);
+      const id = intern(xfs, xfXml, align ? `${head}>${align}</xf>` : `${head}/>`);
+      byRef.set(style, id);
+      return id;
     },
     xml() {
       const fmts = [...numFmts].map(([code, id]) => `<numFmt numFmtId="${id}" formatCode="${xmlAttr(code)}"/>`);
@@ -218,18 +236,23 @@ function worksheetXml(
     .sort((a, b) => a.r - b.r || a.c - b.c);
   const heights = sheet.rowHeights ?? {};
   const rows = new Map<number, string[]>();
-  let previous = "";
+  let prevR = -1;
+  let prevC = -1;
+  let curRowList: string[] | null = null;
   for (const cell of cells) {
-    const ref = `${colName(cell.c)}${cell.r + 1}`;
     // One cell per address: a second one would make the file one Excel repairs.
-    if (ref === previous) continue;
-    previous = ref;
+    if (cell.r === prevR && cell.c === prevC) continue;
+    const ref = `${fastColName(cell.c)}${cell.r + 1}`;
     const s = styles.xf(cell.s);
     const sAttr = s ? ` s="${s}"` : "";
-    const formula =
-      typeof cell.f === "string" && cell.f.trim() !== ""
-        ? `<f>${xmlText(addFunctionPrefixes(cell.f.trim().replace(/^=/, "")).slice(0, FORMULA_CHARS))}</f>`
-        : "";
+    let formula = "";
+    if (typeof cell.f === "string") {
+      const trimmed = cell.f.trim();
+      if (trimmed !== "") {
+        const rawF = trimmed.charCodeAt(0) === 61 ? trimmed.slice(1) : trimmed;
+        formula = `<f>${xmlText(addFunctionPrefixes(rawF).slice(0, FORMULA_CHARS))}</f>`;
+      }
+    }
     let xml: string;
     if (cell.e) {
       xml = `<c r="${ref}"${sAttr} t="e">${formula}<v>${xmlText(excelError(cell.e))}</v></c>`;
@@ -246,26 +269,40 @@ function worksheetXml(
       xml = `<c r="${ref}"${sAttr}>${formula}</c>`;
     } else if (s) {
       xml = `<c r="${ref}"${sAttr}/>`;
-    } else continue;
-    const list = rows.get(cell.r);
-    if (list) list.push(xml);
-    else rows.set(cell.r, [xml]);
+    } else {
+      prevR = cell.r;
+      prevC = cell.c;
+      continue;
+    }
+    if (cell.r !== prevR || !curRowList) {
+      curRowList = rows.get(cell.r) ?? null;
+      if (!curRowList) {
+        curRowList = [];
+        rows.set(cell.r, curRowList);
+      }
+    }
+    curRowList.push(xml);
+    prevR = cell.r;
+    prevC = cell.c;
   }
+  let needRowSort = false;
   for (const key of Object.keys(heights)) {
     const r = Number(key);
-    if (Number.isInteger(r) && r >= 0 && !rows.has(r)) rows.set(r, []);
+    if (Number.isInteger(r) && r >= 0 && !rows.has(r)) {
+      rows.set(r, []);
+      needRowSort = true;
+    }
   }
-  const rowXml = [...rows.keys()]
-    .sort((a, b) => a - b)
-    .map((r) => {
-      const px = heights[r];
-      const ht =
-        typeof px === "number" && px > 0 && px !== DEFAULT_ROW_PX
-          ? ` ht="${Math.round(px * 0.75 * 100) / 100}" customHeight="1"`
-          : "";
-      const content = rows.get(r) as string[];
-      return content.length > 0 ? `<row r="${r + 1}"${ht}>${content.join("")}</row>` : `<row r="${r + 1}"${ht}/>`;
-    });
+  const orderedRows = needRowSort ? [...rows.keys()].sort((a, b) => a - b) : [...rows.keys()];
+  const rowXml = orderedRows.map((r) => {
+    const px = heights[r];
+    const ht =
+      typeof px === "number" && px > 0 && px !== DEFAULT_ROW_PX
+        ? ` ht="${Math.round(px * 0.75 * 100) / 100}" customHeight="1"`
+        : "";
+    const content = rows.get(r) as string[];
+    return content.length > 0 ? `<row r="${r + 1}"${ht}>${content.join("")}</row>` : `<row r="${r + 1}"${ht}/>`;
+  });
 
   // Columns: runs of the same width in one element.
   const widths = Object.entries(sheet.colWidths ?? {})
@@ -291,14 +328,14 @@ function worksheetXml(
   let pane = "";
   if (frozenRows > 0 || frozenCols > 0) {
     const active = frozenRows > 0 && frozenCols > 0 ? "bottomRight" : frozenRows > 0 ? "bottomLeft" : "topRight";
-    const topLeft = `${colName(frozenCols)}${frozenRows + 1}`;
+    const topLeft = `${fastColName(frozenCols)}${frozenRows + 1}`;
     pane = `<pane${frozenCols > 0 ? ` xSplit="${frozenCols}"` : ""}${frozenRows > 0 ? ` ySplit="${frozenRows}"` : ""} topLeftCell="${topLeft}" activePane="${active}" state="frozen"/><selection pane="${active}" activeCell="${topLeft}" sqref="${topLeft}"/>`;
   }
   const merges = (sheet.merges ?? [])
     .filter((m) => [m.r1, m.c1, m.r2, m.c2].every((n) => Number.isInteger(n) && n >= 0))
     .map((m) => {
-      const a = `${colName(Math.min(m.c1, m.c2))}${Math.min(m.r1, m.r2) + 1}`;
-      const b = `${colName(Math.max(m.c1, m.c2))}${Math.max(m.r1, m.r2) + 1}`;
+      const a = `${fastColName(Math.min(m.c1, m.c2))}${Math.min(m.r1, m.r2) + 1}`;
+      const b = `${fastColName(Math.max(m.c1, m.c2))}${Math.max(m.r1, m.r2) + 1}`;
       return a === b ? "" : `<mergeCell ref="${a}:${b}"/>`;
     })
     .filter(Boolean);
@@ -308,7 +345,7 @@ function worksheetXml(
     XML_HEAD,
     `<worksheet xmlns="${MAIN}" xmlns:r="${REL_NS}">`,
     tab,
-    `<dimension ref="A1:${colName(lastCol - 1)}${lastRow}"/>`,
+    `<dimension ref="A1:${fastColName(lastCol - 1)}${lastRow}"/>`,
     `<sheetViews><sheetView${first ? ' tabSelected="1"' : ""} workbookViewId="0">${pane}</sheetView></sheetViews>`,
     `<sheetFormatPr baseColWidth="10" defaultColWidth="${pxToWidth(DEFAULT_COL_PX)}" defaultRowHeight="${DEFAULT_ROW_PX * 0.75}" customHeight="1"/>`,
     cols.length > 0 ? `<cols>${cols.join("")}</cols>` : "",
