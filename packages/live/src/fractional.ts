@@ -23,15 +23,19 @@ export function keysBetween(a: string | null, b: string | null, n: number): stri
   return generateNKeysBetween(a, b, n);
 }
 
+const SMALLEST_ORDER_KEY = "A00000000000000000000000000";
+
 /** Whether `key` is a stacking key the library made (anything else can't be a bound for a new key). */
 export function isOrderKey(key: unknown): key is string {
   if (typeof key !== "string" || key.length === 0 || key.length > 1024) return false;
-  try {
-    generateKeyBetween(key, null);
-    return true;
-  } catch {
-    return false;
-  }
+  const head = key.charCodeAt(0);
+  let intLen: number;
+  if (head >= 65 && head <= 90) intLen = 92 - head;
+  else if (head >= 97 && head <= 122) intLen = head - 95;
+  else return false;
+  if (key.length < intLen) return false;
+  if (key.length === 27 && key === SMALLEST_ORDER_KEY) return false;
+  return key.length === intLen || key.charCodeAt(key.length - 1) !== 48;
 }
 
 /** The stacking order: by key, then by id. */

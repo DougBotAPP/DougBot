@@ -33,25 +33,77 @@ export function peerColor(id: string, dark = false): string {
   return pair ? (dark ? pair.dark : pair.light) : "#4a5d72";
 }
 
+const LUM_LUT = new Float64Array(256);
+for (let i = 0; i < 256; i++) {
+  const s = i / 255;
+  LUM_LUT[i] = s <= 0.04045 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4;
+}
+
+const WS_CHAR = /^\s$/;
+
+function isTrimWs(c: number): boolean {
+  if (c <= 0x20) return c === 0x20 || (c >= 0x09 && c <= 0x0d);
+  if (c < 0xa0) return false;
+  return WS_CHAR.test(String.fromCharCode(c));
+}
+
+function hexDigit(c: number): number {
+  if (c >= 48 && c <= 57) return c - 48;
+  if (c >= 65 && c <= 70) return c - 55;
+  if (c >= 97 && c <= 102) return c - 87;
+  return -1;
+}
+
+function hexRgbPacked(color: string): number {
+  let i = 0;
+  let end = color.length;
+  if (end === 0) return -1;
+  const first = color.charCodeAt(0);
+  if (first <= 0x20 || first >= 0xa0) {
+    while (i < end && isTrimWs(color.charCodeAt(i))) i++;
+  }
+  if (i < end) {
+    const last = color.charCodeAt(end - 1);
+    if (last <= 0x20 || last >= 0xa0) {
+      while (end > i && isTrimWs(color.charCodeAt(end - 1))) end--;
+    }
+  }
+  const len = end - i;
+  if ((len !== 7 && len !== 4 && len !== 9) || color.charCodeAt(i) !== 35) return -1;
+  if (len === 4) {
+    const r = hexDigit(color.charCodeAt(i + 1));
+    const g = hexDigit(color.charCodeAt(i + 2));
+    const b = hexDigit(color.charCodeAt(i + 3));
+    if ((r | g | b) < 0) return -1;
+    return (((r << 4) | r) << 16) | (((g << 4) | g) << 8) | ((b << 4) | b);
+  }
+  const r1 = hexDigit(color.charCodeAt(i + 1));
+  const r2 = hexDigit(color.charCodeAt(i + 2));
+  const g1 = hexDigit(color.charCodeAt(i + 3));
+  const g2 = hexDigit(color.charCodeAt(i + 4));
+  const b1 = hexDigit(color.charCodeAt(i + 5));
+  const b2 = hexDigit(color.charCodeAt(i + 6));
+  if ((r1 | r2 | g1 | g2 | b1 | b2) < 0) return -1;
+  if (len === 9 && (hexDigit(color.charCodeAt(i + 7)) | hexDigit(color.charCodeAt(i + 8))) < 0) return -1;
+  return (r1 << 20) | (r2 << 16) | (g1 << 12) | (g2 << 8) | (b1 << 4) | b2;
+}
+
 /** "#rgb", "#rrggbb" or "#rrggbbaa" (alpha ignored) as [r, g, b] in 0..255, or null. */
 export function hexRgb(color: string): [number, number, number] | null {
-  const m = /^#([0-9a-f]{3}|[0-9a-f]{6}|[0-9a-f]{8})$/i.exec(color.trim());
-  if (!m?.[1]) return null;
-  let hex = m[1];
-  if (hex.length === 3) hex = [...hex].map((c) => c + c).join("");
-  const n = Number.parseInt(hex.slice(0, 6), 16);
-  return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
+  const packed = hexRgbPacked(color);
+  if (packed < 0) return null;
+  return [(packed >> 16) & 255, (packed >> 8) & 255, packed & 255];
 }
 
 /** WCAG relative luminance of a hex color (0 black .. 1 white); null when it isn't a hex color. */
 export function relativeLuminance(color: string): number | null {
-  const rgb = hexRgb(color);
-  if (!rgb) return null;
-  const [r, g, b] = rgb.map((c) => {
-    const s = c / 255;
-    return s <= 0.04045 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4;
-  }) as [number, number, number];
-  return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+  const packed = hexRgbPacked(color);
+  if (packed < 0) return null;
+  return (
+    0.2126 * (LUM_LUT[(packed >> 16) & 255] as number) +
+    0.7152 * (LUM_LUT[(packed >> 8) & 255] as number) +
+    0.0722 * (LUM_LUT[packed & 255] as number)
+  );
 }
 
 /** WCAG contrast ratio between two hex colors (1..21); 1 when either isn't a hex color. */
@@ -59,16 +111,19 @@ export function contrastRatio(a: string, b: string): number {
   const la = relativeLuminance(a);
   const lb = relativeLuminance(b);
   if (la === null || lb === null) return 1;
-  const [hi, lo] = la > lb ? [la, lb] : [lb, la];
-  return (hi + 0.05) / (lo + 0.05);
+  return la > lb ? (la + 0.05) / (lb + 0.05) : (lb + 0.05) / (la + 0.05);
 }
 
 /** Of `inks`, the one that reads best on `fill` (text on a colored shape or a name tag). */
 export function readableOn(fill: string, inks: readonly string[]): string {
   let best = inks[0] ?? "#000000";
+  const lFill = relativeLuminance(fill);
+  if (lFill === null) return best;
   let bestRatio = 0;
-  for (const ink of inks) {
-    const ratio = contrastRatio(ink, fill);
+  for (let i = 0; i < inks.length; i++) {
+    const ink = inks[i] as string;
+    const lInk = relativeLuminance(ink);
+    const ratio = lInk === null ? 1 : lInk > lFill ? (lInk + 0.05) / (lFill + 0.05) : (lFill + 0.05) / (lInk + 0.05);
     if (ratio > bestRatio) {
       best = ink;
       bestRatio = ratio;

@@ -266,9 +266,380 @@ function tokenizeStored(src: string): Token[] | null {
   return out;
 }
 
+function isAlphaCode(c: number): boolean {
+  return (c >= 65 && c <= 90) || (c >= 97 && c <= 122);
+}
+
+function isDigitCode(c: number): boolean {
+  return c >= 48 && c <= 57;
+}
+
+function isSpaceCode(c: number): boolean {
+  return c === 32 || c === 9 || c === 10 || c === 13 || c === 160;
+}
+
+/** Mirrors `AFTER_REF` on ASCII; returns -1 on non-ASCII so the caller falls back to the Unicode regexes. */
+function checkAfterRef(src: string, k: number, n: number): 0 | 1 | -1 {
+  if (k >= n) return 1;
+  const c = src.charCodeAt(k);
+  if (c > 127) return -1;
+  return isNameChar(c) || c === 40 || c === 33 || c === 36 ? 0 : 1;
+}
+
+/**
+ * ASCII char-code fast path for typed A1 formulas (mirroring `tokenizeStored`), returning null on anything outside
+ * pure ASCII names, errors (`#`), curly quotes or malformed syntax so the general tokenizer handles those identically.
+ */
+function tokenizeA1Fast(src: string, opts: TokenizeOptions): Token[] | null {
+  const out: Token[] = [];
+  const n = src.length;
+  const pt = opts.argSep === ";";
+  const decCode = opts.decimal === "," ? 44 : 46;
+  const argSepCode = pt ? 59 : 44;
+  const loose = opts.loose === true;
+  let inArray = false;
+  let i = 0;
+
+  const tryRefPart = (start: number, sheet: string | undefined): 0 | 1 | -1 => {
+    if (i >= n) return 0;
+    const c0 = src.charCodeAt(i);
+    if (c0 === 36 || isAlphaCode(c0)) {
+      let p = i;
+      const absCol1 = c0 === 36;
+      if (absCol1) p++;
+      const ls1 = p;
+      let col1 = 0;
+      while (p < n && isAlphaCode(src.charCodeAt(p))) {
+        col1 = col1 * 26 + ((src.charCodeAt(p) & ~32) - 64);
+        p++;
+      }
+      const lLen1 = p - ls1;
+      if (lLen1 >= 1 && lLen1 <= 3) {
+        if (p < n && src.charCodeAt(p) === 58) {
+          let k = p + 1;
+          const absCol2 = k < n && src.charCodeAt(k) === 36;
+          if (absCol2) k++;
+          const ls2 = k;
+          let col2 = 0;
+          while (k < n && isAlphaCode(src.charCodeAt(k))) {
+            col2 = col2 * 26 + ((src.charCodeAt(k) & ~32) - 64);
+            k++;
+          }
+          const lLen2 = k - ls2;
+          if (lLen2 >= 1 && lLen2 <= 3) {
+            const ok = checkAfterRef(src, k, n);
+            if (ok === -1) return -1;
+            if (ok === 1) {
+              const a: A1Part = { row: null, col: col1 - 1, absRow: false, absCol: absCol1 };
+              const b: A1Part = { row: null, col: col2 - 1, absRow: false, absCol: absCol2 };
+              i = k;
+              out.push(
+                sheet === undefined
+                  ? { k: "a1", a, b, at: start, end: i }
+                  : { k: "a1", sheet, a, b, at: start, end: i },
+              );
+              return 1;
+            }
+          }
+        }
+        let k = p;
+        const absRow1 = k < n && src.charCodeAt(k) === 36;
+        if (absRow1) k++;
+        if (k < n) {
+          const d0 = src.charCodeAt(k);
+          if (d0 >= 49 && d0 <= 57) {
+            const ds = k;
+            let row1 = d0 - 48;
+            k++;
+            while (k < n) {
+              const dc = src.charCodeAt(k);
+              if (dc >= 48 && dc <= 57) {
+                row1 = row1 * 10 + (dc - 48);
+                k++;
+              } else break;
+            }
+            if (k - ds <= 7) {
+              const ok = checkAfterRef(src, k, n);
+              if (ok === -1) return -1;
+              if (ok === 1) {
+                const a: A1Part = { row: row1 - 1, col: col1 - 1, absRow: absRow1, absCol: absCol1 };
+                i = k;
+                out.push(
+                  sheet === undefined ? { k: "a1", a, at: start, end: i } : { k: "a1", sheet, a, at: start, end: i },
+                );
+                return 1;
+              }
+            }
+          }
+        }
+      }
+    }
+    if (c0 === 36 || (c0 >= 49 && c0 <= 57)) {
+      let p = i;
+      const absRow1 = c0 === 36;
+      if (absRow1) p++;
+      if (p < n) {
+        const d0 = src.charCodeAt(p);
+        if (d0 >= 49 && d0 <= 57) {
+          const ds1 = p;
+          let row1 = d0 - 48;
+          p++;
+          while (p < n) {
+            const dc = src.charCodeAt(p);
+            if (dc >= 48 && dc <= 57) {
+              row1 = row1 * 10 + (dc - 48);
+              p++;
+            } else break;
+          }
+          if (p - ds1 <= 7 && p < n && src.charCodeAt(p) === 58) {
+            let k = p + 1;
+            const absRow2 = k < n && src.charCodeAt(k) === 36;
+            if (absRow2) k++;
+            if (k < n) {
+              const d1 = src.charCodeAt(k);
+              if (d1 >= 49 && d1 <= 57) {
+                const ds2 = k;
+                let row2 = d1 - 48;
+                k++;
+                while (k < n) {
+                  const dc = src.charCodeAt(k);
+                  if (dc >= 48 && dc <= 57) {
+                    row2 = row2 * 10 + (dc - 48);
+                    k++;
+                  } else break;
+                }
+                if (k - ds2 <= 7) {
+                  const ok = checkAfterRef(src, k, n);
+                  if (ok === -1) return -1;
+                  if (ok === 1) {
+                    const a: A1Part = { row: row1 - 1, col: null, absRow: absRow1, absCol: false };
+                    const b: A1Part = { row: row2 - 1, col: null, absRow: absRow2, absCol: false };
+                    i = k;
+                    out.push(
+                      sheet === undefined
+                        ? { k: "a1", a, b, at: start, end: i }
+                        : { k: "a1", sheet, a, b, at: start, end: i },
+                    );
+                    return 1;
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+    return 0;
+  };
+
+  while (i < n) {
+    const c = src.charCodeAt(i);
+    const start = i;
+    if (isSpaceCode(c)) {
+      i++;
+      while (i < n && isSpaceCode(src.charCodeAt(i))) i++;
+      if (loose) out.push({ k: "space", at: start, end: i });
+      continue;
+    }
+    if (c > 127) return null;
+    if (c === 34) {
+      let text = "";
+      let j = i + 1;
+      let from = j;
+      for (;;) {
+        if (j >= n) return null;
+        if (src.charCodeAt(j) === 34) {
+          text += src.slice(from, j);
+          if (src.charCodeAt(j + 1) === 34) {
+            text += '"';
+            j += 2;
+            from = j;
+            continue;
+          }
+          break;
+        }
+        j++;
+      }
+      i = j + 1;
+      out.push({ k: "str", v: text, at: start, end: i });
+      continue;
+    }
+    if (c === 35) return null;
+    if (c === 123) {
+      inArray = true;
+      i++;
+      out.push({ k: "lbrace", at: start, end: i });
+      continue;
+    }
+    if (c === 125) {
+      inArray = false;
+      i++;
+      out.push({ k: "rbrace", at: start, end: i });
+      continue;
+    }
+    if (c === 39) {
+      let name = "";
+      let j = i + 1;
+      let from = j;
+      let closed = false;
+      while (j < n) {
+        if (src.charCodeAt(j) === 39) {
+          name += src.slice(from, j);
+          if (j + 1 < n && src.charCodeAt(j + 1) === 39) {
+            name += "'";
+            j += 2;
+            from = j;
+            continue;
+          }
+          closed = true;
+          break;
+        }
+        j++;
+      }
+      if (!closed || j + 1 >= n || src.charCodeAt(j + 1) !== 33) return null;
+      i = j + 2;
+      if (i < n && src.charCodeAt(i) === 35) return null;
+      if (tryRefPart(start, name) === 1) continue;
+      return null;
+    }
+    if (c === 36) {
+      if (tryRefPart(start, undefined) === 1) continue;
+      return null;
+    }
+    if (isAlphaCode(c) || c === 95) {
+      let j = i;
+      while (j < n && isAlphaCode(src.charCodeAt(j))) j++;
+      const alphaLen = j - start;
+      let digitEnd = j;
+      if (alphaLen >= 1 && alphaLen <= 3 && j < n) {
+        const d0 = src.charCodeAt(j);
+        if (d0 >= 49 && d0 <= 57) {
+          digitEnd = j + 1;
+          while (digitEnd < n && isDigitCode(src.charCodeAt(digitEnd))) digitEnd++;
+        }
+      }
+      let endId = digitEnd;
+      while (endId < n && isNameChar(src.charCodeAt(endId))) endId++;
+      const next = endId < n ? src.charCodeAt(endId) : -1;
+      if (next > 127) return null;
+      if (next === 33) {
+        const sheet = src.slice(start, endId);
+        i = endId + 1;
+        if (i < n && src.charCodeAt(i) === 35) return null;
+        if (tryRefPart(start, sheet) === 1) continue;
+        return null;
+      }
+      if (digitEnd > j && digitEnd === endId && digitEnd - j <= 7 && next !== 40 && next !== 36) {
+        let col = 0;
+        for (let p = start; p < j; p++) col = col * 26 + ((src.charCodeAt(p) & ~32) - 64);
+        let row = 0;
+        for (let p = j; p < digitEnd; p++) row = row * 10 + (src.charCodeAt(p) - 48);
+        i = digitEnd;
+        out.push({ k: "a1", a: { row: row - 1, col: col - 1, absRow: false, absCol: false }, at: start, end: i });
+        continue;
+      }
+      if (alphaLen >= 1 && alphaLen <= 3 && endId === j && (next === 58 || next === 36)) {
+        const hit = tryRefPart(start, undefined);
+        if (hit === 1) continue;
+        if (hit === -1) return null;
+      }
+      i = endId;
+      out.push({ k: "id", v: src.slice(start, endId), at: start, end: i });
+      continue;
+    }
+    if (isDigitCode(c) || (c === decCode && i + 1 < n && isDigitCode(src.charCodeAt(i + 1)))) {
+      if (c >= 49 && c <= 57) {
+        const hit = tryRefPart(start, undefined);
+        if (hit === 1) continue;
+        if (hit === -1) return null;
+      }
+      let j = i;
+      while (j < n && isDigitCode(src.charCodeAt(j))) j++;
+      let decIdx = -1;
+      if (j < n && src.charCodeAt(j) === decCode) {
+        decIdx = j;
+        j++;
+        while (j < n && isDigitCode(src.charCodeAt(j))) j++;
+      }
+      if (j < n) {
+        const e = src.charCodeAt(j);
+        if (e === 69 || e === 101) {
+          let k = j + 1;
+          const sign = k < n ? src.charCodeAt(k) : -1;
+          if (sign === 43 || sign === 45) k++;
+          const digits = k;
+          while (k < n && isDigitCode(src.charCodeAt(k))) k++;
+          if (k > digits) j = k;
+        }
+      }
+      const numText =
+        decCode === 44 && decIdx >= 0 ? `${src.slice(start, decIdx)}.${src.slice(decIdx + 1, j)}` : src.slice(start, j);
+      const v = Number(numText);
+      if (!Number.isFinite(v)) return null;
+      i = j;
+      out.push({ k: "num", v, at: start, end: i });
+      continue;
+    }
+    if (inArray) {
+      if (c === 59) {
+        i++;
+        out.push({ k: "rowsep", at: start, end: i });
+        continue;
+      }
+      if (pt ? c === 92 || c === 46 : c === 44) {
+        i++;
+        out.push({ k: "colsep", at: start, end: i });
+        continue;
+      }
+    }
+    if (c === argSepCode || (!pt && c === 59)) {
+      i++;
+      out.push({ k: "sep", at: start, end: i });
+      continue;
+    }
+    if (c === 40 || c === 41) {
+      i++;
+      out.push({ k: c === 40 ? "lparen" : "rparen", at: start, end: i });
+      continue;
+    }
+    if (c === 60 || c === 62) {
+      const d = src.charCodeAt(i + 1);
+      if (d === 61 || (c === 60 && d === 62)) {
+        i += 2;
+        out.push({ k: "op", v: (c === 60 ? (d === 61 ? "<=" : "<>") : ">=") as Op, at: start, end: i });
+        continue;
+      }
+      i++;
+      out.push({ k: "op", v: c === 60 ? "<" : ">", at: start, end: i });
+      continue;
+    }
+    switch (c) {
+      case 43:
+      case 45:
+      case 42:
+      case 47:
+      case 94:
+      case 38:
+      case 61:
+      case 37:
+      case 58:
+        i++;
+        out.push({ k: "op", v: String.fromCharCode(c) as Op, at: start, end: i });
+        continue;
+      default:
+        return null;
+    }
+  }
+  out.push({ k: "end", at: n, end: n });
+  return out;
+}
+
 export function tokenize(src: string, opts: TokenizeOptions): Token[] {
   if (opts.canonical && !opts.loose) {
     const fast = tokenizeStored(src);
+    if (fast) return fast;
+  } else if (!opts.canonical) {
+    const fast = tokenizeA1Fast(src, opts);
     if (fast) return fast;
   }
   const out: Token[] = [];

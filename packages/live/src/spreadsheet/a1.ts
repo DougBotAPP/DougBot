@@ -9,16 +9,29 @@ import { LIVE_LIMITS } from "../limits";
 export const MAX_A1_ROWS = 1_048_576;
 export const MAX_A1_COLS = 16_384;
 
+/** Precomputed A..ZZ (indices 0..701) so formatting every cell avoids repeated string concatenation. */
+const COL_NAMES: readonly string[] = (() => {
+  const out = new Array<string>(702);
+  for (let i = 0; i < 26; i++) out[i] = String.fromCharCode(65 + i);
+  let k = 26;
+  for (let i = 0; i < 26; i++) {
+    const first = String.fromCharCode(65 + i);
+    for (let j = 0; j < 26; j++) out[k++] = first + String.fromCharCode(65 + j);
+  }
+  return out;
+})();
+
 /** 0 → "A", 25 → "Z", 26 → "AA", 701 → "ZZ", 702 → "AAA". */
 export function colName(index: number): string {
-  let n = Math.floor(index);
+  const n = Math.floor(index);
+  if (n >= 0 && n < 702) return COL_NAMES[n] as string;
   if (!(n >= 0)) return "";
   let name = "";
-  n += 1;
-  while (n > 0) {
-    const rest = (n - 1) % 26;
+  let cur = n + 1;
+  while (cur > 0) {
+    const rest = (cur - 1) % 26;
     name = String.fromCharCode(65 + rest) + name;
-    n = Math.floor((n - 1) / 26);
+    cur = Math.floor((cur - 1) / 26);
   }
   return name;
 }
@@ -43,15 +56,67 @@ export interface A1Ref {
 }
 
 const CELL = /^(\$?)([A-Za-z]{1,3})(\$?)([1-9][0-9]{0,6})$/;
+const WS_CHAR = /^\s$/;
+
+function isTrimWs(c: number): boolean {
+  if (c <= 0x20) return c === 0x20 || (c >= 0x09 && c <= 0x0d);
+  if (c < 0xa0) return false;
+  return WS_CHAR.test(String.fromCharCode(c));
+}
 
 /** "B2", "$B$2", "b2" → row 1, col 1; null when it isn't one cell's address. */
 export function parseA1(ref: string): A1Ref | null {
-  const m = CELL.exec(ref.trim());
-  if (!m) return null;
-  const col = colIndexOf(m[2] ?? "");
-  const row = Number(m[4]) - 1;
-  if (col < 0 || row >= MAX_A1_ROWS) return null;
-  return { row, col, absRow: m[3] === "$", absCol: m[1] === "$" };
+  let i = 0;
+  let end = ref.length;
+  if (end === 0) return null;
+  const first = ref.charCodeAt(0);
+  if (first <= 0x20 || first >= 0xa0) {
+    while (i < end && isTrimWs(ref.charCodeAt(i))) i++;
+  }
+  if (i < end) {
+    const last = ref.charCodeAt(end - 1);
+    if (last <= 0x20 || last >= 0xa0) {
+      while (end > i && isTrimWs(ref.charCodeAt(end - 1))) end--;
+    }
+  }
+  if (end - i < 2 || end - i > 12) return null;
+  let absCol = false;
+  if (ref.charCodeAt(i) === 36) {
+    absCol = true;
+    i++;
+  }
+  const colStart = i;
+  let col = 0;
+  while (i < end) {
+    const c = ref.charCodeAt(i) & ~32;
+    if (c >= 65 && c <= 90) {
+      col = col * 26 + (c - 64);
+      i++;
+    } else {
+      break;
+    }
+  }
+  const colLen = i - colStart;
+  if (colLen === 0 || colLen > 3 || col > MAX_A1_COLS) return null;
+  let absRow = false;
+  if (i < end && ref.charCodeAt(i) === 36) {
+    absRow = true;
+    i++;
+  }
+  if (i >= end) return null;
+  const r0 = ref.charCodeAt(i);
+  if (r0 < 49 || r0 > 57) return null;
+  const rowStart = i;
+  let row = r0 - 48;
+  i++;
+  while (i < end) {
+    const d = ref.charCodeAt(i);
+    if (d < 48 || d > 57) return null;
+    row = row * 10 + (d - 48);
+    i++;
+  }
+  if (i - rowStart > 7 || row > MAX_A1_ROWS) return null;
+  return { row: row - 1, col: col - 1, absRow, absCol };
 }
 
 export interface A1Range {

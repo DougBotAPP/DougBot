@@ -282,8 +282,37 @@ export interface ReadShapesOptions {
   text?: boolean;
 }
 
-/** A shape's map as plain data, or null when it isn't a shape any app can draw. */
-export function readShape(id: string, map: Y.Map<unknown>, opts: ReadShapesOptions = {}): ShapeView | null {
+interface ShapeCacheEntry {
+  id: string;
+  full?: ShapeView | null;
+  geom?: ShapeView | null;
+}
+
+interface DocCacheEntry {
+  full?: ShapeView[];
+  geom?: ShapeView[];
+}
+
+const shapeCache = new WeakMap<Y.Map<unknown>, ShapeCacheEntry>();
+const docCache = new WeakMap<Y.Doc, DocCacheEntry>();
+const watchedDocs = new WeakSet<Y.Doc>();
+
+function watchCanvasDoc(doc: Y.Doc): void {
+  if (watchedDocs.has(doc)) return;
+  watchedDocs.add(doc);
+  doc.on("beforeObserverCalls", (tr: Y.Transaction) => {
+    docCache.delete(doc);
+    for (const type of tr.changed.keys()) {
+      let cur: { parent: unknown } | null = type;
+      while (cur) {
+        if (cur instanceof Y.Map) shapeCache.delete(cur);
+        cur = cur.parent as { parent: unknown } | null;
+      }
+    }
+  });
+}
+
+function buildShape(id: string, map: Y.Map<unknown>, opts: ReadShapesOptions): ShapeView | null {
   const type = map.get("type");
   if (!isShapeType(type)) return null;
   const z = map.get("z");
@@ -317,18 +346,57 @@ export function readShape(id: string, map: Y.Map<unknown>, opts: ReadShapesOptio
   return view;
 }
 
+/** A shape's map as plain data, or null when it isn't a shape any app can draw. */
+export function readShape(id: string, map: Y.Map<unknown>, opts: ReadShapesOptions = {}): ShapeView | null {
+  const doc = map.doc;
+  if (!doc || doc._transaction !== null) return buildShape(id, map, opts);
+  watchCanvasDoc(doc);
+  const wantText = opts.text !== false;
+  let entry = shapeCache.get(map);
+  if (entry && entry.id === id) {
+    const hit = wantText ? entry.full : entry.geom;
+    if (hit !== undefined) return hit;
+  } else {
+    entry = { id };
+    shapeCache.set(map, entry);
+  }
+  const view = buildShape(id, map, opts);
+  if (wantText) entry.full = view;
+  else entry.geom = view;
+  return view;
+}
+
 /**
  * Every shape as plain data, in drawing order: frames first (they sit under what's in them), then everything else,
  * each group by stacking key, then id.
  */
 export function readShapes(doc: Y.Doc, opts: ReadShapesOptions = {}): ShapeView[] {
+  const canCache = doc._transaction === null;
+  const wantText = opts.text !== false;
+  let dEntry: DocCacheEntry | undefined;
+  if (canCache) {
+    watchCanvasDoc(doc);
+    dEntry = docCache.get(doc);
+    const hit = wantText ? dEntry?.full : dEntry?.geom;
+    if (hit) return hit.slice();
+  }
   const shapes: ShapeView[] = [];
   shapesMapOf(doc).forEach((value, id) => {
     if (!(value instanceof Y.Map)) return;
     const view = readShape(id, value as Y.Map<unknown>, opts);
     if (view) shapes.push(view);
   });
-  return shapes.sort((a, b) => Number(b.type === "frame") - Number(a.type === "frame") || compareStack(a, b));
+  shapes.sort((a, b) => Number(b.type === "frame") - Number(a.type === "frame") || compareStack(a, b));
+  if (canCache) {
+    if (!dEntry) {
+      dEntry = {};
+      docCache.set(doc, dEntry);
+    }
+    if (wantText) dEntry.full = shapes;
+    else dEntry.geom = shapes;
+    return shapes.slice();
+  }
+  return shapes;
 }
 
 export function readShapeById(doc: Y.Doc, id: string, opts: ReadShapesOptions = {}): ShapeView | null {

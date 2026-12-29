@@ -53,24 +53,77 @@ export function elementMapOf(slide: Y.Map<unknown>, id: string): Y.Map<unknown> 
   return value instanceof Y.Map ? (value as Y.Map<unknown>) : null;
 }
 
+type SlideBody = Omit<SlideView, "index">;
+
+interface SlideIndexEntry {
+  ids: readonly string[];
+  pos: ReadonlyMap<string, number>;
+}
+
+const slideIndexCache = new WeakMap<Y.Doc, SlideIndexEntry>();
+const slideBodyCache = new WeakMap<Y.Map<unknown>, { id: string; body: SlideBody }>();
+const watchedDocs = new WeakSet<Y.Doc>();
+
+function watchSlidesDoc(doc: Y.Doc): void {
+  if (watchedDocs.has(doc)) return;
+  watchedDocs.add(doc);
+  const slides = slidesMapOf(doc);
+  const order = slideOrderOf(doc);
+  doc.on("beforeObserverCalls", (tr: Y.Transaction) => {
+    const changed = tr.changed as ReadonlyMap<unknown, unknown>;
+    if (changed.has(slides) || changed.has(order)) {
+      slideIndexCache.delete(doc);
+    }
+    for (const type of tr.changed.keys()) {
+      let cur: { parent: unknown } | null = type;
+      while (cur) {
+        if (cur instanceof Y.Map) slideBodyCache.delete(cur);
+        cur = cur.parent as { parent: unknown } | null;
+      }
+    }
+  });
+}
+
+function buildSlideIndex(doc: Y.Doc): SlideIndexEntry {
+  const slides = slidesMapOf(doc);
+  const ids: string[] = [];
+  const pos = new Map<string, number>();
+  for (const id of slideOrderOf(doc).toArray()) {
+    if (typeof id !== "string" || pos.has(id) || !(slides.get(id) instanceof Y.Map)) continue;
+    pos.set(id, ids.length);
+    ids.push(id);
+  }
+  const orphans: string[] = [];
+  slides.forEach((value, id) => {
+    if (!pos.has(id) && value instanceof Y.Map) orphans.push(id);
+  });
+  if (orphans.length > 0) {
+    orphans.sort();
+    for (const id of orphans) {
+      pos.set(id, ids.length);
+      ids.push(id);
+    }
+  }
+  return { ids, pos };
+}
+
+function slideIndex(doc: Y.Doc): SlideIndexEntry {
+  if (doc._transaction !== null) return buildSlideIndex(doc);
+  watchSlidesDoc(doc);
+  let hit = slideIndexCache.get(doc);
+  if (!hit) {
+    hit = buildSlideIndex(doc);
+    slideIndexCache.set(doc, hit);
+  }
+  return hit;
+}
+
 /**
  * The deck's slides in order: each id once (two people moving the same slide at once can repeat it in the order),
  * only slides that exist, and any slide missing from the order (a broken client's) at the end, so nothing is lost.
  */
 export function slideIdsOf(doc: Y.Doc): string[] {
-  const slides = slidesMapOf(doc);
-  const out: string[] = [];
-  const seen = new Set<string>();
-  for (const id of slideOrderOf(doc).toArray()) {
-    if (typeof id !== "string" || seen.has(id) || !(slides.get(id) instanceof Y.Map)) continue;
-    seen.add(id);
-    out.push(id);
-  }
-  const orphans: string[] = [];
-  slides.forEach((value, id) => {
-    if (!seen.has(id) && value instanceof Y.Map) orphans.push(id);
-  });
-  return orphans.length ? [...out, ...orphans.sort()] : out;
+  return slideIndex(doc).ids.slice();
 }
 
 const ID = /^[A-Za-z0-9_-]{1,64}$/;
@@ -313,17 +366,37 @@ function notesOf(slide: Y.Map<unknown>): string {
   return notes instanceof Y.Text ? notes.toString() : typeof notes === "string" ? notes : "";
 }
 
-function slideView(id: string, index: number, slide: Y.Map<unknown>): SlideView {
-  const view: SlideView = {
+function slideBodyOf(id: string, slide: Y.Map<unknown>): SlideBody {
+  const doc = slide.doc;
+  const canCache = doc !== null && doc._transaction === null;
+  if (canCache) {
+    watchSlidesDoc(doc);
+    const hit = slideBodyCache.get(slide);
+    if (hit && hit.id === id) return hit.body;
+  }
+  const body: SlideBody = {
     id,
-    index,
     layout: slideLayoutOf(slide),
     notes: notesOf(slide),
     elements: readElements(slide),
   };
   const bg = cleanBackground(slide.get("bg"));
-  if (bg) view.bg = bg;
-  if (slide.get("hidden") === true) view.hidden = true;
+  if (bg) body.bg = bg;
+  if (slide.get("hidden") === true) body.hidden = true;
+  if (canCache) slideBodyCache.set(slide, { id, body });
+  return body;
+}
+
+function withIndex(body: SlideBody, index: number): SlideView {
+  const view: SlideView = {
+    id: body.id,
+    index,
+    layout: body.layout,
+    notes: body.notes,
+    elements: body.elements.slice(),
+  };
+  if (body.bg) view.bg = body.bg;
+  if (body.hidden) view.hidden = true;
   return view;
 }
 
@@ -331,7 +404,7 @@ function slideView(id: string, index: number, slide: Y.Map<unknown>): SlideView 
 export function readSlide(doc: Y.Doc, id: string): SlideView | null {
   const slide = slideMapOf(doc, id);
   if (!slide) return null;
-  return slideView(id, slideIdsOf(doc).indexOf(id), slide);
+  return withIndex(slideBodyOf(id, slide), slideIndex(doc).pos.get(id) ?? -1);
 }
 
 /** The deck's theme. */
@@ -343,10 +416,11 @@ export function deckTheme(doc: Y.Doc): DeckView["theme"] {
 export function readDeck(doc: Y.Doc): DeckView {
   const slides = slidesMapOf(doc);
   const deck = deckMapOf(doc);
+  const { ids } = slideIndex(doc);
   return {
     theme: deckTheme(doc),
     w: num(deck.get("w"), 1, COORD_MAX) ?? SLIDE_W,
     h: num(deck.get("h"), 1, COORD_MAX) ?? SLIDE_H,
-    slides: slideIdsOf(doc).map((id, index) => slideView(id, index, slides.get(id) as Y.Map<unknown>)),
+    slides: ids.map((id, index) => withIndex(slideBodyOf(id, slides.get(id) as Y.Map<unknown>), index)),
   };
 }
