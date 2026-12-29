@@ -35,15 +35,28 @@ export function ScrollTestDialog({
   open: boolean;
   onClose: () => void;
 }) {
+  if (!open) return null;
+  return <ScrollTestDialogBody orgId={orgId} artifactId={artifactId} onClose={onClose} />;
+}
+
+function ScrollTestDialogBody({
+  orgId,
+  artifactId,
+  onClose,
+}: {
+  orgId: string;
+  artifactId: string;
+  onClose: () => void;
+}) {
   const { t } = useTranslation();
-  const tests = useScrollTests(orgId, artifactId, open);
+  const tests = useScrollTests(orgId, artifactId, true);
   const [resultsOf, setResultsOf] = useState<string | null>(null);
   const [making, setMaking] = useState(false);
   const list = tests.data ?? [];
   const showForm = making || (tests.isSuccess && list.length === 0);
   return (
     <Dialog
-      open={open}
+      open
       onOpenChange={(next) => !next && onClose()}
       title={t("scrollTest.title")}
       description={resultsOf ? undefined : t("scrollTest.lead")}

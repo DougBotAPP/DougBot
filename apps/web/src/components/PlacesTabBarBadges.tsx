@@ -34,7 +34,8 @@ export function PlacesTabBarBadges({
   const threadMarks = useUnreadThreads(orgId, true).data;
   const missions = useMissionList(orgId, MISSIONS_WAITING_COUNT, true).data;
   const toScheduleQuery = usePortalToSchedule(orgId, portalOn && can(org, "assign_work"));
-  const reviews = useVideoReviews(orgId, true).data ?? [];
+  const reviewAllowed = !org.hiddenTools?.includes("review");
+  const reviews = useVideoReviews(orgId, reviewAllowed).data ?? [];
 
   const hiddenAgents = useMemo(() => {
     const all = hiddenAgentIds(org, dir.agents);
@@ -46,7 +47,7 @@ export function PlacesTabBarBadges({
   const waitingThreads = (threadMarks?.waiting ?? 0) + (missions?.counts.waitingYou ?? 0);
   const conversations = unreadConversations + waitingThreads;
   const portal = portalOn ? countToSchedule(toScheduleQuery.data?.items ?? []) : 0;
-  const review = reviews.filter((r) => r.status === "in_review").length;
+  const review = reviewAllowed ? reviews.filter((r) => r.status === "in_review").length : 0;
 
   useEffect(() => {
     onPortalOn(portalOn);

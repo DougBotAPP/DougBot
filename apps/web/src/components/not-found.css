@@ -641,6 +641,15 @@ html:not([data-pointer]) .nf__switch:focus-visible ~ .nf__scene .nf__lamp {
   }
 }
 
+html[data-desktop] .nf__beam,
+html[data-desktop] .nf__desk-shadow,
+html[data-desktop] .nf__ghost {
+  filter: none;
+}
+html[data-desktop] .nf__screen span {
+  animation: none;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .nf__switch:checked ~ .nf__scene .nf__dark,
   .nf__switch:checked ~ .nf__scene .nf__ghost {

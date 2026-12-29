@@ -23,6 +23,17 @@ export function ReportMessageDialog({
   onOpenChange: (open: boolean) => void;
   message: Pick<Message, "id" | "channelId">;
 }) {
+  if (!open) return null;
+  return <ReportMessageDialogBody onOpenChange={onOpenChange} message={message} />;
+}
+
+function ReportMessageDialogBody({
+  onOpenChange,
+  message,
+}: {
+  onOpenChange: (open: boolean) => void;
+  message: Pick<Message, "id" | "channelId">;
+}) {
   const { t } = useTranslation();
   const { org } = useOrg();
   const toast = useToast();
@@ -38,7 +49,7 @@ export function ReportMessageDialog({
   };
   return (
     <Dialog
-      open={open}
+      open
       onOpenChange={close}
       title={t("safety.reportTitle")}
       closeLabel={t("common.close")}

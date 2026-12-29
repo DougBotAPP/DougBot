@@ -240,7 +240,16 @@ export function PickList({
         ),
       )
     : options;
-  const grouped = new Set(options.map((o) => o.group ?? "")).size > 1;
+  let grouped = false;
+  if (options.length > 1) {
+    const firstGroup = options[0]?.group ?? "";
+    for (let i = 1; i < options.length; i++) {
+      if ((options[i]?.group ?? "") !== firstGroup) {
+        grouped = true;
+        break;
+      }
+    }
+  }
   const row = (o: PickOption) => (
     <label
       key={o.value}
@@ -257,13 +266,14 @@ export function PickList({
       </span>
     </label>
   );
-  const groups: { name: string; rows: PickOption[] }[] = [];
+  const groupByName = new Map<string, { name: string; rows: PickOption[] }>();
   for (const o of shown) {
     const name = o.group ?? "";
-    const group = groups.find((x) => x.name === name);
+    const group = groupByName.get(name);
     if (group) group.rows.push(o);
-    else groups.push({ name, rows: [o] });
+    else groupByName.set(name, { name, rows: [o] });
   }
+  const groups = [...groupByName.values()];
   const list =
     shown.length === 0 ? (
       <p className="arrival-have__none">{t("models.noResults")}</p>
@@ -334,8 +344,12 @@ export function useGlide<T extends HTMLElement>(key: unknown) {
   useEffect(() => {
     const el = ref.current;
     if (!el || typeof ResizeObserver === "undefined") return;
-    const watch = new ResizeObserver(() => {
-      if (!el.style.height) last.current = el.getBoundingClientRect().height;
+    const watch = new ResizeObserver((entries) => {
+      if (el.style.height) return;
+      const entry = entries[0];
+      if (!entry) return;
+      const border = entry.borderBoxSize?.[0]?.blockSize;
+      last.current = border !== undefined ? border : entry.contentRect.height;
     });
     watch.observe(el);
     return () => watch.disconnect();

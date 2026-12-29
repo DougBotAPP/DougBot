@@ -2,12 +2,15 @@ import { useUpdateAgent } from "@dougbot/client";
 import { followsWorkspace, shownApprovalsLevel } from "@dougbot/client/lib/approvals-level";
 import { managesAgent } from "@dougbot/client/lib/audience";
 import { Card } from "@dougbot/ui";
-import { useState } from "react";
+import { lazy, Suspense, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { ApprovalsLevelDialog } from "@/components/ApprovalsLevelDialog";
 import { PrefRow } from "@/components/NoticePrefs";
 import { useOrg } from "@/components/org-context";
 import { useAgentEdit } from "./context";
+
+const LazyApprovalsLevelDialog = lazy(() =>
+  import("@/components/ApprovalsLevelDialog").then((m) => ({ default: m.ApprovalsLevelDialog })),
+);
 
 /**
  * Ferramentas e acesso → Aprovações (ADR 0173): how much the agent asks before acting, as one line with the choice
@@ -38,20 +41,24 @@ export function ApprovalsLevelCard() {
           onOpen={managesAgent(agent) ? () => setOpen(true) : undefined}
         />
       </div>
-      <ApprovalsLevelDialog
-        open={open}
-        onOpenChange={setOpen}
-        description={t("approvalsLevel.lead", { name: agent.name })}
-        value={level}
-        saving={update.isPending}
-        onChoose={(next, neverAskReason) =>
-          update.mutate(
-            { approvalsLevel: next, ...(neverAskReason ? { neverAskReason } : {}) },
-            { onSuccess: () => setOpen(false) },
-          )
-        }
-        askReason={!agent.neverAskReasonSet}
-      />
+      {open && (
+        <Suspense fallback={null}>
+          <LazyApprovalsLevelDialog
+            open
+            onOpenChange={setOpen}
+            description={t("approvalsLevel.lead", { name: agent.name })}
+            value={level}
+            saving={update.isPending}
+            onChoose={(next, neverAskReason) =>
+              update.mutate(
+                { approvalsLevel: next, ...(neverAskReason ? { neverAskReason } : {}) },
+                { onSuccess: () => setOpen(false) },
+              )
+            }
+            askReason={!agent.neverAskReasonSet}
+          />
+        </Suspense>
+      )}
     </Card>
   );
 }

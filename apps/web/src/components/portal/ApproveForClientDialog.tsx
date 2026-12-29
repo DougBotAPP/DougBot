@@ -16,17 +16,22 @@ const NOTE_MAX = 500;
  * card's comments, history, and audit log. The portal's refusal shows here in its own words.
  */
 export function ApproveForClientDialog({ item, onClose }: { item: PortalItem | null; onClose: () => void }) {
+  if (!item) return null;
+  return <ApproveForClientDialogShell item={item} onClose={onClose} />;
+}
+
+function ApproveForClientDialogShell({ item, onClose }: { item: PortalItem; onClose: () => void }) {
   const { t } = useTranslation();
   return (
     <Dialog
-      open={item !== null}
+      open
       onOpenChange={(o) => !o && onClose()}
       title={t("portal.approveForClient.title")}
       description={t("portal.approveForClient.text")}
       closeLabel={t("common.close")}
       width={440}
     >
-      {item && <ApproveForm key={item.id} item={item} onClose={onClose} />}
+      <ApproveForm key={item.id} item={item} onClose={onClose} />
     </Dialog>
   );
 }

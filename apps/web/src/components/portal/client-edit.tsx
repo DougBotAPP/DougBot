@@ -14,6 +14,11 @@ const NAME_MAX = 60;
  * portal has no rename. Empty goes back to the name its id reads as.
  */
 export function RenameClientDialog({ open, client, onClose }: { open: boolean; client: string; onClose: () => void }) {
+  if (!open) return null;
+  return <RenameClientDialogBody client={client} onClose={onClose} />;
+}
+
+function RenameClientDialogBody({ client, onClose }: { client: string; onClose: () => void }) {
   const { t, i18n } = useTranslation();
   const { org } = useOrg();
   const toast = useToast();
@@ -26,7 +31,7 @@ export function RenameClientDialog({ open, client, onClose }: { open: boolean; c
   };
   return (
     <Dialog
-      open={open}
+      open
       onOpenChange={(o) => !o && close()}
       title={t("portal.clientEdit.renameTitle")}
       description={t("portal.clientEdit.renameHelp", { id: portalClientSlugName(client) })}
@@ -84,6 +89,19 @@ export function HideClientDialog({
   onClose: () => void;
   onHidden: () => void;
 }) {
+  if (!open) return null;
+  return <HideClientDialogBody client={client} onClose={onClose} onHidden={onHidden} />;
+}
+
+function HideClientDialogBody({
+  client,
+  onClose,
+  onHidden,
+}: {
+  client: string;
+  onClose: () => void;
+  onHidden: () => void;
+}) {
   const { t, i18n } = useTranslation();
   const { org } = useOrg();
   const toast = useToast();
@@ -95,7 +113,7 @@ export function HideClientDialog({
   };
   return (
     <Dialog
-      open={open}
+      open
       onOpenChange={(o) => !o && close()}
       title={t("portal.clientEdit.hideTitle", { name })}
       description={t("portal.clientEdit.hideText")}
@@ -131,11 +149,15 @@ export function HideClientDialog({
 
 /** The clients the team hid, at the overview's foot, each with "Show again". Only for who may change the portal. */
 export function HiddenClients({ hidden }: { hidden: readonly { client: string }[] }) {
+  if (hidden.length === 0) return null;
+  return <HiddenClientsBody hidden={hidden} />;
+}
+
+function HiddenClientsBody({ hidden }: { hidden: readonly { client: string }[] }) {
   const { t, i18n } = useTranslation();
   const { org } = useOrg();
   const toast = useToast();
   const show = useSetPortalClientHidden(org.id);
-  if (hidden.length === 0) return null;
   return (
     <section className="portal-home__part" aria-label={t("portal.clientEdit.hiddenTitle")}>
       <GroupHeading title={t("portal.clientEdit.hiddenTitle")} count={hidden.length} />

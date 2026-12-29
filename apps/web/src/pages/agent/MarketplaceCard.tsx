@@ -1,13 +1,16 @@
 import { seesDetails } from "@dougbot/client/lib/audience";
 import { isRightHand } from "@dougbot/client/lib/right-hand";
 import { Button, Card } from "@dougbot/ui";
-import { useState } from "react";
+import { lazy, Suspense, useState } from "react";
 import { AgentMarketplaceOrigin } from "@/components/marketplace/OriginBanner";
-import { PublishMarketplaceDialog } from "@/components/marketplace/PublishMarketplaceDialog";
 import { useCopyShareLink } from "@/components/marketplace/ShareLink";
 import { useMarketplaceWords } from "@/components/marketplace/words";
 import { useOrg } from "@/components/org-context";
 import { CardHead, useAgentEdit } from "./context";
+
+const LazyPublishMarketplaceDialog = lazy(() =>
+  import("@/components/marketplace/PublishMarketplaceDialog").then((m) => ({ default: m.PublishMarketplaceDialog })),
+);
 
 /**
  * Configurações → "Template do Marketplace" (docs/adr/doug-0114-marketplace-bots-skills.md): shows provenance & 3-way
@@ -49,7 +52,9 @@ export function MarketplaceCard() {
         </div>
       )}
       {open && (
-        <PublishMarketplaceDialog initialKind="bot" initialAgent={agent} locked onClose={() => setOpen(false)} />
+        <Suspense fallback={null}>
+          <LazyPublishMarketplaceDialog initialKind="bot" initialAgent={agent} locked onClose={() => setOpen(false)} />
+        </Suspense>
       )}
     </Card>
   );

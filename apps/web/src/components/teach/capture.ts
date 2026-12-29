@@ -1,9 +1,9 @@
 import { TEACH_FRAMES } from "@dougbot/client/lib/files";
 
 /** Redraw local pictures too, so filenames, metadata and original bytes never travel. */
-function still(source: CanvasImageSource, width: number, height: number) {
+function still(source: CanvasImageSource, width: number, height: number, scratch?: HTMLCanvasElement) {
   const scale = Math.min(1, TEACH_FRAMES.edge / Math.max(width, height));
-  const canvas = document.createElement("canvas");
+  const canvas = scratch ?? document.createElement("canvas");
   canvas.width = Math.max(1, Math.round(width * scale));
   canvas.height = Math.max(1, Math.round(height * scale));
   const ctx = canvas.getContext("2d");
@@ -22,17 +22,23 @@ function still(source: CanvasImageSource, width: number, height: number) {
 export async function readScreenshots(files: File[], signal: AbortSignal) {
   if (!files.length || files.length > TEACH_FRAMES.count) throw new Error("Invalid number of screenshots");
   const frames: string[] = [];
-  for (const file of files) {
-    signal.throwIfAborted();
-    if (!["image/jpeg", "image/png", "image/webp"].includes(file.type) || file.size > 16 * 1024 * 1024)
-      throw new Error("Invalid screenshot");
-    const picture = await createImageBitmap(file);
-    try {
+  const scratch = document.createElement("canvas");
+  try {
+    for (const file of files) {
       signal.throwIfAborted();
-      frames.push(still(picture, picture.width, picture.height));
-    } finally {
-      picture.close();
+      if (!["image/jpeg", "image/png", "image/webp"].includes(file.type) || file.size > 16 * 1024 * 1024)
+        throw new Error("Invalid screenshot");
+      const picture = await createImageBitmap(file);
+      try {
+        signal.throwIfAborted();
+        frames.push(still(picture, picture.width, picture.height, scratch));
+      } finally {
+        picture.close();
+      }
     }
+  } finally {
+    scratch.width = 0;
+    scratch.height = 0;
   }
   return frames;
 }
@@ -49,6 +55,7 @@ export function captureLesson(signal: AbortSignal, callbacks: Callbacks) {
   video.muted = true;
   video.playsInline = true;
   let stream: MediaStream | undefined;
+  let scratch: HTMLCanvasElement | undefined = document.createElement("canvas");
   let tick: number | undefined;
   let deadline: number | undefined;
   let ended = false;
@@ -61,6 +68,11 @@ export function captureLesson(signal: AbortSignal, callbacks: Callbacks) {
     window.clearTimeout(deadline);
     for (const track of stream?.getTracks() ?? []) track.stop();
     video.srcObject = null;
+    if (scratch) {
+      scratch.width = 0;
+      scratch.height = 0;
+      scratch = undefined;
+    }
   };
   const finish = () => {
     if (ended) return;
@@ -71,7 +83,7 @@ export function captureLesson(signal: AbortSignal, callbacks: Callbacks) {
   const sample = () => {
     if (ended || video.readyState < 2) return;
     try {
-      const frame = still(video, video.videoWidth, video.videoHeight);
+      const frame = still(video, video.videoWidth, video.videoHeight, scratch);
       if (frame === frames.at(-1)) return;
       frames.push(frame);
       callbacks.onFrame(frame, frames.length);

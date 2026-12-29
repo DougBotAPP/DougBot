@@ -1,8 +1,13 @@
 import { labShape } from "@dougbot/client/boot";
 import { createFileRoute, Navigate } from "@tanstack/react-router";
+import { lazy, Suspense } from "react";
+import { LoadingPage } from "@/components/LoadingPage";
 import { Main } from "@/components/Main";
 import { useOrg } from "@/components/org-context";
-import { NotificationsPage } from "@/pages/NotificationsPage";
+
+const LazyNotificationsPage = lazy(() =>
+  import("@/pages/NotificationsPage").then((m) => ({ default: m.NotificationsPage })),
+);
 
 /**
  * "Esperando você" (ADR 0172): the inbox showing only what waits on me. In the lab's shape that list is Revisão's
@@ -15,7 +20,9 @@ export const Route = createFileRoute("/org/$orgId/waiting")({
       return <Navigate to="/org/$orgId/review" params={{ orgId: org.id }} search={{ part: "decisions" }} replace />;
     return (
       <Main>
-        <NotificationsPage waitingOnly />
+        <Suspense fallback={<LoadingPage />}>
+          <LazyNotificationsPage waitingOnly />
+        </Suspense>
       </Main>
     );
   },

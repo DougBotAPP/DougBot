@@ -141,9 +141,11 @@ export function useBrainState(view: AgentBrain, opts: { added: readonly MachineA
   };
 
   // What a sign-in just reported wins over the last fetch (an account signed in again shows active at once).
+  const addedById = new Map(opts.added.map((a) => [a.id, a]));
+  const viewAccountIds = new Set(view.accounts.map((v) => v.id));
   const allAccounts = [
-    ...view.accounts.map((v) => opts.added.find((a) => a.id === v.id) ?? v),
-    ...opts.added.filter((a) => !view.accounts.some((v) => v.id === a.id)),
+    ...view.accounts.map((v) => addedById.get(v.id) ?? v),
+    ...opts.added.filter((a) => !viewAccountIds.has(a.id)),
   ];
   // The server lists what serves the agent (ADR 0059 §3), whoever connected it. On an older one, its owner's accounts;
   // anyone else's shows only while it is this agent's.
@@ -158,15 +160,17 @@ export function useBrainState(view: AgentBrain, opts: { added: readonly MachineA
 
   // The plans it can think with: Claude's and ChatGPT's, the others where a computer here runs them or it thinks with
   // them, each coding plan with an account there (Connect an AI shows every one).
+  const availableKinds = new Set<BrainKind>();
+  for (const o of view.options) if (o.available) availableKinds.add(o.kind);
+  for (const m of machines) for (const o of m.options) if (o.available) availableKinds.add(o.kind);
+  const listedProviders = new Set(listed.map((a) => a.provider));
   const cards: AiChoice[] = [
     "claude",
     "chatgpt",
     ...(["cursor", "zen", "grok", "gemini", "devin"] as const).filter(
-      (c) =>
-        savedCard === c ||
-        [view.options, ...machines.map((m) => m.options)].flat().some((o) => o.kind === kindOf(c) && o.available),
+      (c) => savedCard === c || availableKinds.has(kindOf(c)),
     ),
-    ...PLAN_IDS.filter((p) => p === savedCard || listed.some((a) => a.provider === p)),
+    ...PLAN_IDS.filter((p) => p === savedCard || listedProviders.has(p)),
   ];
 
   /** Where a plan would think, when that says something: none there, its computer off, or the agent moving. */
@@ -431,16 +435,17 @@ export function useBrainState(view: AgentBrain, opts: { added: readonly MachineA
     offeredChoices(modelChoices(all, credentials.data ?? [], platform.data ?? false), view.lackedModels, saved.model),
   );
   const modelNow = kind === "model" ? saved.model : view.effectiveModel;
+  const matchedModel = kind === "model" && !isAuto(saved.model) ? all.find((m) => m.id === saved.model) : undefined;
+  const matchedPlanModel = kind !== "model" ? planModels.find((m) => m.value === shownModel) : undefined;
   const modelName = isAuto(modelNow)
     ? t("brain.auto.label")
     : kind === "model"
-      ? (all.find((m) => m.id === saved.model)?.label ?? saved.model)
-      : (planModels.find((m) => m.value === shownModel)?.label ?? view.effectiveModel ?? "");
+      ? (matchedModel?.label ?? saved.model)
+      : (matchedPlanModel?.label ?? view.effectiveModel ?? "");
   const modelMaker =
     kind === "model"
       ? apiProvider
-      : (planModels.find((m) => m.value === shownModel)?.maker ??
-        (savedCard === "key" ? undefined : planMark(savedCard)));
+      : (matchedPlanModel?.maker ?? (savedCard === "key" ? undefined : planMark(savedCard)));
 
   // ── how it thinks ──
   const speedOn = viewSpeedFits(view);
@@ -448,9 +453,7 @@ export function useBrainState(view: AgentBrain, opts: { added: readonly MachineA
   // The context limits worth offering with the model chosen: under its window ("Automático": any of its line).
   const contextOptions = contextChoices(
     kind === "model"
-      ? isAuto(saved.model)
-        ? undefined
-        : all.find((m) => m.id === saved.model)
+      ? matchedModel
       : isAuto(view.effectiveModel)
         ? undefined
         : plan

@@ -54,22 +54,12 @@ export function useRondaControl(agent: {
     set.mutate({ schedule: next }, { onError: () => toast.show(t("ronda.failed"), "error") });
   };
   // Who thinks on it (§5): the agent's own AI, or an API model on one of the workspace's keys.
-  const models = useModels();
-  const credentials = useCredentials(org.id, can(org, "manage_credentials"));
-  const platform = usePlatformKey(org.id);
+  // Model/credential/platform-key queries stay inside `RondaModelSelect` so turning Ronda off mounts zero extra observers.
   const pending = set.isPending && set.variables?.model !== undefined ? set.variables.model : undefined;
   const scheduledAi = (set.isPending ? set.variables?.scheduledAi : undefined) ?? ronda.data?.scheduledAi;
   const model =
     scheduledAi === false ? LOCAL : pending !== undefined ? (pending ?? AGENT_AI) : (ronda.data?.model ?? AGENT_AI);
-  const modelList = [
-    ...(ronda.data?.scheduledAi === undefined ? [] : [{ value: LOCAL, label: t("ronda.local") }]),
-    { value: AGENT_AI, label: t("ronda.modelAgent") },
-    ...modelOptions(
-      t,
-      i18n.language,
-      modelChoices(models.data?.models ?? [], credentials.data ?? [], platform.data ?? false),
-    ),
-  ];
+  const hasScheduledAi = ronda.data?.scheduledAi !== undefined;
   const saveModel = (next: string) => {
     if (!editable || next === model) return;
     set.mutate(
@@ -144,20 +134,33 @@ export function useRondaControl(agent: {
     sectorOptions: SECTORS.map((s) => ({ value: s, label: t(`ronda.sectors.${s}`) })),
     toggleSector,
     model,
-    modelList,
+    hasScheduledAi,
     saveModel,
   };
 }
 
 /** "Quem pensa na ronda" (§5): the agent's own AI or an API model, searched like any agent's model. */
 export function RondaModelSelect({ r }: { r: ReturnType<typeof useRondaControl> }) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
+  const { org } = useOrg();
+  const models = useModels();
+  const credentials = useCredentials(org.id, can(org, "manage_credentials"));
+  const platform = usePlatformKey(org.id);
+  const modelList = [
+    ...(r.hasScheduledAi ? [{ value: LOCAL, label: t("ronda.local") }] : []),
+    { value: AGENT_AI, label: t("ronda.modelAgent") },
+    ...modelOptions(
+      t,
+      i18n.language,
+      modelChoices(models.data?.models ?? [], credentials.data ?? [], platform.data ?? false),
+    ),
+  ];
   return (
     <ModelSelect
       aria-label={t("ronda.model")}
       value={r.model}
       onChange={r.saveModel}
-      options={r.modelList}
+      options={modelList}
       disabled={!r.editable || r.loading}
     />
   );
@@ -168,6 +171,7 @@ export function RondaCard() {
   const { t } = useTranslation();
   const { agent } = useAgentEdit();
   const r = useRondaControl(agent);
+  const activeSectors = r.on ? new Set(r.sectors) : null;
   return (
     <Card as="section" className="agp-card" aria-labelledby="agp-ronda">
       <CardHead id="agp-ronda" icon="eye" title={t("ronda.title")} subtitle={t("ronda.subtitle")} />
@@ -207,7 +211,7 @@ export function RondaCard() {
           >
             <div className="ac-acts">
               {r.sectorOptions.map((opt) => {
-                const active = r.sectors.includes(opt.value);
+                const active = activeSectors?.has(opt.value) ?? false;
                 return (
                   <Button
                     key={opt.value}

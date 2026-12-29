@@ -80,6 +80,7 @@ export function usePortalClientsQuery(enabled = true) {
     queryKey: ["portal-clients", org.id],
     queryFn: () => (api.portal as NonNullable<typeof api.portal>).clients(org.id),
     enabled: enabled && embedded && Boolean(api.portal),
+    staleTime: 60_000,
     retry: false,
     meta: { quiet: true },
   });
@@ -89,7 +90,7 @@ export function usePortalClientsQuery(enabled = true) {
  * Each client's public `<PUBLIC_URL>/p/<token>` link for members who may manage the portal (`assign_work`).
  * Returns `undefined` when the portal is external, the member cannot manage, or links are still loading.
  */
-export function usePortalClientLinks(): Record<string, string> | undefined {
+export function usePortalClientLinks(enabled = true): Record<string, string> | undefined {
   const { org } = useOrg();
-  return usePortalClientsQuery(can(org, "assign_work")).data?.links;
+  return usePortalClientsQuery(enabled && can(org, "assign_work")).data?.links;
 }

@@ -53,19 +53,21 @@ export function PlacesNav({ waiting }: { waiting: number }) {
   const isIssues = /^\/org\/[^/]+\/issues(?:\/|$)/.test(pathname);
   const portalOn = usePortalOn();
   const hidden = useHiddenTools();
-  const whatsapp = useWhatsApp(org.id).data;
-  const whatsappHere = whatsappShown(whatsapp) && !hidden.includes("whatsapp");
+  const whatsappAllowed = !hidden.includes("whatsapp");
+  const whatsapp = useWhatsApp(org.id, whatsappAllowed).data;
+  const whatsappHere = whatsappAllowed && whatsappShown(whatsapp);
   const whatsappCount = whatsappWaiting(whatsapp);
   const onWhatsApp = whatsappHere && /^\/org\/[^/]+\/whatsapp(?:\/|$)/.test(pathname);
   const placeHere = lab ? (isIssues ? "issues" : rawHere === "decisions" ? "review" : rawHere) : rawHere;
   const here: NavPlace | null = onWhatsApp ? "whatsapp" : placeHere;
-  const overview = usePortalOverview(org.id, portalOn && !hidden.includes("portal"));
-  const reviews = useVideoReviews(org.id);
+  const overview = usePortalOverview(org.id, portalOn && !hidden.includes("portal") && !projectManagementOff(org));
+  const reviewAllowed = !hidden.includes("review");
+  const reviews = useVideoReviews(org.id, reviewAllowed);
   const portalWaits = (() => {
     const counts = portalTotals(overview.data?.clients ?? []).counts;
     return counts.adjusting + counts.approved > 0;
   })();
-  const reviewsWaiting = reviewFeedRows(reviews.data ?? [], me.user.id, "all", false).length;
+  const reviewsWaiting = reviewAllowed ? reviewFeedRows(reviews.data ?? [], me.user.id, "all", false).length : 0;
   const reviewTotal = reviewsWaiting + waiting;
   const reviewAria = [
     reviewsWaiting > 0 ? t("lab.review.waitingMaterials", { count: reviewsWaiting }) : "",

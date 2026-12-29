@@ -50,10 +50,16 @@ export function ComparisonSource({
   useEffect(() => {
     const node = box.current;
     if (!node || !size) return;
-    const measure = () => setScale(Math.min(node.clientWidth / size.w, node.clientHeight / size.h));
-    const observer = new ResizeObserver(measure);
+    const update = (width: number, height: number) => setScale(Math.min(width / size.w, height / size.h));
+    if (typeof ResizeObserver === "undefined") {
+      update(node.clientWidth, node.clientHeight);
+      return;
+    }
+    const observer = new ResizeObserver((entries) => {
+      const rect = entries[0]?.contentRect;
+      if (rect) update(rect.width, rect.height);
+    });
     observer.observe(node);
-    measure();
     return () => observer.disconnect();
   }, [size]);
   if (failed || source.isError) return <span>{w.design.failedLoad}</span>;

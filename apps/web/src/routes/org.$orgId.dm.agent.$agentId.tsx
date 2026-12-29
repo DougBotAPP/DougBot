@@ -1,11 +1,15 @@
 import { isPaidReturn } from "@dougbot/client/lib/billing";
 import { createFileRoute } from "@tanstack/react-router";
-import { useEffect, useState } from "react";
-import { useChannelsKept } from "@/chat/channel-keep-alive";
+import { lazy, Suspense, useEffect, useState } from "react";
+import { ChannelSkeleton } from "@/chat/ChannelSkeleton";
+import { LazyDmPage, loadDmPage, useChannelsKept } from "@/chat/channel-keep-alive";
+// Keep dm-guide.css shared across both DM routes so Rolldown emits it as a standalone CSS chunk rather than inside
+// DmPage's dynamic facade (which would create a chat -> DmPage -> chat chunk cycle with firstScreenOpens).
+import "@/components/dm-guide.css";
 import { agentPanelSearch, threadSearch } from "@/lib/open-param";
-import { AutoCall } from "@/live-voice/AutoCall";
-import { DmPage } from "@/pages/DmPage";
 import { requestRealtime } from "@/realtime/DeferredRealtimeProvider";
+
+const LazyAutoCall = lazy(() => import("@/live-voice/AutoCall").then((m) => ({ default: m.AutoCall })));
 
 /**
  * Direct message with an agent (sidebar "Agentes"). Inside the workspace its page is drawn by the kept conversations
@@ -29,6 +33,7 @@ export const Route = createFileRoute("/org/$orgId/dm/agent/$agentId")({
     ...(typeof search.call === "string" && search.call ? { call: search.call } : {}),
   }),
   loader: ({ context: { queryClient, api }, params: { orgId, agentId } }) => {
+    void loadDmPage();
     void import("@/lib/chat-route-prefetch").then((m) => m.prefetchDmRoute(queryClient, api, orgId, "agent", agentId));
   },
   component: function AgentDm() {
@@ -43,13 +48,19 @@ export const Route = createFileRoute("/org/$orgId/dm/agent/$agentId")({
     }, []);
     return (
       <>
-        {kept ? null : <DmPage key={agentId} target={{ agentId }} focusMessageId={m} />}
+        {kept ? null : (
+          <Suspense fallback={<ChannelSkeleton dm="agent" delayMs={0} />}>
+            <LazyDmPage key={agentId} target={{ agentId }} focusMessageId={m} />
+          </Suspense>
+        )}
         {callIn && (
-          <AutoCall
-            agentId={agentId}
-            channelId={callIn}
-            onStarted={() => void navigate({ search: ({ call: _call, ...rest }) => rest, replace: true })}
-          />
+          <Suspense fallback={null}>
+            <LazyAutoCall
+              agentId={agentId}
+              channelId={callIn}
+              onStarted={() => void navigate({ search: ({ call: _call, ...rest }) => rest, replace: true })}
+            />
+          </Suspense>
         )}
       </>
     );

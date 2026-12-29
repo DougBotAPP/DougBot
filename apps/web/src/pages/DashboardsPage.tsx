@@ -3,17 +3,20 @@ import { dashboardGroups, useDashboards, useMembers } from "@dougbot/client";
 import { relativeTime } from "@dougbot/client/lib/format";
 import { Button, EmptyState, GroupHeading, Icon, PageHeader } from "@dougbot/ui";
 import { Link } from "@tanstack/react-router";
-import { useState } from "react";
+import { lazy, Suspense, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { AskAgentButton } from "@/components/AskAgentButton";
 import { DashboardThumb } from "@/components/dashboards/DashboardThumb";
-import { NewDashboardDialog } from "@/components/dashboards/NewDashboardDialog";
 import { OwnerLine, roleNames, useCustomRoles } from "@/components/dashboards/parts";
 import { ErrorState, LoadingCards } from "@/components/Loading";
 import { useOrg } from "@/components/org-context";
 import { useNow } from "@/hooks/useNow";
 import { useRightHandLook } from "@/hooks/useRightHandLook";
 import "./dashboards.css";
+
+const LazyNewDashboardDialog = lazy(() =>
+  import("@/components/dashboards/NewDashboardDialog").then((m) => ({ default: m.NewDashboardDialog })),
+);
 
 /**
  * Dashboards (ADR 0135 §14): "My Home" first, then the boards the person sees, grouped as the workspace's, their
@@ -33,6 +36,8 @@ export function DashboardsPage() {
   const myRoleIds = members.data?.find((m) => m.userId === me.user.id)?.roleIds ?? [];
   const myRoles = roleNames(roles, myRoleIds);
   const onlyHome = groups.workspace.length + groups.roles.length + groups.mine.length === 0;
+  const now = useNow(onlyHome ? false : 60_000);
+  const nowDate = new Date(now);
   const homeCard = list.data && (
     <>
       <DashboardThumb thumbs={list.data.home?.thumbs ?? []} />
@@ -105,22 +110,29 @@ export function DashboardsPage() {
             hint={t("dashboards.groups.workspaceHint")}
             boards={groups.workspace}
             homeId={list.data.homeDashboardId}
+            nowDate={nowDate}
           />
           <BoardGroup
             title={t("dashboards.groups.roles")}
             hint={myRoles ? t("dashboards.groups.rolesHint", { roles: myRoles }) : null}
             boards={groups.roles}
             homeId={list.data.homeDashboardId}
+            nowDate={nowDate}
           />
           <BoardGroup
             title={t("dashboards.groups.mine")}
             hint={t("dashboards.groups.mineHint")}
             boards={groups.mine}
             homeId={list.data.homeDashboardId}
+            nowDate={nowDate}
           />
         </div>
       )}
-      <NewDashboardDialog open={creating} onClose={() => setCreating(false)} />
+      {creating && (
+        <Suspense fallback={null}>
+          <LazyNewDashboardDialog open={creating} onClose={() => setCreating(false)} />
+        </Suspense>
+      )}
     </div>
   );
 }
@@ -130,12 +142,14 @@ function BoardGroup({
   hint,
   boards,
   homeId,
+  nowDate,
 }: {
   title: string;
   hint: string | null;
   boards: DashboardSummary[];
   /** The board on Início, marked "On Home". */
   homeId: string | null;
+  nowDate: Date;
 }) {
   if (boards.length === 0) return null;
   return (
@@ -143,7 +157,7 @@ function BoardGroup({
       <GroupHeading title={title} count={boards.length} note={hint} />
       <div className="db-list">
         {boards.map((b) => (
-          <BoardCard key={b.id} board={b} onHome={b.id === homeId} />
+          <BoardCard key={b.id} board={b} onHome={b.id === homeId} nowDate={nowDate} />
         ))}
       </div>
     </section>
@@ -151,10 +165,17 @@ function BoardGroup({
 }
 
 /** A board on the list: its thumbnail, its title (a lock when not the whole workspace's), who made it, its size. */
-function BoardCard({ board: b, onHome = false }: { board: DashboardSummary; onHome?: boolean }) {
+function BoardCard({
+  board: b,
+  onHome = false,
+  nowDate,
+}: {
+  board: DashboardSummary;
+  onHome?: boolean;
+  nowDate: Date;
+}) {
   const { t, i18n } = useTranslation();
   const { org } = useOrg();
-  const now = useNow(60_000);
   return (
     <Link
       to="/org/$orgId/dashboards/$dashboardId"
@@ -179,7 +200,7 @@ function BoardCard({ board: b, onHome = false }: { board: DashboardSummary; onHo
           <span>
             {[
               t("dashboards.meta.widgets", { count: b.widgetCount }),
-              t("dashboards.meta.updated", { when: relativeTime(t, i18n.language, b.updatedAt, new Date(now)) }),
+              t("dashboards.meta.updated", { when: relativeTime(t, i18n.language, b.updatedAt, nowDate) }),
             ].join(" · ")}
           </span>
         </span>

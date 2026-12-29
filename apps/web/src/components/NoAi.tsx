@@ -605,6 +605,21 @@ export function KeyGuardDialog({
   onEdit: (text: string) => void;
   onClose: () => void;
 }) {
+  if (!ask) return null;
+  return <KeyGuardDialogBody ask={ask} onSend={onSend} onEdit={onEdit} onClose={onClose} />;
+}
+
+function KeyGuardDialogBody({
+  ask,
+  onSend,
+  onEdit,
+  onClose,
+}: {
+  ask: { text: string; key: string };
+  onSend: () => void;
+  onEdit: (text: string) => void;
+  onClose: () => void;
+}) {
   const { t } = useTranslation();
   const { org } = useOrg();
   const connect = useConnectAi();
@@ -612,7 +627,7 @@ export function KeyGuardDialog({
   const admin = connect !== null && can(org, "manage_credentials") && !held;
   return (
     <Dialog
-      open={ask !== null}
+      open
       onOpenChange={(o) => !o && onClose()}
       title={t("keyGuard.title")}
       description={admin ? t("keyGuard.text") : t("keyGuard.textMember")}
@@ -621,7 +636,7 @@ export function KeyGuardDialog({
     >
       <DialogFooter>
         <Button onClick={onSend}>{t("keyGuard.send")}</Button>
-        <Button variant={admin ? "default" : "primary"} onClick={() => ask && onEdit(withoutApiKeys(ask.text))}>
+        <Button variant={admin ? "default" : "primary"} onClick={() => onEdit(withoutApiKeys(ask.text))}>
           {t("keyGuard.remove")}
         </Button>
         {admin && (
@@ -629,7 +644,6 @@ export function KeyGuardDialog({
             variant="primary"
             icon="key"
             onClick={() => {
-              if (!ask) return;
               onEdit(withoutApiKeys(ask.text));
               connect.open({ intent: "api_key", apiKey: ask.key });
             }}

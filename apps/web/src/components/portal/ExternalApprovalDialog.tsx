@@ -22,17 +22,30 @@ export function ExternalApprovalDialog({
   onClose: () => void;
   onSaved?: () => void;
 }) {
+  if (!card) return null;
+  return <ExternalApprovalDialogShell card={card} onClose={onClose} onSaved={onSaved} />;
+}
+
+function ExternalApprovalDialogShell({
+  card,
+  onClose,
+  onSaved,
+}: {
+  card: Pick<PortalCard, "id" | "client" | "title">;
+  onClose: () => void;
+  onSaved?: () => void;
+}) {
   const { t } = useTranslation();
   return (
     <Dialog
-      open={card !== null}
+      open
       onOpenChange={(o) => !o && onClose()}
       title={t("portal.externalApproval.title")}
       description={t("portal.externalApproval.text")}
       closeLabel={t("common.close")}
       width={440}
     >
-      {card && <ExternalApprovalForm key={card.id} card={card} onClose={onClose} onSaved={onSaved} />}
+      <ExternalApprovalForm key={card.id} card={card} onClose={onClose} onSaved={onSaved} />
     </Dialog>
   );
 }

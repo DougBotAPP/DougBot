@@ -67,46 +67,50 @@ export function SaveBar({
           </Button>
         }
       >
-        <div className="agp-changes__head">
-          <b>{t("agentPage.saveBar.title")}</b>
-          <span className="small muted">{t("agentPage.saveBar.since")}</span>
-        </div>
-        <ul className="agp-changes__list">
-          {changes.map((c) => (
-            <li key={c.key} className="agp-changes__item">
-              <button
-                type="button"
-                className="agp-changes__jump"
-                onClick={() => {
-                  setOpen(false);
-                  onJump(c);
-                }}
-              >
-                <b>{c.label}</b>
-                <span>
-                  {c.was && (
-                    <>
-                      <s>{c.was}</s> →{" "}
-                    </>
-                  )}
-                  {c.now}
-                </span>
-              </button>
-              <Button
-                size="sm"
-                variant="ghost"
-                icon="undo"
-                aria-label={t("agentPage.undoLabel", { what: c.label })}
-                onClick={() => {
-                  if (changes.length === 1) setOpen(false);
-                  revert(c.key);
-                }}
-              >
-                {t("agentPage.undo")}
-              </Button>
-            </li>
-          ))}
-        </ul>
+        {open && (
+          <>
+            <div className="agp-changes__head">
+              <b>{t("agentPage.saveBar.title")}</b>
+              <span className="small muted">{t("agentPage.saveBar.since")}</span>
+            </div>
+            <ul className="agp-changes__list">
+              {changes.map((c) => (
+                <li key={c.key} className="agp-changes__item">
+                  <button
+                    type="button"
+                    className="agp-changes__jump"
+                    onClick={() => {
+                      setOpen(false);
+                      onJump(c);
+                    }}
+                  >
+                    <b>{c.label}</b>
+                    <span>
+                      {c.was && (
+                        <>
+                          <s>{c.was}</s> →{" "}
+                        </>
+                      )}
+                      {c.now}
+                    </span>
+                  </button>
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    icon="undo"
+                    aria-label={t("agentPage.undoLabel", { what: c.label })}
+                    onClick={() => {
+                      if (changes.length === 1) setOpen(false);
+                      revert(c.key);
+                    }}
+                  >
+                    {t("agentPage.undo")}
+                  </Button>
+                </li>
+              ))}
+            </ul>
+          </>
+        )}
       </Popover>
       {/* Save's height: the bar's buttons are one row of the ruler. */}
       <Button variant="ghost" onClick={onDiscard} disabled={saving}>

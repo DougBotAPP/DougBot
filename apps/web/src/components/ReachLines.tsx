@@ -17,14 +17,21 @@ import "./agent-actions.css";
  * manages channels may add it), or wasn't forwarded from a private one, and one it couldn't call is said. The team actions' rows (agent-actions.css).
  */
 export function ReachLines({ message }: { message: Message }) {
+  if (message.author.type !== "agent") return null;
+  const raw = reachOf(message.meta);
+  if (raw.length === 0) return null;
+  return <ReachLinesBody message={message} raw={raw} />;
+}
+
+function ReachLinesBody({ message, raw }: { message: Message; raw: readonly ReachEntry[] }) {
   const { t } = useTranslation();
   const { org } = useOrg();
   const channel = useChannels(org.id).data?.find((c) => c.id === message.channelId);
   // Calm chat (docs/adr/doug-0046-conversation-without-technique.md, addendum 2026-12-04): an agent handed work to
   // another by direct message is their own business; what needs a person (who can't be called, and why) stays.
   const calm = calmChat(org);
-  const list = reachOf(message.meta).filter((e) => !(calm && reachOpens(e) && e.consultationId));
-  if (message.author.type !== "agent" || list.length === 0) return null;
+  const list = raw.filter((e) => !(calm && reachOpens(e) && e.consultationId));
+  if (list.length === 0) return null;
   // A DM isn't in the channel list: "in this conversation", and nobody can be added to it.
   const place = channel ? t("reach.inChannel", { name: channel.name }) : t("reach.inHere");
   return (

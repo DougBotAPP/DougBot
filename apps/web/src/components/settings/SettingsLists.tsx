@@ -457,7 +457,7 @@ function GeneralRows() {
           },
         ]}
       />
-      {configures && <BrandDialog open={brandOpen} onOpenChange={setBrandOpen} />}
+      {configures && brandOpen && <BrandDialog open={brandOpen} onOpenChange={setBrandOpen} />}
     </>
   );
 }

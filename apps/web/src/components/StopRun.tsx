@@ -14,7 +14,7 @@ import { useApi } from "@/api/context";
 import { useOrg } from "@/components/org-context";
 import { useDirectory } from "@/hooks/useDirectory";
 import { useToast } from "@/lib/toast";
-import { useLiveSlice, useLiveStore } from "@/realtime/context";
+import { useLiveSlice, useLiveStore } from "@/realtime/live-context";
 
 /** Still working (thinking, writing or running a tool), not stopped yet. */
 export const isStoppable = (r: LiveRun) =>
@@ -127,7 +127,17 @@ export function runContext(t: TFunction, run: LiveRun, now = Date.now()) {
     const min = Math.floor((now - (since ?? now)) / 60_000);
     return min < 1 ? t("run.ctx.lessThanMin") : t("run.ctx.minutes", { count: min });
   };
-  const call = [...(run.work ?? [])].reverse().find((w) => w.kind === "call" && w.running);
+  const work = run.work;
+  let call: NonNullable<LiveRun["work"]>[number] | undefined;
+  if (work) {
+    for (let i = work.length - 1; i >= 0; i--) {
+      const w = work[i];
+      if (w && w.kind === "call" && w.running) {
+        call = w;
+        break;
+      }
+    }
+  }
   if (call?.kind === "call") {
     const doing = toolActivity(call.tool, call.connector, call.detail, call);
     return call.code || doing.kind === "runningCode"
