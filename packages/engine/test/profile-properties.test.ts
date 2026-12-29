@@ -86,8 +86,12 @@ test("the profile includes each failed attempt once across quota and outage wake
       const dm = await openPersonAgentDm(f.db, f.org.id, f.owner.id, f.agent.id);
       await postPersonMessage(f, f.owner.id, f.org.id, dm.id, { body: "Pode responder?" });
       const run = async () => (await f.db.select().from(schema.agentRuns))[0];
-      const stages = async () =>
-        (((await run())?.transcript?.profiles ?? []) as { stages: StageTiming[] }[]).flatMap((p) => p.stages);
+      const stages = async () => {
+        const current = await run();
+        return ((current?.profiles ?? current?.transcript?.profiles ?? []) as { stages: StageTiming[] }[]).flatMap(
+          (p) => p.stages,
+        );
+      };
       for (let i = 0; i < 6; i++) {
         await drainOutbox(f.db, f.handlers);
         if ((await run())?.status === "waiting_input") break;

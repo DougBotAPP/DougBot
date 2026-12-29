@@ -283,7 +283,13 @@ export const artifacts = pgTable(
     createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
   },
-  (t) => [index().on(t.orgId, t.updatedAt), index().on(t.channelId), uniqueIndex().on(t.conversationChannelId)],
+  (t) => [
+    index().on(t.orgId, t.updatedAt),
+    index().on(t.channelId),
+    uniqueIndex().on(t.conversationChannelId),
+    // Trashed artifacts by deletion time for trash listings and purge sweeps (`EXTRA_COLUMNS`).
+    index("artifacts_deleted_at_idx").on(t.deletedAt).where(sql`${t.deletedAt} is not null`),
+  ],
 );
 
 /**

@@ -875,8 +875,9 @@ export async function listRuns(
 ): Promise<RunSummary[]> {
   await requireUsageAccess(db, actorId, orgId, options.agentId);
   const limit = Math.min(options.limit ?? 50, 200);
-  // Only what a row of the list shows. Of the transcript, two names: whole, it is everything the run sent its model
-  // (megabytes on a long one), read `limit` times over to be thrown away.
+  // Only what a row of the list shows. Post-migration rows mirror `repo`/`deniedRepo` into scalar columns and set
+  // `bridge_calls >= 0`, so `CASE` short-circuits without detoasting `transcript` even when both are legitimately null;
+  // pre-migration rows (`bridge_calls is null`) fall back to reading `transcript`.
   const t = agentRuns.transcript;
   const rows = await db
     .select({
@@ -891,10 +892,16 @@ export async function listRuns(
       turns: agentRuns.turns,
       createdAt: agentRuns.createdAt,
       finishedAt: agentRuns.finishedAt,
-      repo: sql<string | null>`case when jsonb_typeof(${t}->'repo') = 'string' then ${t}->>'repo' end`,
-      deniedRepo: sql<
-        string | null
-      >`case when jsonb_typeof(${t}->'deniedRepo') = 'string' then ${t}->>'deniedRepo' end`,
+      repo: sql<string | null>`case
+        when ${agentRuns.repo} is not null then ${agentRuns.repo}
+        when ${agentRuns.bridgeCalls} is not null then null
+        when jsonb_typeof(${t}->'repo') = 'string' then ${t}->>'repo'
+      end`,
+      deniedRepo: sql<string | null>`case
+        when ${agentRuns.deniedRepo} is not null then ${agentRuns.deniedRepo}
+        when ${agentRuns.bridgeCalls} is not null then null
+        when jsonb_typeof(${t}->'deniedRepo') = 'string' then ${t}->>'deniedRepo'
+      end`,
     })
     .from(agentRuns)
     .where(
@@ -911,43 +918,41 @@ export async function listRuns(
     .limit(limit);
   if (rows.length === 0) return [];
   const ids = rows.map((r) => r.id);
-  const usage = await db
-    .select({
-      runId: usageRecords.runId,
-      input: sql<string>`sum(${usageRecords.inputTokens} + ${usageRecords.cacheReadTokens} + ${usageRecords.cacheWriteTokens})`,
-      cached: sql<string>`sum(${usageRecords.cacheReadTokens})`,
-      output: sql<string>`sum(${usageRecords.outputTokens})`,
-      cost: sql<string>`sum(${usageRecords.costNanoUsd})`,
-    })
-    .from(usageRecords)
-    .where(and(eq(usageRecords.orgId, orgId), inArray(usageRecords.runId, ids)))
-    .groupBy(usageRecords.runId);
+  const triggerIds = [...new Set(rows.map((r) => r.triggerMessageId))];
+  const channelIds = [...new Set(rows.map((r) => r.channelId))];
+  // Bound `messages.created_at` so Postgres prunes older monthly partitions (triggers precede their run).
+  let minCreatedAt = Number.POSITIVE_INFINITY;
+  for (const r of rows) {
+    const ms = r.createdAt.getTime();
+    if (ms < minCreatedAt) minCreatedAt = ms;
+  }
+  const triggerFloor = new Date(minCreatedAt - 7 * 86_400_000);
+  const [usage, triggers, readable] = await Promise.all([
+    db
+      .select({
+        runId: usageRecords.runId,
+        input: sql<string>`sum(${usageRecords.inputTokens} + ${usageRecords.cacheReadTokens} + ${usageRecords.cacheWriteTokens})`,
+        cached: sql<string>`sum(${usageRecords.cacheReadTokens})`,
+        output: sql<string>`sum(${usageRecords.outputTokens})`,
+        cost: sql<string>`sum(${usageRecords.costNanoUsd})`,
+      })
+      .from(usageRecords)
+      .where(and(eq(usageRecords.orgId, orgId), inArray(usageRecords.runId, ids)))
+      .groupBy(usageRecords.runId),
+    // The start of each message and whether a routine sent it, not its whole body and meta.
+    db
+      .select({
+        id: messages.id,
+        body: sql<string>`left(${messages.body}, 200)`,
+        routine: sql<boolean>`coalesce(jsonb_typeof(${messages.meta}->'routine'), 'null') <> 'null'`,
+      })
+      .from(messages)
+      .where(and(eq(messages.orgId, orgId), gte(messages.createdAt, triggerFloor), inArray(messages.id, triggerIds))),
+    readableChannelIds(db, orgId, actorId, channelIds),
+  ]);
   const byRun = new Map(usage.map((u) => [u.runId, u]));
-  // The start of each message and whether a routine sent it, not its whole body and meta.
-  const triggers = await db
-    .select({
-      id: messages.id,
-      body: sql<string>`left(${messages.body}, 200)`,
-      routine: sql<boolean>`coalesce(jsonb_typeof(${messages.meta}->'routine'), 'null') <> 'null'`,
-    })
-    .from(messages)
-    .where(
-      and(
-        eq(messages.orgId, orgId),
-        inArray(
-          messages.id,
-          rows.map((r) => r.triggerMessageId),
-        ),
-      ),
-    );
   const bodies = new Map(triggers.map((t) => [t.id, t.body]));
   const routineTriggers = new Set(triggers.filter((t) => t.routine).map((t) => t.id));
-  const readable = await readableChannelIds(
-    db,
-    orgId,
-    actorId,
-    rows.map((r) => r.channelId),
-  );
   return rows.map((r) => {
     const u = byRun.get(r.id);
     const hidden = !readable.has(r.channelId);

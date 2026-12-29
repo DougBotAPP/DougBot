@@ -78,6 +78,8 @@ export const wikiPages = pgTable(
   (t) => [
     uniqueIndex("wiki_pages_org_slug").on(t.orgId, t.slug).where(sql`${t.deletedAt} is null`),
     index().on(t.orgId, t.updatedAt),
+    // Trashed pages by deletion time for trash listings and purge sweeps (`EXTRA_COLUMNS`).
+    index("wiki_pages_deleted_at_idx").on(t.deletedAt).where(sql`${t.deletedAt} is not null`),
   ],
 );
 

@@ -80,9 +80,16 @@ test("the steps of runs that ended past their time go; the runs, and work still 
       })
       .returning();
     const runId = made?.id as string;
-    await db
-      .insert(schema.agentRunSteps)
-      .values([0, 1].map((seq) => ({ orgId, runId, seq, kind: "tool_call" as const, data: {} })));
+    await db.insert(schema.agentRunSteps).values(
+      [0, 1].map((seq) => ({
+        orgId,
+        runId,
+        seq,
+        kind: "tool_call" as const,
+        data: {},
+        createdAt: made?.createdAt ?? ago(100),
+      })),
+    );
     return runId;
   };
   const gone = [await run({}), await run({ status: "failed" }), await run({ status: "canceled" })];

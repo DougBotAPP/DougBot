@@ -62,6 +62,60 @@ describe("migrations", () => {
     );
     expect(rows.map((r) => r.indexname)).toEqual([...wanted].sort());
   });
+
+  test("hot-path partial indexes and agent_runs metadata columns install cleanly", async () => {
+    const wantedIndexes = [
+      "outbox_run_id_open_idx",
+      "agent_run_steps_created_id_idx",
+      "wiki_pages_deleted_at_idx",
+      "artifacts_deleted_at_idx",
+      "feedback_files_expires_at_idx",
+      "home_widget_routines_next_run_idx",
+      "browser_handoffs_resolved_at_idx",
+      "agent_runs_waiting_status_idx",
+      "agent_works_open_created_idx",
+      "agent_runs_org_agent_thread_prompt_key_idx",
+    ];
+    const indexRows = rowsOf<{ indexname: string }>(
+      await db.execute(sql`
+        select indexname from pg_indexes
+        where schemaname = 'public'
+          and indexname in (
+            'outbox_run_id_open_idx',
+            'agent_run_steps_created_id_idx',
+            'wiki_pages_deleted_at_idx',
+            'artifacts_deleted_at_idx',
+            'feedback_files_expires_at_idx',
+            'home_widget_routines_next_run_idx',
+            'browser_handoffs_resolved_at_idx',
+            'agent_runs_waiting_status_idx',
+            'agent_works_open_created_idx',
+            'agent_runs_org_agent_thread_prompt_key_idx'
+          )
+        order by indexname`),
+    );
+    expect(indexRows.map((r) => r.indexname)).toEqual([...wantedIndexes].sort());
+
+    const wantedCols = [
+      "bridge_calls",
+      "bridge_effects",
+      "denied_repo",
+      "profiles",
+      "prompt_key",
+      "repo",
+      "standing_key",
+      "usage_grant",
+    ];
+    const colRows = rowsOf<{ column_name: string; is_nullable: string }>(
+      await db.execute(sql`
+        select column_name, is_nullable from information_schema.columns
+        where table_schema = 'public' and table_name = 'agent_runs'
+          and column_name in ('prompt_key', 'standing_key', 'bridge_calls', 'bridge_effects', 'usage_grant', 'profiles', 'repo', 'denied_repo')
+        order by column_name`),
+    );
+    expect(colRows.map((r) => r.column_name)).toEqual(wantedCols);
+    expect(colRows.every((r) => r.is_nullable === "YES")).toBe(true);
+  });
 });
 
 describe("agents", () => {

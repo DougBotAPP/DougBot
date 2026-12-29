@@ -229,19 +229,27 @@ export const homeWidgetRequests = pgTable(
   (t) => [index("home_widget_requests_widget_idx").on(t.orgId, t.widgetId, t.kind, t.createdAt)],
 );
 
-export const homeWidgetRoutines = pgTable("home_widget_routines", {
-  orgId: uuid()
-    .notNull()
-    .references(() => organizations.id, { onDelete: "cascade" }),
-  widgetId: uuid()
-    .primaryKey()
-    .references(() => homeWidgets.id, { onDelete: "cascade" }),
-  schedule: text().notNull().default("hour"),
-  nextRunAt: timestamp({ withTimezone: true }),
-  pausedReason: text(),
-  lastRunAt: timestamp({ withTimezone: true }),
-  lastStatus: text(),
-  lastFailureCode: text(),
-  createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
-  updatedAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
-});
+export const homeWidgetRoutines = pgTable(
+  "home_widget_routines",
+  {
+    orgId: uuid()
+      .notNull()
+      .references(() => organizations.id, { onDelete: "cascade" }),
+    widgetId: uuid()
+      .primaryKey()
+      .references(() => homeWidgets.id, { onDelete: "cascade" }),
+    schedule: text().notNull().default("hour"),
+    nextRunAt: timestamp({ withTimezone: true }),
+    pausedReason: text(),
+    lastRunAt: timestamp({ withTimezone: true }),
+    lastStatus: text(),
+    lastFailureCode: text(),
+    createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    index("home_widget_routines_next_run_idx")
+      .on(t.nextRunAt)
+      .where(sql`${t.pausedReason} is null and ${t.nextRunAt} is not null`),
+  ],
+);

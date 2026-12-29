@@ -98,13 +98,13 @@ async function workAnalytics(db: Database, query: { from: string; to: string }, 
   // (`roomFound` when the computer takes the turn), its end or now.
   const busyStep = sql`s.kind = 'error' and s.data->>'reason' = 'brain_unavailable' and s.data->>'code' = 'busy'`;
 
-  // Each claim's stage profile and its computer turns' starts, kept in the run's transcript when it ends (`executeRun`).
-  const profiles = sql`select pr.value as p from agent_runs ar,
-    jsonb_array_elements(coalesce(ar.transcript->'profiles', '[]'::jsonb)) pr where ${runsIn}`;
+  // Each claim's stage profile and its computer turns' starts, stored in `agent_runs.profiles` when a claim ends
+  // (`executeRun`), with `COALESCE` short-circuit fallback to `transcript->'profiles'` for pre-migration rows.
+  // Materialized once in a single query to compute both computer-start and stage percentiles without re-scanning.
   const pct = (q: number, column: string, filter = "") =>
     sql.raw(`percentile_cont(${q}) within group (order by ${column})${filter ? ` filter (where ${filter})` : ""}`);
 
-  const [turnRows, failureRows, peakRows, tokenRows, causeRows, startRows, stageRows] = await Promise.all([
+  const [turnRows, failureRows, peakRows, tokenRows, causeRows, profileRows] = await Promise.all([
     db.execute(sql`
       with r as (
         select ${runKey} as key, ${bucket(sql`ar.created_at`)} as at, ar.status,
@@ -210,21 +210,28 @@ async function workAnalytics(db: Database, query: { from: string; to: string }, 
       select cause, count(*)::int as waits, ${pct(0.5, "sec")} as "medianSec", ${pct(0.9, "sec")} as "p90Sec"
       from w group by cause order by waits desc, cause`),
     db.execute(sql`
-      with b as (
+      with profiles as materialized (
+        select pr.value as p from agent_runs ar,
+          jsonb_array_elements(coalesce(ar.profiles, ar.transcript->'profiles', '[]'::jsonb)) pr
+        where ${runsIn}
+      ), b as (
         select (t->>'warm')::boolean as warm, (t->>'initMs')::float8 as init, (t->>'firstEventMs')::float8 as first
-        from (${profiles}) p, jsonb_array_elements(coalesce(p.p->'brain', '[]'::jsonb)) t
+        from profiles p, jsonb_array_elements(coalesce(p.p->'brain', '[]'::jsonb)) t
+      ), starts as (
+        select count(*)::int as turns, count(*) filter (where warm)::int as warm,
+          ${pct(0.5, "init")} as "initMedianMs", ${pct(0.9, "init")} as "initP90Ms",
+          ${pct(0.5, "first", "warm")} as "warmFirstEventMedianMs", ${pct(0.9, "first", "warm")} as "warmFirstEventP90Ms",
+          ${pct(0.5, "first", "not warm")} as "coldFirstEventMedianMs",
+          ${pct(0.9, "first", "not warm")} as "coldFirstEventP90Ms"
+        from b
+      ), stages as (
+        select regexp_replace(st->>'stage', '#[0-9]+$', '') as stage, count(*)::int as n,
+          ${pct(0.5, "(st->>'ms')::float8")} as "medianMs", ${pct(0.9, "(st->>'ms')::float8")} as "p90Ms"
+        from profiles p, jsonb_array_elements(coalesce(p.p->'stages', '[]'::jsonb)) st
+        group by 1
       )
-      select count(*)::int as turns, count(*) filter (where warm)::int as warm,
-        ${pct(0.5, "init")} as "initMedianMs", ${pct(0.9, "init")} as "initP90Ms",
-        ${pct(0.5, "first", "warm")} as "warmFirstEventMedianMs", ${pct(0.9, "first", "warm")} as "warmFirstEventP90Ms",
-        ${pct(0.5, "first", "not warm")} as "coldFirstEventMedianMs",
-        ${pct(0.9, "first", "not warm")} as "coldFirstEventP90Ms"
-      from b`),
-    db.execute(sql`
-      select regexp_replace(st->>'stage', '#[0-9]+$', '') as stage, count(*)::int as n,
-        ${pct(0.5, "(st->>'ms')::float8")} as "medianMs", ${pct(0.9, "(st->>'ms')::float8")} as "p90Ms"
-      from (${profiles}) p, jsonb_array_elements(p.p->'stages') st
-      group by 1 order by "medianMs" desc nulls last, 1`),
+      select (select row_to_json(starts) from starts) as starts,
+        coalesce((select json_agg(stages order by "medianMs" desc nulls last, stage) from stages), '[]'::json) as stages`),
   ]);
 
   const all = zeroRow();
@@ -330,7 +337,10 @@ async function workAnalytics(db: Database, query: { from: string; to: string }, 
   const perTurn = (n: number) => (turnsWithUsage > 0 ? Math.round(n / turnsWithUsage) : 0);
   const round = (v: unknown) => (v === null || v === undefined ? null : Math.round(Number(v)));
   type Pct = Record<string, number | null>;
-  const starts = rowsOf<Pct>(startRows)[0] ?? {};
+  type StageRow = { stage: string; n: number } & Pct;
+  const profileSummary = rowsOf<{ starts: Pct | null; stages: StageRow[] | null }>(profileRows)[0];
+  const starts = profileSummary?.starts ?? {};
+  const stageRows = profileSummary?.stages ?? [];
   const ranked = [...keyed]
     .map(([id, row]) => ({ id, ...out(row) }))
     .sort((a, b) => tokensOf(b.tokens) - tokensOf(a.tokens) || b.turns.total - a.turns.total);
@@ -364,7 +374,7 @@ async function workAnalytics(db: Database, query: { from: string; to: string }, 
         coldFirstEventMedianMs: round(starts.coldFirstEventMedianMs),
         coldFirstEventP90Ms: round(starts.coldFirstEventP90Ms),
       },
-      stages: rowsOf<{ stage: string; n: number } & Pct>(stageRows).map((t) => ({
+      stages: stageRows.map((t) => ({
         stage: t.stage,
         runs: Number(t.n),
         medianMs: round(t.medianMs),

@@ -83,6 +83,8 @@ export const browserHandoffs = pgTable(
     uniqueIndex("browser_handoffs_one_open_screen")
       .on(t.agentId, t.screen, sql`coalesce(${t.seatUserId}, '')`)
       .where(sql`${t.status} in ('pending', 'active')`),
+    // Recently resolved handoffs checked by `expireBrowserHandoffs` (`EXTRA_COLUMNS`).
+    index("browser_handoffs_resolved_at_idx").on(t.resolvedAt).where(sql`${t.resolvedAt} is not null`),
   ],
 );
 

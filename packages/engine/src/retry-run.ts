@@ -15,6 +15,7 @@ import { assertRunRetryAllowed, type ModelGateway } from "./gateway";
 import { requireActiveMembership } from "./organizations";
 import { enqueue } from "./outbox";
 import { ACTIVE_RUN_STATUSES } from "./run-inbox";
+import { transcriptMeta } from "./run-tools";
 import { replyThreadOf } from "./runs";
 
 const { agentRuns, agents, messages, channels, users, machineAccounts } = schema;
@@ -151,6 +152,9 @@ export async function retryRun(
       hop: 1,
       stretchId: newRunId,
       transcript: transcript as unknown as Record<string, unknown>,
+      ...transcriptMeta(transcript),
+      bridgeCalls: 0,
+      profiles: [],
       issueId: failed.issueId,
       // Another account starts its own session; the same one picks its session up.
       brainSessionId: accountId ? null : failed.brainSessionId,

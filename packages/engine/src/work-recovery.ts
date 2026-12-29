@@ -20,6 +20,7 @@ import { enqueue } from "./outbox";
 import { lineLocale } from "./requester";
 import { missStaleRoutineRun } from "./routine-firing";
 import { ACTIVE_RUN_STATUSES } from "./run-inbox";
+import { transcriptMeta } from "./run-tools";
 import {
   type AgentRun,
   addRunStep,
@@ -972,6 +973,9 @@ async function continueInterruptedTarget(
         hop: freshRun.hop,
         stretchId: freshRun.stretchId ?? newRunId,
         transcript: pgSafeJson(baseTranscript as unknown as Record<string, unknown>) as Record<string, unknown>,
+        ...transcriptMeta(baseTranscript),
+        bridgeCalls: 0,
+        profiles: [],
         issueId: freshWork?.issueId ?? freshRun.issueId,
         brainSessionId: freshRun.brainSessionId,
         workId: freshWork?.id ?? null,
