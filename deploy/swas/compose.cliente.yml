@@ -30,9 +30,11 @@ services:
       test:
         - CMD-SHELL
         - PGPASSWORD="$${POSTGRES_PASSWORD}" psql -X -w -h 127.0.0.1 -U "$${POSTGRES_USER}" -d "$${POSTGRES_DB}" -c 'SELECT 1'
-      interval: 5s
+      interval: 30s
       timeout: 5s
       retries: 10
+      start_period: 30s
+      start_interval: 2s
     cpus: "${DOUG_PG_CPUS:-1}"
     mem_limit: "${DOUG_PG_MEMORY:-1g}"
     memswap_limit: "${DOUG_PG_MEMORY:-1g}"

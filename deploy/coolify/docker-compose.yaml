@@ -50,9 +50,11 @@ services:
       test:
         - CMD-SHELL
         - PGPASSWORD="$${POSTGRES_PASSWORD}" psql -X -w -h 127.0.0.1 -U "$${POSTGRES_USER}" -d "$${POSTGRES_DB}" -c 'SELECT 1'
-      interval: 5s
+      interval: 30s
       timeout: 5s
       retries: 10
+      start_period: 30s
+      start_interval: 2s
 
   dougbot:
     image: ${DOUGBOT_IMAGE:-ghcr.io/dougbotapp/dougbot:latest}

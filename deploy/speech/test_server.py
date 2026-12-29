@@ -245,6 +245,46 @@ class Requests(Server):
         self.assertEqual(connection.getresponse().status, 413)
         connection.close()
 
+    def test_busy_or_loading_is_refused_before_reading_a_large_body(self):
+        # Loading (models is None): refuse 20 MiB request unread in < 0.2 s without waiting for body bytes.
+        self.start(None)
+        connection = http.client.HTTPConnection(self.base.removeprefix("http://"), timeout=5)
+        began = time.monotonic()
+        connection.putrequest("POST", "/v1/audio/transcriptions")
+        connection.putheader("Content-Type", "multipart/form-data; boundary=x")
+        connection.putheader("Content-Length", str(20 * 1024 * 1024))
+        connection.endheaders()
+        res = connection.getresponse()
+        self.assertEqual(res.status, 503)
+        self.assertEqual(res.getheader("Retry-After"), "1")
+        self.assertEqual(res.getheader("Connection"), "close")
+        self.assertLess(time.monotonic() - began, 0.4)
+        connection.close()
+
+        # Full gate (1 worker busy + queue=0): refuse 20 MiB request unread immediately.
+        fake = Fake()
+        fake.hold = threading.Event()
+        self.start(fake, workers=1, queue=0, wait=5.0)
+        running = threading.Thread(target=self.transcribe)
+        running.start()
+        self.assertTrue(fake.inside.wait(5))
+        try:
+            connection = http.client.HTTPConnection(self.base.removeprefix("http://"), timeout=5)
+            began = time.monotonic()
+            connection.putrequest("POST", "/v1/audio/transcriptions")
+            connection.putheader("Content-Type", "multipart/form-data; boundary=x")
+            connection.putheader("Content-Length", str(20 * 1024 * 1024))
+            connection.endheaders()
+            res = connection.getresponse()
+            self.assertEqual(res.status, 503)
+            self.assertEqual(res.getheader("Retry-After"), "1")
+            self.assertEqual(res.getheader("Connection"), "close")
+            self.assertLess(time.monotonic() - began, 0.4)
+            connection.close()
+        finally:
+            fake.hold.set()
+            running.join()
+
     def test_form_fields_keep_a_recordings_bytes_exactly(self):
         audio = os.urandom(4096) + b"\r\n\r\n--\r\nname=\"x\"\r\n" + bytes(range(256)) + b"\r"
         body, content_type = form({"file": audio, "language": "pt"})
